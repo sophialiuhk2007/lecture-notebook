@@ -15883,7 +15883,7 @@ const Panel = {
     const R = this.reader, rid = R && R.r ? R.r.id : null, out = [];
     const chip = (k, label, tip) => '<span class="cchip" title="' + esc(tip || label) + '"><span>' + esc(label) + '</span><button data-cx="unchip" data-ch="' + k + '" aria-label="Leave out ' + esc(label) + '" title="Leave it out of the next message">×</button></span>';
     if (R && R.title && ChatPrefs.get('follow') && !this.noRead) out.push(chip('read', '📄 ' + R.title, 'Claude sees the page you have open and can highlight passages in it'));
-    const s = this.ctx.sel; if (s && s.rid === rid && ChatPrefs.get('sel')) out.push(chip('sel', '❝ Text Selection · p. ' + s.p, '“' + s.t.slice(0, 300) + (s.t.length > 300 ? '…' : '') + '”'));
+    const s = this.ctx.sel; if (s && s.rid === rid && ChatPrefs.get('sel')) out.push(chip('sel', (s.hl ? '❝ Highlight · p. ' : '❝ Text Selection · p. ') + s.p, '“' + s.t.slice(0, 300) + (s.t.length > 300 ? '…' : '') + '”'));
     const a = this.ctx.area; if (a && a.rid === rid && ChatPrefs.get('area')) out.push(chip('area', '▭ Selected Area · p. ' + a.p, 'A picture of the area you boxed goes with your next message'));
     return out.join('');
   },
@@ -15894,6 +15894,12 @@ const Panel = {
     let tool = null; try { const t = R.reg.getPlugin('annotation').provides().getActiveTool(); tool = t ? t.id : null; } catch (e) {} if (tool || R.boxOn) return; // (Highlight / Underline made a mark of it)
     const s = await this.epSelection(R); if (!s || s.t.length < 2 || this.reader !== R) return;
     this.ctx.sel = { t: s.t.slice(0, 4000), p: s.p, p2: s.p2, rid: R.r.id }; this.paintChips();
+  },
+  // a highlight / underline you make goes with the next message too, quoted (the reader keeps the words it covers in custom.text)
+  noteMark(R, o) {
+    const t = o && o.custom && typeof o.custom.text === 'string' ? o.custom.text.replace(/\s+/g, ' ').trim() : '';
+    if (!t || t.length < 2 || this.reader !== R || !ChatPrefs.get('sel')) return;
+    this.ctx.sel = { t: t.slice(0, 4000), p: (o.pageIndex | 0) + 1, rid: R.r.id, hl: true }; this.paintChips();
   },
   renderHist(host) {
     const f0 = host.querySelector('.hsearch'); const foc = !!(f0 && document.activeElement === f0);
@@ -15926,7 +15932,7 @@ const Panel = {
     host.innerHTML = '<div class="chat"><div class="chead"><button class="ib" data-cx="back" title="Back to the chat (Esc)" aria-label="Back to the chat">‹</button><b class="ctitle">Chat settings</b></div><div class="hwrap">' +
       '<div class="pcard"><h4>Context</h4><p class="hint">What goes with each message.</p>' +
       sw('follow', 'Follow what I’m reading', 'Attach the reading you have open (the page you are on) to each message, and let Claude highlight passages in it.') +
-      sw('sel', 'Attach selected text', 'Text you select in the reading goes with the next message.') +
+      sw('sel', 'Attach selected text', 'Text you select or highlight in the reading goes with the next message, quoted.') +
       sw('area', 'Attach boxed areas as pictures', 'An area you box with ▭ Box goes with the next message as a picture. Its comment card stays as it is.') + '</div>' +
       '<div class="pcard"><h4>Chat</h4><p class="hint">How you send, and what each answer shows.</p>' +
       sw('enter', 'Press Enter to send', 'On: Shift+Enter adds a line. Off: Enter adds a line; ⌘/Ctrl+Enter sends.') +
@@ -15978,9 +15984,9 @@ const Panel = {
     if ((this.draft || '').trim() === q) { this.draft = ''; const ti = $('chatIn'); if (ti) { ti.value = ''; ti.style.height = ''; } }
     const focusB = (opts && opts.bid) || state.editing || selIds()[0] || null;
     const um = { role: 'user', text: q, t: now() }; const ans = { role: 'assistant', text: '…', t: now(), live: 1 }; if (focusB) ans.bid = focusB;
-    const tags = []; if (useRead) tags.push('📄 ' + R0.title + ', p. ' + R0.page); if (selC) tags.push('❝ selected text, p. ' + selC.p); if (areaC) tags.push('▭ boxed area, p. ' + areaC.p); if (tags.length) um.ctx = tags;
+    const tags = []; if (useRead) tags.push('📄 ' + R0.title + ', p. ' + R0.page); if (selC) tags.push((selC.hl ? '❝ highlight, p. ' : '❝ selected text, p. ') + selC.p); if (areaC) tags.push('▭ boxed area, p. ' + areaC.p); if (tags.length) um.ctx = tags;
     if (areaC && Ann.data && Ann.rid === rid0 && Ann.data.box.some(b => b.id === areaC.bid)) { um.box = areaC.bid; um.rid = rid0; } // (↗ show the box: unless you deleted it)
-    let full = q; if (selC) full += '\n\n(She selected this text in "' + R0.title + '", ' + (selC.p2 ? 'pp. ' + selC.p + '–' + selC.p2 : 'p. ' + selC.p) + ':)\n"' + selC.t + '"'; if (areaC) full += '\n\n(The picture attached is the area she boxed on p. ' + areaC.p + ' of "' + R0.title + '".)';
+    let full = q; if (selC) full += '\n\n(She ' + (selC.hl ? 'highlighted' : 'selected') + ' this text in "' + R0.title + '", ' + (selC.p2 ? 'pp. ' + selC.p + '–' + selC.p2 : 'p. ' + selC.p) + ':)\n"' + selC.t + '"'; if (areaC) full += '\n\n(The picture attached is the area she boxed on p. ' + areaC.p + ' of "' + R0.title + '".)';
     if (full !== q) um.full = full;
     if (meta && !chat.some(x => x.role === 'user') && useRead) meta.reading = R0.title; // (for the chat's name)
     chat.push(um, ans); this.saveChatFor(docId, chat);
@@ -16299,7 +16305,7 @@ const Panel = {
     try { const fs0 = this.epFont(); reg.getPlugin('annotation').provides().setToolDefaults('freeText', { fontSize: fs0 }); } catch (e) {}
     host.shadowRoot.addEventListener('input', e => { const el = e.composedPath()[0]; if (!el || !el.isContentEditable) return; clearTimeout(R.fitT); R.fitT = setTimeout(() => this.epFit(R, el), 80); }, true);
     const A = reg.getPlugin('annotation').provides(); const on = (f) => { if (typeof f === 'function') (R.off = R.off || []).push(f); };
-    on(A.onAnnotationEvent && A.onAnnotationEvent(ev => { if (this.reader !== R || !ev || ev.type === 'loaded') return; R.dirty = true; this.scheduleSave(R); if (!ev.committed) try { this.epSyncBox(R, ev); } catch (e) { console.warn('box sync', e); } }));
+    on(A.onAnnotationEvent && A.onAnnotationEvent(ev => { if (this.reader !== R || !ev || ev.type === 'loaded') return; if (ev.type === 'create') this.noteMark(R, ev.annotation); R.dirty = true; this.scheduleSave(R); if (!ev.committed) try { this.epSyncBox(R, ev); } catch (e) { console.warn('box sync', e); } }));
     on(A.onStateChange && A.onStateChange(() => { if (this.reader === R) { this.boxSelected(R); clearTimeout(R.barT); R.barT = setTimeout(() => this.epBar(), 30); } }));
     try { const SP = reg.getPlugin('selection').provides(); const S = SP.forDocument ? SP.forDocument(R.docId) : SP; on(S.onEndSelection && S.onEndSelection(() => setTimeout(() => this.noteSel(R), 0))); } catch (e) {} // (selected text → a chip in the chat)
     const cap = reg.getPlugin('capture'); if (cap) { const C = cap.provides(); on(C.onCaptureArea && C.onCaptureArea(ev => this.boxCaptured(R, ev))); }
