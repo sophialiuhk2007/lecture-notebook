@@ -9159,6 +9159,7 @@ blocksEl.addEventListener('keydown', e => {
   if (mod && e.key === ';') { e.preventDefault(); openPalette(); return; }
   if (mod && e.key.toLowerCase() === 'a' && isTA(f) && f.selectionStart === 0 && f.selectionEnd === f.value.length) { e.preventDefault(); stopEdit(); setSel(state.order.slice(), state.order[0]); return; }
   if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveBlocks([id], e.key === 'ArrowUp' ? -1 : 1); return; }
+  if (isTA(f) && b.type === 'code' && mod && !e.altKey && (e.key === '/' || e.code === 'Slash')) { e.preventDefault(); codeCommentTA(f); return; }
   if (isTA(f) && b.type === 'code' && e.key === 'Tab') { e.preventDefault(); codeIndent(f, e.shiftKey); return; }
   if (isTA(f) && b.type === 'code' && !mod && !e.altKey && !e.isComposing && codeKey(f, e)) { e.preventDefault(); return; }
   if (isTA(f) && e.key === 'Tab') { // Tab / Shift+Tab on a list line: one level in / out
@@ -9296,6 +9297,44 @@ function codeIndent(f, out) {
 // one less after return / pass / break…); brackets and quotes close themselves; typing the closer steps over it;
 // a closer typed on an empty indented line moves back one level; Backspace between a pair removes both, and in leading spaces goes back to the last tab stop.
 // Every change goes in through typeText, so ⌘Z undoes it as one step.
+// ⌘/ / Ctrl+/ in code (Nov 18, user): comments out the caret's line, or every line the selection touches; again uncomments them.
+// Also on code blocks selected as blocks, and on words highlighted in a code block you're reading (just those lines).
+const CODE_CMT = { python: '#', r: '#', julia: '#', bash: '#', ruby: '#', yaml: '#', text: '#', c: '//', cpp: '//', csharp: '//', java: '//', kotlin: '//', swift: '//', go: '//', rust: '//', javascript: '//', typescript: '//', php: '//', json: '//', sql: '--', lua: '--', matlab: '%', latex: '%', html: ['<!--', '-->'], markdown: ['<!--', '-->'], css: ['/*', '*/'] };
+// lines a..b of the text (by character offsets) commented / uncommented → { text, ls, len } (ls, len: where the changed lines now sit)
+function codeToggleComment(v, a, b, lang) {
+  const c = CODE_CMT[lang] || '#', wrap = Array.isArray(c), o = wrap ? c[0] : c, cl = wrap ? c[1] : '';
+  const ls = v.lastIndexOf('\n', a - 1) + 1; let le = b > a && v[b - 1] === '\n' ? b - 1 : b; le = v.indexOf('\n', le); if (le < 0) le = v.length;
+  const lines = v.slice(ls, le).split('\n'); const used = lines.filter(l => l.trim()); const lead = l => l.length - l.trimStart().length;
+  const isC = l => l.trimStart().startsWith(o) && (!wrap || l.trimEnd().endsWith(cl));
+  let out;
+  if (used.length && used.every(isC)) out = lines.map(l => { if (!l.trim()) return l; const i = lead(l); let r = l.slice(i + o.length); if (r[0] === ' ') r = r.slice(1);
+    if (wrap) { r = r.trimEnd(); r = r.slice(0, r.length - cl.length).replace(/ $/, ''); } return l.slice(0, i) + r; });
+  else { const tg = used.length ? used : lines; const min = Math.min(...tg.map(lead)); // the marks line up at the least-indented line, like code editors
+    out = lines.map(l => used.length && !l.trim() ? l : l.slice(0, min) + o + ' ' + l.slice(min) + (wrap ? ' ' + cl : '')); }
+  const nx = out.join('\n'); return { text: v.slice(0, ls) + nx + v.slice(le), ls, len: nx.length, old: le - ls };
+}
+function codeCommentTA(f) {
+  const v = f.value, s0 = f.selectionStart, e0 = f.selectionEnd; const sel = f.closest('.codeb') && f.closest('.codeb').querySelector('select[data-field="lang"]');
+  const r = codeToggleComment(v, s0, e0, sel ? sel.value : 'python'); if (r.text === v) return;
+  const le = r.ls + r.old; f.setSelectionRange(r.ls, le); const nx = r.text.slice(r.ls, r.ls + r.len);
+  if (!document.execCommand('insertText', false, nx)) { f.setRangeText(nx, r.ls, le, 'end'); f.dispatchEvent(new Event('input', { bubbles: true })); }
+  if (s0 === e0) { const fl = nx.split('\n')[0].length - v.slice(r.ls, le).split('\n')[0].length; const c = Math.max(r.ls, Math.min(r.ls + r.len, s0 + fl)); f.setSelectionRange(c, c); }
+  else f.setSelectionRange(r.ls, r.ls + r.len); // the whole lines stay selected, so ⌘/ again undoes it
+}
+// not typing: the selected code blocks (all their lines), or the lines of code blocks under highlighted words
+function commentCodeOutside() {
+  const todo = []; // [id, a, b]
+  if (state.sel.size) { for (const id of selIds()) { const b = state.blocks.get(id); if (b && b.type === 'code') todo.push([id, 0, (b.text || '').length]); } }
+  else { const s = getSelection(); if (!s || s.isCollapsed || !s.rangeCount) return false; const rg = s.getRangeAt(0);
+    document.querySelectorAll('#blocks .blk').forEach(el => { const b = state.blocks.get(el.dataset.id); const code = el.querySelector('.view pre code'); if (!b || b.type !== 'code' || !code || !rg.intersectsNode(code)) return;
+      const at = (n, o) => { if (!code.contains(n)) return null; const r = document.createRange(); r.setStart(code, 0); r.setEnd(n, o); return r.toString().length; };
+      const a = at(rg.startContainer, rg.startOffset), z = at(rg.endContainer, rg.endOffset); todo.push([b.id, a == null ? 0 : a, z == null ? (b.text || '').length : z]); }); }
+  if (!todo.length) return false;
+  const ids = todo.map(t => t[0]);
+  change('comment code', ids, () => { for (const [id, a, z] of todo) { const b = state.blocks.get(id); const r = codeToggleComment(b.text || '', a, z, b.lang || 'python'); b.text = r.text; b.updated = now(); Store.saveBlock(state.docId, b, 0); } });
+  const keep = selIds(), anc = state.selAnchor; renderAll(); if (keep.length) setSel(keep, anc);
+  return true;
+}
 const CODE_PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`' };
 function codeKey(f, e) {
   const v = f.value, s = f.selectionStart, en = f.selectionEnd, k = e.key;
@@ -9353,7 +9392,7 @@ document.addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('embedpdf-container')) return; // the PDF reader handles its own keys
   if (mod && k === 'f') { e.preventDefault(); if (typeof Panel !== 'undefined' && Panel.reader && Panel.reader.pdf && !$('rpanel').hidden && (Panel._overReader || (e.target.closest && e.target.closest('#rpanel')))) Panel.openFind(); else openFind(); return; }
   if (mod && k === 'g' && !e.altKey && !(e.target.closest && e.target.closest('#rpanel'))) { e.preventDefault(); if ($('findbar').hidden || !state.find.q) openFind(); else stepFind(e.shiftKey ? -1 : 1); return; } // next / previous match
-  if (mod && (k === '/' || e.code === 'Slash') && !e.altKey) { e.preventDefault(); toggleHelp(); return; }
+  if (mod && (k === '/' || e.code === 'Slash') && !e.altKey) { if (e.defaultPrevented) return; e.preventDefault(); if (!inField && !document.querySelector('.modal') && commentCodeOutside()) return; toggleHelp(); return; }
   if (e.key === 'Escape') { closePops(); hidePreview(); $('help').hidden = true; if (!document.querySelector('.modal') && !inField) clearSel(); }
   if (document.querySelector('.modal')) return;
   if (inField) return;
@@ -17645,7 +17684,7 @@ function renderHelp() {
     '<h3>Start a block with…</h3>' + T([['def:  thm:  prop:  lem:  cor:', 'Definition / Theorem / … box'], ['pf:', 'Proof (title “of Theorem 3” links it)'], ['ex:  rmk:  intu:  motiv:  warn:  exercise:', 'Example, Remark, Intuition, Motivation, Watch out, Exercise (thm. def. pf. work with a full stop too; Backspace right after undoes it)'], ['fix:', 'Correction (something in lecture was wrong)'], ['ask:', 'Question for your teacher'], ['#  ##  ###', 'Headings'], ['$$', 'Numbered equation'], ['|', 'Table'], ['draw:', 'Drawing: pen, boxes, circles, arrows, text boxes (double-click to type in a shape; hold the pen still to snap a stroke to a shape)'], ['```python', 'Code'], ['---', 'Divider'], ['[todo] [check] [ask] [try] [star] [error]', 'add a mark'], ['/', 'menu of every block type']].map(r => [r[0], esc(r[1])])) +
     '<h3>Referring back</h3><p>Just write <b>“by Theorem 3”</b>, <b>“Def 2”</b>, <b>“eq (1)”</b> or <b>“§2”</b> — when you leave the block it becomes a live link that follows renumbering. Or type <b>@</b> and pick. Hover a link to see an arrow to it.</p>' +
     '<h3>Inside text</h3>' + T([['*bold*  _italic_  __underline__', '<b>bold</b> <i>italic</i> <u>underline</u>'], ['==highlight==  =={g}green==', '<mark class="hl hl-yellow">highlight</mark> <mark class="hl hl-green">green</mark>'], ['??why??', '<span class="ask">why</span> question for teacher'], ['`code`', '<code>code</code>'], ['- item / 1. item', 'lists (Enter continues, Tab indents)']]) +
-    '<h3>Keys</h3>' + T([[M + 'Z / ' + M + '⇧Z', 'undo / redo (text inside a block, or whole-block changes outside)'], [M + 'F', 'find & replace (' + M + 'G / ' + M + '⇧G next / previous)'], ['? · ' + M + '/', 'this help'], [M + 'A', 'select all blocks (press twice inside a block)'], ['Shift-click / ' + M + 'click', 'select several blocks'], ['⌫ · ' + M + 'C · ' + M + 'X · ' + M + 'V · ' + M + 'D', 'delete · copy · cut · paste · duplicate selected blocks'], [M + '↵', 'new block below'], [M + 'B / I / U', 'bold / italic / underline'], [M + '⇧H', 'highlight'], [M + '⇧K', 'mark (to-do, double-check, ask, try it, important, possible error)'], [M + '⇧M', 'comment'], [M + ';', 'symbols & stats shortcuts'], ['⌥↑ / ⌥↓', 'move block(s)'], ['Right-click a block', 'block menu']].map(r => [r[0], esc(r[1])])) +
+    '<h3>Keys</h3>' + T([[M + 'Z / ' + M + '⇧Z', 'undo / redo (text inside a block, or whole-block changes outside)'], [M + 'F', 'find & replace (' + M + 'G / ' + M + '⇧G next / previous)'], [M + '/', 'in code: comment / uncomment the line or the selected lines (also on selected code blocks); elsewhere this help'], ['? · ' + M + '/', 'this help'], [M + 'A', 'select all blocks (press twice inside a block)'], ['Shift-click / ' + M + 'click', 'select several blocks'], ['⌫ · ' + M + 'C · ' + M + 'X · ' + M + 'V · ' + M + 'D', 'delete · copy · cut · paste · duplicate selected blocks'], [M + '↵', 'new block below'], [M + 'B / I / U', 'bold / italic / underline'], [M + '⇧H', 'highlight'], [M + '⇧K', 'mark (to-do, double-check, ask, try it, important, possible error)'], [M + '⇧M', 'comment'], [M + ';', 'symbols & stats shortcuts'], ['⌥↑ / ⌥↓', 'move block(s)'], ['Right-click a block', 'block menu']].map(r => [r[0], esc(r[1])])) +
     '<h3>Reviewing</h3><p><b>Asides</b> keep what you add while reviewing (whiteboard photos, extra steps) separate: turn on <b>Aside</b> in the toolbar, then add blocks; they’re labeled with the date. Or highlight the part of your notes it’s about and choose <b>📷 Add whiteboard photo</b> (✦ Claude menu, the block ⋯ menu or the selection bar): Claude writes an aside with only what the board adds, next to the photo. <b>All</b> shows your notes with asides; <b>Main</b> hides the asides so you see just the lecture; <b>Merge</b> moves an aside into your notes. Photos of the board can also be <b>✦ Transcribed</b> into typed notes or <b>✦ Redrawn</b> as an editable diagram. <b>Review</b> turns definitions, theorems and ✎/★ blocks into flashcards. <b>✦ Claude</b> explains, gives intuition, builds interactive demos, checks proofs, cleans up rough notes (your raw copy is saved in Version history), and reads your handwriting or photos.</p>' +
     '<h3>Handwritten notes</h3><p><b>✎ Handwritten</b> (left sidebar) makes a note of paper pages for your stylus — pen, highlighter, shapes and text, palm rejection, a new page appears as you reach the bottom. Point at a page number for <b>＋</b> (page after) and the <b>bin</b> (delete the page; undo brings it back); <b>⋯ → Delete pages…</b> removes a range. <b>⤓ Save as PDF</b> gives <b>📄 PDF printout</b> pages back at the PDF’s own page size. <b>✦ Convert to typed notes</b> creates a linked typed copy (math, boxes, your diagrams kept as drawings); the handwriting stays untouched.</p>' +
     '<h3>Readings & chat</h3><p><b>📖 Readings</b> keeps each course’s PDFs next to your notes — select text to quote it in, or to <b>highlight</b> it. In the reader’s toolbar, <b>✎ Pen</b> writes on the page, <b>▭ Box</b> lets you drag a box around any part (a formula, a figure) and either write a <b>comment</b> on it or <b>ask Claude</b> about it — Claude gets a picture of the box, so formulas drawn as images are readable, and the answer stays on the box and in the chat — and <b>⌫ Erase</b> removes a mark (' + M + 'Z undoes). <b>⛶ Full screen</b> fills the window with the reading and puts the Claude chat beside it (Esc to go back). Your marks are kept with the reading, for every note in that course. <b>Ask</b> is a chat with Claude that sees these notes, the block you’re on, your open reading page, and this course’s readings — it looks up the pages that match your question; name the slides, the book or a page (“p. 114”) to have it read more. Readings belong to a course, so the note needs that course set. Formulas that are pictures in a PDF don’t come through as text.</p>';
