@@ -9160,6 +9160,7 @@ blocksEl.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'a' && isTA(f) && f.selectionStart === 0 && f.selectionEnd === f.value.length) { e.preventDefault(); stopEdit(); setSel(state.order.slice(), state.order[0]); return; }
   if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveBlocks([id], e.key === 'ArrowUp' ? -1 : 1); return; }
   if (isTA(f) && b.type === 'code' && e.key === 'Tab') { e.preventDefault(); codeIndent(f, e.shiftKey); return; }
+  if (isTA(f) && b.type === 'code' && !mod && !e.altKey && !e.isComposing && codeKey(f, e)) { e.preventDefault(); return; }
   if (isTA(f) && e.key === 'Tab') { // Tab / Shift+Tab on a list line: one level in / out
     const s = f.value.lastIndexOf('\n', f.selectionStart - 1) + 1; const rest = f.value.slice(s);
     if (/^[ \u00a0\t]*([-•◦▪☐☑+]|\d+[.)])\s/.test(rest)) { e.preventDefault(); const c0 = f.selectionStart;
@@ -9290,6 +9291,53 @@ function codeIndent(f, out) {
   if (next === v.slice(ls, le)) return;
   f.setSelectionRange(ls, le); if (!document.execCommand('insertText', false, next)) { f.setRangeText(next, ls, le, 'end'); f.dispatchEvent(new Event('input', { bubbles: true })); }
   if (s0 === e0) { const c = Math.max(ls, s0 + first); f.setSelectionRange(c, c); } else f.setSelectionRange(s0 === ls ? ls : Math.max(ls, s0 + first), Math.max(ls, e0 + total));
+}
+// code block typing like a code editor (Nov 18, user): Enter keeps the line's indent (one level more after ( [ { or a colon,
+// one less after return / pass / break…); brackets and quotes close themselves; typing the closer steps over it;
+// a closer typed on an empty indented line moves back one level; Backspace between a pair removes both, and in leading spaces goes back to the last tab stop.
+// Every change goes in through typeText, so ⌘Z undoes it as one step.
+const CODE_PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`' };
+function codeKey(f, e) {
+  const v = f.value, s = f.selectionStart, en = f.selectionEnd, k = e.key;
+  const ls = v.lastIndexOf('\n', s - 1) + 1, before = v.slice(ls, s), next = v[en] || '', prev = v[s - 1] || '';
+  const ind = before.match(/^[ \t]*/)[0], unit = ind.indexOf('\t') >= 0 && ind.indexOf(' ') < 0 ? '\t' : '    ';
+  const sel = f.closest('.codeb') && f.closest('.codeb').querySelector('select[data-field="lang"]'); const lang = sel ? sel.value : 'python';
+  const put = (text, c0, c1) => { typeText(f, text); if (c0 != null) f.setSelectionRange(c0, c1 == null ? c0 : c1); };
+  const del = (a, b) => { f.setSelectionRange(a, b); let ok = false; try { ok = document.execCommand('delete'); } catch (x) {} if (!ok) { f.setRangeText('', a, b, 'start'); f.dispatchEvent(new Event('input', { bubbles: true })); } f.setSelectionRange(a, a); };
+  const closer = c => c === ')' || c === ']' || c === '}';
+  if (k === 'Enter' && !e.shiftKey) {
+    const t = before.replace(/\s+$/, ''), last = t.slice(-1);
+    const open = last === '(' || last === '[' || last === '{', colon = last === ':' && !/^\s*(#|\/\/)/.test(t);
+    let ni = ind;
+    if (open || colon) ni = ind + unit;
+    else if (lang === 'python' && /^\s*(return|pass|break|continue|raise)\b/.test(before) && s === en && !v.slice(s, v.indexOf('\n', s) < 0 ? v.length : v.indexOf('\n', s)).trim()) ni = ind.endsWith(unit) ? ind.slice(0, -unit.length) : ind;
+    if (open && s === en && next === CODE_PAIRS[last] && before.endsWith(last)) { put('\n' + ni + '\n' + ind, s + 1 + ni.length); return true; } // {|} → the caret on its own indented line, } below
+    if (s === en) f.setSelectionRange(s, s + (v.slice(s).match(/^[ \t]*/)[0].length)); // spaces after the caret go
+    put('\n' + ni); return true;
+  }
+  if (k === 'Backspace' && s === en && s > 0) {
+    if (CODE_PAIRS[prev] && CODE_PAIRS[prev] === next && (closer(next) || prev === next)) { del(s - 1, s + 1); return true; }
+    if (before.length && /^ +$/.test(before)) { const n = before.length % 4 || 4; del(s - Math.min(n, before.length), s); return true; }
+    return false;
+  }
+  if (k.length !== 1) return false;
+  if (closer(k)) {
+    if (s === en && next === k) { f.setSelectionRange(s + 1, s + 1); return true; } // step over the one already there
+    if (s === en && before.length && !before.trim() && ind.endsWith(unit)) { f.setSelectionRange(s - unit.length, s); put(k); return true; } // }, ] or ) on an empty line: one level back
+    return false;
+  }
+  if (!CODE_PAIRS[k]) return false;
+  const q = k === '"' || k === "'" || k === '`';
+  if (s !== en) { const inner = v.slice(s, en); put(k + inner + CODE_PAIRS[k], s + 1, s + 1 + inner.length); return true; } // selected words: wrapped, still selected
+  if (q && next === k) { f.setSelectionRange(s + 1, s + 1); return true; }
+  if (q && k !== '`' && lang === 'python' && before.endsWith(k + k) && !before.endsWith(k + k + k) && (!next || /\s/.test(next))) { put(k + k + k + k, s + 1); return true; } // """ docstring: closed with """
+  if (next && !/[\s)\]},;:]/.test(next)) return false; // in front of a word: just the one character
+  if (q) {
+    if (prev === '\\') return false;
+    if (/[\w]/.test(prev) && !(/^[fFrRbBuU]{1,2}$/.test((before.match(/\w+$/) || [''])[0]) && lang === 'python')) return false; // don't, it's: an apostrophe (Python f' r' b' still pair)
+    if (k === '`' && !/^(javascript|typescript|bash|go|markdown)$/.test(lang)) return false;
+  }
+  put(k + CODE_PAIRS[k], s + 1); return true;
 }
 function typeText(f, text) {
   if (RT.is(f)) { f.focus(); RT.insert(f, text); return; }
