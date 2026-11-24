@@ -16565,14 +16565,37 @@ const Panel = {
     const P = this._pendMarks || (this._pendMarks = new Map());
     try {
       const up = await Store.assets.upload(new Blob([bytes], { type: 'application/pdf' }), { type: 'application/pdf' });
-      const q = P.get(rd.id); if (q && q.bytes !== bytes) return; P.delete(rd.id); // (a newer copy is waiting: that one wins)
+      const q = P.get(rd.id); if (q && q.bytes !== bytes) { this.dropAsset(up.id); return; } P.delete(rd.id); // (a newer copy is waiting: that one wins, and this copy is never used)
+      const old = rd.ann;
       rd.ann = up.id; rd.annAt = now(); this.marksRef(rd, ck); if (n) toast('Your marks on “' + (rd.title || 'the PDF') + '” are saved');
+      if (old && old !== up.id) this.dropOldMarks(ck, old, up.id);
     } catch (e) {
       const q = P.get(rd.id); if (q && q.bytes !== bytes && n == null) return; // (superseded)
       P.set(rd.id, { rd, ck, bytes }); n = (n || 0) + 1;
       if (n === 1) toast('Couldn’t save your marks on the PDF — trying again…'); setSave('warn', 'Your marks on the PDF aren’t saved yet');
       clearTimeout(rd._rt); rd._rt = setTimeout(() => { const w = P.get(rd.id); if (w) this.uploadMarks(w.rd, w.ck, w.bytes, n); }, Math.min(60000, 2000 * 2 ** Math.min(n, 5)));
     }
+  },
+  // each save of your marks uploads a new copy of the PDF: once the course list on the server points at the new copy and
+  // nothing points at the old one, the old copy is deleted (Nov 24: 268 old copies had filled the notebook's file storage).
+  // If the save hasn't landed yet, it checks again a little later; when in doubt the old copy is kept, which is harmless.
+  async dropOldMarks(ck, oldId, newId, tries) {
+    if (Store.mode !== 'db' || !Store.assets || typeof Store.assets.delete !== 'function') return;
+    tries = tries || 0;
+    try {
+      await new Promise(r => setTimeout(r, 1500));
+      for (let i = 0; i < 20 && Store.pending['course:' + ck]; i++) await new Promise(r => setTimeout(r, 1000));
+      await (Store.chains['course:' + ck] || Promise.resolve());
+      const d = await Store.db.doc('courses/' + ck).get(); if (!d.exists) return;
+      const L = plainData(d).readings || [];
+      if (L.some(r => r && (r.ann === oldId || r.asset === oldId))) { if (tries < 3) setTimeout(() => this.dropOldMarks(ck, oldId, newId, tries + 1), 10000); return; } // still in use
+      if (!L.some(r => r && r.ann === newId)) { if (tries < 3) setTimeout(() => this.dropOldMarks(ck, oldId, newId, tries + 1), 10000); return; } // the new copy isn't recorded yet
+      await this.dropAsset(oldId);
+    } catch (e) {}
+  },
+  async dropAsset(id) {
+    if (Store.mode !== 'db' || !id || !Store.assets || typeof Store.assets.delete !== 'function') return;
+    try { await Store.assets.delete(id); } catch (e) {} // not allowed / already gone: nothing to do
   },
   // the reading's saved copy, in its own course's list (you may have switched course meanwhile)
   marksRef(rd, ck) {
