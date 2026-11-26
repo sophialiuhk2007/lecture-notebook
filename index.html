@@ -194,6 +194,7 @@ a.ref.broken{color:var(--k-warn)}
 /* code */
 .codeb{position:relative;background:var(--code-bg);border:1px solid var(--line-2);border-radius:7px;overflow:hidden}
 .codeb .lang{position:absolute;z-index:3;right:40px;top:6px;font:11px var(--f-ui);color:var(--muted);display:flex;gap:8px;align-items:center}
+.codeb pre mark.hl{color:inherit;padding:0;border-radius:2px}
 .codeb pre{margin:0;padding:10px 12px;overflow:auto;font:13px/1.55 var(--f-mono);color:var(--code-ink);tab-size:4}
 .hljs-keyword,.hljs-built_in,.hljs-selector-tag,.hljs-literal{color:var(--tok-k)}
 .hljs-string,.hljs-regexp,.hljs-addition{color:var(--tok-s)}
@@ -7351,7 +7352,7 @@ function viewHtml(b) {
       const cai = b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.ai; if (cai) h += '<div class="bb" style="border-top:1px dashed var(--line)"><b style="font:600 12px var(--f-ui);color:var(--accent)">✦ Claude</b> ' + claudeHtml(cai) + '</div>';
       return h + '</div>';
     }
-    case 'code': return '<div class="codeb"><div class="lang">' + esc(b.lang || 'text') + ' <button class="lnk muted" data-copycode="1">Copy</button></div><pre><code>' + (b.text ? codeHtml(b.text, b.lang) : '<span class="ph">Code…</span>') + '</code></pre></div>';
+    case 'code': return '<div class="codeb"><div class="lang">' + esc(b.lang || 'text') + ' <button class="lnk muted" data-copycode="1">Copy</button></div><pre><code>' + (b.text ? markCode(codeHtml(b.text, b.lang), b.text, b.hls) : '<span class="ph">Code…</span>') + '</code></pre></div>';
     case 'table': {
       const rows = rowsOf(b);
       if (!rows.some(r => r.some(c => c))) return '<span class="ph">Empty table — click to fill it in</span>';
@@ -7368,7 +7369,7 @@ function viewHtml(b) {
         '<figcaption><b>' + esc(n.label || 'Figure') + '.</b> ' + (ink.cap ? inlineHtml(ink.cap) : '') + '</figcaption></figure>';
     }
     case 'page': return '';
-    case 'widget': return '<div class="widget"><div class="wh">✦ Interactive · ' + esc((b.ask || '').slice(0, 80)) + '<span class="grow"></span><button class="lnk muted" data-wg="regen">Regenerate</button></div>' + (b.html ? '<iframe sandbox="allow-scripts" title="Interactive explanation" style="height:' + (b.h || 420) + 'px" data-wid="' + esc(b.id) + '"></iframe><div class="wsize" data-wsize="' + esc(b.id) + '" title="Drag to resize · double-click to fit the content again"><span></span></div>' : '<div class="imgph">Building…</div>') + '</div>';
+    case 'widget': return '<div class="widget"><div class="wh">' + (b.vk === 'deckanim' ? '◇ Animated visual · ' : b.vk ? '◇ Visual · ' : '✦ Interactive · ') + esc((b.ask || '').slice(0, 80)) + '<span class="grow"></span>' + (b.vk ? '' : '<button class="lnk muted" data-wg="regen">Regenerate</button>') + '</div>' + (b.html ? '<iframe sandbox="allow-scripts" title="Interactive explanation" style="height:' + (b.h || 420) + 'px" data-wid="' + esc(b.id) + '"></iframe><div class="wsize" data-wsize="' + esc(b.id) + '" title="Drag to resize · double-click to fit the content again"><span></span></div>' : b.vk ? '' : '<div class="imgph">Building…</div>') + '</div>';
     case 'divider': return '<hr class="div">';
     default: return b.text ? textHtml(b.text) : '<span class="ph">&#8203;</span>';
   }
@@ -7383,7 +7384,7 @@ function marksHtml(b) {
 }
 function sigOf(b) {
   const refs = refsIn(b).map(r => (state.nums[r] || {}).label).join('|');
-  return JSON.stringify([b.type, b.kind, b.text, b.title, b.lang, b.img, b.rows, b.ink && b.ink.strokes && b.ink.strokes.length, b.ink && b.ink.shapes && JSON.stringify(b.ink.shapes), b.ink && b.ink.h, b.ink && b.ink.bg, b.ink && b.ink.cap, b.html && b.html.length, b.marks, (state.nums[b.id] || {}).label, refs, (state.backlinks[b.id] || []).map(x => (state.nums[x] || {}).label).join('|')]);
+  return JSON.stringify([b.type, b.kind, b.text, b.title, b.lang, b.hls, b.img, b.rows, b.ink && b.ink.strokes && b.ink.strokes.length, b.ink && b.ink.shapes && JSON.stringify(b.ink.shapes), b.ink && b.ink.h, b.ink && b.ink.bg, b.ink && b.ink.cap, b.html && b.html.length, b.marks, (state.nums[b.id] || {}).label, refs, (state.backlinks[b.id] || []).map(x => (state.nums[x] || {}).label).join('|')]);
 }
 function blockEl(b) {
   let el = $('b-' + b.id);
@@ -7421,6 +7422,7 @@ function renderBlock(b) {
 function afterView(el, b) {
   if (b.type === 'ink') { const bx = el.querySelector('.drawbox'); if (bx) Ink.paint(bx, Ink.data(b)); }
   if (b.type === 'widget' && b.html) { const f = el.querySelector('iframe'); if (f) f.srcdoc = widgetDoc(b.html, b.id); VLB.mount(el, b); }
+  else if (b.type === 'widget' && b.vk) VLB.mount(el, b);
 }
 const NBSTATS = { renderAll: 0 };
 function renderAll() {
@@ -7484,7 +7486,7 @@ function editorHtml(b) {
     }
     case 'code': {
       const langs = CODE_LANGS.includes(b.lang || 'python') ? CODE_LANGS : CODE_LANGS.concat([b.lang]);
-      return '<div class="ed ip"><div class="codeb"><div class="lang"><select data-field="lang" aria-label="Language">' + langs.map(l => '<option' + ((b.lang || 'python') === l ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' + '<div class="codeed"><pre class="codehl" aria-hidden="true"><code>' + codeHtml(b.text || '', b.lang || 'python') + '\n</code></pre>' + ta('# code', 'ip-text ip-code') + '</div>' + '</div></div>';
+      return '<div class="ed ip"><div class="codeb"><div class="lang"><select data-field="lang" aria-label="Language">' + langs.map(l => '<option' + ((b.lang || 'python') === l ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' + '<div class="codeed"><pre class="codehl" aria-hidden="true"><code>' + markCode(codeHtml(b.text || '', b.lang || 'python'), b.text || '', b.hls) + '\n</code></pre>' + ta('# code', 'ip-text ip-code') + '</div>' + '</div></div>';
     }
     case 'table': {
       const rows = rowsOf(b); const nc = Math.max(...rows.map(r => r.length));
@@ -9147,7 +9149,7 @@ blocksEl.addEventListener('click', e => {
   const im = e.target.closest('[data-img]');
   if (im) { const k = im.dataset.img; if (k === 'pick') { state.imgTarget = id; $('fileIn').click(); } else if (k === 'crop') openCrop(id); else if (k === 'ocr') photoAI(id, 'transcribe'); else if (k === 'diagram') photoAI(id, 'diagram'); else if (k === 'w') { change('resize image', [id], () => { b.img.w = +im.dataset.w; Store.saveBlock(state.docId, b, 0); }); blk.querySelector('.slot').innerHTML = ''; renderBlock(b); } return; }
   const tb = e.target.closest('[data-tb]'); if (tb) { tableAction(b, tb); return; }
-  const wg = e.target.closest('[data-wg]'); if (wg) { if (wg.dataset.wg === 'regen') buildWidget(id); else if (wg.dataset.wg === 'h') { b.h = +wg.dataset.h; Store.saveBlock(state.docId, b, 0); blk.querySelector('.slot').innerHTML = ''; renderBlock(b); } return; }
+  const wg = e.target.closest('[data-wg]'); if (wg) { if (wg.dataset.wg === 'regen') { if (b.vk) VLB.start(id); else buildWidget(id); } else if (wg.dataset.wg === 'h') { b.h = +wg.dataset.h; Store.saveBlock(state.docId, b, 0); blk.querySelector('.slot').innerHTML = ''; renderBlock(b); } return; }
   if (e.target.closest('.drawbox') && e.target.closest('.ed')) return;
   if (e.target.closest('.ed') || e.target.closest('.ai') || e.target.closest('.cmt') || e.target.closest('.tools') || e.target.closest('.xfbar,.xfolds,.vlslot')) return;
   if (e.shiftKey || e.metaKey || e.ctrlKey) { if (state.editing) stopEdit(); selectClick(id, e); return; }
@@ -9388,7 +9390,8 @@ document.addEventListener('keydown', e => {
 // The change goes in with the browser's own insertText, so ⌘Z undoes it as one step.
 // code colours while you type (Nov 11, user): the same highlight.js colouring as when reading, drawn under a see-through textarea
 function codeHl(t) { const pre = t.previousElementSibling; if (!pre || !pre.classList.contains('codehl')) return; const sel = t.closest('.codeb') && t.closest('.codeb').querySelector('select[data-field="lang"]');
-  pre.firstChild.innerHTML = codeHtml(t.value, sel ? sel.value : 'python') + '\n'; }
+  const bk = t.closest('.blk'), cb = bk && state.blocks.get(bk.dataset.id);
+  pre.firstChild.innerHTML = markCode(codeHtml(t.value, sel ? sel.value : 'python'), t.value, cb && cb.hls) + '\n'; }
 document.addEventListener('input', e => { if (e.target.matches && e.target.matches('textarea.ip-code')) codeHl(e.target); }, true);
 document.addEventListener('change', e => { if (e.target.matches && e.target.matches('select[data-field="lang"]')) { const c = e.target.closest('.codeb'); const t = c && c.querySelector('textarea.ip-code'); if (t) codeHl(t); } }, true);
 function codeIndent(f, out) {
@@ -9934,16 +9937,31 @@ function format(kind) {
   if (!f || f.tagName === 'SELECT') {
     const sel = window.getSelection(); const sb = selBlock(sel); const blk = sb && sb.blk;
     const many = kind !== 'ref' && sel && !sel.isCollapsed ? selBlocks(sel) : [];
-    if (many.length > 1) { // formatting a selection that spans several blocks: apply it in each
-      const jobs = many.map(x => ({ b: state.blocks.get(x.id), sp: null, x })).filter(j => j.b); jobs.forEach(j => { j.sp = srcSpanOf(j.b, j.x.body, j.x.range); });
-      const ok = jobs.filter(j => j.sp && j.sp.e > j.sp.s);
-      if (ok.length) { const w = wrapFor(kind); change('format', ok.map(j => j.b.id), () => { for (const { b, sp } of ok) { let mid = b.text.slice(sp.s, sp.e); if (kind === 'hl' && sp.hl.length) mid = mid.replace(/==(\{[a-z]+\})?/g, ''); b.text = b.text.slice(0, sp.s) + scriptWrap(kind, w, mid) + b.text.slice(sp.e); Store.saveBlock(state.docId, b, 0); } }); sel.removeAllRanges(); renderAll(); return; }
+    const isCode = x => { const b = state.blocks.get(x.id); return !!(b && b.type === 'code'); };
+    if (many.length > 1 || (many.length === 1 && isCode(many[0]))) { // a selection over several blocks (or in a code block): apply it in each
+      const jobs = many.map(x => ({ b: state.blocks.get(x.id), x })).filter(j => j.b);
+      // code blocks keep their highlights beside the code (b.hls), never as marks typed into it (Nov 26, user: "highlighting ... is buggy ... when involving code blocks")
+      const code = kind === 'hl' ? jobs.filter(j => j.b.type === 'code').map(j => ({ b: j.b, spans: codeSpans(j.x.blk, j.x.range) })).filter(j => j.spans.length) : [];
+      const tx = jobs.filter(j => j.b.type !== 'code'); tx.forEach(j => { j.sp = srcSpanOf(j.b, j.x.body, j.x.range); });
+      const ok = tx.filter(j => j.sp && j.sp.e > j.sp.s);
+      if (ok.length || code.length) {
+        const w = wrapFor(kind), c = state.hlColor;
+        ok.forEach(j => { const mid = j.b.text.slice(j.sp.s, j.sp.e); j.mid = mid; j.bare = kind === 'hl' ? mid.replace(/==(\{[a-z]+\})?/g, '') : mid; j.out = wrapLines(kind, w, j.bare); });
+        // the same highlight again over everything selected → it comes off; otherwise all of it gets the highlight
+        const off = kind === 'hl' && ok.every(j => j.out === j.mid) && code.every(j => codeCovered(j.b, j.spans, c));
+        change('format', ok.concat(code).map(j => j.b.id), () => {
+          for (const j of ok) { const out = off ? j.bare : j.out; if (out !== j.mid) { j.b.text = j.b.text.slice(0, j.sp.s) + out + j.b.text.slice(j.sp.e); Store.saveBlock(state.docId, j.b, 0); } }
+          for (const j of code) { setCodeHl(j.b, j.spans, c, !off); Store.saveBlock(state.docId, j.b, 0); }
+        }); sel.removeAllRanges(); renderAll(); return;
+      }
+      if (jobs.some(j => j.b.type === 'code')) { toast(kind === 'hl' ? 'Select some code to highlight' : 'Code keeps its own look — only highlighting works on code'); return; }
     }
     if (blk && !sel.isCollapsed) {
       const b = state.blocks.get(blk.dataset.id);
+      if (b && b.type === 'code' && kind !== 'ref') { toast('Code keeps its own look — only highlighting works on code'); return; } // never type marks into code
       const sp = kind !== 'ref' && b && srcSpanOf(b, sb.body, sb.range);
       if (sp && sp.e > sp.s) {
-        const w = wrapFor(kind); let mid = b.text.slice(sp.s, sp.e), out = scriptWrap(kind, w, mid);
+        const w = wrapFor(kind); let mid = b.text.slice(sp.s, sp.e), out = wrapLines(kind, w, mid);
         if (kind === 'sup' || kind === 'sub') { // already a superscript / subscript → ⌘. again takes it back to normal text (Google Docs)
           const c = kind === 'sup' ? '^' : '~', pre = b.text.slice(0, sp.s), post = b.text.slice(sp.e);
           const m = (pre.endsWith(c + '{') && post.startsWith('}' + c)) ? 2 : (pre.endsWith(c) && post.startsWith(c) && pre.slice(-2, -1) !== c) ? 1 : 0;
@@ -9952,16 +9970,22 @@ function format(kind) {
         if (kind === 'hl' && sp.hl.length) {
           const bare = mid.replace(/==(\{[a-z]+\})?/g, '');
           // the same highlight again → remove it; otherwise recolour / merge into one highlight
-          out = (sp.hl.length === 1 && sp.hl[0][0] === sp.s && sp.hl[0][3] === sp.e && sp.hl[0][4] === state.hlColor) ? bare : w[0] + bare + w[1];
+          const again = wrapLines(kind, w, bare); out = again === mid ? bare : again;
         }
         change('format', [b.id], () => { b.text = b.text.slice(0, sp.s) + out + b.text.slice(sp.e); Store.saveBlock(state.docId, b, 0); }); sel.removeAllRanges(); renderAll(); return;
       }
       const txt = sel.toString().trim();
       const k = (b.text || '').indexOf(txt);
-      if (k >= 0 && txt && kind !== 'ref') { const w = wrapFor(kind); change('format', [b.id], () => { b.text = b.text.slice(0, k) + w[0] + txt + w[1] + b.text.slice(k + txt.length); Store.saveBlock(state.docId, b, 0); }); sel.removeAllRanges(); renderAll(); return; }
+      if (k >= 0 && txt && kind !== 'ref') { const w = wrapFor(kind); change('format', [b.id], () => { b.text = b.text.slice(0, k) + wrapLines(kind, w, txt) + b.text.slice(k + txt.length); Store.saveBlock(state.docId, b, 0); }); sel.removeAllRanges(); renderAll(); return; }
       toast('Click into the block, select the words, then format'); return;
     }
     toast('Click into a block first'); return;
+  }
+  if (kind === 'hl' && f.classList && f.classList.contains('ip-code')) {
+    const b = state.blocks.get(state.editing); if (!b) return;
+    const spans = codeLineSpans(f.value, f.selectionStart, f.selectionEnd); if (!spans.length) { toast('Select some code to highlight'); return; }
+    const c = state.hlColor, tmp = { text: f.value, hls: b.hls }; setCodeHl(tmp, spans, c, !codeCovered(tmp, spans, c));
+    change('highlight', [b.id], () => { if (tmp.hls) b.hls = tmp.hls; else delete b.hls; Store.saveBlock(state.docId, b, 0); }); codeHl(f); return;
   }
   if (RT.is(f) && kind !== 'ref') { RT.format(f, kind); return; }
   if (kind === 'ref') { typeText(f, (f.selectionStart > 0 && !/\s/.test(f.value[f.selectionStart - 1]) ? ' ' : '') + '@'); autoComplete(f); return; }
@@ -9987,7 +10011,7 @@ function applyStyle(o) {
   jobs.forEach(j => { j.sp = srcSpanOf(j.b, j.x.body, j.x.range); }); const ok = jobs.filter(j => j.sp && j.sp.e > j.sp.s);
   if (!ok.length) { toast('Select some words first (or click into a block and select them)'); return; }
   const strip = (t) => { const opens = (t.match(/%%\{[^}]*\}/g) || []).length, closes = (t.replace(/%%\{[^}]*\}/g, '').match(/%%/g) || []).length; return opens === closes ? t.replace(/%%\{[^}]*\}|%%/g, '') : t; };
-  change('text style', ok.map(j => j.b.id), () => { for (const { b, sp } of ok) { const mid = b.text.slice(sp.s, sp.e); b.text = b.text.slice(0, sp.s) + (o.clear || !spec ? strip(mid) : '%%{' + spec + '}' + mid + '%%') + b.text.slice(sp.e); Store.saveBlock(state.docId, b, 0); } });
+  change('text style', ok.map(j => j.b.id), () => { for (const { b, sp } of ok) { const mid = b.text.slice(sp.s, sp.e); b.text = b.text.slice(0, sp.s) + (o.clear || !spec ? strip(mid) : wrapLines('sty', ['%%{' + spec + '}', '%%'], mid)) + b.text.slice(sp.e); Store.saveBlock(state.docId, b, 0); } });
   sel.removeAllRanges(); renderAll();
 }
 // words selected in the notes while just reading (no block open): Backspace / Delete deletes them (Nov 10, user: "when I highlight I
@@ -10002,6 +10026,83 @@ function deleteSelText(sel) {
 }
 // ^x^ for a plain superscript, ^{a b}^ when it has spaces (or ~ ^ $) in it
 function scriptWrap(kind, w, mid) { if ((kind === 'sup' || kind === 'sub') && !/[\s~^${}]/.test(mid)) { const c = kind === 'sup' ? '^' : '~'; return c + mid + c; } return w[0] + mid + w[1]; }
+// formatting over several lines (bullets, numbered lines, line breaks): every line gets its own pair of marks, after its bullet or number,
+// because a mark can't run from one line into the next (Nov 26, user: "highlighting across bullet point is buggy")
+const LINE_MK = /^[ \t ]*(?:(?:[-*+•◦▪☐☑]|\d+[.)])[ \t ]+)?/;
+function wrapLines(kind, w, mid) {
+  if (mid.indexOf('\n') < 0) return scriptWrap(kind, w, mid);
+  return mid.split('\n').map((l, i) => {
+    const lead = (l.match(i ? LINE_MK : /^[ \t ]*/) || [''])[0], tail = (l.slice(lead.length).match(/[ \t ]*$/) || [''])[0];
+    const body = l.slice(lead.length, l.length - tail.length);
+    if (!body || /^(```|\$\$)/.test(body)) return l;
+    return lead + scriptWrap(kind, w, body) + tail;
+  }).join('\n');
+}
+// ---- highlights in code blocks: kept beside the code as {q: the highlighted text, at: where it was, c: colour}, found again by text,
+// so they follow the code when lines are added above them
+function codeMarks(t, hls) {
+  t = String(t || ''); const out = [];
+  for (const h of hls || []) {
+    if (!h || !h.q) continue; let best = -1;
+    for (let k = t.indexOf(h.q); k >= 0; k = t.indexOf(h.q, k + 1)) if (best < 0 || Math.abs(k - (h.at || 0)) < Math.abs(best - (h.at || 0))) best = k;
+    if (best >= 0) out.push([best, best + h.q.length, /^[a-z]+$/.test(h.c || '') ? h.c : 'yellow']);
+  }
+  out.sort((a, b) => a[0] - b[0]); const M = [];
+  for (const m of out) { const p = M[M.length - 1]; if (p && m[0] < p[1]) { if (m[1] > p[1]) M.push([p[1], m[1], m[2]]); } else M.push(m); } // never overlapping
+  return M;
+}
+// one span per line, without the indent or trailing spaces (like a code editor's highlight)
+function codeLineSpans(t, s, e) {
+  t = String(t || ''); const out = []; let i = Math.max(0, s); e = Math.min(t.length, e);
+  while (i < e) { let j = t.indexOf('\n', i); if (j < 0 || j > e) j = e; let a = i, z = j; while (a < z && /\s/.test(t[a])) a++; while (z > a && /\s/.test(t[z - 1])) z--; if (z > a) out.push([a, z]); i = j + 1; }
+  return out;
+}
+// the selected part of a code block in the reading view, as character spans of its code
+function codeSpans(blk, range) {
+  const b = state.blocks.get(blk.dataset.id); const pre = blk.querySelector('.slot .view .codeb pre'); if (!b || !pre || !b.text) return [];
+  const pr = document.createRange(); pr.selectNodeContents(pre);
+  if (range.compareBoundaryPoints(Range.END_TO_START, pr) >= 0 || range.compareBoundaryPoints(Range.START_TO_END, pr) <= 0) return [];
+  const r = range.cloneRange();
+  if (r.compareBoundaryPoints(Range.START_TO_START, pr) < 0) r.setStart(pr.startContainer, pr.startOffset);
+  if (r.compareBoundaryPoints(Range.END_TO_END, pr) > 0) r.setEnd(pr.endContainer, pr.endOffset);
+  const off = (n, o) => { const x = document.createRange(); x.setStart(pre, 0); x.setEnd(n, o); return x.toString().length; };
+  return codeLineSpans(b.text, off(r.startContainer, r.startOffset), off(r.endContainer, r.endOffset));
+}
+function codeCovered(b, spans, c) {
+  const R = codeMarks(b.text, b.hls).filter(m => m[2] === c);
+  return spans.every(([s, e]) => { let p = s; for (const m of R) if (m[0] <= p && m[1] > p) p = m[1]; return p >= e; });
+}
+// add (on) or take off the highlight over these spans; other highlights there are cut back
+function setCodeHl(b, spans, c, on) {
+  const t = String(b.text || ''); let R = codeMarks(t, b.hls);
+  for (const [s, e] of spans) {
+    const N = []; for (const m of R) { if (m[1] <= s || m[0] >= e) { N.push(m); continue; } if (m[0] < s) N.push([m[0], s, m[2]]); if (m[1] > e) N.push([e, m[1], m[2]]); }
+    R = N; if (on) R.push([s, e, c]);
+  }
+  R.sort((a, b) => a[0] - b[0]); const M = [];
+  for (const m of R) { const p = M[M.length - 1]; if (p && p[2] === m[2] && m[0] <= p[1]) p[1] = Math.max(p[1], m[1]); else M.push(m.slice()); }
+  const hls = M.filter(m => t.slice(m[0], m[1]).trim()).map(([s, e, col]) => ({ q: t.slice(s, e), at: s, c: col }));
+  if (hls.length) b.hls = hls; else delete b.hls;
+}
+// highlight.js's coloured code with the block's highlights drawn in as <mark>s
+function markCode(html, t, hls) {
+  const R = codeMarks(t, hls); if (!R.length) return html;
+  const d = document.createElement('div'); d.innerHTML = html;
+  const tn = []; const wk = document.createTreeWalker(d, NodeFilter.SHOW_TEXT); let n, p = 0;
+  while ((n = wk.nextNode())) { tn.push([n, p]); p += n.data.length; }
+  for (const [node, at] of tn) {
+    const L = node.data.length, segs = R.filter(m => m[0] < at + L && m[1] > at); if (!segs.length) continue;
+    const f = document.createDocumentFragment(); let q = 0;
+    for (const [s, e, c] of segs) {
+      const a = Math.max(0, s - at), z = Math.min(L, e - at);
+      if (a > q) f.appendChild(document.createTextNode(node.data.slice(q, a)));
+      const m = document.createElement('mark'); m.className = 'hl hl-' + c; m.textContent = node.data.slice(a, z); f.appendChild(m); q = z;
+    }
+    if (q < L) f.appendChild(document.createTextNode(node.data.slice(q)));
+    node.parentNode.replaceChild(f, node);
+  }
+  return d.innerHTML;
+}
 function wrapFor(kind) {
   const c = state.hlColor;
   return { sup: ['^{', '}^'], sub: ['~{', '}~'], bold: ['*', '*'], italic: ['_', '_'], underline: ['__', '__'], hl: [c === 'yellow' ? '==' : '=={' + c + '}', '=='], math: ['$', '$'], code: ['`', '`'], ask: ['??', '??'] }[kind] || ['', ''];
@@ -10078,6 +10179,8 @@ function claudeItems(id, ids) {
     items.push({ html: '✦ Explain this ' + (sq ? 'whole block' : '') + '<small>where it comes from, why it holds</small>', fn: () => aiPanel(id, 'explain') });
     items.push({ html: '✦ Give me the intuition<small>what it is doing, in one line</small>', fn: () => aiPanel(id, 'intuition') });
     items.push({ html: '✦ Make it interactive<small>sliders, simulation</small>', fn: () => askWidget(id, true) });
+    items.push({ html: '✦ Create a visual<small>' + (sq ? 'of the selected text, ' : '') + 'like your slides</small>', fn: () => askVisual([id], false, sq) });
+    items.push({ html: '✦ Create an animated visual<small>built up step by step</small>', fn: () => askVisual([id], true, sq) });
     if (isProofBlock(b)) items.push({ html: '✦ Outline this proof<small>strategy and key steps, before the proof</small>', fn: () => makeOutline([id]) });
     if (isProofBlock(b)) items.push({ html: '✦ Check this proof', fn: () => aiPanel(id, 'check') });
     if (b && b.type === 'box' && RECALL.has(b.kind)) items.push({ html: '✦ Quiz me on this', fn: () => aiPanel(id, 'quiz') });
@@ -10085,6 +10188,7 @@ function claudeItems(id, ids) {
     if (b && b.type !== 'image') items.push({ html: '📷 Add a whiteboard photo<small>Claude writes an aside with what it adds</small>', fn: () => photoAside() });
   }
   if (multi) items.push({ html: '✦ Outline these blocks<small>main ideas and how they connect</small>', fn: () => makeOutline(ids) });
+  if (multi) items.push({ html: '✦ Create a visual of these blocks<small>like your slides</small>', fn: () => askVisual(ids, false) }, { html: '✦ Create an animated visual of these<small>built up step by step</small>', fn: () => askVisual(ids, true) });
   items.push({ html: '✦ Clean up ' + (multi ? 'these blocks' : 'this block') + '<small>keeps a raw copy</small>', fn: () => cleanUp(multi ? ids : [id]) });
   return items;
 }
@@ -10097,6 +10201,8 @@ function openClaudeMenu(anchor) {
   items.push({ html: '✦ Make outline<small>how one idea leads to the next — added at the top</small>', fn: () => makeOutline() });
   if (Spine.available(state.docId)) items.push({ html: '✦ ' + (Spine.data ? 'Rewrite' : 'Write') + ' the spine<small>the core ideas in plain sentences, math folded</small>', fn: () => Spine.make(state.docId) });
   items.push({ html: '✦ Write a section…<small>from your request + the reading you have open</small>', fn: () => writeSection() });
+  items.push({ html: '✦ Create a visual…<small>of any idea here, like your slides</small>', fn: () => askVisual([], false) });
+  items.push({ html: '✦ Create an animated visual…<small>built up step by step</small>', fn: () => askVisual([], true) });
   items.push({ html: '✦ Summarize this lecture<small>adds a Summary box</small>', fn: summarizeDoc });
   items.push({ html: '✦ Ask about these notes…<small>chat</small>', fn: () => Panel.open('chat') });
   items.push({ html: 'Version history<small>restore raw copies</small>', fn: openVersions });
@@ -12258,14 +12364,55 @@ const RT = {
     RT.fire(el, 'insertReplacementText'); RT.push(el);
     if (open || !tex) RT.openAtom(atom, { at: 'start', cmd: /placeholder/.test(tex || '') ? 'moveToNextPlaceholder' : null });
   },
+  // the selection cut at line ends: one range per line it touches, each without the line's bullet or number, so a mark never holds a line break
+  // (Nov 26, user: "highlighting across bullet point is buggy" — one <mark> used to swallow whole bullet lines and split a bullet in two)
+  lineRanges(el, r) {
+    const groups = []; let cur = null, brk = 0;
+    const lineOf = n => { let x = n.nodeType === 1 ? n : n.parentElement; while (x && x !== el && !/^(DIV|P|LI|H[1-6])$/.test(x.tagName)) x = x.parentElement; return x || el; };
+    const wk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: n => n.nodeType === 1
+      ? (n.tagName === 'BR' || n.classList.contains('matom') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)
+      : (n.parentElement && n.parentElement.closest('.matom') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    let n;
+    while ((n = wk.nextNode())) {
+      if (n.nodeType === 1 && n.tagName === 'BR') { brk++; cur = null; continue; }
+      if (!r.intersectsNode(n)) continue;
+      const ln = lineOf(n); if (!cur || cur.ln !== ln || cur.brk !== brk) { cur = { ln, brk, first: n, last: n }; groups.push(cur); } else cur.last = n;
+    }
+    const MK = /^[ \u00a0]*(?:[-•◦▪☐☑]|\+|\d+[.)])\s+/;
+    return groups.map(g => {
+      const x = document.createRange();
+      if (g.first.nodeType === 3) x.setStart(g.first, 0); else x.setStartBefore(g.first);
+      if (g.last.nodeType === 3) x.setEnd(g.last, g.last.data.length); else x.setEndAfter(g.last);
+      if (x.compareBoundaryPoints(Range.START_TO_START, r) < 0) x.setStart(r.startContainer, r.startOffset);
+      if (x.compareBoundaryPoints(Range.END_TO_END, r) > 0) x.setEnd(r.endContainer, r.endOffset);
+      if (g.ln.classList && g.ln.classList.contains('rtl')) { // leave the bullet / number out
+        const t0 = document.createTreeWalker(g.ln, NodeFilter.SHOW_TEXT).nextNode(); const m = t0 && t0.data.match(MK);
+        if (m) { const mp = document.createRange(); mp.setStart(t0, m[0].length); if (x.compareBoundaryPoints(Range.START_TO_START, mp) < 0 && x.comparePoint(t0, m[0].length) <= 0) x.setStart(t0, m[0].length); }
+      }
+      return x;
+    }).filter(x => !x.collapsed && x.toString().replace(/[\s\u200b\uFEFF]/g, ''));
+  },
   wrapSel(el, make, matchSel) {
     const s = getSelection(); if (!s.rangeCount) return; const r = s.getRangeAt(0); if (!el.contains(r.commonAncestorContainer)) return;
     RT.push(el);
-    const anc = (r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement).closest(matchSel);
-    if (anc && el.contains(anc)) { const p = anc.parentNode; while (anc.firstChild) p.insertBefore(anc.firstChild, anc); anc.remove(); RT.fire(el); return; }
-    const w = make();
-    if (r.collapsed) { w.textContent = ZW; r.insertNode(w); const r2 = document.createRange(); r2.setStart(w.firstChild, 1); r2.collapse(true); s.removeAllRanges(); s.addRange(r2); }
-    else { w.appendChild(r.extractContents()); r.insertNode(w); const r2 = document.createRange(); r2.setStartAfter(w); r2.collapse(true); s.removeAllRanges(); s.addRange(r2); }
+    const ancOf = (x) => { const c = x.commonAncestorContainer; const a = (c.nodeType === 1 ? c : c.parentElement).closest(matchSel); return a && el.contains(a) ? a : null; };
+    const unwrap = (a) => { const p = a.parentNode; while (a.firstChild) p.insertBefore(a.firstChild, a); a.remove(); };
+    const anc = ancOf(r);
+    if (anc) { unwrap(anc); RT.fire(el); return; }
+    if (r.collapsed) { const w = make(); w.textContent = ZW; r.insertNode(w); const r2 = document.createRange(); r2.setStart(w.firstChild, 1); r2.collapse(true); s.removeAllRanges(); s.addRange(r2); RT.fire(el); RT.push(el); return; }
+    const parts = RT.lineRanges(el, r);
+    // every word selected is already marked: take those marks off (as in the reading view)
+    const markedIn = x => { const ms = new Set(); const wk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
+      while ((n = wk.nextNode())) { if (!x.intersectsNode(n)) continue; let t = n.data; if (n === x.endContainer) t = t.slice(0, x.endOffset); if (n === x.startContainer) t = t.slice(x.startOffset);
+        if (!t.replace(/[\s\u200b\uFEFF]/g, '')) continue; const a = n.parentElement && n.parentElement.closest(matchSel); if (!a || !el.contains(a)) return null; ms.add(a); }
+      return ms.size ? ms : null; };
+    const sets = parts.map(markedIn);
+    if (parts.length && sets.every(Boolean)) { for (const m of sets) for (const a of m) if (a.isConnected) unwrap(a); RT.fire(el); RT.push(el); return; }
+    const list = parts.length ? parts : [r]; let last = null;
+    for (let i = list.length - 1; i >= 0; i--) { // last line first, so the earlier ranges stay put
+      const x = list[i], w = make(); const frag = x.extractContents(); frag.querySelectorAll(matchSel).forEach(unwrap); w.appendChild(frag); x.insertNode(w); if (!last) last = w;
+    }
+    const r2 = document.createRange(); r2.setStartAfter(last); r2.collapse(true); s.removeAllRanges(); s.addRange(r2);
     RT.fire(el); RT.push(el);
   },
   // colour / size for the selected words (selection stays, so you can pick a size after a colour)
@@ -12280,7 +12427,11 @@ const RT = {
     if (anc && el.contains(anc) && (r.collapsed || txt(r.toString()) === txt(anc.textContent))) { set(anc); RT.fire(el); RT.push(el); return; }
     const w = document.createElement('span'); w.className = 'sty';
     if (r.collapsed) { w.textContent = ZW; r.insertNode(w); set(w); const r2 = document.createRange(); r2.setStart(w.firstChild, 1); r2.collapse(true); s.removeAllRanges(); s.addRange(r2); }
-    else { w.appendChild(r.extractContents()); for (const inner of w.querySelectorAll('span.sty')) { if (o.c !== undefined) delete inner.dataset.c; if (o.s !== undefined) delete inner.dataset.s; set(inner); } r.insertNode(w); set(w); const r2 = document.createRange(); r2.selectNodeContents(w); s.removeAllRanges(); s.addRange(r2); }
+    else { // one span per line, like highlights
+      const parts = RT.lineRanges(el, r), list = parts.length ? parts : [r]; const made = [];
+      for (let i = list.length - 1; i >= 0; i--) { const x = list[i]; const ww = i === list.length - 1 ? w : Object.assign(document.createElement('span'), { className: 'sty' });
+        ww.appendChild(x.extractContents()); for (const inner of ww.querySelectorAll('span.sty')) { if (o.c !== undefined) delete inner.dataset.c; if (o.s !== undefined) delete inner.dataset.s; set(inner); } x.insertNode(ww); if (set(ww)) made.unshift(ww); }
+      if (made.length) { const r2 = document.createRange(); r2.setStartBefore(made[0]); r2.setEndAfter(made[made.length - 1]); s.removeAllRanges(); s.addRange(r2); } }
     RT.fire(el); RT.push(el);
   },
   // bullets / numbers on the lines the selection touches (press again to remove)
@@ -12745,7 +12896,7 @@ function photoTarget() {
   if (state.editing) { ids = [state.editing]; if (f && (RT.is(f) || f.tagName === 'TEXTAREA') && f.selectionEnd > f.selectionStart) quote = f.value.slice(f.selectionStart, f.selectionEnd); }
   else if (sel && !sel.isCollapsed) { const n = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement); const blk = n && n.closest('.blk'); if (blk) { ids = [blk.dataset.id]; quote = selSource(sel.getRangeAt(0)); } }
   if (!ids.length && state.sel.size) ids = selIds();
-  if (!quote) { const hl = []; for (const id of ids) { const b = state.blocks.get(id); if (b) for (const n of C.collectInline((b.text || '') + '\n' + (b.title || ''), 'hl')) hl.push(C.inlText(n.v)); } if (hl.length) quote = hl.join(' … '); }
+  if (!quote) { const hl = []; for (const id of ids) { const b = state.blocks.get(id); if (b) { for (const n of C.collectInline((b.text || '') + '\n' + (b.title || ''), 'hl')) hl.push(C.inlText(n.v)); if (b.type === 'code') for (const m of codeMarks(b.text, b.hls)) hl.push(b.text.slice(m[0], m[1])); } } if (hl.length) quote = hl.join(' … '); }
   return { ids, quote: quote.trim() };
 }
 function photoAside(target) {
@@ -14775,6 +14926,24 @@ function askWidget(afterId, fromBlock) {
   if (b) { const n = state.nums[b.id] || {}; const K = KINDS[b.kind] || {}; const lab = b.type === 'box' ? ((K.num || K.own) && n.label ? n.label : K.label || '') + (b.title ? ' (' + plain(b.title.replace(/@\[([^\]]+)\]/g, (x, id) => (state.nums[id] || {}).label || '')) + ')' : '') : b.type === 'math' ? 'Equation ' + (n.label || '') : /^h[123]$/.test(b.type) ? plain(b.text || '') : 'this part of my notes'; ta.value = 'Build intuition for ' + lab.trim(); }
   ta.focus();
   m.querySelector('[data-x="go"]').onclick = () => { const ask = ta.value.trim(); if (!ask) return; m.remove(); const w = insertAfter(afterId, 'widget', Object.assign({ ask, h: 420 }, b ? { from: b.id } : {}), false); buildWidget(w.id); };
+}
+// ✦ Create a visual / an animated visual: one figure in the style of her slides, about this block, these blocks or the selected words.
+// It is an interactive block (b.vk = 'deck' or 'deckanim') with the visual loop: versions, pointing at what confuses her, Fix it.
+function askVisual(ids, anim, quote) {
+  ids = (ids || []).filter(x => state.blocks.get(x)); const b = ids.length === 1 ? state.blocks.get(ids[0]) : null; let lab = '';
+  if (quote) lab = '“' + (quote.length > 90 ? quote.slice(0, 90) + '…' : quote) + '”';
+  else if (b) { const n = state.nums[b.id] || {}; const K = KINDS[b.kind] || {};
+    lab = b.type === 'box' ? ((K.num || K.own) && n.label ? n.label : K.label || '') + (b.title ? ' (' + plain(b.title.replace(/@\[([^\]]+)\]/g, (x, id) => (state.nums[id] || {}).label || '')) + ')' : '')
+      : b.type === 'math' ? 'Equation ' + (n.label || '') : /^h[123]$/.test(b.type) ? plain(b.text || '') : ''; }
+  else if (ids.length) lab = 'these ' + ids.length + ' blocks';
+  const m = modal('<div style="width:min(540px,calc(100vw - 48px))"><b>✦ ' + (anim ? 'Animated visual' : 'Visual') + '</b><p class="hint">Claude Opus (high effort) draws one figure in the style of your Catch-Up Deck slides: numbered stages with a small worked example, short captions and one takeaway' + (anim ? ', built up step by step with a caption for each step' : '') + '. It takes three to six minutes; you can keep working meanwhile.</p><textarea class="inlinein" rows="3" style="font:14px var(--f-ui)" placeholder="What should it show? e.g. how the generator turns scores into odds and draws one code"></textarea><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-x="go">Draw it</button></div></div>');
+  const ta = m.querySelector('textarea'); if (lab.trim()) ta.value = 'The idea behind ' + lab.trim(); else if (b) ta.value = 'The idea in this part of my notes'; ta.focus();
+  const go = () => { const ask = ta.value.trim(); if (!ask) { ta.focus(); return; } m.remove();
+    const after = ids.length ? ids[ids.length - 1] : (state.editing || selIds().pop() || state.order[state.order.length - 1]);
+    const w = insertAfter(after, 'widget', Object.assign({ ask, h: anim ? 600 : 520, vk: anim ? 'deckanim' : 'deck' }, ids.length ? { from: ids[0], fromIds: ids } : {}, quote ? { quote: String(quote).slice(0, 1500) } : {}), false);
+    if (w) VLB.start(w.id); };
+  m.querySelector('[data-x="go"]').onclick = go;
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); } });
 }
 async function buildWidget(id) {
   const b = state.blocks.get(id); if (!b) return;
@@ -18001,6 +18170,58 @@ const VIS_PLAN_HEAD = 'You are planning ONE animated explainer, in the style of 
   'Reply with only JSON: {"title": the question the animation answers, under 60 characters, "sub": one sentence giving the setting (distributions, parameters), "model": the formulas the code must compute, in Unicode, "layout": the panels, their axes and ranges, "steps": [{"adds": the one new element, "cap": the caption (1 or 2 sentences, Unicode math, no LaTeX), "say": the spoken text in plain words, "state": what is on screen at the end of the step and what moves during it, "numbers": [{"what": …, "value": number, "how": the formula}]}]}. Compute every value yourself and check it twice.';
 const VIS_CODE_HEAD = 'Write the code for an animated explainer, in the style of a 3Blue1Brown video, of one core idea from a graduate student\'s lecture notes.' + VIS_API + '\nReply with ONLY the JavaScript: no HTML, no <script> tags, no code fences, no prose.';
 
+const DECK_ENGINE = "// ---- deck-style figure: a layout check, and (for animated ones) a player that builds the figure up step by step\n(function () {\n  'use strict';\n  const svg = document.querySelector('#fig svg'); if (!svg) return;\n  const report = (m) => { try { parent.postMessage({ type: 'frame-error', msg: String(m).slice(0, 400) }, '*'); } catch (e) {} };\n  const hidden = (el) => { for (let x = el; x && x !== svg; x = x.parentNode) if (x.style && x.style.visibility === 'hidden') return true; return false; };\n  // labels that overlap each other or run off the figure are reported, so a new figure is fixed once automatically\n  function layoutCheck() {\n    const S = svg.getBoundingClientRect(); if (!S.width) return;\n    const T = [...svg.querySelectorAll('text')].filter(t => t.textContent.trim() && !t.closest('defs,[data-out],[data-flow]') && !hidden(t))\n      .map(t => ({ t, r: t.getBoundingClientRect(), s: t.textContent.trim().slice(0, 40) })).filter(x => x.r.width > 0);\n    const out = [], tol = 2;\n    for (const x of T) {\n      if (x.r.left < S.left - tol) out.push('“' + x.s + '” runs past the left edge of the figure');\n      else if (x.r.right > S.right + tol) out.push('“' + x.s + '” runs past the right edge of the figure');\n      if (x.r.top < S.top - tol || x.r.bottom > S.bottom + tol) out.push('“' + x.s + '” is cut off at the ' + (x.r.top < S.top - tol ? 'top' : 'bottom') + ' of the figure');\n    }\n    for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {\n      const a = T[i].r, b = T[j].r; const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);\n      if (w > 1 && h > 1 && w * h > 0.2 * Math.min(a.width * a.height, b.width * b.height)) out.push('labels “' + T[i].s + '” and “' + T[j].s + '” overlap');\n    }\n    if (out.length) report('Layout: ' + out.slice(0, 4).join('; ') + (out.length > 4 ? ' (and ' + (out.length - 4) + ' more)' : '') + '. Move or shorten those labels.');\n  }\n  const ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();\n  const ctl = document.getElementById('ctl'), cap = document.getElementById('cap');\n  let STEPS = []; const se = document.getElementById('nbsteps');\n  if (se) { try { STEPS = JSON.parse(se.textContent); if (!Array.isArray(STEPS)) STEPS = []; } catch (e) { report('The list of steps (nbsteps) is not valid JSON: ' + e.message); } }\n  const stepOf = (e) => +e.getAttribute('data-step') || 0, outOf = (e) => +e.getAttribute('data-out') || 0;\n  const N = Math.max(STEPS.length, 0, ...[...svg.querySelectorAll('[data-step]')].map(stepOf));\n  if (!ctl || !N) { ready.then(() => setTimeout(layoutCheck, 250)); if (ctl) ctl.remove(); if (cap) cap.remove(); return; } // a still figure\n  if (STEPS.length && STEPS.length !== N) report('The figure has ' + N + ' steps (data-step) but nbsteps lists ' + STEPS.length + ' captions.');\n  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;\n  const tts = window.claudeNarrate || null;\n  let cur = N, fresh = true, playing = false, token = 0, stopEach = true, narrate = false;\n  const wait = (ms) => new Promise(r => setTimeout(r, ms));\n  const pathOf = (m) => { const id = m.getAttribute('data-flow'); let p = null; try { p = svg.querySelector('#' + CSS.escape(id)); } catch (e) {} return p && p.getTotalLength ? p : null; };\n  const baseOf = (m) => { if (m.dataset.base == null) m.dataset.base = m.getAttribute('transform') || ''; return m.dataset.base; };\n  for (const m of svg.querySelectorAll('[data-flow]')) if (!pathOf(m)) report('data-flow=\"' + m.getAttribute('data-flow') + '\" names no <path> with that id.');\n  for (const t of svg.querySelectorAll('[data-count]')) t.dataset.final = t.textContent;\n  function visibleAt(e, k) { const s = stepOf(e), o = outOf(e); return (!s || s <= k) && (!o || k < o); }\n  function paint(k) { // the figure as it stands at the end of step k, with nothing moving\n    for (const e of svg.querySelectorAll('[data-step],[data-out]')) e.style.visibility = visibleAt(e, k) ? '' : 'hidden';\n    for (const m of svg.querySelectorAll('[data-flow]')) {\n      const p = pathOf(m), base = baseOf(m); if (!p) continue;\n      if (stepOf(m) && stepOf(m) <= k) {\n        if (m.getAttribute('data-flow-end') === 'hide') m.style.visibility = 'hidden';\n        else { const a = p.getPointAtLength(0), z = p.getPointAtLength(p.getTotalLength()); m.setAttribute('transform', 'translate(' + (z.x - a.x).toFixed(2) + ' ' + (z.y - a.y).toFixed(2) + ') ' + base); }\n      } else m.setAttribute('transform', base);\n    }\n    for (const t of svg.querySelectorAll('[data-count]')) t.textContent = t.dataset.final;\n    for (const a of svg.getAnimations ? svg.getAnimations({ subtree: true }) : []) a.finish();\n  }\n  function countUp(t, delay, my) {\n    const v = parseFloat(t.getAttribute('data-count')); if (!isFinite(v)) return; const dp = +t.getAttribute('data-dp') || 0, fin = t.dataset.final;\n    const re = /[−-]?\\d+(?:[.,]\\d+)?/; if (!re.test(fin)) return; const t0 = performance.now() + delay;\n    const fr = (now) => { if (my !== token) { t.textContent = fin; return; } const u = Math.min(1, Math.max(0, (now - t0) / 700)); t.textContent = u >= 1 ? fin : fin.replace(re, (v * (1 - Math.pow(1 - u, 3))).toFixed(dp).replace('-', '−')); if (u < 1) requestAnimationFrame(fr); };\n    t.textContent = fin.replace(re, (0).toFixed(dp)); requestAnimationFrame(fr);\n  }\n  function flow(m, p, dur, delay, my) {\n    const L = p.getTotalLength(), a = p.getPointAtLength(0), base = baseOf(m), t0 = performance.now() + delay;\n    m.style.visibility = ''; m.setAttribute('transform', base);\n    const fr = (now) => {\n      if (my !== token) return; let u = Math.min(1, Math.max(0, (now - t0) / dur)); u = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;\n      const q = p.getPointAtLength(u * L); m.setAttribute('transform', 'translate(' + (q.x - a.x).toFixed(2) + ' ' + (q.y - a.y).toFixed(2) + ') ' + base);\n      if (now - t0 < dur) requestAnimationFrame(fr); else if (m.getAttribute('data-flow-end') === 'hide') m.style.visibility = 'hidden';\n    };\n    requestAnimationFrame(fr);\n  }\n  // step k arrives: its parts rise in one after another, values travel along their paths, numbers count up; returns how long that takes\n  function enter(k, my) {\n    const sel = '[data-step=\"' + k + '\"]';\n    const parts = [...svg.querySelectorAll(sel)].filter(e => !e.hasAttribute('data-flow') && !(e.parentElement && e.parentElement.closest(sel)));\n    parts.sort((x, y) => (+x.getAttribute('data-i') || 0) - (+y.getAttribute('data-i') || 0));\n    let end = 0;\n    parts.forEach((e, j) => {\n      const d = (e.hasAttribute('data-i') ? +e.getAttribute('data-i') : j) * 160; end = Math.max(end, d + 520);\n      try { e.animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 520, delay: d, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }); } catch (er) {}\n      for (const t of e.matches('[data-count]') ? [e] : e.querySelectorAll('[data-count]')) countUp(t, d + 150, my);\n    });\n    for (const m of svg.querySelectorAll('[data-flow]' + sel)) {\n      const p = pathOf(m); if (!p) continue; const dur = (+m.getAttribute('data-dur') || 1.4) * 1000, d = (+m.getAttribute('data-i') || 0) * 160 + 350;\n      flow(m, p, dur, d, my); end = Math.max(end, d + dur);\n    }\n    return end;\n  }\n  // ---- controls\n  ctl.innerHTML = '<button class=\"go\" data-k=\"play\"><\/button><button data-k=\"prev\" aria-label=\"Previous step\">‹<\/button><button data-k=\"next\" aria-label=\"Next step\">›<\/button>' +\n    '<span class=\"dots\">' + Array.from({ length: N }, (_, i) => '<button data-k=\"dot\" data-n=\"' + (i + 1) + '\" aria-label=\"Step ' + (i + 1) + '\">' + (i + 1) + '<\/button>').join('') + '<button data-k=\"all\" title=\"The whole figure\">All<\/button><\/span><span class=\"grow\"><\/span>' +\n    '<label><input type=\"checkbox\" data-k=\"stop\" checked> Stop after each step<\/label>' + (tts ? '<label><input type=\"checkbox\" data-k=\"narr\"> Narrate<\/label>' : '');\n  const btn = ctl.querySelector('[data-k=\"play\"]');\n  function upd() {\n    btn.textContent = playing ? '❚❚ Pause' : fresh ? '▶ Build it up' : cur >= N ? '↺ Play again' : stopEach ? 'Next step ▶' : '▶ Play';\n    ctl.querySelectorAll('[data-k=\"dot\"]').forEach(b => b.setAttribute('aria-current', String(!fresh && +b.dataset.n === cur)));\n    const all = ctl.querySelector('[data-k=\"all\"]'); if (all) all.setAttribute('aria-current', String(fresh));\n    const s = STEPS[cur - 1] || {};\n    cap.innerHTML = fresh ? '<b>The whole picture.<\/b> Press ▶ to build it up one step at a time.' : '<b>' + cur + ' / ' + N + '<\/b> ' + esc(s.cap || '');\n  }\n  function esc(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }\n  function hush() { if (tts) { try { tts.stop(); } catch (e) {} } }\n  function speak(k, my) { const s = STEPS[k - 1] || {}; if (!narrate || !tts || my !== token) return Promise.resolve(); return tts.speak(s.say || s.cap || '').catch(() => {}); }\n  function show(k, isFresh) { token++; playing = false; hush(); fresh = !!isFresh; cur = Math.max(1, Math.min(N, k)); paint(fresh ? N : cur); upd(); }\n  async function playStep(k) {\n    const my = ++token; fresh = false; cur = k; paint(k - 1); paint(k); upd();\n    const d = reduce ? 0 : enter(k, my); const s = STEPS[k - 1] || {};\n    await Promise.all([wait(Math.max(d + 700, (+s.d || 0) * 1000, reduce ? 0 : 1600)), speak(k, my)]);\n    return my === token;\n  }\n  async function play() {\n    if (playing) { playing = false; token++; hush(); paint(cur); upd(); return; }\n    playing = true; let k = fresh || cur >= N ? 1 : cur + 1; upd();\n    while (playing) {\n      const ok = await playStep(k); if (!ok) return;\n      if (k >= N || stopEach) { playing = false; upd(); return; }\n      k++;\n    }\n  }\n  ctl.addEventListener('click', (e) => {\n    const b = e.target.closest('button[data-k]'); if (!b) return; const k = b.dataset.k;\n    if (k === 'play') play();\n    else if (k === 'prev') show(fresh ? 1 : cur - 1);\n    else if (k === 'next') { if (fresh) { playing = false; playStep(1).then(() => upd()); } else if (cur < N) { playing = false; playStep(cur + 1).then(() => upd()); } }\n    else if (k === 'dot') show(+b.dataset.n);\n    else if (k === 'all') show(N, true);\n  });\n  ctl.addEventListener('change', (e) => { const k = e.target.dataset.k; if (k === 'stop') { stopEach = e.target.checked; upd(); } else if (k === 'narr') { narrate = e.target.checked; if (!narrate) hush(); } });\n  addEventListener('keydown', (e) => {\n    if (e.target.closest && e.target.closest('input,textarea')) return;\n    if (e.key === ' ') { e.preventDefault(); play(); } else if (e.key === 'ArrowRight') { e.preventDefault(); ctl.querySelector('[data-k=\"next\"]').click(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); show(fresh ? 1 : cur - 1); }\n  });\n  paint(N); upd(); ready.then(() => setTimeout(layoutCheck, 250));\n})();\n";
+// ---- visuals in the style of her own slide deck ("Rough-First Text: Catch-Up Deck"; Nov 26, user: "create animated visuals, or another one
+// that is create visuals … the same level of quality as the ones in my catch up text rough draft slides"): numbered stages with a worked
+// example drawn as cells, bars and numbers, short captions, one legend, one dark takeaway bar. Claude writes only the <svg> (and, for an
+// animated one, which step each part arrives in); the notebook supplies the page, the player and a check for clipped or overlapping labels.
+const DECK_STYLE = '\n\nThe look: copy it exactly. It is the look of her own slide deck, which she likes.\n' +
+  '- One <svg viewBox="0 0 680 H" width="100%" font-family="Inter, \'Helvetica Neue\', Arial, sans-serif"> with H between 280 and 620. The page behind it is #F7F5F0; do not paint a full-size background. The page already shows the eyebrow and the title above the figure, so the figure does not repeat them.\n' +
+  '- Colours (hex only): ink #15213A (stage heads, key text, dark boxes); muted #4A5568 (captions, arrows); rule #D5CFC3 (thin borders); panel #ECE7DD; blue #2F6DB0 with fill #DCE7F4 (the inputs and the main object); orange #D2601F with fill #FBE3D6, orange text #A8480F and light orange #F29A5C (what is new, the answer, the one thing to notice; use it sparingly); neutral #E2DCD0 and #C9C2B4; off-white #FBFAF7. Anything blank or not yet known is dashed (stroke #B5AE9F, stroke-dasharray 6 4) with a "?". For values with a sign, a blue-to-orange scale (#6B96C3 … #F3E6DB … #D97E49) with a one-line legend of small swatches.\n' +
+  '- Grammar: the idea as 3 to 5 numbered stages, left to right (two rows when there are more than 4). Each stage: a head "1 · Verb phrase" (15px, weight 700, ink), a small drawing of the worked example (cells for vectors or tokens, little bars for odds or sizes, the actual numbers), and a caption of 1 to 3 short lines (13px, muted) under it. Arrows between stages: 2.5px #4A5568 with a small triangular arrowhead <marker>; label an arrow with what it does ("softmax", "take slot 1") in 12px weight 600. A result that feeds the next round goes back as a dashed orange line with a label. When the idea contrasts two procedures (the right one and the tempting or naive one, before and after), add two side-by-side panels below the stages: the neutral one fill #F7F5F0 with a #D5CFC3 border, the one to remember fill #FBEFE6 with a #D2601F border; each has a bold coloured heading (blue #2F6DB0 / orange #A8480F, 14px) and 2 or 3 short lines (13px ink). End with ONE takeaway bar: a rect rx 10 fill #15213A across the full width, one sentence in #F7F5F0 (14px) whose key phrase is a <tspan> in #F29A5C, weight 600.\n' +
+  '- Concrete, not abstract: a tiny worked example with real values, computed from the notes\' formulas and checked twice. Show the quantities themselves, not boxes with names. Small multiples of the same drawing make change visible.\n' +
+  '- Text sizes only 12 (minor labels), 13 (captions), 14 (panel text), 15 (stage heads) and 18 to 22 (a big number). Never smaller than 12. A line of text is about 0.56 × font-size wide per character: break captions into separate <text> lines (same x, y + 1.35 × size), keep every line inside its own column, and leave 12px between columns. Nothing overlaps and nothing runs past the edges; leave 6px of margin inside the viewBox.\n' +
+  '- Math in Unicode (μ, σ², xₜ, ∇, ≤, ∑, ŷ, →), never LaTeX or $.\n' +
+  '- Plain SVG only: rect, line, path, polyline, circle, text, tspan, g, defs and marker. Absolute coordinates, no transform attributes, no foreignObject, no images, no <style>, no CSS animation, no script inside the svg. Give the svg an aria-label that describes the whole figure.';
+const DECK_ANIM = '\n\nIt is an animated figure: the notebook\'s player builds it up step by step (play, next, previous, "stop after each step", narration). You mark when each part arrives:\n' +
+  '- data-step="k" (k = 1, 2, …) on the <g> of each stage, together with its incoming arrow and its labels, so step k adds stage k. The contrast panels and the takeaway bar arrive in the last step or two. Parts that are always visible get no data-step.\n' +
+  '- Inside a step, data-i="0", "1", "2"… on the parts sets the order they rise in (about 160 ms apart).\n' +
+  '- Motion where it explains something: a small marker (a circle, or a <g> of cells) with data-step="k" data-flow="ID" travels along the <path id="ID"> during step k, for example a value moving into the next stage; draw the marker at the path\'s start point; data-flow-end="hide" removes it when it arrives; data-dur="1.4" sets the seconds. Draw such a path invisible (stroke="none") or as the arrow itself.\n' +
+  '- data-count="0.6" on a <text> whose content is that number makes it count up as it appears (data-dp="1" for one decimal).\n' +
+  '- data-out="k" hides something from step k on: for example a dashed "?" slot (data-out="3") that step 3 replaces with its value (data-step="3").\n' +
+  '- After the </svg>, write <script type="application/json" id="nbsteps">[{"cap": the caption for step 1, one or two sentences, Unicode math, "say": the same in plain spoken words}, …]<\/script> with exactly one entry per step, in order. The captions tell the story; the figure carries the numbers.';
+const DECK_PLAN_HEAD = 'You are designing ONE figure that explains an idea from a graduate student\'s lecture notes, in the style of her own slide deck (described below). A second step will draw it from your plan, so make the plan complete and exact. She will refine it later by pointing at what confuses her.\n' +
+  'Find the single mechanism or contrast that makes the idea click. Choose the smallest concrete example from the notes (or the simplest one consistent with them) and work it out completely: every value the figure shows, computed from the formulas and checked twice. Then decide 3 to 5 stages, what each draws (with its exact values), its caption, the arrows and their labels, the optional contrast panels, the optional legend, and the one-sentence takeaway.\n' +
+  'Reply with only JSON: {"eyebrow": 2 to 5 words in capitals naming the topic, "title": the figure\'s message as a full sentence under 70 characters, "example": the setting and its numbers, "stages": [{"head": "1 · Verb phrase", "draws": what is drawn, with exact values and positions, "caption": [1 to 3 lines of at most 26 characters each]}], "arrows": [{"from", "to", "label"}], "loop": optional, "contrast": optional [{"head", "lines"}, {"head", "lines"}], "legend": optional, "takeaway": one sentence with its key phrase between *asterisks*, "layout": the positions in the 680-wide canvas and the height H';
+const DECK_DRAW_HEAD = 'Draw ONE figure that explains an idea from a graduate student\'s lecture notes, in the style of her own slide deck (described below).';
+function deckSteps(anim) { return anim ? ', "steps": [{"adds": what this step adds, "cap": its caption (1 or 2 sentences, Unicode math), "say": the spoken text in plain words, "motion": optional, what moves along which arrow}] with one step per stage, the panels and takeaway in the last one or two}' : '}'; }
+const DECK_HEAD = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>{TITLE}<\/title>\n" +
+  "<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@500;600&display=swap\">\n<style>\n" +
+  ":root { --paper:#F7F5F0; --ink:#15213A; --muted:#4A5568; --orange:#A8480F; --rule:#D5CFC3; color-scheme: light; }\n* { box-sizing: border-box; }\n" +
+  "html, body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 Inter, 'Helvetica Neue', Arial, sans-serif; }\nbody { padding: 16px 18px 14px; }\n" +
+  ".eb { font: 600 11.5px/1.2 'Space Grotesk', Inter, Arial, sans-serif; letter-spacing: 1.5px; text-transform: uppercase; color: var(--orange); margin: 0 0 4px; }\n" +
+  "h1 { font: 600 19px/1.25 'Space Grotesk', Inter, Arial, sans-serif; margin: 0 0 12px; color: var(--ink); }\n#fig { overflow-x: auto; }\n#fig svg { display: block; width: 100%; min-width: 520px; height: auto; }\n" +
+  ".cap { min-height: 2.9em; margin: 10px 0 0; font-size: 14px; }\n.cap b { color: var(--orange); font-weight: 600; }\n" +
+  ".ctl { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; font: 12.5px Inter, Arial, sans-serif; color: var(--muted); }\n" +
+  ".ctl button { border: 1px solid var(--rule); background: #FBFAF7; color: var(--ink); border-radius: 6px; padding: 3px 9px; cursor: pointer; font: inherit; }\n" +
+  ".ctl button.go { background: var(--ink); border-color: var(--ink); color: var(--paper); }\n.ctl .dots { display: inline-flex; gap: 3px; }\n.ctl .dots button { min-width: 26px; padding: 3px 6px; }\n" +
+  ".ctl button[aria-current=\"true\"] { border-color: #D2601F; color: var(--orange); font-weight: 600; }\n.ctl label { display: inline-flex; gap: 4px; align-items: center; }\n.grow { flex: 1; }\n" +
+  "</style></head><body>\n";
+function deckPage(eyebrow, title, body, anim) {
+  return DECK_HEAD.replace('{TITLE}', escTxt(title)) + (eyebrow ? '<p class="eb">' + escTxt(eyebrow) + '</p>\n' : '') + '<h1>' + escTxt(title) + '</h1>\n<div id="fig">\n<!--NBDECK-BODY-->\n' + body + '\n<!--NBDECK-END-->\n</div>\n' +
+    (anim ? '<p class="cap" id="cap"></p>\n<div class="ctl" id="ctl"></div>\n' : '') + '<script>\n' + DECK_ENGINE + '\n</' + 'script>\n</body></html>\n';
+}
+function deckBody(html) { const m = String(html || '').match(/<!--NBDECK-BODY-->\n?([\s\S]*?)\n?<!--NBDECK-END-->/); return m ? m[1] : null; }
+function deckRewrap(html, body) { return String(html).replace(/(<!--NBDECK-BODY-->\n?)[\s\S]*?(\n?<!--NBDECK-END-->)/, (m, a, b) => a + body + b); }
+// Claude's answer → the svg (and the step list), nothing else
+function cleanDeck(t) {
+  let s = String(t || '').replace(/<!--\s*CHANGE:[\s\S]*?-->/i, '').trim(); const f = s.match(/```(?:svg|html|xml)?\s*([\s\S]*?)```/i); if (f) s = f[1].trim();
+  const i = s.search(/<svg[\s>]/i); if (i > 0) s = s.slice(i); const j = s.lastIndexOf('</svg>'); let out = j >= 0 ? s.slice(0, j + 6) : s;
+  const st = s.match(/<script[^>]*id=["']nbsteps["'][^>]*>[\s\S]*?<\/script>/i); if (st && out.indexOf(st[0]) < 0) out += '\n' + st[0];
+  return out.replace(/<script(?![^>]*nbsteps)[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '').replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, '');
+}
+STUDY_ERR.not_svg = 'Claude’s answer wasn’t the figure.';
+
 // ---- one visual with versions and a confusion loop
 // meta at study/vis_<key>: { cur, n, log: [{ n, from, confusion, spot, change, at }] }; bodies at study/visv_<key>_<n>: { html, madeBy, trunc, at }
 // key 'c<claim id>' = a visual in the spine; 'b<block id>' = an interactive block in the notes (its current version is also b.html)
@@ -18032,8 +18253,8 @@ class VisLoop {
   render() {
     const h = this.host, m = this.meta, blk = this.isBlock;
     if (!m) {
-      h.innerHTML = '<div class="vlempty"><button class="btn go" data-vl="make">◇ Make the animated visual for this idea</button><span class="hint">Claude Opus draws it once (one to three minutes). Then you point at whatever confuses you, and it changes the visual.</span></div><div class="vlbusy"></div>';
-      this.wire(); return;
+      h.innerHTML = '<div class="vlempty"><button class="btn go" data-vl="make">' + (this.deckKind() ? (this.deckKind() === 'deckanim' ? '◇ Make the animated visual' : '◇ Make the visual') : '◇ Make the animated visual for this idea') + '</button><span class="hint">Claude Opus draws it once (one to three minutes). Then you point at whatever confuses you, and it changes the visual.</span></div><div class="vlbusy"></div>';
+      this.wire(); this.reBusy(); return;
     }
     const vs = Array.from({ length: m.n }, (_, i) => i + 1);
     const cur = (m.log || []).find(x => x.n === m.cur);
@@ -18048,8 +18269,9 @@ class VisLoop {
       '<div class="vlbusy"></div></div><div class="vllog"></div>';
     if (!blk) { const fr = h.querySelector('iframe'); fr._vis = this; this.frame = fr; this.probs = []; this.body(m.cur).then(v => { if (!v) { this.problem('This version could not be loaded.'); return; } fr.srcdoc = widgetDoc(v.html, null); if (v.trunc || looksCut(v.html)) this.problem('Claude’s answer was cut off before the page was finished.'); if (!looksLikePage(v.html)) this.problem(STUDY_ERR.not_html); }); }
     else { const b = this.block(); const fr = b && $('b-' + b.id) && $('b-' + b.id).querySelector('iframe[data-wid]'); this.probs = []; if (fr) { fr._vis = this; this.frame = fr; for (const d of fr._early || []) { if (d.type === 'frame-error') this.problem(d.msg); else if (d.type === 'frame-loaded' && d.textLen < 5 && !d.visuals) this.problem('The page rendered nothing visible.'); } fr._early = []; } }
-    this.renderLog(); this.wire();
+    this.renderLog(); this.wire(); this.reBusy();
   }
+  reBusy() { if (this.busy && this.busyHtml) { const s = this.host.querySelector('.vlbusy'); if (s) s.innerHTML = this.busyHtml; const e0 = this.host.querySelector('.vlempty'); if (e0) e0.hidden = true; } }
   renderLog() {
     const L = (this.meta && this.meta.log || []).filter(x => x.confusion); const el = this.host.querySelector('.vllog'); if (!el) return;
     if (!L.length) { el.innerHTML = ''; return; }
@@ -18113,18 +18335,20 @@ class VisLoop {
     if (this.busy) { toast('Claude is already working on this visual'); return null; }
     kind = kind || 'html';
     const ctl = new AbortController(); this.busy = ctl; const slot = this.host.querySelector('.vlbusy');
-    if (slot) slot.innerHTML = '<div class="vlgen"><span class="spin" aria-hidden="true"></span><div><b>' + esc(label) + '</b><div class="hint vlprog">' + esc(hint || 'Claude Opus thinks first, then writes; usually one to three minutes.') + '</div></div><button class="btn" data-vl="stop">Stop</button></div>';
+    this.busyHtml = '<div class="vlgen"><span class="spin" aria-hidden="true"></span><div><b>' + esc(label) + '</b><div class="hint vlprog">' + esc(hint || 'Claude Opus thinks first, then writes; usually one to three minutes.') + '</div></div><button class="btn" data-vl="stop">Stop</button></div>';
+    if (slot) slot.innerHTML = this.busyHtml; { const e0 = this.host.querySelector('.vlempty'); if (e0) e0.hidden = true; }
     try {
       const r = await sample(prompt, Object.assign({ signal: ctl.signal, cache: false, onText: u => { const p = this.host.querySelector('.vlprog'); if (p) p.textContent = 'Written so far: ' + (u.text.length / 1000).toFixed(1) + ' KB'; } }, model));
       this.lastMadeBy = madeByOf(r, model); this.lastTrunc = !!r.truncated;
       if (kind === 'html' && !looksLikePage(r.text)) throw { code: 'not_html' };
       if (kind === 'js' && !(/\bSCENES\b/.test(r.text) && /\bDRAW\b/.test(r.text))) throw { code: 'not_js' };
+      if (kind === 'svg' && !/<svg[\s>]/i.test(r.text)) throw { code: 'not_svg' };
       if (!String(r.text || '').trim()) throw { code: 'empty_completion' };
       return r.text;
     } catch (e) {
       if (!(e && e.code === 'cancelled') && slot) { slot.innerHTML = '<div class="vlerr" role="alert"><div><b>That didn’t work.</b> ' + esc(studyErr(e)) + ' <span class="hint">(' + esc((e && e.code) || 'unknown') + ')</span></div><div class="vlrow"><button class="btn" data-vl="again">Try again</button><button class="btn" data-vl="fast">Try a faster model</button></div></div>'; return null; }
       if (slot) slot.innerHTML = ''; return null;
-    } finally { if (this.busy === ctl) this.busy = null; const s2 = this.host.querySelector('.vlbusy .vlgen'); if (s2) s2.remove(); }
+    } finally { if (this.busy === ctl) { this.busy = null; this.busyHtml = null; } const s2 = this.host.querySelector('.vlbusy .vlgen'); if (s2) s2.remove(); const e1 = this.host.querySelector('.vlempty'); if (e1) e1.hidden = false; }
   }
   retry(fast) { const slot = this.host.querySelector('.vlbusy'); if (slot) slot.innerHTML = ''; return this.last === 'make' ? this.make(fast) : this.last === 'repair' ? this.repair(fast, this.lastAuto) : this.revise(fast, this.lastConf); }
   async addVersion(html, entry) {
@@ -18140,6 +18364,7 @@ class VisLoop {
   // a storyboard (JSON: steps, captions, every number computed), then only the animation's own code (model, SCENES, DRAW),
   // which the notebook wraps in its tested player (steps, captions, stop after each step, narration, controls).
   async make(fast) {
+    if (this.deckKind()) return this.makeDeck(fast);
     this.last = 'make'; const first = !this.meta || !this.meta.n;
     if (fast) { // the faster fallback: one call at the standard tier, same two-part shape
       const code = await this.ask(VIS_CODE_HEAD + '\n\nPlan the animation yourself first (4 to 7 steps), then write the code.\n\n' + this.context() + VIS_RULES, 'Claude is drawing the visual…', { modelTier: 'default' }, 'js');
@@ -18156,6 +18381,50 @@ class VisLoop {
     await this.addVersion(visPage(String(sb.title || this.o.title || 'Visual'), String(sb.sub || ''), cleanJS(code)), { from: first ? 0 : this.meta.cur, confusion: '', change: first ? 'First version.' : 'New version from scratch.' });
     this.autoFix = true; clearTimeout(this.afEnd); this.afEnd = setTimeout(() => { this.autoFix = false; }, 12000); // problems in the first seconds are fixed once, automatically
   }
+  // ---- figures in the style of her slides: 'deck' (still) or 'deckanim' (built up step by step); the kind lives on the block (b.vk)
+  deckKind() { const b = this.block(); return (b && b.vk) || this.o.kind || null; }
+  // first version: Opus 5.5 at high effort in two calls, like the animated visuals — a plan (the worked example, every value,
+  // the stages, captions and takeaway), then only the <svg>; the notebook wraps it in the page and, for an animated one, the player
+  async makeDeck(fast) {
+    const anim = this.deckKind() === 'deckanim', first = !this.meta || !this.meta.n; this.last = 'make';
+    const ctx = '\n\nThe idea and her notes:\n' + this.context(); let plan = null;
+    if (!fast) {
+      const p = await this.ask(DECK_PLAN_HEAD + deckSteps(anim) + '.' + DECK_STYLE + (anim ? DECK_ANIM : '') + ctx, 'Claude Opus is planning the figure… (1 of 2)', OPUS('high'), 'json', 'Opus at high effort works out the example, the stages and every value first. Both parts together usually take three to six minutes.');
+      if (!p) return;
+      try { plan = parseJSONReply(p); } catch (e) { plan = null; }
+      if (!plan || !Array.isArray(plan.stages) || !plan.stages.length) { const slot = this.host.querySelector('.vlbusy'); if (slot) slot.innerHTML = '<div class="vlerr" role="alert"><div><b>That didn’t work.</b> ' + esc(STUDY_ERR.invalid_json) + '</div><div class="vlrow"><button class="btn" data-vl="again">Try again</button><button class="btn" data-vl="fast">Try a faster model</button></div></div>'; return; }
+    }
+    const svg = await this.ask(DECK_DRAW_HEAD + (plan ? '\n\nThe plan (follow it; keep its values, captions' + (anim ? ', steps' : '') + ' and takeaway):\n' + JSON.stringify(plan).slice(0, 20000)
+        : '\n\nPlan it first: the mechanism or contrast that makes the idea click, the smallest worked example (compute every value twice), 3 to 5 stages and a one-sentence takeaway.') +
+      DECK_STYLE + (anim ? DECK_ANIM : '') + ctx + '\n\nReply with ONLY the <svg>…</svg>' + (anim ? ' followed by the nbsteps script' : '') + ': no HTML page around it, no code fences, no prose.',
+      plan ? 'Claude Opus is drawing the figure… (2 of 2)' : 'Claude is drawing the figure…', fast ? { modelTier: 'default' } : OPUS('high'), 'svg', 'Opus at high effort draws the figure; the notebook supplies the page' + (anim ? ' and the player' : '') + ' around it.');
+    if (!svg) return;
+    const title = String((plan && plan.title) || this.o.title || 'Visual'), eyebrow = String((plan && plan.eyebrow) || (anim ? 'Animated visual' : 'Visual'));
+    await this.addVersion(deckPage(eyebrow, title, cleanDeck(svg), anim), { from: first ? 0 : this.meta.cur, confusion: '', change: (first ? 'First version' : 'New version from scratch') + (fast ? ' (faster model).' : '.') });
+    this.autoFix = true; clearTimeout(this.afEnd); this.afEnd = setTimeout(() => { this.autoFix = false; }, 12000); // clipped or overlapping labels in a new figure are fixed once, automatically
+  }
+  async reviseDeck(base, conf, spot, ta, fast, hist) {
+    const anim = /id="ctl"/.test(base.html), from = this.meta.cur;
+    const ask = 'You drew the figure below for a graduate student studying the lecture notes that follow. She is confused, and you will revise the figure to resolve exactly that confusion.\n\n' +
+      'Her confusion, in her words: "' + conf.slice(0, 1500) + '"\n' +
+      (spot ? 'She pointed at the ' + spot.tag + (spot.text ? ' reading "' + spot.text + '"' : '') + (spot.x != null ? ', at ' + spot.x + '% across and ' + spot.y + '% down the figure' : '') + '.\n' : '') +
+      (hist ? 'Earlier confusions and how you fixed them:\n' + hist + '\n' : '') +
+      '\nHow to revise: change the figure itself (a stage, a label, a highlighted cell, an arrow and its label, a small worked number, a side-by-side contrast panel) rather than adding paragraphs. If her words reveal a misconception, show in the figure why it is wrong. Keep everything that already works and keep the look. Recompute every value you add or change from the formulas.' + (anim ? ' Keep the steps in order; when you change a caption, change its spoken text too.' : '') + '\n';
+    const text = await this.ask(ask + DECK_STYLE + (anim ? DECK_ANIM : '') + '\n\nStart your reply with an HTML comment <!--CHANGE: one sentence saying what you changed--> and then the complete revised <svg>…</svg>' + (anim ? ' followed by the nbsteps script' : '') + ', nothing else.\n\n' + this.context() + '\n\nThe current figure (version ' + from + '):\n' + deckBody(base.html).slice(0, 60000),
+      'Claude is changing the figure for your question…', fast ? { modelTier: 'default' } : OPUS('medium'), 'svg');
+    if (!text) return null;
+    const m = text.match(/<!--\s*CHANGE:\s*([\s\S]*?)-->/i); const change = m ? m[1].trim().slice(0, 300) : 'Revised for your question.';
+    await this.addVersion(deckRewrap(base.html, cleanDeck(text)), { from, confusion: conf.slice(0, 500), spot: spot ? { tag: spot.tag, text: spot.text, x: spot.x, y: spot.y } : null, change });
+    this.spot = null; if (ta && ta.isConnected) ta.value = '';
+    return { from, n: this.meta.n, change };
+  }
+  async repairDeck(base, probs, fast, auto) {
+    const anim = /id="ctl"/.test(base.html); const model = fast ? { modelTier: 'default' } : OPUS(auto ? 'high' : 'medium');
+    const text = await this.ask('The figure below was drawn for a graduate student. In the browser it has problems. What the page reported:\n' + probs + '\n\nFind the cause and return the complete corrected <svg>…</svg>' + (anim ? ' followed by the nbsteps script' : '') + ' and nothing else: no HTML page, no code fences. For labels that overlap or run past an edge, move them, break them into shorter lines or shorten the words, and make the viewBox taller if you need room. Keep everything else.' + DECK_STYLE + (anim ? DECK_ANIM : '') + '\n\n' + this.context() + '\n\nThe figure:\n' + deckBody(base.html).slice(0, 60000),
+      auto ? 'Claude found a problem in the new figure and is fixing it…' : 'Claude is fixing the figure…', model, 'svg');
+    if (!text) return;
+    await this.addVersion(deckRewrap(base.html, cleanDeck(text)), { from: this.meta.cur, confusion: '', change: (auto ? 'Fixed automatically: ' : 'Fixed: ') + this.probs.slice(0, 2).join('; ').slice(0, 200) });
+  }
   async revise(fast, again) {
     if (!this.meta) return this.make(fast);
     const ta = this.host.querySelector('.vlin'); const conf = again || (ta ? ta.value.trim() : '');
@@ -18164,6 +18433,7 @@ class VisLoop {
     const base = await this.body(this.meta.cur); if (!base) { toast('The current version could not be loaded'); return; }
     const hist = (this.meta.log || []).filter(x => x.confusion).slice(-8).map(x => '- (v' + x.n + ') "' + x.confusion + '" → ' + x.change).join('\n');
     const spot = this.spot, js = visBody(base.html);
+    if (deckBody(base.html) != null) return this.reviseDeck(base, conf, spot, ta, fast, hist);
     const ask = 'You built the explainer below for a graduate student studying the lecture notes that follow. She is confused, and you will revise it to resolve exactly that confusion.\n\n' +
       'Her confusion, in her words: "' + conf.slice(0, 1500) + '"\n' +
       (spot ? 'She pointed at the ' + spot.tag + (spot.text ? ' reading "' + spot.text + '"' : '') + (spot.x != null ? ', at ' + spot.x + '% across and ' + spot.y + '% down that figure' : '') + '.\nWhat was on her screen when she pointed: "' + spot.screen + '"\n' : '') +
@@ -18185,6 +18455,7 @@ class VisLoop {
     if (!this.meta) return; this.last = 'repair'; this.lastAuto = auto;
     const base = await this.body(this.meta.cur); if (!base) return;
     const js = visBody(base.html), probs = this.probs.slice(0, 6).join('\n');
+    if (deckBody(base.html) != null) return this.repairDeck(base, probs, fast, auto);
     const model = fast ? { modelTier: 'default' } : OPUS(auto ? 'high' : 'medium');
     const text = js
       ? await this.ask('The animation code below was written for a graduate student. In the browser it does not work. What the page reported:\n' + probs + '\n\nFind the cause and return the complete corrected JavaScript (model, SCENES, DRAW) and nothing else: no HTML, no code fences. If a built-in check of a number failed, recompute that number from the formulas and fix whichever is wrong, the caption or the code. Keep everything else.' + VIS_API + '\n\n' + this.context() + '\n\nThe code:\n' + js.slice(0, 60000), auto ? 'Claude found a problem in the new visual and is fixing it…' : 'Claude is fixing the visual…', model, 'js')
@@ -18196,16 +18467,22 @@ class VisLoop {
 
 // interactive blocks in the notes get the same loop (versions, pointing, Fix it, one-line log of confusions under the block)
 const VLB = {
+  live: {},
   mount(el, b) {
-    if (!b.html) return; const w = el.querySelector('.widget'); if (!w) return;
+    if (!b.html && !b.vk) return null; const w = el.querySelector('.widget'); if (!w) return null;
     let host = w.querySelector('.vlslot'); if (!host) { host = document.createElement('div'); host.className = 'vlslot'; w.appendChild(host); }
-    if (host._vl && host._vl.docId === state.docId) { host._vl.render(); return; }
-    const v = new VisLoop(host, { docId: state.docId, key: 'b' + b.id, blockId: b.id, title: b.ask, context: () => VLB.context(b.id) });
-    v.mount();
+    if (host._vl && host._vl.docId === state.docId) { host._vl.render(); return host._vl.ready; }
+    let v = VLB.live[b.id];
+    if (v && v.docId === state.docId) { v.host = host; host._vl = v; host.classList.add('vl'); v.ready = Promise.resolve(v.ready).then(() => v.render()); return v.ready; } // the same loop, so work in progress keeps showing
+    v = new VisLoop(host, { docId: state.docId, key: 'b' + b.id, blockId: b.id, title: b.ask, kind: b.vk || null, context: () => VLB.context(b.id) });
+    VLB.live[b.id] = v; v.ready = v.mount(); return v.ready;
   },
+  async start(id) { const b = state.blocks.get(id), el = $('b-' + id); if (!b || !el) return; await VLB.mount(el, b); const v = VLB.live[id]; if (v) v.make(); },
   context(id) {
-    const b = state.blocks.get(id) || {}; const fb = b.from && state.blocks.get(b.from); const m = state.docs.get(state.docId) || {};
-    return 'Course: ' + (m.course || '') + '. The interactive was asked for as: "' + (b.ask || '') + '".\n' + (fb ? 'The part of her notes it is about (LaTeX):\n' + aiSrc(fb).slice(0, 4000) + '\n\n' : '') + 'Her notes around it, for notation:\n' + docContextNear(fb ? fb.id : id, 5000);
+    const b = state.blocks.get(id) || {}; const m = state.docs.get(state.docId) || {};
+    const src = (b.fromIds && b.fromIds.length ? b.fromIds : b.from ? [b.from] : []).map(x => state.blocks.get(x)).filter(Boolean);
+    return 'Course: ' + (m.course || '') + '. The ' + (b.vk ? 'figure' : 'interactive') + ' was asked for as: "' + (b.ask || '') + '".\n' + (b.quote ? 'She had selected these words in her notes: "' + b.quote + '"\n' : '') +
+      (src.length ? 'The part of her notes it is about (LaTeX):\n' + src.map(x => aiSrc(x)).join('\n\n').slice(0, 6000) + '\n\n' : '') + 'Her notes around it, for notation:\n' + docContextNear(src.length ? src[0].id : id, 5000);
   }
 };
 
