@@ -1115,7 +1115,7 @@ body.scrfull .rpanel .rscr .scrnote{display:none}
 .svtog button{border:0;background:none;border-radius:6px;padding:3px 11px;font:500 12.5px var(--f-ui);color:var(--muted);cursor:pointer}
 .svtog button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 body.spinemode #blocks,body.spinemode #addbar,body.spinemode #inkhome{display:none!important}
-body.spinemode .cmts{visibility:hidden}
+body.spinemode .cmts{visibility:visible}.cmt .cspn{font:11px/1.3 var(--f-ui);color:var(--muted);margin:0 0 3px}#spine .spc>.cmtinline{margin-top:6px}
 .spin{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:nbspin .9s linear infinite;flex:none;display:inline-block}
 @keyframes nbspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
@@ -8486,8 +8486,9 @@ function cmtCard(b, c) {
         : '<div class="rb">' + (r.pending ? (r.text ? streamHtml(r.text) : '<span class="ph">Thinking…</span>') : repErr(r) ? (r.err && r.text ? (r.who === 'claude' ? claudeHtml : textHtml)(r.text) : '') + '<div class="rerr">' + esc(repErr(r)) + (b.pdf ? '' : ' <button class="lnk" data-c="retry" data-rk="' + rk + '">Retry</button>') + '</div>' : (r.who === 'claude' ? claudeHtml : textHtml)(r.text)) + '</div>') + '</div>'; }).join('');
   const tick = '<label class="tocl" title="Claude replies in this thread"><input type="checkbox" data-ctoc' + tc + '><span>✦ Send to Claude</span></label>';
   const fb = c.from && !b.pdf ? c.from : null;
-  return '<div class="cmt' + (c.who === 'claude' ? ' ai-c' : '') + (fb ? ' fromblk' : '') + (c.resolved ? ' resolved' : '') + (editing ? ' active' : '') + '" data-cb="' + b.id + '" data-cid="' + c.id + '"' + (fb ? ' style="--fk:' + fromColor(fb) + '"' : '') + '>' +
+  return '<div class="cmt' + (c.who === 'claude' ? ' ai-c' : '') + (fb ? ' fromblk' : '') + (c.resolved ? ' resolved' : '') + (editing ? ' active' : '') + '" data-cb="' + b.id + '" data-cid="' + c.id + '"' + (c.spine ? ' data-sp="' + esc(c.spine) + '"' : '') + (fb ? ' style="--fk:' + fromColor(fb) + '"' : '') + '>' +
     (fb ? '<div class="cfrom" title="This comment was a ' + esc(fromName(fb)) + ' block — ↩ Block puts it back"><i></i><b>' + esc(fromName(fb, true)) + '</b></div>' : '') +
+    (c.spine ? '<div class="cspn">On the spine' + (c.spt ? ': ' + esc(c.spt) : '') + '</div>' : '') +
     (c.quote ? '<div class="cq">' + inlineHtml(c.quote) + '</div>' : c.region ? '<div class="cq">▭ ' + esc(b.ink && b.ink.src ? 'area on ' + b.ink.src : 'area of the drawing') + '</div>' : '') +
     (editing ? '<textarea data-ctext="1" rows="2" placeholder="Comment… ($math$ works · mention the book or #book and Claude reads it)">' + esc(cmtDrafts['e:' + c.id] != null ? cmtDrafts['e:' + c.id] : (c.text || '')) + '</textarea><div class="ced">' + tick + '<div class="cbtns"><button class="btn" data-c="cancel">Cancel</button><button class="btn go" data-c="save">' + ((b.pdf ? !c.text : freshCmts.has(c.id)) ? 'Comment' : 'Save') + '</button></div></div>' + (reps ? '<div class="cthr">' + reps + '</div>' : '')
       : '<div class="cthr">' + (c.who === 'claude' ? '<div class="who cw">✦ Claude</div>' : '') + (c.text ? '<div class="cb">' + (c.who === 'claude' ? claudeHtml : textHtml)(c.text) + '</div>' : '') + reps + '</div>' +
@@ -8585,7 +8586,9 @@ function fitCmtPill() {
 function remarkSpan(c, host) { for (const x of (c && c.span) || []) { if (x.b === host) continue; const el = $('b-' + x.b), bb = state.blocks.get(x.b); if (el && bb) markAnchors(el, bb); } }
 function renderCmts() {
   const host = $('cmtList'); const items = [];
-  for (const b of ordered()) for (const c of (b.comments || [])) if ((!c.resolved || state.showResolved) && !viewHidden(b) && !Extras.shut(b)) items.push({ b, c });
+  const spm = document.body.classList.contains('spinemode');
+  if (spm) { for (const [b, c] of Spine.cmts()) items.push({ b, c }); Spine.markCmts(); } // Spine view: only the threads on the spine
+  else for (const b of ordered()) for (const c of (b.comments || [])) if ((!c.resolved || state.showResolved) && !viewHidden(b) && !Extras.shut(b)) items.push({ b, c });
   const ae = document.activeElement; const foc = ae && ae.matches && ae.matches('.cmt textarea') && host.contains(ae) ? { cid: ae.closest('.cmt').dataset.cid, sel: ae.matches('[data-creply]') ? '[data-creply]' : ae.matches('[data-repedit]') ? '[data-repedit]' : '[data-ctext]', a: ae.selectionStart, b: ae.selectionEnd } : null;
   const drawn = setCmtHtml(host, items.length ? items.map(({ b, c }) => cmtCardM(b, c)).join('') : '<div class="empty" style="padding:0">Select text and press 💬 to comment — you can ask Claude right in the comment.</div>');
   layoutCmts();
@@ -8622,9 +8625,11 @@ function layoutCmts() {
   const host = $('cmtList'); const base = host.getBoundingClientRect().top;
   const cards = [...host.querySelectorAll('.cmt')].filter(c => $('b-' + c.dataset.cb)); const want = [], hs = [];
   cards.forEach(card => card.classList.toggle('sel', card.dataset.cid === state.activeCmt)); // first: a selected card is taller (its reply row shows)
+  const spm = document.body.classList.contains('spinemode');
   cards.forEach((card, i) => {
-    const bel = $('b-' + card.dataset.cb); const an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]');
-    want[i] = (an || bel).getBoundingClientRect().top - base - (an ? 6 : 0); hs[i] = card.offsetHeight;
+    const bel = $('b-' + card.dataset.cb); let an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]');
+    if (spm) an = $('spine').querySelector('.cmta[data-cid="' + card.dataset.cid + '"]') || (card.dataset.sp ? $('spc-' + card.dataset.sp) : null); // Spine view: next to the quoted words, else the idea
+    want[i] = (an || bel).getBoundingClientRect().top - base - (an && an.classList.contains('cmta') ? 6 : 0); hs[i] = card.offsetHeight;
   });
   // Google-Docs style: the selected comment sits right next to its text; the others make room above and below it
   const top = []; let k = cards.findIndex(c => c.dataset.cid === state.activeCmt);
@@ -8651,11 +8656,11 @@ function inkCmtRoom(host, base, end) {
 function selectCmt(cid, fromCard) {
   if (state.activeCmt === cid) return; state.activeCmt = cid || null; layoutCmts();
   const sel = getSelection(); const selecting = sel && !sel.isCollapsed; // don't yank the page while you're selecting text in a comment
-  if (cid && fromCard && !selecting) { const an = document.querySelector('.blk .cmta[data-cid="' + cid + '"]'); if (an) an.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  if (cid && fromCard && !selecting) { const an = document.querySelector((document.body.classList.contains('spinemode') ? '#spine' : '.blk') + ' .cmta[data-cid="' + cid + '"]'); if (an) an.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 }
 document.addEventListener('click', e => {
   const t = e.target; if (!t.closest) return;
-  const an = t.closest('.blk .cmta');
+  const an = t.closest('.blk .cmta, #spine .cmta');
   if (an) { if (state.activeCmt !== an.dataset.cid && !(getSelection && !getSelection().isCollapsed)) { e.stopPropagation(); e.preventDefault(); selectCmt(an.dataset.cid); } return; }
   const card = t.closest('.cmt'); if (card) { selectCmt(card.dataset.cid, !t.closest('button,input,textarea,label,a')); return; }
   if (state.activeCmt && !t.closest('.menu,.pop,.modal,.selbub,.toast')) selectCmt(null);
@@ -8897,6 +8902,7 @@ const SelBub = {
   ensure() { if (this.el) return this.el; const d = document.createElement('div'); d.className = 'selbub'; d.hidden = true; d.innerHTML = '<button data-sb="explain">✦ Explain</button><button data-sb="comment">💬 Comment</button>'; document.body.appendChild(d);
     d.addEventListener('mousedown', e => e.preventDefault());
     d.addEventListener('click', e => { const k = e.target.closest('[data-sb]'); if (!k) return; const id = d.dataset.id, q = d._q, span = d._span; this.hide();
+      if (d._sp) { getSelection().removeAllRanges(); Spine.comment(d._sp, q, k.dataset.sb === 'explain'); return; } // words in the spine: a thread beside them (Explain = Claude answers in it)
       if (k.dataset.sb === 'explain') { getSelection().removeAllRanges(); aiPanel(id, 'explain', q); }
       else { getSelection().removeAllRanges(); addComment(id, q, '', 'me', span); } });
     return (this.el = d); },
@@ -8916,9 +8922,18 @@ const SelBub = {
     const sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return this.hide();
     const n = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
     if (n && n.closest('.cmt,.ai,.drawbox')) return this.hide();
-    const list = selBlocks(sel); if (!list.length || list.some(x => state.editing === x.id)) return this.hide();
+    // Nov 26, user: "sometimes highlighting would automatically popup if want to have comments sometimes wouldn't" — it never showed in a
+    // block open for typing, and a double-click (or a click before dragging) opens the block. Now it shows there too, and on the spine.
+    let list, sp = null; const f = state.field && document.body.contains(state.field) ? state.field : null;
+    const spq = typeof Spine !== 'undefined' && document.body.classList.contains('spinemode') ? Spine.selQuote() : null;
+    if (spq) { list = [{ id: '', q: spq.q }]; sp = spq.cid; }
+    else if (f && state.editing && RT.is(f) && f.contains(sel.anchorNode) && f.contains(sel.focusNode)) {
+      const q0 = selSource(sel.getRangeAt(0)).replace(/(^|\n)[ \u00a0]*(?:[-•◦▪☐☑]|\d+[.)])\s+/g, '$1').replace(/[\u200b\uFEFF]/g, '').trim(); // without the bullets
+      list = q0 ? [{ id: state.editing, q: q0 }] : [];
+    } else { list = selBlocks(sel); if (list.some(x => state.editing === x.id)) list = []; }
+    if (!list.length) return this.hide();
     const q = list.map(x => x.q).join(' … '); if (!q) return this.hide();
-    const d = this.ensure(); d.dataset.id = list[0].id; d._q = q; d._span = list.length > 1 ? list.map(x => ({ b: x.id, q: x.q })) : null; d.hidden = false;
+    const d = this.ensure(); d.dataset.id = list[0].id; d._sp = sp; d._q = q; d._span = list.length > 1 ? list.map(x => ({ b: x.id, q: x.q })) : null; d.hidden = false;
     const r = sel.getRangeAt(0).getBoundingClientRect(); const w = d.offsetWidth, h = d.offsetHeight;
     d.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
     d.style.top = (r.top - h - 8 < 56 ? r.bottom + 8 : r.top - h - 8) + 'px';
@@ -9927,6 +9942,7 @@ function format(kind) {
   if (kind === 'mark') { openMarkMenu(document.querySelector('[data-f="mark"]')); return; }
   if (kind === 'claude') { openClaudeMenu(document.querySelector('[data-f="claude"]')); return; }
   if (kind === 'comment') {
+    { const spq = document.body.classList.contains('spinemode') ? Spine.selQuote() : null; if (spq) { getSelection().removeAllRanges(); Spine.comment(spq.cid, spq.q); return; } }
     const sel = window.getSelection(); let quote = '', bid = state.editing || selIds()[0];
     if (f && f.selectionEnd > f.selectionStart) quote = f.value.slice(f.selectionStart, f.selectionEnd);
     let span = null;
@@ -18537,7 +18553,42 @@ const Spine = {
     const sb = t.querySelector('[data-sv="spine"]'); if (sb) sb.title = this.data ? 'The core ideas in plain sentences, math folded away' : 'No spine yet: Claude can write one from these notes';
   },
   setView(on) { this.on = !!on; lsSet(this.key(state.docId), on ? 'spine' : 'notes'); this.applyView(); this.paintToggle(); if (on) this.render(); },
-  applyView() { document.body.classList.toggle('spinemode', this.on); const h = $('spine'); if (h) { h.hidden = !this.on; if (!this.on) h.innerHTML = ''; } setTimeout(() => { try { layoutCmts(); } catch (e) {} }, 0); },
+  applyView() { document.body.classList.toggle('spinemode', this.on); const h = $('spine'); if (h) { h.hidden = !this.on; if (!this.on) h.innerHTML = ''; } this._csig = null; setTimeout(() => { try { renderCmts(); } catch (e) {} }, 0); },
+  // ---- comments on the spine: ordinary threads kept on the block the idea rests on (its first ref), marked c.spine = the idea's id
+  selQuote() {
+    if (!this.on || !this.data) return null; const sel = getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const el = x => x && (x.nodeType === 1 ? x : x.parentElement); const a = el(sel.anchorNode), f = el(sel.focusNode); if (!a || !f) return null;
+    const sa = a.closest('#spine .spc'), sf = f.closest('#spine .spc'); if (!sa || sa !== sf) return null;
+    const no = '.spvis,.eb,textarea,input,button,.cmtinline,.cmt'; if (a.closest(no) || f.closest(no)) return null;
+    const q = selSource(sel.getRangeAt(0)).replace(/[\u200b\uFEFF]/g, '').replace(/\s+/g, ' ').trim(); return q ? { cid: sa.id.slice(4), q } : null;
+  },
+  cmts() {
+    const ids = new Set(((this.data && this.data.claims) || []).map(x => x.id)); const out = [];
+    for (const b of ordered()) for (const c of (b.comments || [])) if (c.spine && ids.has(c.spine) && (!c.resolved || state.showResolved)) out.push([b, c]);
+    return out;
+  },
+  comment(cid, q, ask) {
+    const cl = this.data && this.data.claims.find(x => x.id === cid); if (!cl || !q) return;
+    const bid = (cl.refs || []).find(id => state.blocks.get(id)) || ordered().map(b => b.id)[0]; const b = bid && state.blocks.get(bid);
+    if (!b) { toast('These notes are empty, so there is nowhere to keep the comment'); return; }
+    if (document.body.classList.contains('nocmts')) setCmtsHidden(false);
+    const c = { id: uid('c'), quote: String(q).slice(0, 4000), text: '', who: 'me', created: now(), spine: cid, spt: String(cl.title || '').slice(0, 80) };
+    b.comments = (b.comments || []).concat([c]); Store.saveBlock(state.docId, b, 0);
+    if (!ask) { state.editingCmt = c.id; freshCmts.add(c.id); }
+    state.activeCmt = c.id; this._csig = null; refreshCmtCards(b);
+    if (ask) claudeReply(b, c, 'Explain this, from the spine idea "' + cl.title + '" (' + (cl.plain || []).join(' ').slice(0, 600) + '): "' + c.quote + '"');
+  },
+  // underline the quoted words in the spine and, for narrow screens, put the cards under each idea (redrawn only when they change)
+  markCmts() {
+    const h = $('spine'); if (!h || !this.on || !this.data) return; const list = this.cmts();
+    const sig = JSON.stringify(list.map(([b, c]) => [c.id, c.quote, c.resolved, (c.replies || []).length, c.text, state.editingCmt === c.id])) + h.childElementCount;
+    if (this._csig === sig && this._chost === h.firstChild) return; this._csig = sig; this._chost = h.firstChild;
+    h.querySelectorAll('.cmta').forEach(s => s.replaceWith(...s.childNodes)); h.querySelectorAll('.spplain,.sptempt,.spmath').forEach(x => x.normalize());
+    for (const [, c] of list) { const sec = $('spc-' + c.spine); if (!sec || !c.quote) continue;
+      for (const box of sec.querySelectorAll('.spplain,.sptempt,.spmath')) if (wrapQuote(box, c.quote, () => { const s = document.createElement('span'); s.className = 'cmta' + (c.resolved ? ' res' : ''); s.dataset.cid = c.id; return s; })) break; }
+    for (const sec of h.querySelectorAll('.spc')) { let ci = sec.querySelector(':scope > .cmtinline'); if (!ci) { ci = document.createElement('div'); ci.className = 'cmtinline'; sec.appendChild(ci); }
+      ci.innerHTML = list.filter(([, c]) => 'spc-' + c.spine === sec.id).map(([b, c]) => cmtCard(b, c)).join(''); }
+  },
   leaveFor() { if (this.on) this.setView(false); },
   render() {
     const h = $('spine'); if (!h || !this.on) return; const docId = state.docId; const sp = this.data;
@@ -18561,7 +18612,7 @@ const Spine = {
     out += '<div class="spfoot hint">Written by ' + esc(sp.madeBy || 'Claude') + (sp.at ? ' on ' + esc(fmtDate(sp.at).split(',')[0]) : '') + ' from your notes; check anything surprising against them. <button class="lnk muted" data-sv="notes">Full notes</button> · <button class="lnk muted" data-sp="remake">Rewrite the spine</button></div>';
     h.innerHTML = out;
     h.querySelectorAll('[data-spvis]').forEach(el => { const c = C.find(x => x.id === el.dataset.spvis); new VisLoop(el, { docId, key: 'c' + c.id, title: c.title, context: () => this.claimContext(c) }).mount(); });
-    EB.paint(h, docId);
+    EB.paint(h, docId); this._csig = null; renderCmts();
   },
   claimContext(c) {
     const m = state.docs.get(state.docId) || {};
@@ -18713,6 +18764,7 @@ const Folds = {
   async reply(b, c, question) {
     if (lsGet('nb.replyFold') === '0') return false;
     if (c.region && b.ink) return false; // a boxed area on a page: the thread keeps the pictures it needs
+    if (c.spine) return false; // a thread on the spine: the answer stays in it, next to the spine
     const docId = state.docId, bid = b.id, cid = c.id;
     const stub = (text) => { const bb = state.blocks.get(bid); const cc = bb && (bb.comments || []).find(x => x.id === cid); if (!cc || state.docId !== docId) return; cc.replies = (cc.replies || []).concat([{ id: uid('r'), who: 'claude', text, t: now() }]); cc.resolved = true; Store.saveBlock(docId, bb, 0); renderBlock(bb); renderCmts(); };
     if (b.type === 'widget' && b.html) { // a comment on a visual changes the visual
