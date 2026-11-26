@@ -1109,6 +1109,112 @@ body.scrfull .rpanel .rscr .scrnote{display:none}
 .ed.inked .capline input{flex:1;border:0;outline:0;background:transparent;font:13.5px var(--f-body);color:var(--ink);padding:0;min-width:0}
 .ed.inked .capline input::placeholder{color:color-mix(in srgb,var(--muted) 70%,transparent)}
 .rt .matom.disp{margin:0}.rt .matom.disp .katex-display{margin:.4em 0;padding:2px 0}
+/* ---------- study views (Nov 25): Spine | Notes switch, the spine, visuals with a confusion loop, explain it back, extras, answer folds */
+.svtog{display:inline-flex;gap:2px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:2px;margin-left:auto}
+.svtog button{border:0;background:none;border-radius:6px;padding:3px 11px;font:500 12.5px var(--f-ui);color:var(--muted);cursor:pointer}
+.svtog button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+body.spinemode #blocks,body.spinemode #addbar,body.spinemode #inkhome{display:none!important}
+body.spinemode .cmts{visibility:hidden}
+.spin{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:nbspin .9s linear infinite;flex:none;display:inline-block}
+@keyframes nbspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.spine{font-family:var(--f-body)}
+.sphead{margin-bottom:18px}
+.spk{font:600 11.5px var(--f-ui);text-transform:uppercase;letter-spacing:.07em;color:var(--accent)}
+.splede{font-size:17px;line-height:1.55;margin:4px 0 10px}
+.spmap{display:flex;flex-wrap:wrap;gap:6px}
+.spmap button{border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:3px 11px;font:13px var(--f-ui);cursor:pointer;color:var(--ink);text-align:left}
+.spmap button:hover{border-color:var(--accent)}
+.spmap b{color:var(--accent);margin-right:3px}
+.sppart{font:600 11.5px var(--f-ui);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:26px 0 -4px;padding-top:10px;border-top:1px solid var(--line-2)}
+.spc{margin:18px 0 26px;scroll-margin-top:16px}
+.spc h2{font:600 20px/1.3 var(--f-body);margin:0 0 8px;display:flex;gap:10px;align-items:baseline}
+.spn{font:600 13px var(--f-ui);color:var(--accent-ink);background:var(--accent);border-radius:50%;width:22px;height:22px;display:inline-grid;place-items:center;flex:none;transform:translateY(-2px)}
+.spplain{font-size:17px;line-height:1.65}
+.sptempt{margin:10px 0;border-left:3px solid var(--k-warn);background:var(--k-warn-soft);padding:6px 12px;border-radius:0 7px 7px 0;font-size:15.5px}
+.sptempt p{margin:0}
+.spfold,.ebref,.cfold{border:1px solid var(--line-2);border-radius:7px;margin:10px 0;background:var(--paper)}
+.spfold>summary,.ebref>summary,.cfold>summary{cursor:pointer;padding:6px 12px;font:500 13.5px var(--f-ui);color:var(--accent);list-style-position:inside}
+.spfold[open]>summary{border-bottom:1px solid var(--line-2)}
+.spmath{padding:8px 14px 4px}
+.sprefs:empty{display:none}
+.sprefs{padding:4px 14px 10px}
+.sprefh{font:600 11px var(--f-ui);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:8px 0 4px}
+.spref{border-left:2px solid var(--line);padding:2px 0 6px 12px;margin:6px 0}
+.spref>.lnk{font:12.5px var(--f-ui)}
+.sprem{margin:22px 0 10px;border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--paper));padding:8px 14px;border-radius:0 8px 8px 0;font-size:16px}
+.spcore{margin-top:16px}
+.spfoot{margin-top:22px;font-family:var(--f-ui)}
+.spgen,.vlgen{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--line-2);border-radius:10px;background:var(--panel-2);font-family:var(--f-ui);font-size:13.5px}
+.spgen>div,.vlgen>div{flex:1;min-width:0}
+.spempty{border:1px dashed var(--line);border-radius:10px;padding:18px 20px;font-family:var(--f-ui);font-size:14px}
+.spempty p{margin:0 0 8px;max-width:62ch}
+.sperr{color:var(--k-warn)}
+/* explain it back */
+.eb{border:1px solid var(--line);border-left:3px solid var(--note);border-radius:0 9px 9px 0;padding:10px 12px;margin:12px 0;background:var(--note-soft);font-family:var(--f-ui)}
+.ebq{font:15.5px/1.5 var(--f-body);margin-bottom:6px}
+.ebl{font:600 11px var(--f-ui);text-transform:uppercase;letter-spacing:.06em;color:var(--note);margin-right:6px}
+.ebin{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:var(--paper);font:14px/1.45 var(--f-ui);resize:vertical}
+.ebrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.ebrow .ebref{margin:0}
+.ebref[open]{flex-basis:100%}
+.ebref .view{padding:4px 12px 8px;font-size:15px}
+.eblast{font-size:12.5px;color:var(--muted)}
+.ebv{display:grid;gap:3px;font-size:14px;margin-top:6px}
+.ebv:empty{display:none}
+.ebv .katex,.ebq .katex{font-size:1.02em}
+.pill.ebp-right{background:var(--k-ex-soft);color:var(--k-ex);border-color:var(--k-ex)}
+.pill.ebp-partly{background:var(--k-motiv-soft);color:var(--k-motiv);border-color:var(--k-motiv)}
+.pill.ebp-notyet{background:var(--k-warn-soft);color:var(--k-warn);border-color:var(--k-warn)}
+.ebv .pill{justify-self:start;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+/* a visual with a confusion loop */
+.vl{font-family:var(--f-ui);margin:12px 0}
+.vlempty{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px dashed var(--line);border-radius:9px}
+.vlempty .hint{flex:1 1 240px}
+.vlhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-bottom:5px}
+.vlvers{display:inline-flex;gap:3px}
+.vlvers button{min-width:24px;height:22px;border:1px solid var(--line);background:var(--paper);border-radius:5px;font:500 12px var(--f-mono);cursor:pointer;color:var(--ink)}
+.vlvers button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.vlchg{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46ch}
+.vlby{white-space:nowrap;opacity:.85}
+.vlframe{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.vlframe iframe{display:block;width:100%;height:520px;border:0;background:#fff}
+.vlframe.picking,.widget.picking iframe{outline:3px solid var(--ask);outline-offset:-3px}
+.vlprob{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:8px 12px;margin-bottom:6px;background:var(--k-warn-soft);border:1px solid color-mix(in srgb,var(--k-warn) 45%,transparent);border-radius:8px;font-size:13.5px}
+.vlprob>div{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.vlbar{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:6;margin-top:8px;border:1px solid var(--line);border-left:3px solid var(--ask);border-radius:0 10px 10px 0;background:var(--panel);box-shadow:var(--shadow);padding:8px 10px;display:grid;gap:6px}
+.vlrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.vlrow .vlin{flex:1 1 220px;min-width:0;border:1px solid var(--line);border-radius:7px;padding:6px 9px;background:var(--panel-2);font:14px/1.4 var(--f-ui);resize:none;min-height:32px;box-sizing:border-box}
+.vlpoint{white-space:nowrap}
+.vlspot{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;background:var(--ask-soft);color:var(--ask);border-radius:99px;padding:2px 4px 2px 10px;max-width:100%;overflow:hidden}
+.vlhint{font-size:12.5px;color:var(--muted);background:var(--ask-soft);border-radius:6px;padding:5px 9px}
+.vlbusy:empty{display:none}
+.vlerr{padding:8px 12px;border-radius:8px;background:var(--k-warn-soft);display:grid;gap:6px;font-size:13.5px}
+.vllog{margin-top:6px;display:grid;gap:2px}
+.vllog:empty{display:none}
+.vlline{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vlline b{color:var(--ink);font-weight:600}
+.vlarr{color:var(--ask)}
+.widget .vlslot{padding:0 8px 8px}
+.widget .vlslot .vlhead{margin:6px 0 0}
+/* extras folded out of the reading flow */
+.blk.xf-shut:not(.xf-first){display:none!important}
+.blk.xf-shut.xf-first>.slot,.blk.xf-shut.xf-first>.cmtinline,.blk.xf-shut.xf-first>.xfolds,.blk.xf-shut.xf-first>.aislot{display:none!important}
+.blk.xf-shut.xf-first>.gut,.blk.xf-shut.xf-first>.tools{visibility:hidden}
+.blk.xf-open{border-left:2px dashed var(--line);padding-left:10px;margin-left:-12px}
+.xfbar{margin:1px 0}
+.xfbtn{display:flex;gap:6px;align-items:baseline;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:3px 6px;font:13px/1.4 var(--f-ui);color:var(--muted);cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.xfbtn:hover{background:var(--panel-2);color:var(--ink)}
+.xfch{flex:none;width:10px}
+.xfk{flex:none;font:600 10.5px var(--f-ui);text-transform:uppercase;letter-spacing:.06em;color:var(--k-motiv);background:var(--k-motiv-soft);border-radius:4px;padding:1px 6px}
+/* Claude's answers to comments, folded under the block */
+.xfolds:empty{display:none}
+.cfold{margin:4px 0 2px;border-color:color-mix(in srgb,var(--accent) 30%,var(--line-2))}
+.cfold>summary{font:13px var(--f-ui);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfk{color:var(--accent)}
+.cfa{padding:4px 12px 2px;font-size:15px}
+.cfrow{padding:0 12px 6px;font-family:var(--f-ui)}
+@media (max-width:640px){.vlchg{max-width:100%}.svtog{margin-left:0}}
 </style>
 </head>
 <body>
@@ -1818,9 +1924,9 @@ body.scrfull .rpanel .rscr .scrnote{display:none}
       <div class="sheet" id="sheet">
         <div class="paper" id="paper">
           <textarea class="dtitle" id="dtitle" rows="1" placeholder="Untitled notes" aria-label="Title" spellcheck="false"></textarea>
-          <div class="dmeta"><span>Course</span><input id="dcourse" placeholder="e.g. Stats 101" aria-label="Course" list="courseList"><datalist id="courseList"></datalist><span id="dstat"></span><span id="dlink"></span></div>
+          <div class="dmeta"><span>Course</span><input id="dcourse" placeholder="e.g. Stats 101" aria-label="Course" list="courseList"><datalist id="courseList"></datalist><span id="dstat"></span><span id="dlink"></span><span class="svtog" id="svtog" hidden role="group" aria-label="View"><button data-sv="spine" aria-pressed="false">Spine</button><button data-sv="notes" aria-pressed="true">Notes</button></span></div>
           <i id="inkhome" hidden></i><div class="inkdocbar" id="inkdocbar" hidden></div>
-          <div class="blocks" id="blocks"><div class="loading">Opening your notebook…</div></div>
+          <div class="spine" id="spine" hidden></div><div class="blocks" id="blocks"><div class="loading">Opening your notebook…</div></div>
           <div class="addbar" id="addbar">
             <span class="lbl">Add</span>
             <button class="btn" data-add="p">Text</button><button class="btn" data-add="h2">Heading</button><button class="btn" data-add="math">Equation</button>
@@ -6938,6 +7044,7 @@ const Store = {
       for (const b of blocks) await this.db.doc('docs/' + id + '/blocks/' + b.id).delete().catch(() => {});
       try { const x = await this.db.collection('docs/' + id + '/inkx').get(); for (const d of x.docs) await this.db.doc('docs/' + id + '/inkx/' + d.id).delete().catch(() => {}); } catch (e) {}
       try { const v = await this.db.collection('docs/' + id + '/versions').get(); for (const d of v.docs) await this.db.doc('docs/' + id + '/versions/' + d.id).delete().catch(() => {}); } catch (e) {}
+      try { const v = await this.db.collection('docs/' + id + '/study').get(); for (const d of v.docs) await this.db.doc('docs/' + id + '/study/' + d.id).delete().catch(() => {}); } catch (e) {}
       await this.db.doc('docs/' + id).delete();
     } else { delete this.local.docs[id]; this.persist(); this.emitDocs(); }
   },
@@ -7283,10 +7390,10 @@ function blockEl(b) {
   if (!el) {
     el = document.createElement('div'); el.id = 'b-' + b.id; el.dataset.id = b.id;
     el.innerHTML = '<div class="gut"><button data-g="add" title="Insert a block below" aria-label="Insert below"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3v10M3 8h10"/></svg></button><button data-g="handle" title="Drag to move · click to select · Shift-click to select a range" aria-label="Move or select block"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.2"/><circle cx="10" cy="4" r="1.2"/><circle cx="6" cy="8" r="1.2"/><circle cx="10" cy="8" r="1.2"/><circle cx="6" cy="12" r="1.2"/><circle cx="10" cy="12" r="1.2"/></svg></button></div>' +
-      '<div class="tools"><span class="mks"></span><button class="more" data-g="menu" title="Block menu: turn into, mark, ask Claude, move, delete" aria-label="Block menu">⋯</button></div><div class="slot"></div><div class="cmtinline"></div><div class="aislot"></div>';
+      '<div class="tools"><span class="mks"></span><button class="more" data-g="menu" title="Block menu: turn into, mark, ask Claude, move, delete" aria-label="Block menu">⋯</button></div><div class="slot"></div><div class="cmtinline"></div><div class="aislot"></div><div class="xfolds"></div>';
   }
   const hasMarks = b.marks && Object.keys(b.marks).some(k => MARKS[k]);
-  el.className = 'blk blk-' + b.type + (state.editing === b.id ? ' editing' : '') + (state.sel.has(b.id) ? ' sel' : '') + (hasMarks ? ' has-marks' : '') + (b.aside ? ' aside' : '') + (viewHidden(b) ? ' hidden-by-view' : '');
+  el.className = 'blk blk-' + b.type + (state.editing === b.id ? ' editing' : '') + (state.sel.has(b.id) ? ' sel' : '') + (hasMarks ? ' has-marks' : '') + (b.aside ? ' aside' : '') + (viewHidden(b) ? ' hidden-by-view' : '') + Extras.cls(b);
   return el;
 }
 function viewHidden(b) {
@@ -7308,11 +7415,12 @@ function renderBlock(b) {
   }
   const ci = el.querySelector('.cmtinline'); if (cmtInlineOn()) setCmtHtml(ci, (b.comments || []).filter(c => !c.resolved || state.showResolved).map(c => cmtCardM(b, c)).join('')); else if (ci.firstChild) setCmtHtml(ci, ''); // perf: the in-text copies only exist while they're shown
   markAnchors(el, b);
+  Extras.bar(el, b); Folds.render(el, b);
   return el;
 }
 function afterView(el, b) {
   if (b.type === 'ink') { const bx = el.querySelector('.drawbox'); if (bx) Ink.paint(bx, Ink.data(b)); }
-  if (b.type === 'widget' && b.html) { const f = el.querySelector('iframe'); if (f) f.srcdoc = widgetDoc(b.html, b.id); }
+  if (b.type === 'widget' && b.html) { const f = el.querySelector('iframe'); if (f) f.srcdoc = widgetDoc(b.html, b.id); VLB.mount(el, b); }
 }
 const NBSTATS = { renderAll: 0 };
 function renderAll() {
@@ -7324,7 +7432,7 @@ function renderAll() {
   if (state.loadedDoc && host.querySelector('.loading')) host.innerHTML = '';
   const want = new Set(list.map(b => 'b-' + b.id));
   for (const ch of [...host.children]) if (!want.has(ch.id)) ch.remove();
-  let prev = null;
+  let prev = null; Extras.compute(list);
   for (const b of list) {
     const el = renderBlock(b);
     if (prev ? prev.nextSibling !== el : host.firstChild !== el) host.insertBefore(el, prev ? prev.nextSibling : host.firstChild);
@@ -7830,7 +7938,7 @@ function openDoc(id) {
   lsSet('nb.last', id);
   $('blocks').innerHTML = '<div class="loading">Opening…</div>';
   const m = state.docs.get(id) || {};
-  $('dtitle').value = m.title || ''; $('dcourse').value = m.course || ''; inkDocBar(); $('dlink').innerHTML = docLinkHtml();
+  $('dtitle').value = m.title || ''; $('dcourse').value = m.course || ''; inkDocBar(); $('dlink').innerHTML = docLinkHtml(); Spine.onOpen(id);
   $('side').classList.remove('open');
   state.unsub = Store.watchBlocks(id, (list, meta) => {
     if (state.docId !== id) return;
@@ -8475,7 +8583,7 @@ function fitCmtPill() {
 function remarkSpan(c, host) { for (const x of (c && c.span) || []) { if (x.b === host) continue; const el = $('b-' + x.b), bb = state.blocks.get(x.b); if (el && bb) markAnchors(el, bb); } }
 function renderCmts() {
   const host = $('cmtList'); const items = [];
-  for (const b of ordered()) for (const c of (b.comments || [])) if ((!c.resolved || state.showResolved) && !viewHidden(b)) items.push({ b, c });
+  for (const b of ordered()) for (const c of (b.comments || [])) if ((!c.resolved || state.showResolved) && !viewHidden(b) && !Extras.shut(b)) items.push({ b, c });
   const ae = document.activeElement; const foc = ae && ae.matches && ae.matches('.cmt textarea') && host.contains(ae) ? { cid: ae.closest('.cmt').dataset.cid, sel: ae.matches('[data-creply]') ? '[data-creply]' : ae.matches('[data-repedit]') ? '[data-repedit]' : '[data-ctext]', a: ae.selectionStart, b: ae.selectionEnd } : null;
   const drawn = setCmtHtml(host, items.length ? items.map(({ b, c }) => cmtCardM(b, c)).join('') : '<div class="empty" style="padding:0">Select text and press 💬 to comment — you can ask Claude right in the comment.</div>');
   layoutCmts();
@@ -8622,6 +8730,7 @@ document.addEventListener('keydown', e => {
 // ---------------------------------------------------------------- refs: jump, preview, arrows
 function jumpTo(id, instant) {
   const el = $('b-' + id); if (!el) return;
+  Spine.leaveFor(id); Extras.reveal(id);
   if (el.classList.contains('hidden-by-view')) setView('all');
   const sc = $('scroll');
   state.back.push(sc.scrollTop); showBack();
@@ -9040,7 +9149,7 @@ blocksEl.addEventListener('click', e => {
   const tb = e.target.closest('[data-tb]'); if (tb) { tableAction(b, tb); return; }
   const wg = e.target.closest('[data-wg]'); if (wg) { if (wg.dataset.wg === 'regen') buildWidget(id); else if (wg.dataset.wg === 'h') { b.h = +wg.dataset.h; Store.saveBlock(state.docId, b, 0); blk.querySelector('.slot').innerHTML = ''; renderBlock(b); } return; }
   if (e.target.closest('.drawbox') && e.target.closest('.ed')) return;
-  if (e.target.closest('.ed') || e.target.closest('.ai') || e.target.closest('.cmt') || e.target.closest('.tools')) return;
+  if (e.target.closest('.ed') || e.target.closest('.ai') || e.target.closest('.cmt') || e.target.closest('.tools') || e.target.closest('.xfbar,.xfolds,.vlslot')) return;
   if (e.shiftKey || e.metaKey || e.ctrlKey) { if (state.editing) stopEdit(); selectClick(id, e); return; }
   if (window.getSelection && !getSelection().isCollapsed && blk.contains(getSelection().anchorNode)) return;
   if (b.type === 'image' && !(b.img && (b.img.asset || b.img.data))) { state.imgTarget = id; $('fileIn').click(); }
@@ -9945,6 +10054,7 @@ function openBlockMenu(id, anchor) {
   if (ids.some(canBeComment)) items.push({ html: '💬 Turn into a comment<small>keeps its colour</small>', fn: () => blocksToComments(ids) });
   items.push({ html: '📷 Add whiteboard photo → aside', fn: () => photoAside({ ids, quote: '' }) });
   items.push(b.aside ? { html: '⤵ Merge into main notes', fn: () => mergeAside(ids) } : { html: '◌ Make it an aside<small>review addition</small>', fn: () => makeAside(ids) });
+  items.push(Extras.menuItem(ids));
   items.push({ html: '@ Copy a reference to this', fn: () => copyText('@[' + id + ']', 'Reference copied — paste it in another block') });
   items.push({ sep: 1 }, { head: 'Ask Claude' });
   for (const it of claudeItems(id, ids)) items.push(it);
@@ -9985,6 +10095,7 @@ function openClaudeMenu(anchor) {
   items.push({ head: 'These notes' });
   items.push({ html: '✦ Clean up all notes<small>keeps a raw copy</small>', fn: () => cleanUp(state.order.slice()) });
   items.push({ html: '✦ Make outline<small>how one idea leads to the next — added at the top</small>', fn: () => makeOutline() });
+  if (Spine.available(state.docId)) items.push({ html: '✦ ' + (Spine.data ? 'Rewrite' : 'Write') + ' the spine<small>the core ideas in plain sentences, math folded</small>', fn: () => Spine.make(state.docId) });
   items.push({ html: '✦ Write a section…<small>from your request + the reading you have open</small>', fn: () => writeSection() });
   items.push({ html: '✦ Summarize this lecture<small>adds a Summary box</small>', fn: summarizeDoc });
   items.push({ html: '✦ Ask about these notes…<small>chat</small>', fn: () => Panel.open('chat') });
@@ -14309,6 +14420,7 @@ function printoutContext(b) {
   return out.join('\n');
 }
 async function claudeReply(b, c, question) {
+  if (await Folds.reply(b, c, question)) return;
   const sample = await getSample(); if (!sample) { toast('Asking Claude isn’t available in this view.'); return; }
   const bid = b.id, cid = c.id, docId = state.docId;
   // the thread as the student sees it: "Me:" is the student, "Claude:" is you; failed attempts (error markers) are left out
@@ -14624,8 +14736,8 @@ async function maybeDailyVersion(id) {
 function widgetDoc(html, id) {
   // the frame reports how tall its content is, so the box can grow to show all of it
   const fit = id ? '<script>(function(){var last=0,t=0;function send(){var d=document.documentElement,b=document.body;var h=Math.max(b?b.scrollHeight:0,b?b.offsetHeight:0,d.offsetHeight);if(Math.abs(h-last)>3){last=h;parent.postMessage({nbWidgetH:h,id:' + JSON.stringify(String(id)) + '},"*");}}function q(){clearTimeout(t);t=setTimeout(send,60);}addEventListener("load",function(){send();setTimeout(send,400);setTimeout(send,1500);});try{new ResizeObserver(q).observe(document.documentElement);}catch(e){}addEventListener("click",function(){setTimeout(send,120);},true);addEventListener("input",q,true);})();<\/script>' : '';
-  const base = '<style>html,body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1B2430;background:#fff}body{padding:12px}input[type=range]{width:100%}button{font:inherit}</style>' + fit;
-  if (/<html[\s>]/i.test(html)) return html.replace(/<head>/i, '<head>' + base);
+  const base = '<style>html,body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1B2430;background:#fff}body{padding:12px}input[type=range]{width:100%}button{font:inherit}</style>' + fit + visInject(html);
+  if (/<html[\s>]/i.test(html)) return /<head[\s>]/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + base) : html.replace(/<html[^>]*>/i, m => m + '<head>' + base + '</head>');
   return '<!doctype html><html><head><meta charset="utf-8">' + base + '</head><body>' + html + '</body></html>';
 }
 // interactive boxes: fit to their content (unless you sized the box yourself), or drag the bar under them
@@ -16843,6 +16955,7 @@ async function convertReading(r, again) {
       nm.trashed = now(); Store.saveDoc(nm); if (state.docId === nm.id) { const nx = liveDocs()[0]; if (nx) openDoc(nx.id); } renderSide();
     }
     if (!left && !failList.length) { clearInterval(flushT); card.remove(); convertReading.busy = false; try { pdf.destroy(); } catch (e) {}
+      if (made && !nm.trashed) Spine.auto(nm.id); // the first-read view of new notes is written once, right after the import
       const msg = 'Notes made from “' + r.title + '”' + (fails.length ? ' (' + fails.length + ' part' + (fails.length > 1 ? 's' : '') + ' cut short — marked in the note)' : '');
       if (fresh) toast(msg, state.docId === nm.id ? 'Undo' : 'Open it', state.docId === nm.id ? () => trashDoc(nm.id) : () => openDoc(nm.id)); else if (state.docId === nm.id) toast(msg); else toast(msg, 'Open it', () => openDoc(nm.id));
       return; }
@@ -17515,7 +17628,7 @@ async function backupNotebookFile() {
   const notesList = await col('docs'); let read = 0;
   await pool(notesList, 6, async ([id, mm]) => {
     if (mm) docs['docs/' + id] = mm;
-    const subs = await Promise.all(['blocks', 'inkx', 'chat'].map(sub => col('docs/' + id + '/' + sub).then(r => [sub, r])));
+    const subs = await Promise.all(['blocks', 'inkx', 'chat', 'study'].map(sub => col('docs/' + id + '/' + sub).then(r => [sub, r])));
     for (const [sub, rows] of subs) for (const [k, v] of rows) if (v != null) docs['docs/' + id + '/' + sub + '/' + k] = v;
     read++; say('Reading your notes: ' + read + ' of ' + notesList.length + '…'); bar(read / Math.max(1, notesList.length));
   });
@@ -17739,6 +17852,619 @@ $('addbar').addEventListener('click', e => { const b = e.target.closest('[data-a
 let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(layoutCmts, 120); });
 window.addEventListener('hashchange', () => { const m = location.hash.match(/^#b-(.+)$/); if (m) jumpTo(m[1]); });
 window.addEventListener('beforeunload', e => { Store.flushAll(); if (Store.mode === 'local' && !Store.full) { Store.persist(); Store.flush(); } if (Store.unsaved() && (Store.mode === 'db' || Store.full)) { e.preventDefault(); e.returnValue = ''; return ''; } });
+
+// ================================================================ study views (Nov 25): plain spine, visuals with a confusion loop, explain it back,
+// extras folded away, Claude's comment answers as folds. From the Format Lab results: the plain spine and a visual that changes when she
+// points at what confuses her worked best; long text answers and generated asides piling up in the reading flow did not.
+const SC_END = '</scr' + 'ipt>';
+const OPUS = (effort, extra) => Object.assign({ model: 'claude-opus-5-5', modelTier: 'complex', effort }, extra || {});
+function madeByOf(r, asked) {
+  const names = { 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5', 'claude-opus-5': 'Claude Opus 5' };
+  const tiers = { complex: 'the most capable model available', default: 'the standard model', quick: 'the fast model' };
+  if (r && r.modelApplied) return (names[r.modelApplied] || r.modelApplied) + (asked && asked.effort ? ', ' + asked.effort + ' effort' : '');
+  return tiers[(r && r.modelTierApplied) || (asked && asked.modelTier) || 'default'] || 'Claude';
+}
+const looksLikePage = (h) => /<(html|body|canvas|svg|script|div|main|section)\b/i.test(String(h || ''));
+const cleanHTML = (t) => { let s = String(t || '').trim(); const m = s.match(/```(?:html)?\s*([\s\S]*?)```/i); if (m && looksLikePage(m[1])) s = m[1].trim(); const i = s.search(/<!doctype|<html/i); return i > 0 ? s.slice(i) : s; };
+const looksCut = (h) => !/<\/html>\s*$/i.test(String(h || '').trim()) && !/<\/body>\s*$/i.test(String(h || '').trim());
+const STUDY_ERR = {
+  not_html: 'Claude answered with plain text instead of a web page.',
+  not_granted: 'Claude isn’t allowed on this page. You can allow it from the artifact’s Permissions menu.',
+  rate_limited: 'Too many requests for now. Try again in a little while.',
+  refused: 'Claude declined this request. Try rewording it.',
+  prompt_too_large: 'This is too long to send at once.',
+  invalid_json: 'The answer came back in an unexpected shape. Try again.',
+  empty_completion: 'Claude ran out of time before it finished writing. Try again; if it keeps happening, try a faster model.'
+};
+const studyErr = (e) => (e && STUDY_ERR[e.code]) || (e && e.code ? sampleErr(e) : 'Something went wrong talking to Claude. Try again.');
+
+// ---- storage: docs/<note>/study/<key> (spine, visuals and their versions, explain-it-back answers)
+const StudyDB = {
+  mem: {}, cache: {},
+  path(d, k) { return 'docs/' + d + '/study/' + k; },
+  async get(d, k) {
+    if ((d + '/' + k) in this.cache) return clone(this.cache[d + '/' + k]); // (a write still on its way is what counts)
+    if (Store.mode === 'db') { try { const x = await Store.db.doc(this.path(d, k)).get(); return x.exists ? plainData(x) : null; } catch (e) { return null; } }
+    const L = Store.local && Store.local.docs[d]; if (L && L.study && L.study[k]) return clone(L.study[k]);
+    return this.mem[d + '/' + k] ? clone(this.mem[d + '/' + k]) : null;
+  },
+  put(d, k, v) {
+    this.cache[d + '/' + k] = clone(v);
+    if (Store.mode === 'db') { Store.write('study:' + d + ':' + k, () => Store.db.doc(this.path(d, k)).set(clone(v))); return; }
+    const L = Store.local && Store.local.docs[d]; if (L) { L.study = L.study || {}; L.study[k] = clone(v); Store.persist(); } else this.mem[d + '/' + k] = clone(v);
+  }
+};
+
+// ---- what every generated page gets: error/blank/height reports, a check that catches wrong numbers (console.assert),
+// pointing at a spot, narration through this page's voice, and KaTeX when it writes \( … \)
+const VIS_GUARD = '<script>(function(){var n=0;function send(m){if(n++<8)parent.postMessage({type:"frame-error",msg:String(m).slice(0,400)},"*");}' +
+  'addEventListener("error",function(e){var t=e.target;if(t&&t!==window&&(t.src||t.href)){send("Could not load "+(t.src||t.href));return;}send((e.message||"Script error")+(e.lineno?" (line "+e.lineno+")":""));},true);' +
+  'addEventListener("unhandledrejection",function(e){var r=e.reason;if(r&&/not spoken/.test(r.message||""))return;send("Unhandled promise rejection: "+((r&&r.message)||r));});' +
+  'var ca=console.assert;console.assert=function(c){if(!c){send("A built-in check of a number failed: "+[].slice.call(arguments,1).join(" "));}try{ca.apply(console,arguments);}catch(e){}};' +
+  'var lh=0;function sz(){var b=document.body,d=document.documentElement;var h=Math.max(b?b.scrollHeight:0,b?b.offsetHeight:0,d.offsetHeight);if(Math.abs(h-lh)>3){lh=h;parent.postMessage({type:"frame-size",h:Math.ceil(h)},"*");}}' +
+  'addEventListener("load",function(){sz();setTimeout(sz,500);setTimeout(sz,1500);try{new ResizeObserver(function(){setTimeout(sz,40)}).observe(document.documentElement);}catch(e){}});' +
+  'addEventListener("load",function(){setTimeout(function(){var b=document.body;var t=b?((b.innerText||"")+"").trim().length:0;var v=document.querySelectorAll("canvas,svg,img").length;parent.postMessage({type:"frame-loaded",textLen:t,visuals:v},"*");},1200);});})();' + SC_END;
+const VIS_BRIDGE = '<script>(function(){var n=0,w={};addEventListener("message",function(e){var d=e.data;if(d&&d.type==="narrate-done"&&w[d.id]){w[d.id](d.ok);delete w[d.id];}});' +
+  'function post(m){parent.postMessage(m,"*");}' +
+  'window.claudeNarrate={speak:function(t){var id=++n;return new Promise(function(res,rej){w[id]=function(ok){ok?res():rej(new Error("not spoken"));};post({type:"narrate",op:"speak",id:id,text:String(t).slice(0,2000)});});},' +
+  'stop:function(){post({type:"narrate",op:"stop"});},pause:function(){post({type:"narrate",op:"pause"});},resume:function(){post({type:"narrate",op:"resume"});}};})();' + SC_END;
+const VIS_PICKER = '<script>(function(){var on=false,last=null;' +
+  'function txt(el){return ((el.innerText||el.textContent||"")+"").trim().replace(/\\s+/g," ").slice(0,200);}' +
+  'function off(){on=false;document.documentElement.style.cursor="";if(last){last.style.outline=last._o||"";last=null;}}' +
+  'addEventListener("message",function(e){if(e.data&&e.data.type==="pick"){if(e.data.on){on=true;document.documentElement.style.cursor="crosshair";}else off();}});' +
+  'addEventListener("keydown",function(e){if(on&&e.key==="Escape"){off();parent.postMessage({type:"pick-cancel"},"*");}},true);' +
+  'document.addEventListener("mouseover",function(e){if(!on)return;if(last)last.style.outline=last._o||"";last=e.target;last._o=last.style.outline;last.style.outline="2px solid #C2410C";},true);' +
+  'document.addEventListener("click",function(e){if(!on)return;e.preventDefault();e.stopPropagation();var el=e.target,r=el.getBoundingClientRect();' +
+  'var d={tag:el.tagName.toLowerCase(),text:txt(el)};if(el.tagName==="CANVAS"||el.tagName==="svg"||(el.closest&&el.closest("svg"))){d.x=Math.round(100*(e.clientX-r.left)/Math.max(1,r.width));d.y=Math.round(100*(e.clientY-r.top)/Math.max(1,r.height));}' +
+  'd.screen=((document.body.innerText||"")+"").replace(/\\s+/g," ").slice(0,1500);off();parent.postMessage({type:"picked",spot:d},"*");},true);})();' + SC_END;
+let _katexCss = null;
+function frameKatexCss() {
+  if (_katexCss != null) return _katexCss;
+  _katexCss = '';
+  try { for (const s of document.querySelectorAll('style')) if (s.textContent.includes('.katex{text-rendering')) { _katexCss = s.textContent.slice(0, s.textContent.indexOf('body{counter-reset:katexEqnNo') + 1 || undefined).replace(/url\(fonts\//g, 'url(' + new URL('fonts/', location.href).href); break; } } catch (e) {}
+  return _katexCss;
+}
+function visInject(html) {
+  const math = /\\\(|\\\[/.test(String(html || ''));
+  return VIS_GUARD + VIS_BRIDGE + VIS_PICKER + (math ? '<style>' + frameKatexCss() + '</style><script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js">' + SC_END +
+    '<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js">' + SC_END +
+    '<script>window.renderMath=function(el){try{renderMathInElement(el||document.body,{delimiters:[{left:"\\\\[",right:"\\\\]",display:true},{left:"\\\\(",right:"\\\\)",display:false}],throwOnError:false})}catch(e){}};document.addEventListener("DOMContentLoaded",function(){window.renderMath()});' + SC_END : '<script>window.renderMath=function(){};' + SC_END);
+}
+function frameOf(src) { for (const f of document.querySelectorAll('iframe')) if (f.contentWindow === src) return f; return null; }
+
+// ---- narration: pages inside frames can't speak; they ask this page, which has the voice
+let _ttsP = null, ttsWarned = false;
+const getTTS = () => _ttsP || (_ttsP = (async () => { try { return window.claude && window.claude.use ? await window.claude.use('tts') : null; } catch (e) { return null; } })());
+window.addEventListener('message', async (e) => {
+  const d = e.data; if (!d || d.type !== 'narrate') return;
+  if (!frameOf(e.source)) return;
+  const reply = (id, ok) => { try { e.source.postMessage({ type: 'narrate-done', id, ok }, '*'); } catch (er) {} };
+  const t = await getTTS();
+  if (!t) { if (d.op === 'speak') { reply(d.id, false); if (!ttsWarned) { ttsWarned = true; toast('Narration isn’t available in this browser or app.'); } } return; }
+  try {
+    if (d.op === 'speak') t.speak(String(d.text || '').slice(0, 2000)).then(() => reply(d.id, true), () => reply(d.id, false));
+    else if (d.op === 'stop') t.stop(); else if (d.op === 'pause') t.pause(); else if (d.op === 'resume') t.resume();
+  } catch (er) { if (d.op === 'speak') reply(d.id, false); }
+});
+// reports from generated pages: problems (→ "Fix it"), height (frames grow to their content), and the spot she pointed at
+window.addEventListener('message', (e) => {
+  const d = e.data; if (!d || !/^(frame-error|frame-loaded|frame-size|picked|pick-cancel)$/.test(d.type)) return;
+  const fr = frameOf(e.source); if (!fr) return;
+  const v = fr._vis;
+  if (d.type === 'frame-size') {
+    if (fr.dataset.wid) return; // interactive blocks size themselves (nbWidgetH)
+    const k = fr._szn = (fr._szn || 0) + 1; if (k > 14) return; // a page that grows with its own frame would never settle
+    const h = Math.max(260, Math.min(2400, Number(d.h) || 0)); if (Math.abs((fr._h || 0) - h) > 4) { fr._h = h; fr.style.height = h + 'px'; }
+    return;
+  }
+  if (!v) { if (d.type !== 'picked') (fr._early = fr._early || []).push(d); return; } // reports that came before the loop was ready
+  if (d.type === 'frame-error') v.problem(d.msg);
+  else if (d.type === 'frame-loaded') { if (d.textLen < 5 && !d.visuals) v.problem('The page rendered nothing visible.'); }
+  else if (d.type === 'picked' && d.spot) v.picked(d.spot);
+  else if (d.type === 'pick-cancel') v.setPick(false);
+});
+
+const VIS_RULES = '\n\nDesign rules (from what confused this student before):\n' +
+  '- One new element per step.\n' +
+  '- Every step visibly linked to the previous one: mark the same location in both, and show how one step leads to the next.\n' +
+  '- Say what each curve or object is, with a label on the figure itself, before asking her to look at it. Axes have ticks and names.\n' +
+  '- Short captions (one or two sentences). Put the reasoning on the figure as labels and numbers, not paragraphs.\n' +
+  '- Animation: every step starts exactly where the last one ended, with no jumps. Show the caption first, hold still about a second, then move (ease in-out, 400 to 900 ms). A "Stop after each step" checkbox, on by default, pauses at the start of each step, and the play button then reads "Next step".\n' +
+  '- Narration: a "Narrate" checkbox, off by default. Each step has a short spoken text played with window.claudeNarrate.speak(text), which returns a promise that resolves when it has been spoken; a step does not end until its narration has finished. Pause calls window.claudeNarrate.pause(), Play calls .resume(), moving to another step calls .stop(). If speak rejects, carry on silently.\n' +
+  '- Controls: play/pause, previous/next step, numbered step buttons, Space and arrow keys; respect prefers-reduced-motion.\n' +
+  '- Numbers: compute every number from the real formulas in the notes, never type it in. For each number a caption or label states, add console.assert(Math.abs(computed - stated) <= tolerance, "what is checked") so a wrong number is caught.\n' +
+  '- Colour: 5 or 6 CSS custom properties on :root with a prefers-color-scheme dark override and an explicit body background. One accent for the correct object, a clearly different colour (also dashed) for the wrong or naive one, muted neutrals for context.\n' +
+  '- Canvas: scale by devicePixelRatio, size it before drawing, redraw on resize.\n' +
+  '- Before you answer, mentally run the code: every variable defined, nothing overlapping at 400px width.';
+const VIS_FORMAT = '\n\nRules for your reply: ONE complete HTML document only, starting with <!doctype html>. No prose before or after it, no code fences. Inline CSS and vanilla JavaScript; scripts may load only from https://cdnjs.cloudflare.com, pinned to an exact version; no fonts or stylesheets from anywhere. Math in HTML text: LaTeX between \\( and \\) inline, \\[ and \\] for display (KaTeX renders it; after inserting new text with math, call window.renderMath(element)). On canvas write math in Unicode (∇, σ², xₜ, λ). Keep the whole document under about 25 KB: compute curves in a few small functions instead of writing out data. Fit 100% of the width; the frame grows to the page\'s height, so never use 100vh layouts, and keep it under about 720px tall. Never use alert, confirm or prompt. Use the notes\' own symbols and real formulas; no made-up data.';
+
+// ---- the player every new visual runs in (the same one as the hand-built Lecture 16 visuals): Claude writes only the
+// animation's own code between the NBVIS markers, so a high-effort call has a small page to write
+const VIS_ENGINE = "// ---- shared player: steps with captions, stop after each step, narration that sets the pace, scrubber, keys\nconst $ = (id) => document.getElementById(id);\nconst css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();\nlet _tts = window.claudeNarrate || null;\nfunction fitCanvas(cv) {\n  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;\n  cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));\n  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return { ctx, w: r.width, h: r.height };\n}\nconst npdf = (x, m, v) => Math.exp(-(x - m) * (x - m) / (2 * v)) / Math.sqrt(2 * Math.PI * v);\n// an axis box: X/Y maps, grid, ticks, a label in the corner\nfunction axes(ctx, box, o) {\n  const { x, y, w, h } = box, pl = o.pl || 34, pb = 22, pr = 10, pt = 10;\n  const X = (v) => x + pl + (v - o.x0) / (o.x1 - o.x0) * (w - pl - pr);\n  const Y = (v) => y + pt + (1 - (v - o.y0) / (o.y1 - o.y0)) * (h - pt - pb);\n  ctx.save(); ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;\n  ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.textBaseline = 'middle';\n  ctx.strokeStyle = css('--grid'); ctx.lineWidth = 1; ctx.fillStyle = css('--muted');\n  for (const xv of o.xticks || []) { ctx.beginPath(); ctx.moveTo(X(xv), Y(o.y0)); ctx.lineTo(X(xv), Y(o.y1)); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(String(xv).replace('-', '−'), X(xv), Y(o.y0) + 12); }\n  for (const yv of o.yticks || []) { ctx.beginPath(); ctx.moveTo(X(o.x0), Y(yv)); ctx.lineTo(X(o.x1), Y(yv)); ctx.stroke(); ctx.textAlign = 'right'; ctx.fillText(String(yv).replace('-', '−'), X(o.x0) - 5, Y(yv)); }\n  ctx.strokeStyle = css('--axis'); const y0 = Math.max(o.y0, Math.min(o.y1, 0)); ctx.beginPath(); ctx.moveTo(X(o.x0), Y(y0)); ctx.lineTo(X(o.x1), Y(y0)); ctx.stroke();\n  if (o.label) { ctx.fillStyle = css('--ink'); ctx.textAlign = 'left'; ctx.font = '600 12px system-ui, -apple-system, sans-serif'; ctx.fillText(o.label, X(o.x0) + 6, y + pt + 6); }\n  if (o.xname) { ctx.fillStyle = css('--muted'); ctx.textAlign = 'right'; ctx.font = '12px system-ui, sans-serif'; ctx.fillText(o.xname, X(o.x1), Y(o.y0) - 9); }\n  ctx.restore();\n  return { X, Y, o };\n}\nfunction curve(ctx, P, f, st) {\n  const o = P.o, N = 300; ctx.save(); ctx.globalAlpha = st.alpha == null ? 1 : st.alpha;\n  const x0 = st.from == null ? o.x0 : st.from, x1 = st.to == null ? o.x1 : st.to;\n  const pts = []; for (let i = 0; i <= N; i++) { const xv = x0 + (x1 - x0) * i / N; pts.push([P.X(xv), P.Y(Math.max(o.y0, Math.min(o.y1, f(xv))))]); }\n  if (st.fill) { ctx.fillStyle = st.fill; ctx.beginPath(); ctx.moveTo(pts[0][0], P.Y(Math.max(o.y0, 0))); for (const p of pts) ctx.lineTo(p[0], p[1]); ctx.lineTo(pts[N][0], P.Y(Math.max(o.y0, 0))); ctx.closePath(); ctx.fill(); }\n  if (st.color) { ctx.strokeStyle = st.color; ctx.lineWidth = st.width || 2; ctx.setLineDash(st.dash || []); ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); }\n  ctx.restore();\n}\nfunction tag(ctx, txt, x, y, color, align, alpha) { ctx.save(); ctx.globalAlpha = alpha == null ? 1 : alpha; ctx.font = '600 12.5px system-ui, -apple-system, sans-serif'; ctx.fillStyle = color; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, y); ctx.restore(); }\nfunction dot(ctx, x, y, r, color, alpha) { ctx.save(); ctx.globalAlpha = alpha == null ? 1 : alpha; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.restore(); }\nfunction vguide(ctx, x, y0, y1, alpha) { ctx.save(); ctx.globalAlpha = alpha == null ? 1 : alpha; ctx.strokeStyle = css('--muted'); ctx.setLineDash([2, 4]); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); ctx.restore(); }\nfunction line(ctx, x0, y0, x1, y1, color, width, dash, alpha) { ctx.save(); ctx.globalAlpha = alpha == null ? 1 : alpha; ctx.strokeStyle = color; ctx.lineWidth = width || 2; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.restore(); }\nfunction arrow(ctx, x0, y0, x1, y1, color, alpha) { line(ctx, x0, y0, x1, y1, color, 1.8, [], alpha); const a = Math.atan2(y1 - y0, x1 - x0); ctx.save(); ctx.globalAlpha = alpha == null ? 1 : alpha; ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - 9 * Math.cos(a - 0.4), y1 - 9 * Math.sin(a - 0.4)); ctx.lineTo(x1 - 9 * Math.cos(a + 0.4), y1 - 9 * Math.sin(a + 0.4)); ctx.closePath(); ctx.fill(); ctx.restore(); }\nconst lerp = (a, b, u) => a + (b - a) * u;\n\nfunction player(SCENES, DRAW) {\n  const LEAD = 1.2, HOLD = 0.8;\n  const STARTS = []; { let a = 0; for (const s of SCENES) { STARTS.push(a); a += s.d; } }\n  const TOTAL = SCENES.reduce((a, s) => a + s.d, 0);\n  const A = {\n    t: 0, playing: false, raf: 0, last: 0, speed: 1, narrate: false, scene: -1, stopEach: true, sayTok: 0,\n    mount(el) {\n      el.innerHTML =\n        '<canvas id=\"anC\" class=\"cv an-cv\" aria-label=\"Animated explainer\"><\/canvas>' +\n        '<p class=\"cap\" id=\"anCap\" aria-live=\"polite\"><\/p>' +\n        '<div class=\"anctl\"><button type=\"button\" class=\"btn go\" id=\"anPlay\">Play<\/button>' +\n        '<button type=\"button\" class=\"btn sm\" id=\"anPrev\" aria-label=\"Previous step\">◀<\/button><button type=\"button\" class=\"btn sm\" id=\"anNext\" aria-label=\"Next step\">▶<\/button>' +\n        '<input type=\"range\" id=\"anScrub\" min=\"0\" max=\"' + TOTAL * 1000 + '\" step=\"10\" value=\"0\" aria-label=\"Position in the animation\">' +\n        '<select id=\"anSpeed\" aria-label=\"Speed\"><option value=\"0.5\">0.5×<\/option><option value=\"1\" selected>1×<\/option><option value=\"1.5\">1.5×<\/option><\/select><\/div>' +\n        '<div class=\"anctl\"><label class=\"chk\"><input type=\"checkbox\" id=\"anStop\" checked> Stop after each step<\/label><label class=\"chk\"><input type=\"checkbox\" id=\"anNar\"> Narrate<\/label><span class=\"hint\">Space plays and pauses; ← → move between steps.<\/span><\/div>' +\n        '<div class=\"dots\" id=\"anDots\">' + SCENES.map((s, i) => '<button type=\"button\" data-i=\"' + i + '\" aria-label=\"Step ' + (i + 1) + '\">' + (i + 1) + '<\/button>').join('') + '<\/div>';\n      $('anPlay').onclick = () => this.playing ? this.pause() : this.play();\n      $('anPrev').onclick = () => this.jump(Math.max(0, this.sceneAt(this.t).i - 1));\n      $('anNext').onclick = () => this.jump(Math.min(SCENES.length - 1, this.sceneAt(this.t).i + 1));\n      $('anScrub').oninput = (e) => { this.hush(); this.t = +e.target.value / 1000; this.pause(); this.draw(); };\n      $('anSpeed').onchange = (e) => { this.speed = +e.target.value; };\n      $('anStop').onchange = (e) => { this.stopEach = e.target.checked; };\n      $('anDots').onclick = (e) => { const b = e.target.closest('button'); if (b) this.jump(+b.dataset.i); };\n      $('anNar').onchange = (e) => { this.narrate = e.target.checked && !!_tts; if (this.narrate) this.say(this.sceneAt(this.t).i); else this.hush(); };\n      if (!_tts) $('anNar').closest('label').hidden = true;\n      document.addEventListener('keydown', (e) => {\n        if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '') && e.target.type !== 'range' && e.target.type !== 'checkbox') return;\n        if (e.key === ' ') { e.preventDefault(); this.playing ? this.pause() : this.play(); }\n        else if (e.key === 'ArrowRight') { e.preventDefault(); $('anNext').click(); }\n        else if (e.key === 'ArrowLeft') { e.preventDefault(); $('anPrev').click(); }\n      });\n      new ResizeObserver(() => this.draw()).observe(el);\n      if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.draw());\n      this.draw();\n    },\n    say(i) {\n      if (!this.narrate || !_tts) { this.speaking = false; return; }\n      const tok = ++this.sayTok; this.speaking = true; this.speechPaused = false; this.spokenScene = i;\n      const done = () => { if (tok === this.sayTok) this.speaking = false; };\n      _tts.speak(SCENES[i].say).then(done, done);\n    },\n    hush() { this.sayTok++; this.speaking = false; this.speechPaused = false; if (_tts && this.narrate) { try { _tts.stop(); } catch (e) {} } },\n    sceneAt(t) {\n      for (let i = SCENES.length - 1; i >= 0; i--) if (t >= STARTS[i] - 1e-9) { const s = SCENES[i], local = t - STARTS[i]; return { i, p: Math.min(1, Math.max(0, (local - LEAD) / Math.max(0.1, s.d - LEAD - HOLD))) }; }\n      return { i: 0, p: 0 };\n    },\n    jump(i) { this.hush(); if (this.playing) this.pause(); this.t = STARTS[i]; this.scene = -1; this.draw(); },\n    play() {\n      if (this.t >= TOTAL - 0.01) this.t = 0;\n      const startScene = this.sceneAt(this.t).i;\n      this.playing = true; $('anPlay').textContent = 'Pause'; this.last = performance.now();\n      if (this.narrate && _tts && this.speechPaused && this.spokenScene === startScene) { try { _tts.resume(); } catch (e) {} this.speechPaused = false; } else this.say(startScene);\n      const step = (now) => {\n        if (!this.playing) return;\n        const before = this.sceneAt(this.t).i;\n        let nt = Math.min(TOTAL, this.t + (now - this.last) / 1000 * this.speed); this.last = now;\n        const end = before + 1 < SCENES.length ? STARTS[before + 1] : TOTAL;\n        if (this.speaking && nt >= end - 0.02) nt = end - 0.02; // a step does not end until its narration has finished\n        this.t = nt;\n        const after = this.sceneAt(this.t).i;\n        if (after !== before && this.stopEach) { this.t = STARTS[after]; this.pause(true); this.draw(); return; }\n        this.draw();\n        if (this.t >= TOTAL - 0.021 && !this.speaking) { this.t = TOTAL; this.draw(); this.pause(); return; }\n        this.raf = requestAnimationFrame(step);\n      };\n      this.raf = requestAnimationFrame(step);\n    },\n    pause(atBoundary) {\n      if (!atBoundary && this.playing && this.speaking && _tts) { try { _tts.pause(); this.speechPaused = true; } catch (e) {} }\n      this.playing = false; cancelAnimationFrame(this.raf);\n      const b = $('anPlay'); if (b) b.textContent = atBoundary ? 'Next step' : (this.t >= TOTAL - 0.01 ? 'Replay' : 'Play');\n    },\n    draw() {\n      const cv = $('anC'); if (!cv) return;\n      const { i, p } = this.sceneAt(this.t);\n      if (i !== this.scene) {\n        this.scene = i; $('anCap').textContent = 'Step ' + (i + 1) + ' of ' + SCENES.length + ' · ' + SCENES[i].cap;\n        $('anDots').querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-current', String(k === i)));\n        if (this.playing) this.say(i);\n      }\n      $('anScrub').value = Math.round(this.t * 1000);\n      const ease = (u) => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;\n      const G = fitCanvas(cv); G.ctx.clearRect(0, 0, G.w, G.h);\n      DRAW(G.ctx, G, SCENES[i].at(ease(p)), i);\n    }\n  };\n  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) A.speed = 1.5;\n  return A;\n}\n";
+const VIS_HEAD = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>{TITLE}<\/title>\n<style>\n:root { --paper:#FFFFFF; --ink:#1B2430; --muted:#5C6773; --line:#D9DEE4; --line-2:#E8ECF0; --accent:#2F5D8A; --accent-ink:#FFFFFF;\n  --target:#2F5D8A; --naive:#C2410C; --base-line:#9AA4AF; --base-fill:rgba(120,132,146,.16); --grid:#EEF1F4; --axis:#C9D0D8; --cand:#7A3E9D; }\n@media (prefers-color-scheme: dark) { :root { --paper:#171C23; --ink:#E4E9EF; --muted:#9AA6B2; --line:#2B333D; --line-2:#232A33; --accent:#86AEDB; --accent-ink:#0F1318;\n  --target:#86AEDB; --naive:#F08A5D; --base-line:#6B7683; --base-fill:rgba(140,152,166,.16); --grid:#20262E; --axis:#39424D; --cand:#C99BE6; color-scheme: dark; } }\n* { box-sizing: border-box; }\nbody { margin: 0; padding: 14px 16px 18px; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, \"Segoe UI\", sans-serif; }\nh1 { font-size: 18px; margin: 0 0 2px; text-wrap: balance; }\n.sub { color: var(--muted); font-size: 13.5px; margin: 0 0 10px; }\n.cv { display: block; width: 100%; }\n.an-cv { height: min(78vw, 470px); border: 1px solid var(--line-2); border-radius: 8px; }\n.cap { min-height: 3em; margin: 10px 0 6px; font-size: 16px; font-family: Georgia, \"Iowan Old Style\", serif; }\n.anctl { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 6px; }\n.anctl input[type=\"range\"] { flex: 1 1 160px; min-width: 0; accent-color: var(--accent); }\n.anctl select { border: 1px solid var(--line); border-radius: 7px; padding: 4px 6px; background: var(--paper); color: var(--ink); }\n.btn { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 7px; padding: 7px 13px; cursor: pointer; font: inherit; font-weight: 500; }\n.btn.go { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }\n.btn.sm { padding: 4px 10px; font-size: 13px; }\nlabel.chk { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; cursor: pointer; }\n.hint { color: var(--muted); font-size: 13px; }\n.dots { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }\n.dots button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; font: 500 13px ui-monospace, monospace; }\n.dots button[aria-current=\"true\"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }\n:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }\n";
+const escTxt = (s) => String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const jsSafe = (s) => String(s || '').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
+function visPage(title, sub, body) {
+  return VIS_HEAD.replace('{TITLE}', escTxt(title)) + '</style></head><body>\n<h1>' + escTxt(title) + '</h1>\n<p class="sub">' + escTxt(sub) + (sub ? ' ' : '') + 'Press Play; it stops after each step.</p>\n<div id="root"></div>\n<script>\n(function(){\n\'use strict\';\n' + VIS_ENGINE + '\n/*NBVIS-BODY*/\n' + jsSafe(body) + '\n/*NBVIS-END*/\nplayer(SCENES, DRAW).mount($(\'root\'));\n})();\n</' + 'script>\n</body></html>\n';
+}
+function visBody(html) { const m = String(html || '').match(/\/\*NBVIS-BODY\*\/\n?([\s\S]*?)\n?\/\*NBVIS-END\*\//); return m ? m[1] : null; }
+function visRewrap(html, body) { return String(html).replace(/(\/\*NBVIS-BODY\*\/\n?)[\s\S]*?(\n?\/\*NBVIS-END\*\/)/, (m, a, b) => a + jsSafe(body) + b); }
+function cleanJS(t) { let s = String(t || '').trim(); const m = s.match(/```(?:js|javascript)?\s*([\s\S]*?)```/i); if (m) s = m[1].trim(); s = s.replace(/^\s*<script[^>]*>|<\/script>\s*$/gi, ''); return s.trim(); }
+STUDY_ERR.not_js = 'Claude’s answer wasn’t the animation code.';
+const VIS_API = '\n\nThe page around your code is already written: a canvas about 470px tall at full width, the caption line, the controls (play/pause, previous/next, scrubber, numbered steps, Space and arrow keys), "Stop after each step" (on by default) and narration (each step\'s "say" is spoken, and a step does not end until it has been). You write ONLY the JavaScript that defines the model, SCENES and DRAW.\n' +
+  'Define: const SCENES = [{ d: seconds (5 to 8), cap: caption, 1 or 2 sentences, Unicode math (∇, σ², xₜ, q*), no LaTeX, no braces, say: the spoken text in plain words without symbols, at: (u) => state }]. u runs 0 → 1 (already eased) while the step plays; state is a plain object of numbers. Continuity: SCENES[i].at(0) must equal SCENES[i - 1].at(1) for every key; a new element fades in by letting its alpha go 0 → 1.\n' +
+  'Define: function DRAW(ctx, G, S, i) draws state S on the canvas (already cleared; G.w × G.h CSS pixels; i = step index).\n' +
+  'Helpers you can call: npdf(x, mean, variance); lerp(a, b, u); css(\'--name\') for colours: --target (the correct object, solid), --naive (the wrong or naive one, draw it dashed), --cand (a third object), --base-line and --base-fill (context), --ink and --muted (text), --grid, --axis; P = axes(ctx, {x, y, w, h}, {x0, x1, y0, y1, xticks, yticks, label, xname, alpha}) draws a grid with ticks and returns {X, Y} maps from data to pixels; curve(ctx, P, f, {color, width, dash, fill, alpha, from, to}); line(ctx, x0, y0, x1, y1, color, width, dash, alpha); arrow(ctx, x0, y0, x1, y1, color, alpha); dot(ctx, x, y, r, color, alpha); tag(ctx, text, x, y, color, align, alpha) for a label on the figure; vguide(ctx, x, y0, y1, alpha) for a dotted line linking the same place in two panels.\n' +
+  'Label every curve and object on the figure, next to it; nothing may overlap at 400px width. For every number a caption or label states, compute it in code and add console.assert(Math.abs(computed - stated) <= tolerance, "what is checked"). Keep the code under about 10 KB.';
+const VIS_PLAN_HEAD = 'You are planning ONE animated explainer, in the style of a 3Blue1Brown video, of a single core idea from a graduate student\'s lecture notes. A second step will write the code from your plan, so make the plan complete and exact. She will refine the result by pointing at what confuses her.\n' +
+  'Choose the smallest concrete example from the notes (or the simplest one consistent with them) in which every quantity has a closed form or a cheap computation. Plan 4 to 7 steps: one new element per step, each starting exactly where the last ended. Decide the canvas layout (for example: top panel densities over x, bottom panel the score against m) and keep the same location marked in both panels.\n' +
+  'Reply with only JSON: {"title": the question the animation answers, under 60 characters, "sub": one sentence giving the setting (distributions, parameters), "model": the formulas the code must compute, in Unicode, "layout": the panels, their axes and ranges, "steps": [{"adds": the one new element, "cap": the caption (1 or 2 sentences, Unicode math, no LaTeX), "say": the spoken text in plain words, "state": what is on screen at the end of the step and what moves during it, "numbers": [{"what": …, "value": number, "how": the formula}]}]}. Compute every value yourself and check it twice.';
+const VIS_CODE_HEAD = 'Write the code for an animated explainer, in the style of a 3Blue1Brown video, of one core idea from a graduate student\'s lecture notes.' + VIS_API + '\nReply with ONLY the JavaScript: no HTML, no <script> tags, no code fences, no prose.';
+
+// ---- one visual with versions and a confusion loop
+// meta at study/vis_<key>: { cur, n, log: [{ n, from, confusion, spot, change, at }] }; bodies at study/visv_<key>_<n>: { html, madeBy, trunc, at }
+// key 'c<claim id>' = a visual in the spine; 'b<block id>' = an interactive block in the notes (its current version is also b.html)
+class VisLoop {
+  constructor(host, o) { this.host = host; this.o = o; this.docId = o.docId; this.key = o.key; this.meta = null; this.bodies = {}; this.probs = []; this.spot = null; this.busy = null; }
+  get isBlock() { return !!this.o.blockId; }
+  block() { return this.isBlock && this.docId === state.docId ? state.blocks.get(this.o.blockId) : null; }
+  async load() {
+    this.meta = await StudyDB.get(this.docId, 'vis_' + this.key);
+    const b = this.block();
+    if (!this.meta && b && b.html) this.meta = { cur: 1, n: 1, log: [], lazy: true }; // an older interactive: it becomes version 1 when first changed
+    if (this.meta && !this.meta.lazy) { const v = await this.body(this.meta.cur); if (v) this.madeBy = v.madeBy || ''; }
+    return this.meta;
+  }
+  async body(n) {
+    if (this.bodies[n]) return this.bodies[n];
+    const b = this.block(); if (b && this.meta && n === this.meta.cur && b.html && this.meta.lazy) return (this.bodies[n] = { html: b.html });
+    const v = await StudyDB.get(this.docId, 'visv_' + this.key + '_' + n); if (v) this.bodies[n] = v;
+    if (!v && b && n === this.meta.cur) return { html: b.html };
+    return v;
+  }
+  saveMeta() { const m = clone(this.meta); delete m.lazy; StudyDB.put(this.docId, 'vis_' + this.key, m); }
+  // ---------- UI
+  async mount() {
+    this.host.classList.add('vl'); this.host._vl = this;
+    if (!this.meta) await this.load();
+    this.render();
+  }
+  render() {
+    const h = this.host, m = this.meta, blk = this.isBlock;
+    if (!m) {
+      h.innerHTML = '<div class="vlempty"><button class="btn go" data-vl="make">◇ Make the animated visual for this idea</button><span class="hint">Claude Opus draws it once (one to three minutes). Then you point at whatever confuses you, and it changes the visual.</span></div><div class="vlbusy"></div>';
+      this.wire(); return;
+    }
+    const vs = Array.from({ length: m.n }, (_, i) => i + 1);
+    const cur = (m.log || []).find(x => x.n === m.cur);
+    h.innerHTML = '<div class="vlhead">' + (vs.length > 1 ? '<span class="vlvers">' + vs.map(n => '<button data-vln="' + n + '" aria-pressed="' + (n === m.cur) + '" title="Version ' + n + '">' + n + '</button>').join('') + '</span>' : '') +
+      '<span class="vlchg">' + (cur && cur.from ? 'v' + cur.from + ' → v' + cur.n + ': ' + esc(cur.change || '') : (m.cur === 1 ? 'Version 1' : '')) + '</span>' +
+      (this.madeBy ? '<span class="vlby">Made by ' + esc(this.madeBy) + '</span>' : '') + '<span class="grow"></span><button class="lnk muted" data-vl="remake" title="Claude Opus 5.5 at high effort draws a new first version; your versions so far stay">↻ New version from scratch</button><button class="lnk muted" data-vl="code">Copy code</button></div>' +
+      '<div class="vlprob" hidden></div>' +
+      (blk ? '' : '<div class="vlframe"><iframe sandbox="allow-scripts" title="' + esc(this.o.title || 'Visual') + '"></iframe></div>') +
+      '<div class="vlbar"><div class="vlrow"><button class="btn go vlpoint" data-vl="pick" title="Then click the spot in the visual that confuses you">◎ Point at what’s confusing</button><span class="vlspot" hidden></span>' +
+      '<textarea rows="1" class="vlin" placeholder="What doesn’t make sense? e.g. why does the dashed curve fall behind as t grows?"></textarea><button class="btn" data-vl="fix">Fix the visual</button></div>' +
+      (lsGet('nb.vlhint') ? '' : '<div class="vlhint">Click <b>◎</b>, then the spot in the visual that confuses you, and say why. Claude changes the visual itself, not the text. <button class="lnk" data-vl="hintok">Got it</button></div>') +
+      '<div class="vlbusy"></div></div><div class="vllog"></div>';
+    if (!blk) { const fr = h.querySelector('iframe'); fr._vis = this; this.frame = fr; this.probs = []; this.body(m.cur).then(v => { if (!v) { this.problem('This version could not be loaded.'); return; } fr.srcdoc = widgetDoc(v.html, null); if (v.trunc || looksCut(v.html)) this.problem('Claude’s answer was cut off before the page was finished.'); if (!looksLikePage(v.html)) this.problem(STUDY_ERR.not_html); }); }
+    else { const b = this.block(); const fr = b && $('b-' + b.id) && $('b-' + b.id).querySelector('iframe[data-wid]'); this.probs = []; if (fr) { fr._vis = this; this.frame = fr; for (const d of fr._early || []) { if (d.type === 'frame-error') this.problem(d.msg); else if (d.type === 'frame-loaded' && d.textLen < 5 && !d.visuals) this.problem('The page rendered nothing visible.'); } fr._early = []; } }
+    this.renderLog(); this.wire();
+  }
+  renderLog() {
+    const L = (this.meta && this.meta.log || []).filter(x => x.confusion); const el = this.host.querySelector('.vllog'); if (!el) return;
+    if (!L.length) { el.innerHTML = ''; return; }
+    const show = this.allLog ? L : L.slice(-2);
+    el.innerHTML = show.map(x => '<div class="vlline" title="' + esc('You: ' + x.confusion + '\nFix: ' + (x.change || '')) + '"><b>Confused:</b> ' + esc(x.confusion) + ' <span class="vlarr">→</span> <b>Fixed:</b> ' + esc(x.change || '') + ' <span class="hint">(v' + x.from + '→v' + x.n + ')</span></div>').join('') +
+      (L.length > 2 ? '<button class="lnk muted" data-vl="alllog">' + (this.allLog ? 'Show fewer' : 'All ' + L.length + ' confusions') + '</button>' : '');
+  }
+  wire() { if (!this.host._wired) { this.host._wired = true; this.host.addEventListener('click', e => this.click(e)); this.host.addEventListener('keydown', e => { if (e.target.classList.contains('vlin') && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.revise(); } }); this.host.addEventListener('input', e => { if (e.target.classList.contains('vlin')) { e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px'; } }); } }
+  click(e) {
+    const n = e.target.closest('[data-vln]'); if (n) { this.switchTo(+n.dataset.vln); return; }
+    const a = e.target.closest('[data-vl]'); if (!a) return; const k = a.dataset.vl;
+    if (k === 'make') this.make();
+    else if (k === 'remake') { const m = modal('<div style="width:min(440px,calc(100vw - 48px));font:13px var(--f-ui)"><b>Make a new version from scratch?</b><p class="hint">Claude Opus 5.5 at high effort plans and draws a new visual for this idea, without looking at the current one. It becomes the next version; the versions you have stay, and you can switch back. Usually three to six minutes.</p><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-x="go">Make it</button></div></div>'); m.querySelector('[data-x="go"]').onclick = () => { m.remove(); this.make(); }; }
+    else if (k === 'pick') this.setPick(!this.picking);
+    else if (k === 'fix') this.revise();
+    else if (k === 'repair') this.repair();
+    else if (k === 'hintok') { lsSet('nb.vlhint', '1'); const x = this.host.querySelector('.vlhint'); if (x) x.remove(); }
+    else if (k === 'alllog') { this.allLog = !this.allLog; this.renderLog(); }
+    else if (k === 'clearspot') { this.spot = null; this.showSpot(); }
+    else if (k === 'code') this.body(this.meta.cur).then(v => v && copyText(v.html, 'Copied the visual’s code'));
+    else if (k === 'stop') { if (this.busy) this.busy.abort(); }
+    else if (k === 'again') this.retry(false); else if (k === 'fast') this.retry(true);
+  }
+  async switchTo(n) {
+    if (!this.meta || n === this.meta.cur) return;
+    const v = await this.body(n); if (!v) { toast('That version could not be loaded'); return; }
+    this.meta.cur = n; this.madeBy = v.madeBy || ''; delete this.meta.lazy; this.saveMeta();
+    const b = this.block(); if (b) { b.html = v.html; Store.saveBlock(this.docId, b, 0); const el = $('b-' + b.id); if (el) { const sl = el.querySelector('.slot'); sl.dataset.sig = ''; renderBlock(b); } }
+    this.render();
+  }
+  problem(msg) {
+    if (!msg || this.probs.includes(msg)) return; this.probs.push(msg);
+    const p = this.host.querySelector('.vlprob'); if (!p) return; p.hidden = false;
+    if (this.autoFix && !this.busy) { // a brand-new visual that reports a problem is fixed once without asking
+      p.innerHTML = '<div><b>This new visual reported a problem</b> <span class="hint">' + esc(this.probs.slice(0, 3).join(' · ')) + '</span> · Claude is fixing it…</div>';
+      clearTimeout(this.afT); this.afT = setTimeout(() => { if (this.autoFix && !this.busy) { this.autoFix = false; this.repair(false, true); } }, 2500); return;
+    }
+    p.innerHTML = '<div><b>This visual didn’t work.</b> <span class="hint">' + esc(this.probs.slice(0, 3).join(' · ')) + '</span></div><button class="btn go" data-vl="repair">Fix it</button>';
+  }
+  setPick(on) {
+    this.picking = on; const b = this.host.querySelector('[data-vl="pick"]');
+    if (b) b.textContent = on ? 'Now click the spot in the visual… (Esc cancels)' : (this.spot ? '◎ Point somewhere else' : '◎ Point at what’s confusing');
+    const wrap = this.frame && (this.frame.closest('.vlframe') || this.frame.closest('.widget')); if (wrap) wrap.classList.toggle('picking', !!on);
+    try { this.frame.contentWindow.postMessage({ type: 'pick', on: !!on }, '*'); } catch (er) {}
+    if (on && this.frame) this.frame.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  picked(sp) {
+    this.spot = { tag: String(sp.tag || '').slice(0, 20), text: String(sp.text || '').slice(0, 200), x: Number.isFinite(sp.x) ? sp.x : null, y: Number.isFinite(sp.y) ? sp.y : null, screen: String(sp.screen || '').slice(0, 1500) };
+    this.setPick(false); this.showSpot(); const t = this.host.querySelector('.vlin'); if (t) t.focus();
+  }
+  showSpot() {
+    const c = this.host.querySelector('.vlspot'); if (!c) return; const s = this.spot;
+    if (!s) { c.hidden = true; return; } c.hidden = false;
+    c.innerHTML = 'At ' + esc(s.text ? '“' + s.text.slice(0, 50) + (s.text.length > 50 ? '…' : '') + '”' : 'the ' + s.tag) + (s.x != null ? ' (' + s.x + '%, ' + s.y + '%)' : '') + ' <button class="lnk muted" data-vl="clearspot" aria-label="Clear the spot">×</button>';
+    const b = this.host.querySelector('[data-vl="pick"]'); if (b && !this.picking) b.textContent = '◎ Point somewhere else';
+  }
+  // ---------- Claude
+  context() { return typeof this.o.context === 'function' ? this.o.context() : String(this.o.context || ''); }
+  async ask(prompt, label, model, kind, hint) {
+    const sample = await getSample(); if (!sample) { toast('This needs Claude, which isn’t available in this view.'); return null; }
+    if (this.busy) { toast('Claude is already working on this visual'); return null; }
+    kind = kind || 'html';
+    const ctl = new AbortController(); this.busy = ctl; const slot = this.host.querySelector('.vlbusy');
+    if (slot) slot.innerHTML = '<div class="vlgen"><span class="spin" aria-hidden="true"></span><div><b>' + esc(label) + '</b><div class="hint vlprog">' + esc(hint || 'Claude Opus thinks first, then writes; usually one to three minutes.') + '</div></div><button class="btn" data-vl="stop">Stop</button></div>';
+    try {
+      const r = await sample(prompt, Object.assign({ signal: ctl.signal, cache: false, onText: u => { const p = this.host.querySelector('.vlprog'); if (p) p.textContent = 'Written so far: ' + (u.text.length / 1000).toFixed(1) + ' KB'; } }, model));
+      this.lastMadeBy = madeByOf(r, model); this.lastTrunc = !!r.truncated;
+      if (kind === 'html' && !looksLikePage(r.text)) throw { code: 'not_html' };
+      if (kind === 'js' && !(/\bSCENES\b/.test(r.text) && /\bDRAW\b/.test(r.text))) throw { code: 'not_js' };
+      if (!String(r.text || '').trim()) throw { code: 'empty_completion' };
+      return r.text;
+    } catch (e) {
+      if (!(e && e.code === 'cancelled') && slot) { slot.innerHTML = '<div class="vlerr" role="alert"><div><b>That didn’t work.</b> ' + esc(studyErr(e)) + ' <span class="hint">(' + esc((e && e.code) || 'unknown') + ')</span></div><div class="vlrow"><button class="btn" data-vl="again">Try again</button><button class="btn" data-vl="fast">Try a faster model</button></div></div>'; return null; }
+      if (slot) slot.innerHTML = ''; return null;
+    } finally { if (this.busy === ctl) this.busy = null; const s2 = this.host.querySelector('.vlbusy .vlgen'); if (s2) s2.remove(); }
+  }
+  retry(fast) { const slot = this.host.querySelector('.vlbusy'); if (slot) slot.innerHTML = ''; return this.last === 'make' ? this.make(fast) : this.last === 'repair' ? this.repair(fast, this.lastAuto) : this.revise(fast, this.lastConf); }
+  async addVersion(html, entry) {
+    const m = this.meta || (this.meta = { cur: 0, n: 0, log: [] });
+    if (m.lazy) { const b = this.block(); StudyDB.put(this.docId, 'visv_' + this.key + '_1', { html: b ? b.html : '', at: now(), madeBy: '' }); delete m.lazy; }
+    const n = m.n + 1; const v = { html, madeBy: this.lastMadeBy || '', trunc: this.lastTrunc, at: now() };
+    this.bodies[n] = v; StudyDB.put(this.docId, 'visv_' + this.key + '_' + n, v);
+    m.n = n; m.cur = n; m.log = (m.log || []).concat([Object.assign({ n, at: now() }, entry)]).slice(-60); this.madeBy = v.madeBy; this.saveMeta();
+    const b = this.block(); if (b) { b.html = html; Store.saveBlock(this.docId, b, 0); const el = $('b-' + b.id); if (el) { const sl = el.querySelector('.slot'); sl.dataset.sig = ''; renderBlock(b); return; } }
+    this.render();
+  }
+  // First version, from scratch: Opus 5.5 at high effort, in two short calls so the thinking fits the time limit —
+  // a storyboard (JSON: steps, captions, every number computed), then only the animation's own code (model, SCENES, DRAW),
+  // which the notebook wraps in its tested player (steps, captions, stop after each step, narration, controls).
+  async make(fast) {
+    this.last = 'make'; const first = !this.meta || !this.meta.n;
+    if (fast) { // the faster fallback: one call at the standard tier, same two-part shape
+      const code = await this.ask(VIS_CODE_HEAD + '\n\nPlan the animation yourself first (4 to 7 steps), then write the code.\n\n' + this.context() + VIS_RULES, 'Claude is drawing the visual…', { modelTier: 'default' }, 'js');
+      if (!code) return;
+      await this.addVersion(visPage(this.o.title || 'Visual', '', cleanJS(code)), { from: first ? 0 : this.meta.cur, confusion: '', change: first ? 'First version (faster model).' : 'New version from scratch (faster model).' });
+      return;
+    }
+    const plan = await this.ask(VIS_PLAN_HEAD + '\n\n' + this.context() + VIS_RULES, 'Claude Opus is planning the steps… (1 of 2)', OPUS('high'), 'json', 'Opus at high effort plans the example, the steps and every number first. Both parts together usually take three to six minutes.');
+    if (!plan) return;
+    let sb; try { sb = parseJSONReply(plan); } catch (e) { sb = null; }
+    if (!sb || !Array.isArray(sb.steps) || !sb.steps.length) { const slot = this.host.querySelector('.vlbusy'); this.lastErrPlan = true; if (slot) slot.innerHTML = '<div class="vlerr" role="alert"><div><b>That didn’t work.</b> ' + esc(STUDY_ERR.invalid_json) + '</div><div class="vlrow"><button class="btn" data-vl="again">Try again</button><button class="btn" data-vl="fast">Try a faster model</button></div></div>'; return; }
+    const code = await this.ask(VIS_CODE_HEAD + '\n\nThe plan (follow it; keep its captions, spoken texts and numbers):\n' + JSON.stringify(sb).slice(0, 20000) + '\n\nFor reference, the idea and the notes:\n' + this.context(), 'Claude Opus is writing the animation… (2 of 2)', OPUS('high'), 'js', 'Opus at high effort writes the animation’s own code; the notebook supplies the player around it.');
+    if (!code) return;
+    await this.addVersion(visPage(String(sb.title || this.o.title || 'Visual'), String(sb.sub || ''), cleanJS(code)), { from: first ? 0 : this.meta.cur, confusion: '', change: first ? 'First version.' : 'New version from scratch.' });
+    this.autoFix = true; clearTimeout(this.afEnd); this.afEnd = setTimeout(() => { this.autoFix = false; }, 12000); // problems in the first seconds are fixed once, automatically
+  }
+  async revise(fast, again) {
+    if (!this.meta) return this.make(fast);
+    const ta = this.host.querySelector('.vlin'); const conf = again || (ta ? ta.value.trim() : '');
+    if (!conf) { toast('Say what doesn’t make sense first'); if (ta) ta.focus(); return; }
+    this.last = 'revise'; this.lastConf = conf;
+    const base = await this.body(this.meta.cur); if (!base) { toast('The current version could not be loaded'); return; }
+    const hist = (this.meta.log || []).filter(x => x.confusion).slice(-8).map(x => '- (v' + x.n + ') "' + x.confusion + '" → ' + x.change).join('\n');
+    const spot = this.spot, js = visBody(base.html);
+    const ask = 'You built the explainer below for a graduate student studying the lecture notes that follow. She is confused, and you will revise it to resolve exactly that confusion.\n\n' +
+      'Her confusion, in her words: "' + conf.slice(0, 1500) + '"\n' +
+      (spot ? 'She pointed at the ' + spot.tag + (spot.text ? ' reading "' + spot.text + '"' : '') + (spot.x != null ? ', at ' + spot.x + '% across and ' + spot.y + '% down that figure' : '') + '.\nWhat was on her screen when she pointed: "' + spot.screen + '"\n' : '') +
+      (hist ? 'Earlier confusions and how you fixed them:\n' + hist + '\n' : '') +
+      '\nHow to revise: change the visual itself (a step, a label, an annotation, a highlighted element, an arrow, a small worked number, a side-by-side comparison) rather than adding paragraphs. If her words reveal a misconception, show directly in the figure why it is wrong. Keep everything that already works; if you add a step, put it where the confusion arises, and keep every step starting where the last one ended; when you change a caption, change its spoken text too. Do not make it longer than the fix needs. Redraws can introduce errors: recompute every number you add or change from the formulas, and keep or add a console.assert for each number a caption or label states.\n';
+    const text = js
+      ? await this.ask(ask + VIS_API + '\nStart your reply with a line "// CHANGE: one sentence saying what you changed", then the complete revised JavaScript (model, SCENES, DRAW) and nothing else: no HTML, no code fences.' + VIS_RULES + '\n\n' + this.context() + '\n\nThe current code (version ' + this.meta.cur + '):\n' + js.slice(0, 60000), 'Claude is changing the visual for your question…', fast ? { modelTier: 'default' } : OPUS('medium'), 'js')
+      : await this.ask(ask + 'Start your reply with an HTML comment <!--CHANGE: one sentence saying what you changed--> and then the complete revised document.' + VIS_RULES + VIS_FORMAT + '\n\n' + this.context() + '\n\nThe current explainer (version ' + this.meta.cur + '):\n' + String(base.html).slice(0, 120000), 'Claude is changing the visual for your question…', fast ? { modelTier: 'default' } : OPUS('medium'));
+    if (!text) return null;
+    const m = js ? text.match(/\/\/\s*CHANGE:\s*(.+)/) : text.match(/<!--\s*CHANGE:\s*([\s\S]*?)-->/i);
+    const change = m ? m[1].trim().slice(0, 300) : 'Revised for your question.';
+    const from = this.meta.cur;
+    const html = js ? visRewrap(base.html, cleanJS(text.replace(/^.*\/\/\s*CHANGE:.*$/m, ''))) : cleanHTML(text.replace(/<!--\s*CHANGE:[\s\S]*?-->/i, ''));
+    await this.addVersion(html, { from, confusion: conf.slice(0, 500), spot: spot ? { tag: spot.tag, text: spot.text, x: spot.x, y: spot.y } : null, change });
+    this.spot = null; if (ta && ta.isConnected) ta.value = '';
+    return { from, n: this.meta.n, change };
+  }
+  async repair(fast, auto) {
+    if (!this.meta) return; this.last = 'repair'; this.lastAuto = auto;
+    const base = await this.body(this.meta.cur); if (!base) return;
+    const js = visBody(base.html), probs = this.probs.slice(0, 6).join('\n');
+    const model = fast ? { modelTier: 'default' } : OPUS(auto ? 'high' : 'medium');
+    const text = js
+      ? await this.ask('The animation code below was written for a graduate student. In the browser it does not work. What the page reported:\n' + probs + '\n\nFind the cause and return the complete corrected JavaScript (model, SCENES, DRAW) and nothing else: no HTML, no code fences. If a built-in check of a number failed, recompute that number from the formulas and fix whichever is wrong, the caption or the code. Keep everything else.' + VIS_API + '\n\n' + this.context() + '\n\nThe code:\n' + js.slice(0, 60000), auto ? 'Claude found a problem in the new visual and is fixing it…' : 'Claude is fixing the visual…', model, 'js')
+      : await this.ask('The HTML explainer below was built for a graduate student. It does not work in the browser. What the page reported:\n' + probs + '\n\nFind the cause and return the complete, working document. If it was cut off before the end, do not continue it: rewrite it more compactly, under about 25 KB. If a library failed to load, remove the dependency and use plain canvas or SVG. If a built-in check of a number failed, recompute that number from the formulas and fix the caption or the code, whichever is wrong. Keep the content and design otherwise.' + VIS_FORMAT + '\n\n' + this.context() + '\n\nThe broken HTML:\n' + String(base.html).slice(0, 120000), 'Claude is fixing the visual…', model);
+    if (!text) return;
+    await this.addVersion(js ? visRewrap(base.html, cleanJS(text)) : cleanHTML(text), { from: this.meta.cur, confusion: '', change: (auto ? 'Fixed automatically: ' : 'Fixed: ') + this.probs.slice(0, 2).join('; ').slice(0, 200) });
+  }
+}
+
+// interactive blocks in the notes get the same loop (versions, pointing, Fix it, one-line log of confusions under the block)
+const VLB = {
+  mount(el, b) {
+    if (!b.html) return; const w = el.querySelector('.widget'); if (!w) return;
+    let host = w.querySelector('.vlslot'); if (!host) { host = document.createElement('div'); host.className = 'vlslot'; w.appendChild(host); }
+    if (host._vl && host._vl.docId === state.docId) { host._vl.render(); return; }
+    const v = new VisLoop(host, { docId: state.docId, key: 'b' + b.id, blockId: b.id, title: b.ask, context: () => VLB.context(b.id) });
+    v.mount();
+  },
+  context(id) {
+    const b = state.blocks.get(id) || {}; const fb = b.from && state.blocks.get(b.from); const m = state.docs.get(state.docId) || {};
+    return 'Course: ' + (m.course || '') + '. The interactive was asked for as: "' + (b.ask || '') + '".\n' + (fb ? 'The part of her notes it is about (LaTeX):\n' + aiSrc(fb).slice(0, 4000) + '\n\n' : '') + 'Her notes around it, for notation:\n' + docContextNear(fb ? fb.id : id, 5000);
+  }
+};
+
+// ---------------------------------------------------------------- explain it back (one fixed question per idea, the same every visit)
+const EB = {
+  cache: {},
+  async all(docId) { if (!this.cache[docId]) this.cache[docId] = (await StudyDB.get(docId, 'explain')) || {}; return this.cache[docId]; },
+  html(id, chk, label) {
+    return '<div class="eb" data-eb="' + esc(id) + '"><div class="ebq"><span class="ebl">' + esc(label || 'Explain it back') + '</span> ' + claudeHtml(chk.q || '').replace(/^<p>([\s\S]*)<\/p>$/, '$1') + '</div>' +
+      '<textarea rows="2" class="ebin" placeholder="In your own words, before you look at anything else…"></textarea>' +
+      '<div class="ebrow"><button class="btn go" data-eb-go="1">Check my answer</button><span class="eblast"></span><span class="grow"></span><details class="ebref"><summary>Model answer</summary><div class="view">' + claudeHtml(chk.ref || '') + '</div></details></div><div class="ebv" aria-live="polite"></div></div>';
+  },
+  async paint(host, docId) {
+    const all = await this.all(docId);
+    host.querySelectorAll('.eb').forEach(el => { const L = all[el.dataset.eb] || []; const last = L[L.length - 1]; const s = el.querySelector('.eblast');
+      if (s) s.innerHTML = last ? 'Last: <span class="pill ebp-' + last.v.replace(' ', '') + '">' + esc(last.v) + '</span> ' + esc(fmtDate(last.at).split(',')[0]) + (L.length > 1 ? ' · ' + L.length + ' tries' : '') : ''; });
+  },
+  async check(el, docId, chk) {
+    const ta = el.querySelector('.ebin'), out = el.querySelector('.ebv'), btn = el.querySelector('[data-eb-go]'); const ans = ta.value.trim();
+    if (ans.length < 8) { out.innerHTML = '<span class="hint">Write a sentence or two first.</span>'; return; }
+    const sample = await getSample(); if (!sample) { out.innerHTML = '<span class="hint">Claude isn’t available here. Open the model answer and compare.</span>'; return; }
+    btn.disabled = true; out.innerHTML = '<span class="hint">Checking…</span>';
+    try {
+      const prompt = 'You check a graduate student\'s explanation against a reference answer. Credit correct ideas in different words; be strict about wrong or missing ideas. Do not reveal the full reference answer.\n\nQuestion: ' + chk.q + '\nReference answer: ' + chk.ref + '\nKey points: ' + (chk.key || []).join('; ') + '\nHer answer: """' + ans.slice(0, 3000) + '"""\n\nReply with only JSON: {"verdict": "right" | "partly" | "not yet", "got": one short sentence on what is right (or ""), "missing": one short sentence on what is missing or wrong (or ""), "nudge": one question that would lead her to fix it (or "")}. Use $...$ for math.';
+      const r = await sample(prompt, { modelTier: 'default', cache: false }); const j = parseJSONReply(r.text) || {};
+      const v = ['right', 'partly', 'not yet'].includes(j.verdict) ? j.verdict : 'partly';
+      out.innerHTML = '<span class="pill ebp-' + v.replace(' ', '') + '">' + esc(v) + '</span>' + (j.got ? '<div><b>Right:</b> ' + claudeHtml(j.got) + '</div>' : '') + (j.missing ? '<div><b>Missing:</b> ' + claudeHtml(j.missing) + '</div>' : '') + (j.nudge ? '<div><b>Think about:</b> ' + claudeHtml(j.nudge) + '</div>' : '');
+      const all = await this.all(docId); const id = el.dataset.eb; all[id] = (all[id] || []).concat([{ a: ans.slice(0, 2000), v, got: j.got || '', missing: j.missing || '', nudge: j.nudge || '', at: now() }]).slice(-20);
+      StudyDB.put(docId, 'explain', all); this.paint(el.parentElement || el, docId);
+    } catch (e) { out.innerHTML = '<span class="hint">' + esc(studyErr(e)) + '</span>'; }
+    btn.disabled = false;
+  }
+};
+
+// ---------------------------------------------------------------- the plain spine: the first-read view of a lecture
+const Spine = {
+  data: null, docId: null, on: false, busy: {}, err: {},
+  key(docId) { return 'nb.sv.' + docId; },
+  available(docId) { return !!docId && !isInkDoc(docId); },
+  async onOpen(docId) {
+    this.docId = docId; this.data = null; this.on = false; this.applyView(); this.paintToggle();
+    if (!this.available(docId)) return;
+    const sp = await StudyDB.get(docId, 'spine'); if (state.docId !== docId) return;
+    this.data = sp && sp.claims && sp.claims.length ? sp : null;
+    const pref = lsGet(this.key(docId));
+    this.on = !!this.data && pref !== 'notes';
+    this.applyView(); this.paintToggle(); if (this.on) this.render();
+  },
+  paintToggle() {
+    const t = $('svtog'); if (!t) return; t.hidden = !this.available(state.docId);
+    t.querySelectorAll('[data-sv]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.sv === 'spine') === this.on)));
+    const sb = t.querySelector('[data-sv="spine"]'); if (sb) sb.title = this.data ? 'The core ideas in plain sentences, math folded away' : 'No spine yet: Claude can write one from these notes';
+  },
+  setView(on) { this.on = !!on; lsSet(this.key(state.docId), on ? 'spine' : 'notes'); this.applyView(); this.paintToggle(); if (on) this.render(); },
+  applyView() { document.body.classList.toggle('spinemode', this.on); const h = $('spine'); if (h) { h.hidden = !this.on; if (!this.on) h.innerHTML = ''; } setTimeout(() => { try { layoutCmts(); } catch (e) {} }, 0); },
+  leaveFor() { if (this.on) this.setView(false); },
+  render() {
+    const h = $('spine'); if (!h || !this.on) return; const docId = state.docId; const sp = this.data;
+    if (this.busy[docId]) { h.innerHTML = '<div class="spgen"><span class="spin" aria-hidden="true"></span><div><b>Claude is reading the lecture and writing its spine…</b><div class="hint spprog">' + (this.busy[docId].kb ? 'Written so far: ' + this.busy[docId].kb.toFixed(1) + ' KB' : 'Claude Opus thinks first, then writes; usually one to three minutes.') + '</div></div><button class="btn" data-sp="stop">Stop</button></div>'; return; }
+    if (!sp) { h.innerHTML = '<div class="spempty"><p><b>No spine for this lecture yet.</b></p><p class="hint">Claude reads the lecture once and writes its 2 to 5 core ideas as short plain sentences, each with the tempting wrong alternative it rules out. All the math sits in folds underneath, and each idea gets a visual you can question and a question to explain back.</p>' + (this.err[docId] ? '<p class="sperr">' + esc(this.err[docId]) + '</p>' : '') + '<button class="btn go" data-sp="make">Write the spine</button> <button class="btn" data-sv="notes">Back to the notes</button></div>'; return; }
+    const C = sp.claims;
+    let out = '<div class="sphead"><span class="spk">Spine · ' + C.length + ' idea' + (C.length > 1 ? 's' : '') + '</span>' + (sp.lede ? '<p class="splede">' + inlineC(sp.lede) + '</p>' : '') +
+      '<div class="spmap">' + C.map((c, i) => '<button data-spgo="' + esc(c.id) + '"><b>' + (i + 1) + '</b> ' + esc(c.title) + '</button>').join('') + '</div></div>';
+    let part = null;
+    C.forEach((c, i) => {
+      if (c.part && c.part !== part) { part = c.part; out += '<div class="sppart">' + esc(c.part) + '</div>'; }
+      out += '<section class="spc" id="spc-' + esc(c.id) + '"><h2><span class="spn">' + (i + 1) + '</span>' + esc(c.title) + '</h2>' +
+        '<div class="spplain view">' + claudeHtml((c.plain || []).join(' ')) + '</div>' +
+        (c.tempting ? '<div class="sptempt view">' + claudeHtml(c.tempting) + '</div>' : '') +
+        '<div class="spvis" data-spvis="' + esc(c.id) + '"></div>' +
+        '<details class="spfold" data-spfold="' + esc(c.id) + '"><summary>The math' + (c.refs && c.refs.length ? ' · and where it is in your notes' : '') + '</summary><div class="spmath view">' + (c.math ? claudeHtml(c.math) : '') + '</div><div class="sprefs"></div></details>' +
+        (c.check && c.check.q ? EB.html(c.id, c.check) : '') + '</section>';
+    });
+    if (sp.remember) out += '<div class="sprem view"><b>Remember:</b> ' + inlineC(sp.remember) + '</div>';
+    if (sp.core && sp.core.q) out += '<div class="spcore">' + EB.html('core', sp.core, 'Core check · the whole lecture') + '</div>';
+    out += '<div class="spfoot hint">Written by ' + esc(sp.madeBy || 'Claude') + (sp.at ? ' on ' + esc(fmtDate(sp.at).split(',')[0]) : '') + ' from your notes; check anything surprising against them. <button class="lnk muted" data-sv="notes">Full notes</button> · <button class="lnk muted" data-sp="remake">Rewrite the spine</button></div>';
+    h.innerHTML = out;
+    h.querySelectorAll('[data-spvis]').forEach(el => { const c = C.find(x => x.id === el.dataset.spvis); new VisLoop(el, { docId, key: 'c' + c.id, title: c.title, context: () => this.claimContext(c) }).mount(); });
+    EB.paint(h, docId);
+  },
+  claimContext(c) {
+    const m = state.docs.get(state.docId) || {};
+    const refs = (c.refs || []).map(id => state.blocks.get(id)).filter(Boolean).map(b => aiSrc(b).slice(0, 2500)).join('\n\n');
+    return 'Course: ' + (m.course || '') + ' · Lecture: ' + (m.title || '') + '\nThe idea to show: ' + c.title + '. In plain words: ' + (c.plain || []).join(' ') + (c.tempting ? '\n' + c.tempting : '') + '\nIts math:\n' + (c.math || '') + (refs ? '\n\nThe parts of her notes it rests on (LaTeX):\n' + refs.slice(0, 9000) : '');
+  },
+  fillRefs(det) {
+    const c = this.data && this.data.claims.find(x => x.id === det.dataset.spfold); const box = det.querySelector('.sprefs'); if (!c || !box || box.dataset.done) return;
+    const bs = (c.refs || []).map(id => state.blocks.get(id)).filter(Boolean); box.dataset.done = '1';
+    if (!bs.length) return;
+    box.innerHTML = '<div class="sprefh">In your notes</div>' + bs.map(b => '<div class="spref"><div class="view">' + (b.type === 'widget' ? '<span class="hint">✦ Interactive: ' + esc(b.ask || '') + '</span>' : b.type === 'ink' || b.type === 'page' ? '<span class="hint">[drawing]</span>' : viewHtml(b)) + '</div><button class="lnk" data-spjump="' + esc(b.id) + '">Open in the notes →</button></div>').join('');
+  },
+  click(e) {
+    const t = e.target;
+    const sv = t.closest('[data-sv]'); if (sv) { if (sv.dataset.sv === 'spine' && !this.on) this.setView(true); else if (sv.dataset.sv === 'notes' && this.on) this.setView(false); return true; }
+    if (!t.closest('#spine')) return false;
+    const go = t.closest('[data-spgo]'); if (go) { const el = $('spc-' + go.dataset.spgo); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return true; }
+    const j = t.closest('[data-spjump]'); if (j) { this.setView(false); setTimeout(() => jumpTo(j.dataset.spjump), 60); return true; }
+    const sp = t.closest('[data-sp]');
+    if (sp) { const k = sp.dataset.sp; if (k === 'make') this.make(state.docId); else if (k === 'remake') { const d = state.docId; const m = modal('<div style="width:min(440px,calc(100vw - 48px));font:13px var(--f-ui)"><b>Rewrite the spine?</b><p class="hint">Claude reads the notes as they are now and writes a new spine. The visuals and answers for the current ideas stay saved but won’t show with the new one.</p><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-x="go">Rewrite it</button></div></div>'); m.querySelector('[data-x="go"]').onclick = () => { m.remove(); this.make(d); }; } else if (k === 'stop') { const b = this.busy[state.docId]; if (b) b.ctl.abort(); } return true; }
+    const eg = t.closest('[data-eb-go]'); if (eg) { const el = eg.closest('.eb'); const id = el.dataset.eb; const chk = id === 'core' ? this.data.core : (this.data.claims.find(x => x.id === id) || {}).check; if (chk) EB.check(el, state.docId, chk); return true; }
+    return false;
+  },
+  notesText(list, open) {
+    const parts = []; let n = 0;
+    for (const b of list) {
+      if (b.type === 'page' || (b.type === 'ink' && !(b.ink && b.ink.text))) continue;
+      let s; try { s = open ? aiSrc(b) : (b.title ? b.title + ': ' : '') + (b.text || b.ask || ''); } catch (e) { s = b.text || ''; }
+      s = String(s || '').replace(/\s+\n/g, '\n').trim(); if (!s && b.type !== 'image') continue;
+      const x = Extras.why(b); const tag = b.type === 'box' ? 'box ' + b.kind : b.type === 'image' ? 'figure' : b.type;
+      parts.push('[' + b.id + '] ' + tag + (x ? ' (extra: ' + x + ')' : '') + ': ' + (b.type === 'image' ? ((b.img && b.img.cap) || '') : s).slice(0, 1600)); n += parts[parts.length - 1].length;
+    }
+    let txt = parts.join('\n'); if (txt.length > 70000) txt = parts.map(p => p.slice(0, Math.max(300, Math.floor(1600 * 70000 / n)))).join('\n').slice(0, 70000);
+    return txt;
+  },
+  prompt(m, notes) {
+    return 'You are writing the first-read view of a lecture in a graduate student\'s notebook: its plain spine. She understands fastest from a few core claims written as short plain sentences, each with the tempting wrong alternative it rules out, with all the math folded away underneath. A lecture should become shorter to read, not longer.\n\n' +
+      'Find the core claims the lecture rests on, in order: 2 to 5 (a long lecture with several parts may have 6). Leave out side material: blocks tagged "extra" (examples not on the slides, exam practice), remarks, history.\n\n' +
+      'For each claim write:\n- "title": a short name, 2 to 6 words.\n- "part": the lecture part it sits under, in a few words, or "".\n' +
+      '- "plain": 3 to 6 sentences. Each under 20 words, one idea per sentence, active voice, present tense. Define every term before you use it. At most one short formula in all of them, in $...$.\n' +
+      '- "tempting": the tempting wrong alternative this claim rules out, in one or two short sentences, starting "*Tempting:* " and ending "This is wrong." Or "" if there is none.\n' +
+      '- "math": the supporting math for the fold: the key formula, the derivation or proof idea in at most 6 short lines, and a small example with numbers if the notes have one. Check every number.\n' +
+      '- "refs": the ids of the blocks in the notes (from the [id] tags) that hold this claim\'s statement, proof or example, most important first, at most 5.\n' +
+      '- "check": one explain-it-back question about this claim that needs understanding, not recall: {"q": the question, "ref": a model answer in 1 to 3 sentences, "key": 2 or 3 short points a good answer must contain}.\n' +
+      'Also: "lede": one sentence on what the lecture is for; "remember": one or two short sentences to keep; "core": the single question that best tests whether she understood the whole lecture, as {"q","ref","key"}.\n\n' +
+      'Keep the notes\' notation. Never add results that are not in the notes; if you fill a step the notes skip, mark it "(filled in)".\n' +
+      'Text format: plain sentences; math in $...$ with LaTeX inside; a displayed equation on its own line as $ ... $ with spaces; "- " lines for lists; *bold* and *Tempting:* only. This is JSON: double every LaTeX backslash ("\\\\nabla"), and write newlines inside strings as \\n.\n\n' +
+      'Reply with only the JSON object: {"lede":"…","claims":[{"title":"…","part":"…","plain":["…"],"tempting":"…","math":"…","refs":["…"],"check":{"q":"…","ref":"…","key":["…"]}}],"remember":"…","core":{"q":"…","ref":"…","key":["…"]}}\n\n' +
+      'Course: ' + (m.course || 'unknown') + '\nLecture: ' + (m.title || 'untitled') + '\nThe notes, block by block ([id] type: text):\n' + notes;
+  },
+  normalize(j, ids) {
+    if (!j || !Array.isArray(j.claims)) return null;
+    const S = (x) => String(x == null ? '' : x).trim();
+    const chk = (c) => c && S(c.q) ? { q: S(c.q), ref: S(c.ref), key: Array.isArray(c.key) ? c.key.map(S).filter(Boolean).slice(0, 4) : [] } : null;
+    const claims = j.claims.slice(0, 7).map(c => ({ id: uid('k'), title: S(c.title).slice(0, 80) || 'Idea', part: S(c.part).slice(0, 80),
+      plain: (Array.isArray(c.plain) ? c.plain : S(c.plain).split(/(?<=[.!?])\s+/)).map(S).filter(Boolean).slice(0, 8),
+      tempting: S(c.tempting), math: S(c.math), refs: (Array.isArray(c.refs) ? c.refs : []).map(S).filter(x => ids.has(x)).slice(0, 6), check: chk(c.check) })).filter(c => c.plain.length);
+    if (!claims.length) return null;
+    return { v: 1, lede: S(j.lede), claims, remember: S(j.remember), core: chk(j.core) };
+  },
+  async make(docId, auto) {
+    if (this.busy[docId]) return;
+    const sample = await getSample(); if (!sample) { if (!auto) toast('Asking Claude isn’t available in this view.'); return; }
+    const m = state.docs.get(docId) || {}; const open = docId === state.docId && state.loadedDoc;
+    const list = open ? ordered() : (await Store.blocksOf(docId).catch(() => [])).sort((a, b) => a.pos - b.pos);
+    const notes = this.notesText(list, open);
+    if (notes.length < 400) { if (!auto) toast('There isn’t enough in these notes for a spine yet.'); return; }
+    const ctl = new AbortController(); this.busy[docId] = { ctl, kb: 0 }; delete this.err[docId];
+    if (docId === state.docId && !auto) { this.on = true; this.applyView(); this.paintToggle(); }
+    if (docId === state.docId) this.render();
+    if (auto) toast('Claude is writing the spine of “' + (m.title || 'the new notes') + '” in the background');
+    const asked = OPUS('medium');
+    try {
+      const r = await sample(this.prompt(m, notes), Object.assign({ signal: ctl.signal, cache: false, onText: u => { const b = this.busy[docId]; if (!b) return; b.kb = u.text.length / 1000; const p = document.querySelector('#spine .spprog'); if (p && state.docId === docId) p.textContent = 'Written so far: ' + b.kb.toFixed(1) + ' KB'; } }, asked));
+      let j; try { j = parseJSONReply(r.text); } catch (e) { throw { code: 'invalid_json' }; }
+      const sp = this.normalize(j, new Set(list.map(b => b.id))); if (!sp) throw { code: 'invalid_json' };
+      sp.madeBy = madeByOf(r, asked); sp.at = now();
+      StudyDB.put(docId, 'spine', sp);
+      if (state.docId === docId) { this.data = sp; if (!auto || lsGet(this.key(docId)) !== 'notes') { this.on = true; this.applyView(); } this.paintToggle(); }
+      if (auto) toast('The spine of “' + (m.title || 'the new notes') + '” is ready', state.docId === docId ? 'Show it' : 'Open it', () => { if (state.docId !== docId) { lsSet(this.key(docId), 'spine'); openDoc(docId); } else this.setView(true); });
+    } catch (e) {
+      if (!(e && e.code === 'cancelled')) { this.err[docId] = 'That didn’t work: ' + studyErr(e); if (auto) toast('Couldn’t write the spine: ' + studyErr(e)); }
+    } finally { delete this.busy[docId]; if (state.docId === docId) this.render(); }
+  },
+  auto(docId) { if (lsGet('nb.autoSpine') === '0') return; StudyDB.get(docId, 'spine').then(sp => { if (!sp) this.make(docId, true); }); }
+};
+function inlineC(s) { return claudeHtml(s).replace(/^<p>([\s\S]*)<\/p>$/, '$1'); }
+document.addEventListener('click', e => { if (Spine.click(e)) return; Extras.click(e); Folds.click(e); });
+document.addEventListener('toggle', e => { const d = e.target; if (d && d.matches && d.matches('details[data-spfold]') && d.open) Spine.fillRefs(d); }, true);
+
+// ---------------------------------------------------------------- extras: kept, but folded out of the reading flow
+// Claude's asides and outlines, blocks marked "(Not on the slides.)", and exam / self-check sections. ⋯ menu → "Keep in the reading flow" overrides.
+const Extras = {
+  map: new Map(), open: new Set(),
+  rx: /^[\s*_=]*\(\s*(not on the slides|steps not in the (official )?(sketch|slides)|not in the lecture)/i, // the marker that starts an addition
+  secRx: /oral exam|exam practice|self-check|practice (questions|problems)|past exams?\b/i,
+  why(b) {
+    if (b.extra === false) return ''; if (b.extra === true) return 'moved here by you';
+    if (b.aside && b.aside.by === 'claude') return 'Claude aside';
+    if ((b.type === 'box' && b.kind === 'outline') || (b.type === 'ink' && b.ink && /^Outline map/.test(b.ink.cap || ''))) return 'Claude outline';
+    if (this.rx.test(String(b.text || '')) || this.rx.test(String(b.title || ''))) return 'not on the slides';
+    return '';
+  },
+  name(b) { const n = state.nums[b.id] || {}; const K = KINDS[b.kind] || {}; const lab = b.type === 'box' ? ((n.label || K.label || 'Box') + (b.title && !String(n.label || '').includes(plain(b.title)) ? ' — ' + plain(b.title) : '')) : /^h[123]$/.test(b.type) ? plain(b.text) : b.type === 'widget' ? 'Interactive' : b.type === 'ink' ? (plain((b.ink && b.ink.cap) || '') || 'Drawing') : plain(b.text || '').split(/\s+/).slice(0, 6).join(' ') + '…'; return lab.slice(0, 70); },
+  compute(list) {
+    this.map = new Map(); if (lsGet('nb.extras') === 'show' || state.view === 'results' || state.view === 'marked') return;
+    let sec = null, cur = null;
+    for (const b of list) {
+      const h = /^h([123])$/.exec(b.type);
+      if (h) { const lv = +h[1]; if (sec && lv <= sec.lvl) sec = null; if (!sec && b.extra !== false && this.secRx.test(plain(b.text || ''))) sec = { lvl: lv, label: plain(b.text), id: b.id }; }
+      const w = b.extra === false ? '' : sec ? 'sec' : this.why(b);
+      if (!w) { cur = null; continue; }
+      const isSec = w === 'sec';
+      if (!cur || cur.sec !== isSec || (isSec && cur.secId !== sec.id)) { cur = { first: b.id, ids: [], sec: isSec, secId: isSec ? sec.id : null, label: isSec ? sec.label : '', items: [] }; }
+      cur.ids.push(b.id); if (!isSec) cur.items.push(w + ': ' + this.name(b));
+      this.map.set(b.id, { g: cur, i: cur.ids.length - 1 });
+    }
+  },
+  shut(b) { const x = this.map.get(b.id); return !!x && !this.open.has(x.g.first) && !x.g.ids.includes(state.editing); },
+  cls(b) { const x = this.map.get(b.id); if (!x) return ''; return ' xf' + (x.i === 0 ? ' xf-first' : '') + (this.open.has(x.g.first) || x.g.ids.includes(state.editing) ? ' xf-open' : ' xf-shut'); },
+  bar(el, b) {
+    const x = this.map.get(b.id); let bar = el.querySelector(':scope > .xfbar');
+    if (!x || x.i !== 0) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('div'); bar.className = 'xfbar'; el.insertBefore(bar, el.querySelector('.slot')); }
+    const g = x.g, open = this.open.has(g.first);
+    const what = g.sec ? esc(g.label) + ' <span class="hint">(' + g.ids.length + ' blocks)</span>' : g.items.length === 1 ? esc(g.items[0]) : g.items.length + ' extras <span class="hint">— ' + esc(g.items.map(s => s.replace(/^[^:]*: /, '')).join(' · ').slice(0, 120)) + '</span>';
+    const html = '<button class="xfbtn" data-xf="' + esc(g.first) + '"><span class="xfch">' + (open ? '▾' : '▸') + '</span><span class="xfk">' + (g.sec ? 'Exam & practice' : 'Extra') + '</span> ' + what + (open ? ' <span class="hint">· fold away</span>' : '') + '</button>';
+    if (bar.innerHTML !== html) bar.innerHTML = html;
+  },
+  click(e) { const x = e.target.closest('[data-xf]'); if (!x) return; e.stopPropagation(); const f = x.dataset.xf; if (this.open.has(f)) this.open.delete(f); else this.open.add(f); renderAll(); },
+  reveal(id) { const x = this.map.get(id); if (x && !this.open.has(x.g.first)) { this.open.add(x.g.first); renderAll(); return true; } return false; },
+  menuItem(ids) {
+    const bs = ids.map(id => state.blocks.get(id)).filter(Boolean); const folded = bs.some(b => this.map.has(b.id));
+    return folded ? { html: '⤒ Keep in the reading flow<small>don’t fold it away as an extra</small>', fn: () => { change('keep in flow', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
+      : { html: '⤓ Fold away as an extra<small>kept, one line in the reading flow</small>', fn: () => { change('fold away', ids, () => bs.forEach(b => { b.extra = true; Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
+  }
+};
+
+// ---------------------------------------------------------------- Claude's answers to comments land as folds under the block (or change the visual)
+const Folds = {
+  live: {},
+  html(b) {
+    const fs = b.folds || []; if (!fs.length) return '';
+    return fs.map(f => '<details class="cfold"' + (f.pending || this.live[f.id] ? ' open' : '') + ' data-fid="' + esc(f.id) + '"><summary><span class="cfk">✦</span> ' + esc(String(f.q || '').slice(0, 140)) + '</summary><div class="cfa view">' +
+      (f.pending ? (this.live[f.id] ? streamHtml(this.live[f.id]) : '<span class="ph">Claude is thinking…</span>') : claudeHtml(f.a || '')) + '</div>' + (f.pending ? '' : '<div class="cfrow hint">' + esc(fmtDate(f.t).split(',')[0]) + ' · <button class="lnk muted" data-cfold="rm">Remove</button></div>') + '</details>').join('');
+  },
+  render(el, b) { const host = el.querySelector(':scope > .xfolds'); if (!host) return; const sig = JSON.stringify((b.folds || []).map(f => [f.id, f.a && f.a.length, f.pending])); if (host.dataset.sig === sig && !Object.keys(this.live).length) return; host.dataset.sig = sig; const open = new Set([...host.querySelectorAll('details[open]')].map(d => d.dataset.fid)); host.innerHTML = this.html(b); open.forEach(id => { const d = host.querySelector('[data-fid="' + CSS.escape(id) + '"]'); if (d) d.open = true; }); },
+  click(e) { const r = e.target.closest('[data-cfold="rm"]'); if (!r) return; const d = r.closest('[data-fid]'), blk = r.closest('.blk'); const b = blk && state.blocks.get(blk.dataset.id); if (!b) return; change('remove answer', [b.id], () => { b.folds = (b.folds || []).filter(f => f.id !== d.dataset.fid); if (!b.folds.length) delete b.folds; Store.saveBlock(state.docId, b, 0); }); renderBlock(b); },
+  async reply(b, c, question) {
+    if (lsGet('nb.replyFold') === '0') return false;
+    if (c.region && b.ink) return false; // a boxed area on a page: the thread keeps the pictures it needs
+    const docId = state.docId, bid = b.id, cid = c.id;
+    const stub = (text) => { const bb = state.blocks.get(bid); const cc = bb && (bb.comments || []).find(x => x.id === cid); if (!cc || state.docId !== docId) return; cc.replies = (cc.replies || []).concat([{ id: uid('r'), who: 'claude', text, t: now() }]); cc.resolved = true; Store.saveBlock(docId, bb, 0); renderBlock(bb); renderCmts(); };
+    if (b.type === 'widget' && b.html) { // a comment on a visual changes the visual
+      const el = $('b-' + bid); const host = el && el.querySelector('.vlslot'); const v = host && host._vl; if (!v) return false;
+      toast('Claude is changing the visual for your comment');
+      const res = await v.revise(false, question);
+      if (res) stub('Changed the visual (v' + res.from + ' → v' + res.n + '): ' + res.change);
+      return true;
+    }
+    const sample = await getSample(); if (!sample) { toast('Asking Claude isn’t available in this view.'); return true; }
+    const f = { id: uid('f'), cid, q: question, quote: c.quote || '', a: '', pending: true, t: now() };
+    b.folds = (b.folds || []).concat([f]); renderBlock(b);
+    const thread = [c.quote ? 'Quoted text: "' + c.quote + '"' : '', c.text ? 'Me: ' + c.text : ''].concat((c.replies || []).filter(r => !r.err).map(r => (r.who === 'claude' ? 'Claude: ' : 'Me: ') + r.text)).filter(Boolean).join('\n');
+    let out = '', err = '';
+    try {
+      const r = await sample('You are answering a question a strong student left on her own lecture notes. Your answer is kept folded under the block, so keep it short: the direct answer first, at most 120 words in all. ' + REPLY_STYLE + (c.quote ? ' The question is about the quoted text specifically.' : '') + '\n' + ctxClean(docContextNear(bid, 12000)) + '\nThe question is on this block: ' + ctxClean(blockLatex(b, { comments: false, marks: false })).slice(0, 1500) + '\n' + ctxClean(blockContext(b)) + '\n\nThread so far:\n' + thread + '\n\nHer question: ' + question + '\n\n' + FMT,
+        { modelTier: 'default', onText: u => { this.live[f.id] = u.text; const d = document.querySelector('[data-fid="' + CSS.escape(f.id) + '"] .cfa'); if (d) d.innerHTML = streamHtml(u.text); } });
+      out = r.text.trim();
+    } catch (e) { err = sampleErr(e); out = openMathCut(this.live[f.id] || '').trim(); }
+    delete this.live[f.id];
+    const bb = state.docId === docId ? state.blocks.get(bid) : null;
+    if (!bb) { toast('The answer couldn’t be kept: you switched notes while Claude was writing.'); return true; }
+    const ff = (bb.folds || []).find(x => x.id === f.id) || f; if (!(bb.folds || []).includes(ff)) bb.folds = (bb.folds || []).concat([ff]);
+    if (!out) { bb.folds = bb.folds.filter(x => x.id !== f.id); if (!bb.folds.length) delete bb.folds; Store.saveBlock(docId, bb, 0); renderBlock(bb); toast(err || 'Claude didn’t answer — try again'); return true; }
+    ff.a = out + (err ? '\n\n_(' + err + ')_' : ''); delete ff.pending; Store.saveBlock(docId, bb, 0);
+    stub('Answered in a fold under this block.');
+    return true;
+  }
+};
 
 // ---------------------------------------------------------------- boot
 async function boot() {
