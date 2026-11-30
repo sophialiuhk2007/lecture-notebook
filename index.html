@@ -10154,7 +10154,8 @@ function openMenu(anchor, items) {
     else { const it = items.findIndex(x => x.key && x.key === e.key); if (it >= 0) { e.preventDefault(); e.stopPropagation(); pick(it); } }
   };
   document.addEventListener('keydown', keys, true);
-  setTimeout(() => document.addEventListener('mousedown', function off(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('mousedown', off); document.removeEventListener('keydown', keys, true); } }), 0);
+  const off = (ev) => { if (!document.body.contains(m)) { document.removeEventListener('pointerdown', off, true); document.removeEventListener('mousedown', off, true); return; } if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('mousedown', off, true); document.removeEventListener('keydown', keys, true); } };
+  setTimeout(() => { document.addEventListener('pointerdown', off, true); document.addEventListener('mousedown', off, true); }, 0);
   return m;
 }
 function openInsertMenu(anchor, afterId) {
@@ -11397,6 +11398,7 @@ const Ink = {
     const hc = e.target.closest('[data-hc]');
     if (hc) { Ink.hlColor = hc.dataset.hc; lsSet('nb.hlColor', Ink.hlColor); const ctl0 = ctlFor(); if (ctl0 && ctl0.sel.size) { const before = snap([ctl0.id]); for (const it of ctl0.sel) if (!it.id) { it.t = 'hl'; it.c = Ink.hlColor; it.w = Math.max(it.w || 0, 10); delete it._bb; } ctl0.repaint(); ctl0.save('colour', before); } else Ink.setTool('hl'); Ink.syncBars(); return; }
     const t = e.target.closest('[data-it]'), c = e.target.closest('[data-ic]'), s = e.target.closest('[data-is]'), a = e.target.closest('[data-ia]');
+    if (t) document.querySelectorAll('.pop.shpgrid, .menu').forEach(p => p.remove()); // choosing a tool closes the shapes / lines dropdown
     const ctl = ctlFor(); const withSel = ctl && ctl.sel.size ? ctl : null;
     if (t) { Ink.setTool(t.dataset.it); if (ctl && !['select', 'lasso'].includes(t.dataset.it) && ctl.sel.size) { ctl.sel.clear(); ctl.repaint(); } }
     if (c) { Ink.color = c.dataset.ic; lsSet('nb.inkColor', Ink.color); if (withSel) { const before = snap([ctl.id]); for (const it of ctl.sel) { it.c = Ink.color; if (it.t === 'hl') { it.t = 'pen'; it.w = Ink.size; delete it._bb; } } ctl.repaint(); ctl.save('color', before); } else if (Ink.tool === 'erase' || Ink.tool === 'select') Ink.setTool('pen'); }
