@@ -10586,22 +10586,12 @@ const Ink = {
     return [c[0] + dx * t, c[1] + dy * t];
   },
   // where an attached arrow end aims: the spot it was attached at (f = [u, v] of the shape's box), else the centre
-  anchorPt(s, f) { const b = Ink.boxOf(s); const cx = b.x + b.w / 2, cy = b.y + b.h / 2; if (!f) return [cx, cy];
-    let u = f[0] * 2 - 1, v = f[1] * 2 - 1; const n = s.t === 'ellipse' ? Math.hypot(u, v) : s.t === 'diamond' ? Math.abs(u) + Math.abs(v) : Math.max(Math.abs(u), Math.abs(v)); if (n > 1) { u /= n; v /= n; }
-    return [cx + u * b.w / 2, cy + v * b.h / 2]; },
-  // the arrow leaves the shape where the line from its anchor toward the other end crosses the outline (5px gap)
-  exitPt(s, f, toward) {
-    if (!f) return Ink.boundary(s, toward);
-    const T = Ink.anchorPt(s, f); const dx = toward[0] - T[0], dy = toward[1] - T[1]; const L = Math.hypot(dx, dy); if (L < 1) return T;
-    const b = Ink.boxOf(s); const cx = b.x + b.w / 2, cy = b.y + b.h / 2, hw = Math.max(1, b.w / 2), hh = Math.max(1, b.h / 2);
-    const inside = (t) => { const u = (T[0] + dx * t - cx) / hw, v = (T[1] + dy * t - cy) / hh; return s.t === 'ellipse' ? u * u + v * v <= 1 + 1e-9 : s.t === 'diamond' ? Math.abs(u) + Math.abs(v) <= 1 + 1e-9 : Math.abs(u) <= 1 + 1e-9 && Math.abs(v) <= 1 + 1e-9; };
-    let t = 1; if (inside(1)) t = 1; else { let lo = 0, hi = 1; for (let i = 0; i < 28; i++) { const m = (lo + hi) / 2; if (inside(m)) lo = m; else hi = m; } t = lo; }
-    t = Math.min(1, t + 5 / L); return [T[0] + dx * t, T[1] + dy * t];
-  },
-  // attach end 1 or 2 of a line to a shape at the point (x, y); dropped near the middle, it aims at the centre
+  anchorPt(s, f) { const b = Ink.boxOf(s); if (!f) return [b.x + b.w / 2, b.y + b.h / 2]; return [b.x + f[0] * b.w, b.y + f[1] * b.h]; },
+  // where an attached end is drawn: exactly the spot it was attached at; arrows attached before v201 stop at the outline, aimed at the centre
+  exitPt(s, f, toward) { return f ? Ink.anchorPt(s, f) : Ink.boundary(s, toward); },
+  // attach end 1 or 2 of a line to a shape at the point (x, y): it stays exactly there and moves with the shape
   bindEnd(s, which, sh, x, y) {
-    s['a' + which] = sh.id; const b = Ink.boxOf(sh); let u = Math.max(0, Math.min(1, (x - b.x) / Math.max(1, b.w))), v = Math.max(0, Math.min(1, (y - b.y) / Math.max(1, b.h)));
-    if (Math.abs(u - 0.5) < 0.2 && Math.abs(v - 0.5) < 0.2) { delete s['f' + which]; return s; }
+    s['a' + which] = sh.id; const b = Ink.boxOf(sh); const u = (x - b.x) / Math.max(1, b.w), v = (y - b.y) / Math.max(1, b.h);
     s['f' + which] = [+u.toFixed(4), +v.toFixed(4)]; return s;
   },
   ends(s, map) { const g = Ink.lineGeo(s, map); return [g.a, g.b]; },
