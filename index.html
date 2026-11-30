@@ -1215,6 +1215,10 @@ body.spinemode .cmts{visibility:visible}.cmt .cspn{font:11px/1.3 var(--f-ui);col
 .cfk{color:var(--accent)}
 .cfa{padding:4px 12px 2px;font-size:15px}
 .cfrow{padding:0 12px 6px;font-family:var(--f-ui)}
+.cfq{padding:8px 12px 0;font:500 13px var(--f-ui);color:var(--muted);border-top:1px dashed var(--line-2);margin-top:4px}
+.cffu{padding:0 12px 10px}
+.cffu textarea{display:block;width:100%;box-sizing:border-box;min-height:34px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:6px 8px;font:13px/1.4 var(--f-ui);color:var(--ink);resize:vertical}
+.cffu textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 45%,transparent);border-color:var(--accent);background:var(--paper)}
 @media (max-width:640px){.vlchg{max-width:100%}.svtog{margin-left:0}}
 </style>
 </head>
@@ -18713,6 +18717,8 @@ const Spine = {
 };
 function inlineC(s) { return claudeHtml(s).replace(/^<p>([\s\S]*)<\/p>$/, '$1'); }
 document.addEventListener('click', e => { if (Spine.click(e)) return; Extras.click(e); Folds.click(e); });
+document.addEventListener('keydown', e => { const ta = e.target && e.target.closest && e.target.closest('textarea[data-cffu]'); if (!ta) return; e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); Folds.send(ta); } }, true);
+document.addEventListener('input', e => { const ta = e.target && e.target.closest && e.target.closest('textarea[data-cffu]'); if (!ta) return; const d = ta.closest('[data-fid]'); if (d) { if (ta.value) Folds.drafts[d.dataset.fid] = ta.value; else delete Folds.drafts[d.dataset.fid]; } ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; });
 document.addEventListener('toggle', e => { const d = e.target; if (d && d.matches && d.matches('details[data-spfold]') && d.open) Spine.fillRefs(d); }, true);
 
 // ---------------------------------------------------------------- extras: kept, but folded out of the reading flow
@@ -18765,13 +18771,40 @@ const Extras = {
 
 // ---------------------------------------------------------------- Claude's answers to comments land as folds under the block (or change the visual)
 const Folds = {
-  live: {},
+  live: {}, inflight: {}, drafts: {},
   html(b) {
     const fs = b.folds || []; if (!fs.length) return '';
-    return fs.map(f => '<details class="cfold"' + (f.pending || this.live[f.id] ? ' open' : '') + ' data-fid="' + esc(f.id) + '"><summary><span class="cfk">✦</span> ' + esc(String(f.q || '').slice(0, 140)) + '</summary><div class="cfa view">' +
-      (f.pending ? (this.live[f.id] ? streamHtml(this.live[f.id]) : '<span class="ph">Claude is thinking…</span>') : claudeHtml(f.a || '')) + '</div>' + (f.pending ? '' : '<div class="cfrow hint">' + esc(fmtDate(f.t).split(',')[0]) + ' · <button class="lnk muted" data-cfold="rm">Remove</button></div>') + '</details>').join('');
+    return fs.map(f => { const more = f.more || []; const busy = f.pending || more.some((m, i) => this.inflight[f.id + ':' + i]);
+      return '<details class="cfold"' + (f.pending || this.live[f.id] || busy || this.drafts[f.id] ? ' open' : '') + ' data-fid="' + esc(f.id) + '"><summary><span class="cfk">✦</span> ' + esc(String(f.q || '').slice(0, 140)) + '</summary><div class="cfa view">' +
+      (f.pending ? (this.live[f.id] ? streamHtml(this.live[f.id]) : '<span class="ph">Claude is thinking…</span>') : claudeHtml(f.a || '')) + '</div>' +
+      more.map((m, i) => { const key = f.id + ':' + i; return '<div class="cfq"><span class="cfk">✦</span> ' + esc(String(m.q || '')) + '</div><div class="cfa view" data-fmk="' + esc(key) + '">' +
+        (m.pending ? (this.live[key] ? streamHtml(this.live[key]) : this.inflight[key] ? '<span class="ph">Claude is thinking…</span>' : '<span class="ph">No answer (it was interrupted) — ask again below.</span>') : claudeHtml(m.a || '')) + '</div>'; }).join('') +
+      (f.pending ? '' : '<div class="cfrow hint">' + esc(fmtDate(f.t).split(',')[0]) + ' · <button class="lnk muted" data-cfold="rm">Remove</button></div>' +
+        (busy ? '' : '<div class="cffu"><textarea data-cffu rows="1" placeholder="Follow up… (Enter to ask, Shift+Enter for a new line)" aria-label="Ask Claude a follow-up">' + esc(this.drafts[f.id] || '') + '</textarea></div>')) + '</details>'; }).join('');
   },
-  render(el, b) { const host = el.querySelector(':scope > .xfolds'); if (!host) return; const sig = JSON.stringify((b.folds || []).map(f => [f.id, f.a && f.a.length, f.pending])); if (host.dataset.sig === sig && !Object.keys(this.live).length) return; host.dataset.sig = sig; const open = new Set([...host.querySelectorAll('details[open]')].map(d => d.dataset.fid)); host.innerHTML = this.html(b); open.forEach(id => { const d = host.querySelector('[data-fid="' + CSS.escape(id) + '"]'); if (d) d.open = true; }); },
+  // a follow-up on a folded answer: short, kept in the fold, and added to the comment thread
+  async follow(bid, fid, q) {
+    const docId = state.docId; const b = state.blocks.get(bid); const f = b && (b.folds || []).find(x => x.id === fid); if (!f || !q) return;
+    const sample = await getSample(); if (!sample) { toast('Asking Claude isn’t available in this view.'); return; }
+    const m = { q, a: '', pending: true, t: now() }; f.more = (f.more || []).concat([m]); const key = fid + ':' + (f.more.length - 1);
+    this.inflight[key] = 1; delete this.drafts[fid]; Store.saveBlock(docId, b, 0); renderBlock(b);
+    const prior = ['Me: ' + f.q, 'Claude: ' + (f.a || '')].concat(f.more.slice(0, -1).filter(x => x.a).flatMap(x => ['Me: ' + x.q, 'Claude: ' + x.a])).join('\n');
+    let out = '', err = '';
+    try {
+      const r = await sample('You are answering a follow-up question a strong student asked about your earlier answer on her own lecture notes. Your answer is kept folded under the block, so keep it short: the direct answer first, at most 120 words in all. ' + REPLY_STYLE + (f.quote ? ' The conversation is about this quoted text: "' + f.quote + '".' : '') + '\n' + ctxClean(docContextNear(bid, 12000)) + '\nThe question is on this block: ' + ctxClean(blockLatex(b, { comments: false, marks: false })).slice(0, 1500) + '\n' + ctxClean(blockContext(b)) + '\n\nConversation so far:\n' + prior + '\n\nHer follow-up: ' + q + '\n\n' + FMT,
+        { modelTier: 'default', onText: u => { this.live[key] = u.text; const d = document.querySelector('[data-fmk="' + CSS.escape(key) + '"]'); if (d) d.innerHTML = streamHtml(u.text); } });
+      out = r.text.trim();
+    } catch (e) { err = sampleErr(e); out = openMathCut(this.live[key] || '').trim(); }
+    delete this.live[key]; delete this.inflight[key];
+    const bb = state.docId === docId ? state.blocks.get(bid) : null; const ff = bb && (bb.folds || []).find(x => x.id === fid); const mm = ff && (ff.more || []).find(x => x.t === m.t && x.q === q);
+    if (!mm) { toast('The answer couldn’t be kept: you switched notes while Claude was writing.'); return; }
+    if (!out) { ff.more = ff.more.filter(x => x !== mm); if (!ff.more.length) delete ff.more; this.drafts[fid] = q; Store.saveBlock(docId, bb, 0); renderBlock(bb); toast(err || 'Claude didn’t answer — try again'); return; }
+    mm.a = out + (err ? '\n\n_(' + err + ')_' : ''); delete mm.pending;
+    const c = (bb.comments || []).find(x => x.id === ff.cid); if (c) c.replies = (c.replies || []).concat([{ id: uid('r'), who: 'me', text: q, t: now() }, { id: uid('r'), who: 'claude', text: mm.a, t: now() }]);
+    Store.saveBlock(docId, bb, 0); renderBlock(bb); if (c) renderCmts();
+  },
+  send(ta) { const d = ta.closest('[data-fid]'), blk = ta.closest('.blk'); if (!d || !blk) return; const q = ta.value.trim(); if (!q) return; this.follow(blk.dataset.id, d.dataset.fid, q); },
+  render(el, b) { const host = el.querySelector(':scope > .xfolds'); if (!host) return; const sig = JSON.stringify((b.folds || []).map(f => [f.id, f.a && f.a.length, f.pending, (f.more || []).map((m, i) => [m.a && m.a.length, m.pending, !!this.inflight[f.id + ':' + i]])])); if (host.dataset.sig === sig && !Object.keys(this.live).length) return; host.dataset.sig = sig; const open = new Set([...host.querySelectorAll('details[open]')].map(d => d.dataset.fid)); host.innerHTML = this.html(b); open.forEach(id => { const d = host.querySelector('[data-fid="' + CSS.escape(id) + '"]'); if (d) d.open = true; }); },
   click(e) { const r = e.target.closest('[data-cfold="rm"]'); if (!r) return; const d = r.closest('[data-fid]'), blk = r.closest('.blk'); const b = blk && state.blocks.get(blk.dataset.id); if (!b) return; change('remove answer', [b.id], () => { b.folds = (b.folds || []).filter(f => f.id !== d.dataset.fid); if (!b.folds.length) delete b.folds; Store.saveBlock(state.docId, b, 0); }); renderBlock(b); },
   async reply(b, c, question) {
     if (lsGet('nb.replyFold') === '0') return false;
