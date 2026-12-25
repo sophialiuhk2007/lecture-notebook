@@ -9,7 +9,7 @@
 .cmpv .katex{font-size:1em}
 .cmk[aria-expanded="false"]:is(:hover,:focus-visible) .cmpv:not(:empty){display:block}
 body.nocmts .cmk,body.recallmode .cmk{display:none}
-.blk:has(>.cmk:is(:hover,:focus-visible)){z-index:6}
+.blk:has(>.cmk:is(:hover,:focus-visible)),.blk:is(.sel,:focus-within,:has(>:is(.gut,.tools):hover),:has(>.slot>.backl:hover)){z-index:6} /* (what it opens lies over the next block) */
 
 /* the open thread */
 .cmtinline{display:block}
