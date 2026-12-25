@@ -1002,6 +1002,7 @@ const Panel = {
       { html: 'Underline', fn: () => this.epTool('underline') }, { html: 'Marker<small>draw a see-through highlight</small>', fn: () => this.epTool('inkHighlighter') }, { html: 'Text on the page', fn: () => this.epTool('freeText') }, { sep: true },
       { html: (cm ? 'Hide comments' : 'Show comments') + (nc ? '<small>' + nc + '</small>' : ''), fn: () => Ann.toggleCmts(!cm) },
       { html: 'Note the page beside what I write<small>' + (this.followOn() ? 'on' : 'off') + '</small>', fn: () => { lsSet('nb.follow', this.followOn() ? '0' : '1'); pageMarks(); toast(this.followOn() ? 'New lines get a quiet page number that leads back here' : 'New lines no longer get a page number'); } }, { sep: true },
+      ...(H.pdfTools && H.pdfTools.ready() ? [{ html: 'Edit the PDF in PDF-OS…<small>pages, forms, merge, text recognition</small>', fn: () => H.pdfTools.open(R) }] : []),
       { html: 'Make typed notes from it…', fn: () => convertReading(R.r) },
       { html: 'Download with my marks', fn: () => this.download(R) }]);
   },
