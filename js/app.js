@@ -611,7 +611,6 @@ function renderAll() {
   if (state.view !== 'all' && !list.some(b => !viewHidden(b))) { if (!$('viewEmpty')) { const d = document.createElement('div'); d.id = 'viewEmpty'; d.className = 'empty'; host.appendChild(d); } $('viewEmpty').textContent = state.view === 'results' ? 'No definitions, theorems or equations yet.' : 'Nothing is marked in this note.'; }
   else if ($('viewEmpty')) $('viewEmpty').remove();
   pageMarks(); renderSelbar(); renderCmts(); renderSide(); updateDocStat();
-  { const z = list[list.length - 1]; $('addEnd').hidden = isInkDoc() || state.view !== 'all' || !!(z && z.type === 'p' && !(z.text || '').trim()); }
   if (state.find.q && !$('findbar').hidden) runFind(true);
   cvWarm();
 }
@@ -7333,9 +7332,8 @@ function starterNote() { return [...state.docs.values()].find(d => d.starter); }
 function toggleHelp(show) { const h = $('help'); if (show == null) show = h.hidden; if (show) renderHelp(); h.hidden = !show; }
 // a click on “Keep writing”, or on the empty page under the last block, carries on writing there
 function writeAtEnd() { const z = state.order[state.order.length - 1], b = z && state.blocks.get(z); if (b && b.type === 'p' && !(b.text || '').trim()) startEdit(z); else insertAfter(z || null, 'p'); }
-$('addEnd').addEventListener('mousedown', e => e.preventDefault());
-$('addEnd').onclick = writeAtEnd;
-$('scroll').addEventListener('click', e => { if (e.target !== $('paper') && e.target !== $('blocks') && e.target !== $('sheet') && e.target !== $('scroll')) return; if (isInkDoc() || state.sel.size || !state.loadedDoc || state.view !== 'all' || document.body.matches('.recallmode,.pdfpage') || !getSelection().isCollapsed) return; const z = $('addEnd').hidden ? $('blocks').lastElementChild : $('addEnd'); if (z && e.clientY > z.getBoundingClientRect().bottom) writeAtEnd(); });
+// a click under the last block writes there
+$('scroll').addEventListener('click', e => { if (e.target !== $('paper') && e.target !== $('blocks') && e.target !== $('sheet') && e.target !== $('scroll')) return; if (isInkDoc() || state.sel.size || !state.loadedDoc || state.view !== 'all' || document.body.matches('.recallmode,.pdfpage') || !getSelection().isCollapsed) return; const z = $('blocks').lastElementChild; if (!z || e.clientY > z.getBoundingClientRect().bottom) writeAtEnd(); });
 // drag the left edge of the right panel to resize it (width remembered per browser)
 (function () {
   const body = document.querySelector('.body'), g = $('rgrip'); if (!g || !body) return;
@@ -7352,6 +7350,19 @@ $('scroll').addEventListener('click', e => { if (e.target !== $('paper') && e.ta
   g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
   g.addEventListener('dblclick', () => { setW(0, true); setTimeout(layoutCmts, 50); });
   window.addEventListener('resize', () => { const v = parseInt(body.style.getPropertyValue('--rpw')); if (v && v > maxW()) setW(v); });
+})();
+// the Ask tab: drag the line between your threads and the chat (its height is remembered per browser; the arrow keys move it too)
+(function () {
+  const host = $('rpanel'), box = () => host.querySelector('.athr'); if (!host) return;
+  const set = (h, save) => { if (!h) host.style.removeProperty('--athh'); else { const c = box().parentElement.getBoundingClientRect().height; h = Math.round(Math.max(40, Math.min(c - 190, h))); host.style.setProperty('--athh', h + 'px'); } if (save) lsSet('nb.athh', h || ''); };
+  const saved = +(lsGet('nb.athh') || 0); if (saved) host.style.setProperty('--athh', saved + 'px');
+  let drag = null;
+  host.addEventListener('pointerdown', e => { const g = e.target.closest('.athgrip'); if (!g || e.button) return; e.preventDefault(); drag = { y: e.clientY, h: box().getBoundingClientRect().height, moved: false }; host.setPointerCapture(e.pointerId); host.classList.add('athdrag'); });
+  host.addEventListener('pointermove', e => { if (!drag) return; if (Math.abs(e.clientY - drag.y) > 2) drag.moved = true; if (drag.moved) set(drag.h + e.clientY - drag.y); });
+  const end = () => { if (!drag) return; if (drag.moved) lsSet('nb.athh', parseInt(host.style.getPropertyValue('--athh')) || ''); drag = null; host.classList.remove('athdrag'); };
+  host.addEventListener('pointerup', end); host.addEventListener('pointercancel', end);
+  host.addEventListener('dblclick', e => { if (e.target.closest('.athgrip')) set(0, true); });
+  host.addEventListener('keydown', e => { if (!e.target.closest('.athgrip') || !/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); set(box().getBoundingClientRect().height + (e.key === 'ArrowUp' ? -24 : 24), true); });
 })();
 let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(layoutCmts, 120); });
 window.addEventListener('hashchange', () => { const m = location.hash.match(/^#b-(.+)$/); if (m) jumpTo(m[1]); });

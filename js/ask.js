@@ -8,6 +8,11 @@ window.NBAsk = function (H) {
   'use strict';
   const { state, esc, uid, now, toast } = H; const $ = id => document.getElementById(id);
 
+  // icons for what is said over and over on answers and comments; the words are in the tooltip and for screen readers
+  const PATHS = { line: 'M3 13h10M4 10l6.5-6.5 2 2L6 12H4z', save: 'M3.5 2.5h9v11h-9zM8 5.5v5M5.5 8h5', saved: 'M3.5 2.5h9v11h-9zM5.8 8.2l1.6 1.6 3-3.4', copy: 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7', retry: 'M12.8 8a4.8 4.8 0 1 1-1.5-3.5M12.9 2.4v2.8h-2.8', done: 'M3.5 8.5l3 3 6-7', send: 'M8 13V3.5M4 7.2 8 3.2l4 4', stop: 'M4.5 4.5h7v7h-7z' };
+  const icon = k => '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + PATHS[k] + '"/></svg>';
+  const says = t => ' title="' + esc(t) + '" aria-label="' + esc(t) + '"';
+
   // ---- how every answer reads
   const FMT = 'Write plain text with math in $...$ (LaTeX inside; use $ ... $ with spaces for a displayed equation). You may use *bold*, _italic_ and "- " bullet lists. No headings, no markdown tables.';
   const STYLE = 'You are helping a student understand their own lecture notes, often while the lecture is still running. They need to get the point quickly.\n'
@@ -228,8 +233,8 @@ window.NBAsk = function (H) {
       : '<button class="btn" data-c="ask" title="⌘/Ctrl + Enter">Ask</button><button class="btn go" data-c="reply" title="Enter">Reply</button>';
     const revise = !b.pdf && b.type === 'widget' && b.html ? '<button class="btn" data-c="revise" title="Redraws the visual with what you wrote">Change the visual</button>' : '';
     const foot = '<div class="cr"><span class="cdate" title="' + esc(H.fmtDate(c.created)) + '">' + esc(H.fmtShort(c.created)) + '</span><span class="grow"></span>' +
-      (tools.has(c.id) ? ((c.hl || []).length ? '<button class="lnk muted" data-c="keephl" title="Keep only the parts you highlighted in this thread">Keep highlights</button>' : '') + (fb ? '<button class="lnk muted" data-c="toblock" title="Put it back in the notes as a block">Back to a block</button>' : '') + '<button class="lnk muted" data-c="edit">' + (c.text ? 'Edit' : 'Add text') + '</button>' + (b.pdf ? '' : '<button class="lnk muted" data-c="del">Delete</button>') : answered && !keeping ? '<button class="lnk muted" data-c="keepline" title="Save one sentence to your notes, in your words">Keep a line</button>' : '') +
-      '<button class="lnk muted" data-c="resolve">' + (c.resolved ? 'Reopen' : c.lost ? 'Got it' : 'Resolve') + '</button><button class="lnk muted ctools" data-c="tools" aria-expanded="' + tools.has(c.id) + '" aria-label="More for this thread" title="Edit, delete">⋯</button></div>';
+      (tools.has(c.id) ? ((c.hl || []).length ? '<button class="lnk muted" data-c="keephl" title="Keep only the parts you highlighted in this thread">Keep highlights</button>' : '') + (fb ? '<button class="lnk muted" data-c="toblock" title="Put it back in the notes as a block">Back to a block</button>' : '') + '<button class="lnk muted" data-c="edit">' + (c.text ? 'Edit' : 'Add text') + '</button>' + (b.pdf ? '' : '<button class="lnk muted" data-c="del">Delete</button>') : answered && !keeping ? '<button class="icb" data-c="keepline"' + says('Keep one line in your notes, in your words') + '>' + icon('line') + '</button>' : '') +
+      (c.resolved ? '<button class="lnk muted" data-c="resolve">Reopen</button>' : '<button class="icb" data-c="resolve"' + says(c.lost ? 'Got it' : 'Resolve') + '>' + icon('done') + '</button>') + '<button class="icb ctools" data-c="tools" aria-expanded="' + tools.has(c.id) + '" aria-label="More for this thread" title="Edit, delete">⋯</button></div>';
     return '<div class="cmt' + (ask ? ' ai-c' : '') + (c.lost ? ' lost' : '') + (fb ? ' fromblk' : '') + (c.resolved ? ' resolved' : '') + (editing ? ' active' : '') + (b.pdf && state.activeCmt === c.id ? ' sel' : '') + '" data-cb="' + esc(b.id) + '" data-cid="' + esc(c.id) + '"' + (c.spine ? ' data-sp="' + esc(c.spine) + '"' : '') + (fb ? ' style="--fk:' + H.fromColor(fb) + '"' : '') + '>' + head + box +
       '<div class="cthr">' + first + (c.ask && w.has('') ? waitHtml(c, '') : '') + reps + '</div>' + keeping +
       (editing ? '' : lostRow + (chip ? '<div class="achips">' + chip + '</div>' : '') +
@@ -351,7 +356,7 @@ window.NBAsk = function (H) {
     const row = ([b, c]) => { if (state.activeCmt === c.id || state.editingCmt === c.id || (keep && keep.cid === c.id)) return H.cmtCardM(b, c); const t = turns(c), w = waiting(c).length;
       const title = c.lost ? c.quote || c.text : c.text || (c.mode && MODES[c.mode] ? MODES[c.mode].label + ': ' + (c.quote || (state.nums[b.id] || {}).label || H.plain(b.title || b.text || 'this block')) : c.quote) || H.plain(b.title || b.text || '');
       return '<button class="arow" data-athr="' + esc(c.id) + '"><span class="aq">' + (H.inlineHtml(String(title).slice(0, 220)) || esc((state.nums[b.id] || {}).label || 'Comment')) + '</span><span class="as">' + (live[c.id] ? 'Answering…' : w ? 'No answer yet' : c.lost && t.length ? 'Answered' : '') + '</span></button>'; };
-    const h = (lost.length ? '<h4>' + (lost.length === 1 ? '1 place to come back to' : lost.length + ' places to come back to') + '</h4>' + lost.map(row).join('') : '') + (rest.length ? '<h4>In this note</h4>' + rest.map(row).join('') : '');
+    const h = (lost.length ? '<h4>' + (lost.length === 1 ? '1 place to come back to' : lost.length + ' places to come back to') + '</h4>' + lost.map(row).join('') : '') + (rest.length ? (lost.length ? '<h4>Other threads</h4>' : '') + rest.map(row).join('') : '');
     host.hidden = !h; if (fresh || h !== tabSig) { tabSig = h; const st = host.scrollTop; H.keepFocus(() => { host.innerHTML = h; }); host.scrollTop = st; H.paintCmtHl(host); H.fitCmtUI(host); }
   }
   document.addEventListener('click', e => { const x = e.target.closest && e.target.closest('[data-athr]'); if (!x) return; const id = x.dataset.athr, h = find(id); if (!h) return; H.selectCmt(id);
@@ -362,6 +367,6 @@ window.NBAsk = function (H) {
 
   const openAt = t => { const el = $('b-' + t.bid); if (el && state.blocks.has(t.bid)) openBox(Object.assign({ rect: el.getBoundingClientRect() }, t)); };
   window.Ask = { open, lostHere: () => lostHere(), openTab, lostCount: () => threads().lost.length };
-  return { FMT, STYLE, MODES, openAt, wantsMore, request, answerHtml, openCut, takeSvg, errInfo, connect, turns, waiting, isThread, chips, run, stop, askIn, onBlock, find, card, uiKey, busy, act, keepOpen, keepHtml, keeping: cid => !!keep && keep.cid === cid, ask, open, openTab, lostHere, paintTab,
+  return { icon, says, FMT, STYLE, MODES, openAt, wantsMore, request, answerHtml, openCut, takeSvg, errInfo, connect, turns, waiting, isThread, chips, run, stop, askIn, onBlock, find, card, uiKey, busy, act, keepOpen, keepHtml, keeping: cid => !!keep && keep.cid === cid, ask, open, openTab, lostHere, paintTab,
     escape(cid) { if (cmode[cid]) { delete cmode[cid]; return true; } return false; } };
 };

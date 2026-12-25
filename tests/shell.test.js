@@ -10,6 +10,7 @@ function kit(g) {
   g.wait = (ms = 250) => g.waitForTimeout(ms);
   g.blocks = () => g.$$eval('#blocks .blk', L => L.map(x => (x.className.match(/blk-(\w+)/) || [])[1] + ':' + (x.querySelector('.view') || x).innerText.replace(/[\u200b\s]+/g, ' ').trim()));
   g.keys = async (...ks) => { for (const k of ks) { await g.keyboard.press(k); await g.wait(120); } };
+  g.atEnd = async () => { const b = await g.locator('#blocks .blk').last().boundingBox(); await g.mouse.click(b.x + 60, b.y + b.height + 14); await g.wait(120); }; // a click under the last block writes there
   g.note = async (...lines) => { await g.click('#newNoteBtn'); await g.wait(400); for (let i = 0; i < lines.length; i++) { if (i) await g.keyboard.press('Control+Enter'); await g.keyboard.type(lines[i]); } await g.keys('Escape', 'Escape'); };
   g.menu = async (...labels) => { for (const l of labels) { await g.locator('.menu button').filter({ hasText: l }).first().click(); await g.wait(120); } };
   g.course = async name => { await g.click('#newMoreBtn'); await g.menu(/^Course$/); await g.keyboard.type(name); await g.keys('Enter'); await g.click(`[data-first="${name}"]`); await g.wait(400); };
@@ -38,7 +39,7 @@ T('notes and courses: create, move, rename, reorder, trash', async g => {
   await g.fill('#docSearch', 'three'); await g.waitForSelector('.fts-hit'); assert.match(await g.innerText('.fts-hit'), /Stat 210 · Lecture 2/);
 });
 T('blocks: insert by /, by + and by prefix; turn into; undo and redo', async g => {
-  await g.note('Alpha', 'Beta'); await g.click('#addEnd'); await g.keyboard.type('/theo'); await g.wait(); await g.keys('Enter'); await g.keyboard.type('Big one'); await g.keys('Enter'); await g.keyboard.type('All is well.'); await g.keys('Escape', 'Escape');
+  await g.note('Alpha', 'Beta'); await g.atEnd(); await g.keyboard.type('/theo'); await g.wait(); await g.keys('Enter'); await g.keyboard.type('Big one'); await g.keys('Enter'); await g.keyboard.type('All is well.'); await g.keys('Escape', 'Escape');
   assert.deepEqual(await g.blocks(), ['p:Alpha', 'p:Beta', 'box:Theorem 1 Big one All is well.']);
   await g.keys('Control+z'); await g.keys('Control+z'); await g.keys('Control+z'); assert.deepEqual(await g.blocks(), ['p:Alpha', 'p:Beta']); await g.keys('Control+Shift+z', 'Control+Shift+z', 'Control+Shift+z'); assert.equal((await g.blocks())[2], 'box:Theorem 1 Big one All is well.');
   await g.locator('#blocks .blk').nth(1).hover(); await g.locator('#blocks .blk').nth(1).locator('[title="Insert a block"]').click(); await g.wait(); await g.inside('.pop.ins');
@@ -59,7 +60,7 @@ T('several blocks: select, drag, move, duplicate, delete, undo', async g => {
   await g.locator('#blocks .blk').nth(1).click({ button: 'right' }); await g.menu('Duplicate'); assert.deepEqual(await g.blocks(), ['p:A', 'p:B', 'p:B', 'p:C', 'p:D']); await g.keys('Alt+ArrowDown'); assert.deepEqual(await g.blocks(), ['p:A', 'p:B', 'p:C', 'p:B', 'p:D']);
 });
 T('paste: headings become headings, one undo takes it all back', async g => {
-  await g.note('A'); await g.click('#addEnd'); await g.wait(); const was = await g.blocks();
+  await g.note('A'); await g.atEnd(); await g.wait(); const was = await g.blocks();
   await g.evaluate(() => { const d = new DataTransfer(); d.setData('text/plain', '# Limits\n\nOne.\n\nTwo.\n\n## Rules\n\nThree.'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }); await g.wait();
   assert.deepEqual((await g.blocks()).map(x => x.split(':')[0]), ['p', 'h1', 'p', 'h2', 'p']); await g.keys('Escape', 'Control+z'); assert.equal((await g.blocks()).length, was.length);
 });
@@ -77,7 +78,7 @@ T('menus stay in a small window, Esc closes one thing at a time', async g => {
   await g.note('A', 'B', 'C', 'D', 'E', 'F'); await g.setViewportSize({ width: 900, height: 460 }); await g.wait();
   await g.click('#barMore'); await g.wait(100); await g.inside('.menu'); await g.menu('Export'); await g.inside('.menu'); await g.keys('Escape'); assert.equal(await g.locator('.menu').count(), 1, 'back first'); await g.keys('Escape'); assert.equal(await g.locator('.menu').count(), 0);
   await g.locator('#blocks .blk').nth(5).click({ button: 'right' }); await g.wait(100); await g.inside('.menu'); await g.menu('Turn into'); await g.inside('.menu'); await g.keys('Escape', 'Escape');
-  await g.click('#addEnd'); await g.keyboard.type('/'); await g.wait(); await g.inside('.pop.ac'); await g.keys('Escape'); assert.equal(await g.locator('.pop').count(), 0); assert.equal(await g.locator('.blk.editing').count(), 1, 'still typing');
+  await g.atEnd(); await g.keyboard.type('/'); await g.wait(); await g.inside('.pop.ac'); await g.keys('Escape'); assert.equal(await g.locator('.pop').count(), 0); assert.equal(await g.locator('.blk.editing').count(), 1, 'still typing');
 });
 T('Settings: a dialog that opens, keeps the theme and closes', async g => {
   await g.click('#barMore'); await g.menu(/^Settings/); await g.inside('.wdlg'); await g.locator('.wdlg label, .wdlg button', { hasText: /^Dark$/ }).click(); assert.equal(await g.getAttribute('html', 'data-theme'), 'dark');

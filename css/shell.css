@@ -69,22 +69,21 @@ body.inkdoc .bartitle{max-width:22vw}
 .showdone{display:block;margin:0 0 8px 8px}
 
 /* ---------- the page ---------- */
-.sheet{display:grid;grid-template-columns:minmax(0,calc(var(--col) * var(--tz,1)));gap:22px;justify-content:center;padding:28px max(16px,env(safe-area-inset-right,0px)) 160px max(16px,env(safe-area-inset-left,0px));position:relative}
+.sheet{display:grid;grid-template-columns:minmax(0,calc(var(--col) * var(--tz,1)));gap:22px;justify-content:center;padding:6px max(16px,env(safe-area-inset-right,0px)) 96px max(16px,env(safe-area-inset-left,0px));position:relative}
 body.hascmts .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz,1))) 250px}
 body.tzfix:not(.pz) .sheet{grid-template-columns:calc(var(--pw) * var(--tz));justify-content:safe center}
 body.hascmts.tzfix:not(.pz) .sheet{grid-template-columns:calc(var(--pw) * var(--tz)) 250px}
 .cmts,.cmtinline{display:none}body.hascmts .cmts{display:block}
 .body.withpanel .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz,1)))!important}.body.withpanel .cmts{display:none!important}.body.withpanel .cmtinline{display:block}
 body.tzfix:not(.pz) .body.withpanel .sheet{grid-template-columns:calc(var(--pw) * var(--tz))!important}
-.paper{background:var(--paper);border:0;padding:36px 70px 64px 80px;position:relative;min-width:0;min-height:60vh}
+.paper{background:var(--paper);border:0;padding:14px 56px 40px 56px;position:relative;min-width:0;min-height:60vh}
 body.inkdoc{--col:840px}
-.dmeta{display:flex;align-items:center;color:var(--muted);font-size:13.5px;margin-bottom:40px;flex-wrap:wrap;gap:4px 12px}
+.dmeta{display:flex;align-items:center;color:var(--muted);font-size:13px;margin-bottom:12px;flex-wrap:wrap;gap:4px 12px}
 .dmeta input{border:0;background:transparent;padding:2px 6px;margin-left:-6px;border-radius:5px;color:var(--muted);font-size:13px;width:auto;min-width:7em;max-width:100%;field-sizing:content}
 .dmeta input:hover,.dmeta input:focus{background:var(--panel-2)}
-.starter,.viewnote{display:flex;align-items:center;gap:12px;margin:-8px 0 22px;padding:9px 10px 9px 14px;border-radius:9px;background:color-mix(in srgb,var(--accent) 8%,transparent);font-size:13.5px}
+.starter,.viewnote{display:flex;align-items:center;gap:12px;margin:-4px 0 10px;padding:5px 8px 5px 12px;border-radius:9px;background:color-mix(in srgb,var(--accent) 8%,transparent);font-size:13.5px}
 .starter span,.viewnote span{flex:1;min-width:0}
-.addend{display:block;width:100%;margin-top:6px;padding:6px 0;border:0;background:none;text-align:left;cursor:text;color:var(--muted);opacity:.7;font:18px/1.7 var(--f-body)}.addend:hover{opacity:1}
-body.recallmode :is(#blocks,#spine,#addEnd,#starter,#viewNote,#cmts,#showCmts,#arrows){display:none!important}
+body.recallmode :is(#blocks,#spine,#starter,#viewNote,#cmts,#showCmts,#arrows){display:none!important}
 body.recallmode .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz,1)))!important}
 
 /* ---------- blocks ---------- */
@@ -97,18 +96,18 @@ body.recallmode .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz
 .blk.has-marks{padding-top:22px}
 /* Boxes. A statement (definition, theorem, summary…) is a soft tinted sheet that hangs a little into the margins, so its text
    stays on the column's edge. Everything else (proof, remark, example…) has no tint: a small label over slightly smaller text. */
-.bx{--k:var(--k-rmk);--s:transparent;--bxh:0px;border:0;background:var(--s);margin:4px 0}
+.bx{--k:var(--k-rmk);--s:transparent;--bxh:0px;border:0;background:var(--s);margin:2px 0}
 .bx .bh{font:500 13px/1.4 var(--f-ui);padding:0 var(--bxh);display:flex;gap:3px 10px;align-items:baseline;flex-wrap:wrap;color:var(--k)}
 .bx .bh :is(.bt,.ip-title){font:600 16.5px/1.4 var(--f-body);color:var(--ink)}
-.bx .bb{padding:3px var(--bxh) 2px;font-size:16.5px;line-height:1.65}
-:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum){--k:var(--k-def);--s:var(--k-def-soft);--bxh:20px;border-radius:12px;margin:8px 0}
+.bx .bb{padding:1px var(--bxh) 1px;font-size:16px;line-height:1.5}
+:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum){--k:var(--k-def);--s:var(--k-def-soft);--bxh:14px;border-radius:10px;margin:4px 0}
 :is(.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim){--k:var(--k-thm);--s:var(--k-thm-soft)}
-:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bh{padding-top:17px}
-:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bh :is(.bt,.ip-title){font-size:18px}
-:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bb{padding-top:7px;padding-bottom:18px;font-size:inherit;line-height:inherit}
+:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bh{padding-top:8px}
+:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bh :is(.bt,.ip-title){font-size:17px}
+:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bb{padding-top:2px;padding-bottom:9px;font-size:inherit;line-height:inherit}
 #blocks :is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum){margin-inline:calc(-1 * var(--bxh))}
-.bx .bb>p:first-child>.katex-display:first-child{margin-top:.35em}.bx .bb>p:last-child>.katex-display:last-child{margin-bottom:.2em}
-.bx .rt .rtp:first-child>.matom.disp:first-child>.katex-display{margin-top:.35em}.bx:not(.k-proof) .rt .rtp:last-child>.matom.disp:last-child>.katex-display{margin-bottom:.2em}
+.bx .bb>p:first-child>.katex-display:first-child{margin-top:.2em}.bx .bb>p:last-child>.katex-display:last-child{margin-bottom:.2em}
+.bx .rt .rtp:first-child>.matom.disp:first-child>.katex-display{margin-top:.2em}.bx:not(.k-proof) .rt .rtp:last-child>.matom.disp:last-child>.katex-display{margin-bottom:.2em}
 :is(.bx.k-warn,.bx.k-fix){--k:var(--k-warn)}
 .bx.k-prob{--k:var(--accent)}.bx.k-prob .bb{font-size:inherit;line-height:inherit}
 .bx.k-ask{--k:var(--ask)}.bx.k-ask.answered{--k:var(--k-ex)}
@@ -188,7 +187,7 @@ body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset
   body.hascmts .cmts{display:none}.cmtinline{display:block}
 }
 @media (max-width:900px){
-  .paper{padding:28px 28px 48px 38px}
+  .paper{padding:12px 28px 36px 38px}
   .blk .gut{left:-32px}.blk .gut [data-g="add"]{display:none}.blk.editing:has(.rt.empty) .gut [data-g="add"]{display:grid}.blk.editing:has(.rt.empty) .gut [data-g="handle"]{display:none}
 }
 @media (max-width:760px){.savest:not(.warn),.bartitle span{display:none}.bartitle{max-width:none;flex:0 1 auto}}
@@ -196,9 +195,9 @@ body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset
   .bar{gap:2px;padding-inline:max(6px,env(safe-area-inset-left,0px)) max(6px,env(safe-area-inset-right,0px))}
   .bartitle{display:none}.savest.warn{max-width:80px}
   .seg{margin-left:2px}.seg button{padding:4px 11px}
-  .dtitle{font-size:29px}:is(.view,.ip){font-size:17.5px;line-height:1.65}.blk-h1 :is(.view,.ip){font-size:24px;margin-top:38px}.blk-h2 :is(.view,.ip){font-size:20.5px;margin-top:28px}
+  .dtitle{font-size:25px}:is(.view,.ip){font-size:17px;line-height:1.5}.blk-h1 :is(.view,.ip){font-size:22px;margin-top:18px}.blk-h2 :is(.view,.ip){font-size:19px;margin-top:13px}
   .bx{--bxh:0px}:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum){--bxh:14px}
-  .sheet{padding:0 0 120px}.paper{border-width:0 0 1px;border-radius:0;box-shadow:none;padding:24px 22px 48px 22px}
+  .sheet{padding:0 0 120px}.paper{border-width:0 0 1px;border-radius:0;box-shadow:none;padding:12px 20px 36px 20px}
   .starter{flex-wrap:wrap}.starter span{flex-basis:80%}
   .help{inset:0;width:auto;max-height:none;border:0;border-radius:0}
   .wdlg{padding:0}.wdlg>div{border-radius:0;min-height:100%;padding:16px 18px}.wdlg .g2{grid-template-columns:1fr}
