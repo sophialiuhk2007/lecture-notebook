@@ -716,7 +716,7 @@ function renderAll() {
   if (state.loadedDoc && host.querySelector('.loading')) host.innerHTML = '';
   const want = new Set(list.map(b => 'b-' + b.id));
   for (const ch of [...host.children]) if (!want.has(ch.id)) ch.remove();
-  let prev = null; Extras.compute(list);
+  let prev = null; Extras.compute(list); Extras.btn();
   for (const b of list) {
     const el = renderBlock(b);
     if (prev ? prev.nextSibling !== el : host.firstChild !== el) host.insertBefore(el, prev ? prev.nextSibling : host.firstChild);
@@ -849,6 +849,7 @@ function startEdit(id, opts) {
   const sc = $('scroll'); const e0 = $('b-' + id); let anchor = null;
   if (e0 && opts.cy != null) { const r0 = e0.getBoundingClientRect(); anchor = { cy: opts.cy, f: r0.height ? Math.max(0, Math.min(1, (opts.cy - r0.top) / r0.height)) : 0 }; }
   if (state.editing) stopEdit();
+  Extras.reveal(id);
   const b = state.blocks.get(id); if (!b) return;
   clearSel();
   if (tidyBlank(b) && !b.id.startsWith('~')) Store.saveBlock(state.docId, b, 0);
@@ -945,6 +946,7 @@ function insertAfter(id, type, extra, edit) {
   if (state.asideMode && !b.aside) b.aside = { t: now() };
   state.blocks.set(b.id, b); sortOrder();
   record('add block', { [b.id]: null }, [b.id]);
+  Extras.fresh.add(b.id);
   Store.saveBlock(state.docId, b, 0);
   renderAll();
   if (edit !== false) {
@@ -2591,19 +2593,19 @@ blocksEl.addEventListener('keydown', e => {
   const atStart = f.selectionStart === 0 && f.selectionEnd === 0, atEnd = f.selectionStart === (f.value || '').length;
   if (e.key === 'Backspace' && !mod && !e.altKey && state.lastAuto && !(f.value || '').length && revertAuto(id)) { e.preventDefault(); return; }
   if (e.key === 'Backspace' && !(f.value || '').length && f.dataset.field === 'text' && !(b.type === 'box' && b.title) && b.type !== 'table') {
-    e.preventDefault(); const prev = state.order[state.order.indexOf(id) - 1]; state.editing = null; deleteBlocks([id], 'delete empty block'); if (prev) startEdit(prev); return;
+    e.preventDefault(); const prev = Extras.step(id, -1); state.editing = null; deleteBlocks([id], 'delete empty block'); if (prev) startEdit(prev); return;
   }
   // Notion-style: the blocks behave like one page of text
   if (RT.is(f) && f.dataset.field === 'text' && !mod && !e.altKey && !cell) {
-    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) { const dir = e.key === 'ArrowUp' ? -1 : 1; const edge = caretEdge(f, dir); if (edge) { const nid = state.order[state.order.indexOf(id) + dir]; if (nid) { e.preventDefault(); gotoBlock(nid, dir, edge.x); } return; } }
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) { const dir = e.key === 'ArrowUp' ? -1 : 1; const edge = caretEdge(f, dir); if (edge) { const nid = Extras.step(id, dir); if (nid) { e.preventDefault(); gotoBlock(nid, dir, edge.x); } return; } }
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.shiftKey) { const dir = e.key === 'ArrowUp' ? -1 : 1; const edge = caretEdge(f, dir, true); if (edge && state.order[state.order.indexOf(id) + dir]) { e.preventDefault(); selectAcross(f, dir); } return; }
-    if (e.key === 'ArrowLeft' && atStart && !e.shiftKey) { const nid = state.order[state.order.indexOf(id) - 1]; if (nid) { e.preventDefault(); startEdit(nid); } return; }
-    if (e.key === 'ArrowRight' && atEnd && !e.shiftKey) { const nid = state.order[state.order.indexOf(id) + 1]; if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } return; }
+    if (e.key === 'ArrowLeft' && atStart && !e.shiftKey) { const nid = Extras.step(id, -1); if (nid) { e.preventDefault(); startEdit(nid); } return; }
+    if (e.key === 'ArrowRight' && atEnd && !e.shiftKey) { const nid = Extras.step(id, 1); if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } return; }
     if (e.key === 'Backspace' && atStart && (f.value || '').length && !e.shiftKey) { if (mergeBlocks(id, -1)) e.preventDefault(); return; }
     if (e.key === 'Delete' && atEnd && !e.shiftKey) { if (mergeBlocks(id, 1)) e.preventDefault(); return; }
   }
-  if (e.key === 'ArrowUp' && atStart && !e.shiftKey && !cell) { const i = state.order.indexOf(id); if (i > 0) { e.preventDefault(); startEdit(state.order[i - 1]); } }
-  if (e.key === 'ArrowDown' && atEnd && !e.shiftKey && isTA(f)) { const i = state.order.indexOf(id); if (i < state.order.length - 1) { e.preventDefault(); startEdit(state.order[i + 1], { at: 'start' }); } }
+  if (e.key === 'ArrowUp' && atStart && !e.shiftKey && !cell) { const nid = Extras.step(id, -1); if (nid) { e.preventDefault(); startEdit(nid); } }
+  if (e.key === 'ArrowDown' && atEnd && !e.shiftKey && isTA(f)) { const nid = Extras.step(id, 1); if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } }
   if (f.dataset.field === 'title' && e.key === 'Enter') { e.preventDefault(); focusField(id, { field: 'text' }); return; }
   // Enter in a heading ends it (Notion): the words after the caret go on in a new Text block; Shift+Enter still breaks the line
   if (/^h[123]$/.test(b.type) && f.dataset.field === 'text' && isTA(f) && e.key === 'Enter' && !e.shiftKey && !mod && !e.altKey && !e.isComposing) {
@@ -2649,6 +2651,7 @@ function gotoBlock(nid, dir, x) {
 // Backspace at the start of a block joins it to the one above; Delete at the end pulls the next one up (as in Notion)
 function mergeBlocks(id, dir) {
   const i = state.order.indexOf(id); const oid = state.order[i + dir]; if (!oid) return false;
+  if (Extras.shut(state.blocks.get(oid))) { stopEdit(); Extras.reveal(oid); setSel([oid], oid); return true; } // never join with a block that is shut: it opens, selected
   const TXT = ['p', 'h1', 'h2', 'h3'];
   const [aid, bid] = dir < 0 ? [oid, id] : [id, oid]; const A = state.blocks.get(aid), B = state.blocks.get(bid); if (!A || !B) return false;
   if (!(TXT.includes(A.type) || A.type === 'box') || !TXT.includes(B.type)) { if (dir < 0) { stopEdit(); setSel([oid], oid); } return true; } // a drawing, image, equation…: select it (Backspace again deletes it)
@@ -2839,9 +2842,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); startEdit(ids[0]); return; }
   if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveBlocks(ids, e.key === 'ArrowUp' ? -1 : 1); return; }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-    e.preventDefault(); const cur = e.key === 'ArrowUp' ? ids[0] : ids[ids.length - 1]; const i = state.order.indexOf(cur) + (e.key === 'ArrowUp' ? -1 : 1);
-    if (i < 0 || i >= state.order.length) return; const nid = state.order[i];
-    if (e.shiftKey) setSel(ids.concat([nid]), state.selAnchor); else setSel([nid], nid);
+    e.preventDefault(); const cur = e.key === 'ArrowUp' ? ids[0] : ids[ids.length - 1]; const nid = Extras.step(cur, e.key === 'ArrowUp' ? -1 : 1); if (!nid) return; const i = state.order.indexOf(nid), j = state.order.indexOf(cur);
+    if (e.shiftKey) setSel(ids.concat(state.order.slice(Math.min(i, j), Math.max(i, j) + 1).filter(x => !ids.includes(x))), state.selAnchor); /* (with the shut ones it passes) */ else setSel([nid], nid);
     $('b-' + nid).scrollIntoView({ block: 'nearest' });
   }
 });
@@ -3146,6 +3148,7 @@ function showFindCur() {
   const h = state.find.hits[state.find.i]; if (!h) return;
   const el = $('b-' + h.id); if (!el) return;
   if (el.classList.contains('hidden-by-view')) { setView('all'); return; }
+  if (Extras.reveal(h.id)) return; // (opening it draws the page and comes back here)
   if (h.mel && h.mel.isConnected) { h.mel.classList.add('cur'); h.mel.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
   const before = state.find.hits.slice(0, state.find.i).filter(x => x.id === h.id && !x.mel).length;
   const ms = el.querySelectorAll('mark.findhit'); const m = ms[Math.min(before, ms.length - 1)];
@@ -10925,12 +10928,14 @@ const VLB = {
 
 document.addEventListener('click', e => { Extras.click(e); Folds.click(e); });
 
-// ---------------------------------------------------------------- extras: kept, but folded out of the reading flow
-// Claude's asides and outlines, blocks marked "(Not on the slides.)", and exam / self-check sections. ⋯ menu → "Keep in the reading flow" overrides.
+// ---------------------------------------------------------------- support blocks: kept, but shut out of the reading flow
+// Proofs, examples, remarks, asides… are shut until asked for: neighbours share one row of named buttons, each opens its own block in place below the row.
+// Headings, prose, equations and statements never fold. "Show details" under the title opens all of it; ⋯ menu → "Always keep open" is per block.
 const Extras = {
-  map: new Map(), open: new Set(),
+  map: new Map(), st: new Map(), core: new Set(), fresh: new Set(), doc: null, // st: opened / shut by hand · core: seen as part of the flow · fresh: written in this session
   rx: /^[\s*_=]*\(\s*(not on the slides|steps not in the (official )?(sketch|slides)|not in the lecture)/i, // the marker that starts an addition
   secRx: /oral exam|exam practice|self-check|practice (questions|problems)|past exams?\b/i,
+  kinds: new Set(['proof', 'sol', 'rmk', 'intu', 'motiv', 'ex', 'pencil', 'warn', 'fix', 'read', 'outline']),
   why(b) {
     if (b.extra === false) return ''; if (b.extra === true) return 'moved here by you';
     if (b.aside && b.aside.by === 'claude') return 'Claude aside';
@@ -10938,40 +10943,84 @@ const Extras = {
     if (this.rx.test(String(b.text || '')) || this.rx.test(String(b.title || ''))) return 'not on the slides';
     return '';
   },
-  name(b) { const n = state.nums[b.id] || {}; const K = KINDS[b.kind] || {}; const lab = b.type === 'box' ? ((n.label || K.label || 'Box') + (b.title && !String(n.label || '').includes(plain(b.title)) ? ' — ' + plain(b.title) : '')) : /^h[123]$/.test(b.type) ? plain(b.text) : b.type === 'widget' ? 'Interactive' : b.type === 'ink' ? (plain((b.ink && b.ink.cap) || '') || 'Drawing') : plain(b.text || '').split(/\s+/).slice(0, 6).join(' ') + '…'; return lab.slice(0, 70); },
+  proofName(b) { const m = b.type === 'p' && /^\s*([*_]+)?(Proof(?:[ ,(][^.:*_\n]{0,60})?)[*_]*\s*[.:]/.exec(b.text || ''); return m && (m[1] || /^Proof( of\b| \(|$)/.test(m[2])) ? m[2].trim() : ''; },
+  support(b) {
+    const w = this.why(b); if (w || b.extra === false) return w;
+    if (b.type === 'box') return this.kinds.has(b.kind) ? 'kind' : '';
+    if (this.proofName(b)) return 'kind';
+    return b.aside && !/^h[123]$|^page$|^divider$/.test(b.type) ? 'kind' : '';
+  },
+  on() { return lsGet('nb.extras') !== 'show'; },
+  words(t, n) { const w = plain(String(t || '').replace(this.rx, '').replace(/^[^\w$]+/, '')).split(/\s+/).filter(Boolean); return w.slice(0, n).join(' ') + (w.length > n ? '…' : ''); },
+  // { k: 'Example 4', t: 'A singular MVN' }: what a button says
+  name(b) {
+    const n = state.nums[b.id] || {}, K = KINDS[b.kind] || {}, pf = this.proofName(b);
+    if (pf) return { k: /\n\s*[*_]+Proof\b/.test(b.text) ? 'Proofs' : pf, t: '' };
+    if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', src: b.title, t: b.title ? plain(b.title) : b.kind === 'warn' || b.kind === 'fix' ? this.words(b.text, 6) : '' };
+    if (/^h[123]$/.test(b.type)) return { k: plain(b.text), t: '' };
+    if (b.type === 'widget') return { k: 'Interactive', t: this.words(b.ask, 6) };
+    if (b.type === 'ink' || b.type === 'image') return { k: n.label || 'Figure', t: plain((b.ink || b.img || {}).cap || '') };
+    return { k: b.type === 'math' ? n.label || 'Equation' : b.type === 'table' ? 'Table' : b.type === 'code' ? 'Code' : b.aside ? 'Aside' : 'Extra', t: b.type === 'p' ? this.words(b.text, 6) : '' };
+  },
   compute(list) {
-    this.map = new Map(); if (lsGet('nb.extras') === 'show' || state.view === 'results' || state.view === 'marked') return;
-    let sec = null, cur = null;
+    if (this.doc !== state.docId) { this.doc = state.docId; this.st.clear(); this.core.clear(); this.fresh.clear(); }
+    this.map = new Map(); this.any = false; if (state.view === 'results' || state.view === 'marked' || isInkDoc()) return;
+    // 1. what each block is; a block that was in the flow and turns into support while you write stays there
+    const L = []; let sec = null, S = { core: 0, all: 0 };
     for (const b of list) {
-      const h = /^h([123])$/.exec(b.type);
-      if (h) { const lv = +h[1]; if (sec && lv <= sec.lvl) sec = null; if (!sec && b.extra !== false && this.secRx.test(plain(b.text || ''))) sec = { lvl: lv, label: plain(b.text), id: b.id }; }
-      const w = b.extra === false ? '' : sec ? 'sec' : this.why(b);
-      if (!w) { cur = null; continue; }
-      const isSec = w === 'sec';
-      if (!cur || cur.sec !== isSec || (isSec && cur.secId !== sec.id)) { cur = { first: b.id, ids: [], sec: isSec, secId: isSec ? sec.id : null, label: isSec ? sec.label : '', items: [] }; }
-      cur.ids.push(b.id); if (!isSec) cur.items.push(w + ': ' + this.name(b));
-      this.map.set(b.id, { g: cur, i: cur.ids.length - 1 });
+      if (viewHidden(b)) continue; const h = /^h([123])$/.exec(b.type);
+      if (h) { const lv = +h[1]; if (sec && lv <= sec.lvl) sec = null; if (!sec && b.extra !== false && this.secRx.test(plain(b.text || ''))) sec = { lvl: lv, id: b.id }; }
+      let w = b.extra === false ? '' : sec ? 'sec' : this.support(b);
+      if (!w) this.core.add(b.id); else if (w !== 'sec' && b.extra !== true && this.core.has(b.id)) { this.core.delete(b.id); this.fresh.add(b.id); }
+      if (w && w !== 'sec' && this.fresh.has(b.id)) w = '';
+      if (h) S = { h: 1, core: 0, all: 0 };
+      const full = !h && b.type !== 'divider' && !!(b.type !== 'p' || (b.text || '').trim()); if (full) { S.all++; if (!w) S.core++; }
+      L.push({ b, w, S, sec, full });
+    }
+    // 2. never a page of rows: a note that is mostly support shows it, and so does a heading with nothing else under it (its first block, when there are many)
+    const body = L.filter(x => x.full && x.w !== 'sec'), most = body.filter(x => x.w).length > body.length * 0.6;
+    for (const x of L) { if (!x.w || x.w === 'sec' || x.b.extra === true) continue; if (most && x.w === 'kind') x.w = ''; else if (x.S.h && !x.S.core && (x.S.all < 3 || !x.S.kept)) { x.S.kept = 1; x.w = ''; } }
+    // 3. the equations a plain "Proof. …:" runs into go with it
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p.w || p.w === 'sec' || !this.proofName(p.b)) continue; let q = p;
+      while (L[i + 1] && !L[i + 1].w && L[i + 1].b.extra !== false && !this.fresh.has(L[i + 1].b.id) && ((L[i + 1].b.type === 'math' && !/[.!?∎□]\s*$/.test(q.b.text || '')) || (q.b.type === 'math' && L[i + 1].b.type === 'p' && /^[a-z(]/.test((L[i + 1].b.text || '').trim())))) { q = L[++i]; q.w = 'kind'; q.with = p.b.id; } }
+    this.any = L.some(x => x.w); if (!this.on()) return;
+    let g = null;
+    for (const x of L) {
+      if (!x.w) { g = null; continue; } if (!g) g = { first: x.b.id, items: [], ids: [] };
+      const key = x.w === 'sec' ? x.sec.id : x.with || x.b.id; let it = g.items[g.items.length - 1];
+      if (!it || it.id !== key) { it = Object.assign({ id: key, ids: [], warn: x.w !== 'sec' && x.b.type === 'box' && (x.b.kind === 'warn' || x.b.kind === 'fix') }, this.name(x.b)); g.items.push(it); if (!it.t && g.items.some(o => o !== it && o.k === it.k && !o.t)) it.t = this.words(x.b.text, 5); }
+      it.ids.push(x.b.id); g.ids.push(x.b.id); this.map.set(x.b.id, { g, it, i: g.ids.length - 1 });
     }
   },
-  shut(b) { const x = this.map.get(b.id); return !!x && !this.open.has(x.g.first) && !x.g.ids.includes(state.editing); },
-  cls(b) { const x = this.map.get(b.id); if (!x) return ''; return ' xf' + (x.i === 0 ? ' xf-first' : '') + (this.open.has(x.g.first) || x.g.ids.includes(state.editing) ? ' xf-open' : ' xf-shut'); },
+  isOpen(it) { return !!this.st.get(it.id) || it.ids.includes(state.editing); },
+  shut(b) { const x = b && this.map.get(b.id); return !!x && !this.isOpen(x.it); },
+  cls(b) { const x = this.map.get(b.id); if (!x) return ''; return ' xf' + (x.i === 0 ? ' xf-first' : '') + (this.isOpen(x.it) ? ' xf-open' : ' xf-shut'); },
   bar(el, b) {
     const x = this.map.get(b.id); let bar = el.querySelector(':scope > .xfbar');
     if (!x || x.i !== 0) { if (bar) bar.remove(); return; }
-    if (!bar) { bar = document.createElement('div'); bar.className = 'xfbar'; el.insertBefore(bar, el.querySelector('.slot')); }
-    const g = x.g, open = this.open.has(g.first);
-    const what = g.sec ? esc(g.label) + ' <span class="hint">(' + g.ids.length + ' blocks)</span>' : g.items.length === 1 ? esc(g.items[0]) : g.items.length + ' extras <span class="hint">— ' + esc(g.items.map(s => s.replace(/^[^:]*: /, '')).join(' · ').slice(0, 120)) + '</span>';
-    const html = '<button class="xfbtn" data-xf="' + esc(g.first) + '"><span class="xfch">' + (open ? '▾' : '▸') + '</span><span class="xfk">' + (g.sec ? 'Exam & practice' : 'Extra') + '</span> ' + what + (open ? ' <span class="hint">· fold away</span>' : '') + '</button>';
-    if (bar.innerHTML !== html) bar.innerHTML = html;
+    if (!bar) { bar = document.createElement('div'); bar.className = 'xfbar'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Details'); el.insertBefore(bar, el.firstChild); }
+    const html = x.g.items.map(it => { const n = it.ids.reduce((k, id) => k + ((state.blocks.get(id) || {}).comments || []).filter(c => !c.resolved).length, 0), full = it.k + (it.t ? ' · ' + it.t : '') + (n ? ' (' + n + (n === 1 ? ' comment)' : ' comments)') : '');
+      return '<button class="xfbtn' + (it.warn ? ' warn' : '') + '" data-xf="' + esc(it.id) + '" aria-expanded="' + this.isOpen(it) + '" aria-controls="' + esc(it.ids.map(i => 'b-' + i).join(' ')) + '" aria-label="' + esc(full) + '" title="' + esc(full) + '"><span class="xfk">' + esc(it.k) + '</span>' + (it.t ? '<span class="xft"> · ' + (it.src && it.src.includes('$') ? olHtml(it.src) : esc(it.t)) + '</span>' : '') + (n ? '<i class="xfn"></i>' : '') + '</button>'; }).join('');
+    if (bar._h !== html) { bar._h = html; bar.innerHTML = html; }
   },
-  click(e) { const x = e.target.closest('[data-xf]'); if (!x) return; e.stopPropagation(); const f = x.dataset.xf; if (this.open.has(f)) this.open.delete(f); else this.open.add(f); renderAll(); },
-  reveal(id) { const x = this.map.get(id); if (x && !this.open.has(x.g.first)) { this.open.add(x.g.first); renderAll(); return true; } return false; },
+  click(e) {
+    const x = e.target.closest('[data-xf]'); if (!x) return; e.stopPropagation(); const id = x.dataset.xf, m = this.map.get(id); if (!m) return;
+    const open = this.isOpen(m.it); if (open && m.it.ids.includes(state.editing)) stopEdit();
+    this.st.set(id, !open); this.quiet = open; renderAll(); this.quiet = false;
+    const n = document.querySelector('[data-xf="' + CSS.escape(id) + '"]'); if (n) n.focus({ preventScroll: true });
+  },
+  reveal(id) { const x = this.map.get(id); if (!x || this.quiet || this.st.get(x.it.id)) return false; this.st.set(x.it.id, true); renderAll(); return true; },
+  // the next block up or down that can be seen (the caret never lands in a shut one)
+  step(id, dir) { let i = state.order.indexOf(id) + dir; while (state.order[i] && this.shut(state.blocks.get(state.order[i]))) i += dir; return state.order[i]; },
+  btn() { const x = $('xfAll'); if (!x) return; x.hidden = !this.any || !state.docId; x.textContent = this.on() ? 'Show details' : 'Hide details'; },
+  toggleAll() { if (state.editing) stopEdit(); lsSet('nb.extras', this.on() ? 'show' : 'hide'); this.st.clear(); this.fresh.clear(); this.core.clear(); renderAll(); },
   menuItem(ids) {
-    const bs = ids.map(id => state.blocks.get(id)).filter(Boolean); const folded = bs.some(b => this.map.has(b.id));
-    return folded ? { html: 'Keep in the reading flow<small>don’t fold it away as an extra</small>', fn: () => { change('keep in flow', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
-      : { html: 'Fold away as an extra<small>kept, one line in the reading flow</small>', fn: () => { change('fold away', ids, () => bs.forEach(b => { b.extra = true; Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
+    const bs = ids.map(id => state.blocks.get(id)).filter(Boolean), folded = bs.some(b => b.extra !== false && (this.map.has(b.id) || this.support(b)));
+    return folded ? { html: 'Always keep open<small>not shut away with the details</small>', fn: () => { change('keep open', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
+      : { html: 'Shut away with the details<small>one named button in the flow</small>', fn: () => { change('shut away', ids, () => bs.forEach(b => { b.extra = true; this.fresh.delete(b.id); this.core.delete(b.id); this.st.delete(b.id); Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
   }
 };
+$('xfAll').onclick = () => Extras.toggleAll();
 
 // ---------------------------------------------------------------- answers folded under a block (made by earlier versions; a new answer stays in its thread, js/ask.js)
 const Folds = {
