@@ -1278,7 +1278,7 @@ function parseInline(s, opts) {
   const pushText = () => { if (buf) { const parts = (opts && opts.plain) || !AUTO_MATH || REAL_TEX ? [{ t: 'text', v: buf }] : smartSplit(buf); if (parts.some(x => x.t === 'math')) wordsOf(buf, parts); for (const n of parts) out.push(n); buf = ''; } };
   while (i < s.length) {
     const c = s[i];
-    if (c === '\\' && s[i + 1] === '$') { buf += '$'; i += 2; continue; }
+    if (c === '\\' && /[$^~]/.test(s[i + 1] || '')) { buf += s[i + 1]; i += 2; continue; } // \$, and \^ \~ where a plain one would start a script
     if (c === '$' && s[i + 1] === '$') { // $$ … $$ (LaTeX-style) is displayed math
       const k = s.indexOf('$$', i + 2);
       if (k > i + 2 && s.slice(i + 2, k).trim()) { pushText(); out.push({ t: 'dmath', v: mathSrc(s.slice(i + 2, k).trim()), src: s.slice(i + 2, k).trim() }); i = k + 2; continue; }
@@ -1432,8 +1432,10 @@ function noteToLatex(src, ctx) {
 }
 // every formula as plain LaTeX between $ … $ (no markers), for text that leaves the notes: Claude, the clipboard, files
 function explicitTex(src) {
-  const s = String(src == null ? '' : src); if (!/[\uE0A0\uE0A1]/.test(s)) return s;
-  return s.replace(/(\$\s*)([\uE0A0\uE0A1][^$]*?)(\s*\$)/g, (m, a, x, b) => a + wordsToTex(x) + b).replace(/^[\uE0A0\uE0A1][^$]*$/, m => m.split('\n').map(l => wordsToTex(/^[\uE0A0\uE0A1]/.test(l) ? l : m[0] + l)).join('\n')).replace(/[\uE0A0\uE0A1]/g, '');
+  if (Array.isArray(src)) return src.map(explicitTex);
+  if (src && typeof src === 'object') return src.type === 'text' || src.content ? Object.assign({}, src, src.text ? { text: explicitTex(src.text) } : null, src.content ? { content: explicitTex(src.content) } : null) : src;
+  if (typeof src !== 'string' || !/[\uE0A0\uE0A1]/.test(src)) return src;
+  return src.replace(/(\$\s*)([\uE0A0\uE0A1](?:\\.|[^$\\])*?)(\s*\$)/g, (m, a, x, b) => a + wordsToTex(x) + b).replace(/[\uE0A0\uE0A1]/g, '');
 }
 function escHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 // a correction marker: the corrected text, then a small ✎ (hover: what was written; click: keep / revert)

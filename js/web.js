@@ -233,6 +233,7 @@
     throw { code: 'upstream_error', message: last && last.body };
   }
   async function sample(input, o) {
+    input = window.AnnCore.explicitTex(input); // formulas typed in short forms go to Claude as LaTeX
     o = o || {};
     const pv = provider(), key = getKey(pv); if (!key) throw noKey();
     const LV = ['low', 'medium', 'high', 'xhigh', 'max'], pref = ls.get(EFF);

@@ -351,10 +351,11 @@ function readMath(t) {
 }
 // the sentence before the caret with each $formula$ squeezed into one character, and the way back to the text
 function squeeze(line) {
-  const at = [], map = []; let out = ''; const re = /(\\\$)|\$\$([^$]+)\$\$|\$([^$]+)\$/g; let i = 0, m;
+  const at = [], map = []; let out = ''; const re = /(\\\$)|\$\$([^$]+)\$\$|\$([^$]+)\$|\\([\^~])/g; let i = 0, m;
   const add = (x, from) => { for (let k = 0; k < x.length; k++) map.push(from + k); out += x; };
   while ((m = re.exec(line))) {
-    if (m[1]) continue; const inner = m[2] || m[3], disp = m[2] || (/^\s/.test(inner) && /\s$/.test(inner)) || at.length > 200;
+    if (m[1]) continue; if (m[4]) { add(line.slice(i, m.index), i); map.push(m.index); out += m[4]; i = re.lastIndex; continue; } // \^ : a plain ^ (see RT.units)
+    const inner = m[2] || m[3], disp = m[2] || (/^\s/.test(inner) && /\s$/.test(inner)) || at.length > 200;
     add(line.slice(i, m.index), i); map.push(m.index); out += disp ? '\uE200' : String.fromCharCode(ATOM0 + at.length); if (!disp) at.push(inner.trim().replace(/^[\uE0A0\uE0A1]/, '')); i = re.lastIndex;
   }
   add(line.slice(i), i); map.push(line.length);
@@ -423,6 +424,7 @@ function suggest(line) {
       || (f && !f.ev && f.ops && f.letter && !f.prod && /[a-zα-ω]/.test(w) && w.length <= 12 && !/^k?[mg]\/|^cm\//.test(w) && !/^[aI][-/]|[-/][aI]$/.test(w))) put(w, 1); }
   return best && { from: q.map[best.a], to: q.map[t.length], src: best.src };
 }
-root.Formula = { toTex, prose, suggest, readMath };
+const known = (w) => own(WORD, w) || own(CALL, w) || DIST.has(w) || ACRO.has(w); // a name that means something inside a formula
+root.Formula = { toTex, prose, suggest, known, GREEK: Object.keys(G).join('|') };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.Formula;
 })(typeof window !== 'undefined' ? window : globalThis);

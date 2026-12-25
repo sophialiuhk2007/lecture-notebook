@@ -36,41 +36,28 @@ const KMAC = { '\\E': '\\mathbb{E}', '\\R': '\\mathbb{R}', '\\N': '\\mathbb{N}',
   '\\iid': '\\overset{\\text{iid}}{\\sim}', '\\indep': '\\perp\\!\\!\\!\\perp', '\\eqd': '\\overset{d}{=}', '\\Var': '\\mathrm{Var}', '\\Cov': '\\mathrm{Cov}', '\\Corr': '\\mathrm{Corr}', '\\coloneqq': ':=', '\\dimn': '\\textcolor{gray}{#1}' };
 // leftovers from the visual editor that KaTeX rejects: empty scripts (a'^{}), a superscript right after another (a^{\prime}^{2})
 function tidyTex(t) { return C.tidyTex(t); }
+const F = window.Formula; // js/formula.js
 const KMK = new Map(); // perf: the same formulas are drawn again on every redraw (comments, previews, exports)
-function kmK(tex, display) { tex = tidyTex(tex); const kk = (display ? 'D' : 'I') + tex; const hit = KMK.get(kk); if (hit != null) return hit; const h = kmK0(tex, display); if (KMK.size > 4000) KMK.clear(); KMK.set(kk, h); return h; }
-function kmK0(tex, display) {
-  try { return katex.renderToString(tex, { displayMode: !!display, throwOnError: false, macros: Object.assign({}, KMAC), strict: false, trust: false }); }
-  catch (e) { return '<code>' + esc(tex) + '</code>'; }
-}
-// On screen, math is drawn by the same engine that edits it (MathLive), so a formula looks exactly the same before, while and after
-// you edit it (same sizes, spacing, line gaps, sup_A …). The markup keeps KaTeX's wrapper and TeX annotation, so copy, search and
-// comments work unchanged. PDF / LaTeX export still use KaTeX (kmK).
-// commands KaTeX / LaTeX know that MathLive (the on-screen math engine) lacks — defined so they never show as red errors
-const ML_EXTRA = { dots: '\\ldots', iff: '\\;\\Longleftrightarrow\\;', bmod: '\\mathbin{\\operatorname{mod}}', pmod: { args: 1, def: '\\quad(\\operatorname{mod}\\ #1)' }, argmax: '\\operatorname*{arg\\,max}', argmin: '\\operatorname*{arg\\,min}' };
-const MLR = { ok: null, mac: null, cache: new Map() };
-function mlReady() {
-  if (MLR.ok !== null) return MLR.ok;
-  try {
-    const M = window.MathLive; if (!M || !M.convertLatexToMarkup || !window.MathfieldElement || !document.body) return false;
-    const d = document.createElement('div'); d.style.display = 'none'; d.textContent = '\\(x\\)'; document.body.appendChild(d); try { M.renderMathInElement(d); } catch (e) {} d.remove(); // loads MathLive's stylesheet for static math
-    const mac = {}; for (const [k, v] of Object.entries(KMAC)) mac[k.slice(1)] = v; mac.dimn = { args: 1, def: '\\textcolor{gray}{#1}' }; Object.assign(mac, ML_EXTRA);
-    let base = {}; try { base = new window.MathfieldElement().macros || {}; } catch (e) {}
-    MLR.mac = Object.assign({}, base, mac); MLR.ok = true;
-  } catch (e) { MLR.ok = false; }
-  return MLR.ok;
-}
-// Nov 9: with Typst (or words) the formula is edited as text, so on-screen math is KaTeX — the same engine as the PDF / LaTeX export,
-// and it draws ‖ ‖ right. MathLive draws it only when you edit symbols in place (so a formula looks the same while you edit it).
+// a formula that can't be drawn shows its source quietly, in the same wrapper as a drawn one (so copy, search and comments treat it alike)
 function km(tex, display) {
-  if (lsGet('nb.fmode') !== 'symbols' || !mlReady()) return kmK(tex, display);
-  tex = tidyTex(tex); const key = (display ? 'D' : 'I') + tex; let h = MLR.cache.get(key);
-  if (h != null) return h;
-  try {
-    const mk = window.MathLive.convertLatexToMarkup(display ? tex : '\\textstyle{' + tex + '}', { defaultMode: display ? 'math' : 'inline-math', macros: MLR.mac }); // (the inline option is ignored by this MathLive build)
-    h = '<span class="katex mlr"><span class="katex-mathml"><math><semantics><annotation encoding="application/x-tex">' + esc(tex) + '</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">' + mk + '</span></span>';
-    if (display) h = '<span class="katex-display">' + h + '</span>';
-  } catch (e) { h = kmK(tex, display); }
-  if (MLR.cache.size > 5000) MLR.cache.clear(); MLR.cache.set(key, h); return h;
+  tex = tidyTex(tex); const kk = (display ? 'D' : 'I') + tex; let h = KMK.get(kk); if (h != null) return h;
+  const o = { displayMode: !!display, throwOnError: true, macros: Object.assign({}, KMAC), strict: false, trust: false };
+  try { h = katex.renderToString(tex, o); }
+  catch (e) {
+    try { if (/Undefined control sequence/.test(e && e.message)) h = katex.renderToString(tex, Object.assign(o, { throwOnError: false, errorColor: '#8a6d5b', macros: Object.assign({}, KMAC) })); } catch (e2) {}
+    if (h == null || h.includes('katex-error')) { h = '<span class="katex fbad" title="This formula isn’t finished: click it to edit"><span class="katex-mathml"><math><semantics><annotation encoding="application/x-tex">' + esc(tex) + '</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">' + esc(tex) + '</span></span>'; if (display) h = '<span class="katex-display">' + h + '</span>'; }
+  }
+  if (KMK.size > 5000) KMK.clear(); KMK.set(kk, h); return h;
+}
+// Older versions could draw math by guessing it from plain words, when a device was set to "words" or "symbols". Blocks from then (no mv) are still
+// read that way on that device, so they look as they did; editing one turns what was guessed into real $ … $ formulas.
+const GUESS_OLD = (() => { let v = lsGet('nb.mathOld'); if (v == null) { const m = lsGet('nb.fmode'); v = m === 'symbols' || (m === 'words' && lsGet('nb.fmode.ty') === '1') ? 'guess' : 'plain'; lsSet('nb.mathOld', v); } return v === 'guess'; })();
+function asWritten(b, fn) { if (!GUESS_OLD || !b || b.mv) return fn(); C.setAutoMath(true); try { return fn(); } finally { C.setAutoMath(false); } }
+function frozen(b) { if (!GUESS_OLD || b.mv) return b; b = Object.assign({}, b); freezeMath(b); return b; }
+function freezeMath(b) {
+  if (!GUESS_OLD || b.mv) return; const fz = (t) => { if (!t || typeof t !== 'string') return t; const d = document.createElement('div'); d.innerHTML = asWritten({}, () => RT.html(t)); return RT.ser(d); };
+  if (b.type !== 'math' && b.type !== 'code') for (const k of ['text', 'title']) if (b[k]) b[k] = fz(b[k]);
+  if (b.rows) b.rows = b.rows.map(r => r.map(fz)); if (b.img && b.img.cap) b.img = Object.assign({}, b.img, { cap: fz(b.img.cap) }); if (b.replies) b.replies = b.replies.map(r => Object.assign({}, r, { text: fz(r.text) })); b.mv = 2;
 }
 
 // ---------------------------------------------------------------- kinds, marks, types
@@ -461,7 +448,7 @@ function computeNums() {
   for (const b of ordered()) { if (b.kind === 'outline') continue; for (const r of refsIn(b)) (bl[r] = bl[r] || []).includes(b.id) || bl[r].push(b.id); } // an outline links to everything; listing it under each block is clutter
   state.backlinks = bl;
 }
-function plain(src) { return String(src || '').replace(/@\[[^\]]+\]/g, '').replace(/[$*_=?`]/g, '').replace(/\s+/g, ' ').trim(); }
+function plain(src) { return String(src || '').replace(/@\[[^\]]+\]/g, '').replace(/\\\$/g, '\uE003').replace(/[$*_=?`\uE0A0\uE0A1]/g, '').replace(/\uE003/g, '$').replace(/\\([\^~])/g, '$1').replace(/\s+/g, ' ').trim(); }
 function srcOf(b) { return (b.text || '') + ' ' + (b.title || '') + ' ' + ((b.img && b.img.cap) || '') + ' ' + (b.rows ? b.rows.flat().join(' ') : '') + ' ' + ((b.ink && b.ink.cap) || ''); }
 function refsIn(b) { const out = []; srcOf(b).replace(/@\[([^\]]+)\]/g, (m, id) => { out.push(id); return m; }); return out; }
 function refHtml(id) {
@@ -474,36 +461,36 @@ const ctxHtml = { ref: refHtml };
 function textHtml(src) { return C.noteToHtml(src || '', km, ctxHtml); }
 function claudeHtml(src) { C.setRealTex(true); try { return textHtml(src); } finally { C.setRealTex(false); } } // Claude's own words: its LaTeX is shown as written
 function inlineHtml(src) { return textHtml(src).replace(/^<p>([\s\S]*)<\/p>$/, '$1'); }
-function mathBlockTex(src) {
-  if (String(src || '').startsWith(C.TY)) { // an equation typed in Typst (one line per row)
-    const rows = String(src).slice(1).split('\n').map(l => l.trim()).filter(Boolean); const cv = (l) => { if (C.isTexLike(l)) return C.mathToLatex(l); try { return C.typstToTex(l); } catch (e) { return C.tyErrTex(l); } };
-    if (rows.length <= 1) return cv(rows[0] || '');
-    return '\\begin{aligned}' + rows.map(l => (/(^|[^"])&/.test(l) && !/\b(cases|mat)\(/.test(l) ? '' : '&') + unAligned(cv(l))).join('\\\\') + '\\end{aligned}';
+// an equation block's rows, one per line (a LaTeX environment may run over several lines), and how one row reads
+function eqRows(src) {
+  const out = []; let open = '';
+  for (const l of bareTex(src).split('\n').map(l => l.trim()).filter(Boolean)) {
+    const t = open ? open + ' ' + l : l; if ((t.match(/\\begin\{/g) || []).length > (t.match(/\\end\{/g) || []).length) { open = t; continue; } open = ''; out.push(t);
   }
-  const lines = String(src || '').split('\n').map(l => l.trim()).filter(Boolean);
-  const conv = (l) => /\\[a-zA-Z]/.test(l) && !/[a-z]{4,}\s[a-z]{3,}/.test(l.replace(/\\[a-zA-Z]+/g, '')) ? C.mathToLatex(l) : C.mathToLatex(C.rewritePhrases(l));
-  if (lines.length <= 1 && !(lines[0] || '').includes('&')) return conv(lines[0] || '');
-  const hasAmp = lines.some(l => l.includes('&'));
-  return '\\begin{aligned}' + lines.map(l => (hasAmp ? '' : '&') + unAligned(conv(l))).join('\\\\') + '\\end{aligned}';
+  if (open) out.push(open); return out.length > 1 ? out.map(l => l.replace(/\s*\\\\$/, '')).filter(Boolean) : out;
+}
+function eqRowTex(src) {
+  const mk = /^\s*([\uE0A0\uE0A1])/.exec(String(src || '')); if (mk && mk[1] === C.FX) return l => F.toTex(l).tex;
+  if (mk) return l => { if (C.isTexLike(l)) return C.mathToLatex(l); try { return C.typstToTex(l); } catch (e) { return C.tyErrTex(l); } }; // typed in Typst, before short forms and LaTeX could be mixed
+  return l => /\\[a-zA-Z]/.test(l) && !/[a-z]{4,}\s[a-z]{3,}/.test(l.replace(/\\[a-zA-Z]+/g, '')) ? C.mathToLatex(l) : C.mathToLatex(C.rewritePhrases(l));
+}
+function mathBlockTex(src) {
+  const rows = eqRows(src), cv = eqRowTex(src); if (rows.length <= 1 && (!(rows[0] || '').includes('&') || /^\s*[\uE0A0\uE0A1]/.test(src))) return cv(rows[0] || '');
+  const amp = rows.map(l => /(^|[^\\])&/.test(l.replace(/\\begin\{(\w+\*?)\}[\s\S]*?\\end\{\1\}|"[^"]*"|\b(?:cases|mat)\(.*\)/g, ''))), any = amp.some(Boolean);
+  return '\\begin{aligned}' + rows.map((l, i) => (any && (amp[i] || String(src).trim()[0] !== C.TY) ? '' : '&') + unAligned(cv(l))).join('\\\\') + '\\end{aligned}';
 }
 // one row of a multi-line equation comes back wrapped in its own aligned when it has an &: unwrap it, so all the rows line up on their &
 function unAligned(t) { const m = String(t).match(/^\s*\\begin\{aligned\}([\s\S]*)\\end\{aligned\}\s*$/); return m && !/\\begin\{aligned\}|\\\\/.test(m[1]) ? m[1] : t; }
-// text → equation block (Nov 10): "$x$" in a paragraph becomes just the formula (no $ … $ left over to be misread). In Typst mode the
-// equation is Typst (formulas give their Typst, words between them become "…"); if a formula can't be shown as Typst exactly, it's LaTeX.
+// text → equation block: "$x$" in a paragraph becomes just the formula, and the words around it stay as words
 function textToEq(text) {
   const t = String(text || '').trim(); if (!t) return '';
-  const flat = []; const walk = (a) => { for (const n of a) { if (n.t === 'math' || n.t === 'dmath') flat.push({ m: 1, tex: n.v, src: n.src }); else if (n.t === 'text') flat.push({ v: n.v }); else if (Array.isArray(n.v)) walk(n.v); else if (n.v != null) flat.push({ v: String(n.v) }); } };
+  const flat = []; const walk = (a) => { for (const n of a) { if (n.t === 'math' || n.t === 'dmath') flat.push({ m: formulaSrc(n.src, n.v) }); else if (n.t === 'text') flat.push({ v: n.v }); else if (Array.isArray(n.v)) walk(n.v); else if (n.v != null) flat.push({ v: String(n.v) }); } };
   try { walk(C.parseInline(t.replace(/\n+/g, ' '))); } catch (e) { return t; }
-  const words = (v) => v.replace(/\s+/g, ' ').trim();
-  if (!flat.some(x => x.m)) return lsGet('nb.fmode') === 'symbols' || lsGet('nb.fmode') === 'words' ? t : C.TY + t; // no $ … $: the text is the equation
-  if (lsGet('nb.fmode') !== 'symbols' && lsGet('nb.fmode') !== 'words') {
-    const ty = flat.map(x => x.m ? (x.src && x.src.startsWith(C.TY) ? x.src.slice(1).trim() : texAsTypst(x.tex)) : (words(x.v) ? '"' + words(x.v).replace(/"/g, '') + '"' : ''));
-    if (ty.every(y => y != null)) return C.TY + ty.filter(Boolean).join(' ');
-  }
-  return flat.map(x => x.m ? x.tex : (words(x.v) ? '\\text{' + words(x.v).replace(/[{}\\]/g, '') + '}' : '')).filter(Boolean).join(' ');
+  if (!flat.some(x => x.m)) return eqStore(flat.map(x => x.v).join('')); // no $ … $: the text is the equation
+  return eqStore(flat.map(x => x.m || (/[A-Za-z]/.test(x.v) ? '"' + x.v.replace(/"/g, '').replace(/\s+/g, ' ').trim() + '"' : x.v.trim())).filter(Boolean).join(' '));
 }
 // equation block → text: the equation comes back as a displayed formula ($ … $)
-function eqToText(src) { const s = String(src || '').trim(); if (!s || /\$/.test(s)) return s; return '$ ' + (s.startsWith(C.TY) ? C.TY + s.slice(1).replace(/\n+/g, ' ').trim() : mathBlockTex(s)) + ' $'; }
+function eqToText(src) { const s = String(src || '').trim(); if (!s) return s; const rows = eqRows(s); return '$ ' + (rows.length === 1 && /^[\uE0A0\uE0A1]/.test(s) ? s[0] + rows[0] : mathBlockTex(s)) + ' $'; }
 // ---- copying PART of a formula (Nov 10: "when I copy I just want the parts I selected")
 // KaTeX draws a formula as pieces (.base) that break after each = + − … at the top level; split the LaTeX the same way so the selected
 // pieces map back to their source. null when the split doesn't line up with the drawing (then the whole formula is copied).
@@ -619,10 +606,11 @@ function codeLang(x) { x = String(x || '').trim().toLowerCase(); if (!x) return 
 function codeHtml(code, lang) { try { if (window.hljs && lang && hljs.getLanguage(lang)) return hljs.highlight(code, { language: lang, ignoreIllegals: true }).value; } catch (e) {} return esc(code); }
 function imgSrc(img) { return img.asset ? BLOB(img.asset) : img.data || ''; }
 function viewHtml(b) {
+  b = frozen(b);
   const n = state.nums[b.id] || {};
   switch (b.type) {
     case 'h1': case 'h2': case 'h3': return (b.text ? '<span class="secn">' + esc(n.num || '') + '</span>' + inlineHtml(b.text) : '<span class="ph">Heading</span>');
-    case 'math': return b.text ? '<div class="eq"><div class="eqb">' + km(mathBlockTex(b.text), true) + '</div><div class="eqn">' + esc(n.label || '') + '</div></div>' : '<span class="ph">Equation — type it in words, e.g. sum from i=1 to n of x_i = n xbar</span>';
+    case 'math': return b.text ? '<div class="eq"><div class="eqb">' + km(mathBlockTex(b.text), true) + '</div><div class="eqn">' + esc(n.label || '') + '</div></div>' : '<span class="ph">Equation: LaTeX or short forms, e.g. sum_(i=1)^n x_i = n xbar</span>';
     case 'box': {
       let h = '<div class="bx k-' + esc(b.kind) + (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.done ? ' answered' : '') + (RECALL.has(b.kind) ? ' recall' + (state.studyShown && state.studyShown.has(b.id) ? ' shown' : '') : '') + '">' + boxHead(b) +
         '<div class="bb">' + (b.text ? textHtml(b.text) : '<span class="ph">' + (b.kind === 'proof' ? 'Write the proof…' : b.kind === 'sol' ? 'Write your solution…' : b.kind === 'ask' ? 'Your question…' : b.kind === 'fix' ? 'What was wrong, and the fix…' : 'Write the statement…') + '</span>') + (b.kind === 'proof' ? '<span class="qed">∎</span>' : '') + '</div>';
@@ -747,21 +735,19 @@ function updateDocStat() {
 
 // ---------------------------------------------------------------- editors
 function editorHtml(b) {
-  const ta = (ph, cls) => '<textarea data-field="text" rows="1" spellcheck="' + (b.type === 'code' || b.type === 'math' ? 'false' : 'true') + '" placeholder="' + esc(ph) + '" class="' + (cls || 'ip-text') + '">' + esc(b.text || '') + '</textarea>';
+  b = frozen(b);
+  const ta = (ph, cls) => '<textarea data-field="text" rows="1" spellcheck="' + (b.type === 'code' ? 'false' : 'true') + '" placeholder="' + esc(ph) + '" class="' + (cls || 'ip-text') + '">' + esc(b.text || '') + '</textarea>';
   const rt = (ph, cls, field) => '<div class="rt ' + (cls || 'ip-text') + '" contenteditable="true" spellcheck="true" data-field="' + (field || 'text') + '" data-ph="' + esc(ph) + '"' + (field === 'title' ? ' data-single="1"' : '') + '>' + RT.html(field === 'title' ? b.title : b.text) + '</div>';
   const n = state.nums[b.id] || {};
   switch (b.type) {
     case 'h1': case 'h2': case 'h3': return '<div class="ed ip ip-' + b.type + '"><span class="secn">' + esc(n.num || '') + '</span>' + rt('Heading', 'ip-text ip-head') + '</div>';
-    case 'math': if (fmode() !== 'symbols') { const q = eqSrcOf(b.text); // Typst (or words): the equation as text, the math floating above it
-      return '<div class="ed ip ip-math' + (q.ty ? ' ty' : '') + '"><div class="eq eqlivew"><div class="eqb eqlive view">' + (b.text ? viewHtml(b).replace(/^<div class="eq"><div class="eqb">|<\/div><div class="eqn">[\s\S]*$/g, '') : '') + '</div><div class="eqn">' + esc(n.label || '') + '</div></div><textarea data-field="text"' + (q.ty ? ' data-ty="1"' : '') + ' rows="1" spellcheck="false" placeholder="' + (q.ty ? 'Type the equation in Typst, e.g.  P(N_t = k) = e^(-lambda t) (lambda t)^k / k!' : 'Type the equation in words, e.g.  P(N_t = k) = e^(-lambda t) (lambda t)^k / k!') + '" class="ip-text ip-mono">' + esc(q.v) + '</textarea></div>'; }
-      return window.MathfieldElement && ML_EDIT ? '<div class="ed ip ip-math"><div class="eq"><div class="eqb"><math-field class="eqmf" data-field="text" title="Type math directly: geq, sum, / for a fraction, ^ and _, [[1, 2], [3, 4]] for a matrix (Ctrl+Enter adds a row) · Esc when done"></math-field></div><div class="eqn">' + esc(n.label || '') + '</div></div></div>'
-      : '<div class="ed ip ip-math">' + ta('Type the equation in words, e.g.  P(N_t = k) = e^(-lambda t) (lambda t)^k / k!', 'ip-text ip-mono') + '<div class="eqlive view">' + (b.text ? viewHtml(b) : '') + '</div></div>';
+    case 'math': return '<div class="ed ip ip-math"><div class="eq eqlivew"><div class="eqb eqlive view">' + (b.text ? km(mathBlockTex(b.text), true) : '') + '</div><div class="eqn">' + esc(n.label || '') + '</div></div><textarea data-field="text" data-eq="1" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="LaTeX or short forms, e.g.  P(N_t = k) = e^(-lambda t) (lambda t)^k / k!" class="ip-text ip-mono">' + esc(eqSrcOf(b.text)) + '</textarea><div class="pverr eqerr" role="status"></div></div>';
     case 'box': {
       const K = KINDS[b.kind] || KINDS.rmk;
       const lab = b.kind === 'proof' ? 'Proof' : (K.num ? K.label + ' ' + (n.num || '') : K.label);
       const icon = { pencil: '✎ ', warn: '⚠ ', fix: '✗ ', sum: '≡ ', read: '❝ ' }[b.kind] || '';
       return '<div class="ed ip"><div class="bx k-' + esc(b.kind) + '"><div class="bh"><span>' + icon + esc(lab) + '</span>' + rt(b.kind === 'proof' ? 'of Theorem 3 (optional)' : b.kind === 'read' ? 'Source, page' : 'name (optional)', 'ip-title', 'title') + '</div>' +
-        '<div class="bb">' + rt(b.kind === 'ask' ? 'What do you want to ask?' : b.kind === 'proof' ? 'Proof steps… write “by Lemma 2” or use @ to refer back' : b.kind === 'fix' ? 'What was wrong, and the correct version…' : 'Statement… math in words works') + (b.kind === 'proof' ? '<span class="qed" contenteditable="false">∎</span>' : '') + '</div></div></div>';
+        '<div class="bb">' + rt(b.kind === 'ask' ? 'What do you want to ask?' : b.kind === 'proof' ? 'Proof steps… write “by Lemma 2” or use @ to refer back' : b.kind === 'fix' ? 'What was wrong, and the correct version…' : 'Statement… $ starts a formula') + (b.kind === 'proof' ? '<span class="qed" contenteditable="false">∎</span>' : '') + '</div></div></div>';
     }
     case 'code': {
       const langs = CODE_LANGS.includes(b.lang || 'python') ? CODE_LANGS : CODE_LANGS.concat([b.lang]);
@@ -770,7 +756,7 @@ function editorHtml(b) {
     case 'table': {
       const rows = rowsOf(b); const nc = Math.max(...rows.map(r => r.length));
       let h = '<div class="ed ip tedit"><div class="tbl"><table>';
-      rows.forEach((r, i) => { h += '<tr>' + Array.from({ length: nc }, (_, j) => '<' + (i === 0 ? 'th' : 'td') + '><input data-cell="' + i + ',' + j + '" value="' + esc((r[j] || '').split(C.TY).join('')) + '" placeholder="' + (i === 0 ? 'Header' : '') + '" aria-label="Row ' + (i + 1) + ' column ' + (j + 1) + '"></' + (i === 0 ? 'th' : 'td') + '>').join('') + '</tr>'; });
+      rows.forEach((r, i) => { h += '<tr>' + Array.from({ length: nc }, (_, j) => '<' + (i === 0 ? 'th' : 'td') + '><input data-cell="' + i + ',' + j + '" value="' + esc(showMath(r[j])) + '" placeholder="' + (i === 0 ? 'Header' : '') + '" aria-label="Row ' + (i + 1) + ' column ' + (j + 1) + '"></' + (i === 0 ? 'th' : 'td') + '>').join('') + '</tr>'; });
       return h + '</table></div><div class="tbar"><button class="btn" data-tb="addrow">+ Row</button><button class="btn" data-tb="addcol">+ Column</button><button class="btn" data-tb="delrow" title="Delete the row you’re in">− Row</button><button class="btn" data-tb="delcol" title="Delete the column you’re in">− Column</button></div></div>';
     }
     case 'image': {
@@ -805,17 +791,14 @@ function autoSize(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHei
 function wireEditor(el, b) {
   el.querySelectorAll('textarea').forEach(autoSize);
   el.querySelectorAll('.rt').forEach(d => RT.attach(d));
-  const mf = el.querySelector('math-field.eqmf'); if (mf) { RT.cfgMF(mf); try { mf.value = b.text ? RT.wrapLines(mathBlockTex(b.text)) : ''; } catch (e) {} }
+  { const f = el.querySelector('[data-eq]'); if (f) f._was = { v: f.value, text: b.text || '' }; }
   if (b.type === 'ink') Ink.wire(el, b.id, 'block');
   if (b.type === 'widget' && b.html) { const f = el.querySelector('iframe'); if (f) f.srcdoc = widgetDoc(b.html, b.id); }
 }
 function refreshPreview(b) {
   const el = $('b-' + b.id); if (!el) return;
-  if (b.type === 'math') { const ev = el.querySelector('.eqlive'); if (!ev) return;
-    if (!b.text) { ev.innerHTML = ''; return; }
-    if (ev.classList.contains('eqb')) { const tex = mathBlockTex(b.text); const bad = b.text.startsWith(C.TY) && tex.includes('\\textcolor{#B4462D}{\\texttt'); // half-typed Typst: keep the last good math, faded
-      if (bad && ev.innerHTML) { ev.classList.add('stale'); return; } ev.classList.remove('stale'); ev.innerHTML = km(tex, true); return; }
-    ev.innerHTML = viewHtml(b); return; }
+  if (b.type === 'math') { const ev = el.querySelector('.eqlive'), er = el.querySelector('.eqerr'); if (!ev) return;
+    ev.innerHTML = b.text ? km(mathBlockTex(b.text), true) : ''; const bad = b.text && String(b.text).startsWith(C.FX) && eqRows(b.text).map(l => readFormula(l).err).find(Boolean); er.textContent = bad ? sayErr(bad) : ''; return; }
   const f = el.querySelector('textarea[data-field="text"]'); if (f) updatePeek(f);
 }
 // blank lines the rendered note doesn't show (at the start/end of a block, or more than one in a row) are dropped,
@@ -839,9 +822,7 @@ function startEdit(id, opts) {
   const el = $('b-' + id); if (el) { const sl = el.querySelector('.slot');
     // sizes on screen include the page zoom (Aa −/+), CSS sizes don't: convert, or a zoomed page gets a gap below the block you click
     const zk = (el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1) || 1;
-    const h0 = sl.getBoundingClientRect().height / zk; const er0 = el.getBoundingClientRect(), so0 = sl.getBoundingClientRect().top - er0.top; const kv = b.type === 'math' && sl.querySelector('.view .katex'), kr0 = kv && kv.getBoundingClientRect(); sl.innerHTML = ''; renderBlock(b);
-    // an equation block: the equation editor sits centred exactly where the equation was
-    if (kr0) { const mf = sl.querySelector('math-field.eqmf'); if (mf) { const k1 = mf.getBoundingClientRect(); if (k1.height) mf.style.transform = 'translateY(' + (((kr0.top + kr0.height / 2) - (k1.top + k1.height / 2)) / zk) + 'px)'; } }
+    const h0 = sl.getBoundingClientRect().height / zk; const er0 = el.getBoundingClientRect(), so0 = sl.getBoundingClientRect().top - er0.top; sl.innerHTML = ''; renderBlock(b);
     if (!['ink', 'image', 'widget'].includes(b.type) && h0) { sl.style.minHeight = h0 + 'px';
       // the rendered view's outer margins (lists, boxes) don't exist in the editor: pad the editor by the same amount so nothing around it moves
       const dt = (so0 - (sl.getBoundingClientRect().top - el.getBoundingClientRect().top)) / zk; if (dt > 0.3) sl.style.paddingTop = dt + 'px';
@@ -858,14 +839,13 @@ function startEdit(id, opts) {
 }
 function focusField(id, opts) {
   const el = $('b-' + id); if (!el) return;
-  const f = el.querySelector(opts.field ? '[data-field="' + opts.field + '"],[data-cell="' + opts.field + '"]' : '.rt[data-field="text"],textarea[data-field="text"],math-field[data-field="text"]') || el.querySelector('.rt, textarea, input[data-field], input[data-cell]');
+  const f = el.querySelector(opts.field ? '[data-field="' + opts.field + '"],[data-cell="' + opts.field + '"]' : '.rt[data-field="text"],textarea[data-field="text"]') || el.querySelector('.rt, textarea, input[data-field], input[data-cell]');
   const scr = $('scroll'), st0 = scr.scrollTop;
   if (f) {
     f.focus({ preventScroll: true });
     if (opts.anchored && scr.scrollTop !== st0) scr.scrollTop = st0; // some editors (the equation field) scroll themselves into view on focus
     if (opts.anchored) requestAnimationFrame(() => { if (Math.abs(scr.scrollTop - st0) > 2 && state.editing === id) scr.scrollTop = st0; });
     if (opts.caret != null && f.setSelectionRange && f.classList && f.classList.contains('rt')) { try { f.setSelectionRange(opts.caret, opts.caret); } catch (e) {} } // a given spot in the text (merging blocks)
-    else if (opts.cy != null && f.tagName === 'MATH-FIELD' && f.getOffsetFromPoint) { const pt = () => { try { const o = f.getOffsetFromPoint(opts.cx, opts.cy); if (o >= 0) f.position = o; } catch (e) {} }; pt(); requestAnimationFrame(pt); } // an equation block: cursor where you clicked
     else if (f.setSelectionRange && f.value !== undefined && !(opts.cy != null && f.classList && f.classList.contains('rt'))) { const p = opts.at === 'start' ? 0 : f.value.length; try { f.setSelectionRange(p, p); } catch (e) {} }
     // put the cursor where you clicked (not at the very end of a long block)
     else if (opts.cy != null && f.classList && f.classList.contains('rt')) { try { const hit0 = opts.noAtom ? null : document.elementFromPoint(opts.cx, opts.cy), at0 = hit0 && hit0.closest && hit0.closest('.matom');
@@ -879,7 +859,7 @@ function focusField(id, opts) {
 function stopEdit(keepSel) {
   const id = state.editing; if (!id) return;
   const ic = Ink.ctl[id]; if (ic && ic.commitLabel) ic.commitLabel();
-  const ed = $('b-' + id); if (ed) RT.closeAllSrc(ed, null); if (ed) ed.querySelectorAll('.matom.editing').forEach(a => { if (a._done) a._done(null); else { const m = a.querySelector('math-field'); if (m) m.blur(); } }); // save a formula still being typed before the block closes
+  const ed = $('b-' + id); RT.leave(ed); // finish a formula still being typed before the block closes
   state.editing = null; state.field = null; state.lastAuto = null; closePops();
   const b = state.blocks.get(id);
   if (b) {
@@ -906,7 +886,7 @@ function renderAfterEdit(b) {
 
 // ---------------------------------------------------------------- block ops
 function newBlock(type, extra) {
-  const b = Object.assign({ id: uid('b'), type: type, text: '', created: now() }, extra || {});
+  const b = Object.assign({ id: uid('b'), type: type, text: '', created: now(), mv: 2 }, extra || {});
   if (type.startsWith('box:')) { b.type = 'box'; b.kind = type.slice(4); }
   if (b.type === 'code' && !b.lang) b.lang = 'python';
   if (b.type === 'image' && !b.img) b.img = { w: 75 };
@@ -1547,7 +1527,7 @@ function sideKey(el) {
 const OLC = new Map();
 function olHtml(t, math) {
   if (!t) return ''; const k = (math ? '$' : '') + t; let h = OLC.get(k);
-  if (h == null) { try { h = math ? kmK(t, false) : inlineHtml(t); } catch (e) { h = esc(t); } if (OLC.size > 400) OLC.clear(); OLC.set(k, h); }
+  if (h == null) { try { h = math ? km(t, false) : inlineHtml(t); } catch (e) { h = esc(t); } if (OLC.size > 400) OLC.clear(); OLC.set(k, h); }
   return h;
 }
 // "you are here": the outline entry for the part of the note at the top of the screen
@@ -1756,12 +1736,13 @@ function streamHtml(t) { return claudeHtml(openMathCut(t) + ' …'); }
 function repErr(r) { return r.err || (r.who === 'claude' && SAMPLE_ERRS.has(String(r.text || '').trim()) ? r.text : ''); }
 function toClaudeDefault() { return lsGet('nb.toClaude') === '1'; }
 function cmtCard(b, c) {
+  c = frozen(c);
   const editing = state.editingCmt === c.id; const tc = toClaudeDefault() ? ' checked' : '';
   const er = state.editingRep && state.editingRep.cid === c.id ? state.editingRep.rk : null;
   const reps = repList(c).concat(pendingReps[c.id] ? [pendingReps[c.id]] : []).map((r, ri) => { const rk = r.id || 'i' + ri; const live = r === pendingReps[c.id];
     return '<div class="rep' + (r.who === 'claude' ? ' claude' : '') + (er === rk ? ' editing' : '') + '" data-rk="' + rk + '"' + (r.id ? ' data-rid="' + r.id + '"' : '') + '><div class="who">' + (r.who === 'claude' ? '✦ Claude' : 'You') + (r.edited ? '<span class="redited"> · edited</span>' : '') +
       (!live && !r.pending && er !== rk ? '<span class="ract"><button class="lnk muted" data-c="redit" data-rk="' + rk + '">Edit</button><button class="lnk muted" data-c="rdel" data-rk="' + rk + '">Delete</button></span>' : '') + '</div>' +
-      (er === rk ? '<textarea data-repedit="1" rows="2">' + esc(cmtDrafts['r:' + c.id + ':' + rk] != null ? cmtDrafts['r:' + c.id + ':' + rk] : (r.text || '')) + '</textarea><div class="cbtns"><button class="btn" data-c="rcancel" data-rk="' + rk + '">Cancel</button><button class="btn go" data-c="rsave" data-rk="' + rk + '">Save</button></div>'
+      (er === rk ? '<textarea data-repedit="1" rows="2">' + esc(cmtDrafts['r:' + c.id + ':' + rk] != null ? cmtDrafts['r:' + c.id + ':' + rk] : showMath(r.text)) + '</textarea><div class="cbtns"><button class="btn" data-c="rcancel" data-rk="' + rk + '">Cancel</button><button class="btn go" data-c="rsave" data-rk="' + rk + '">Save</button></div>'
         : '<div class="rb">' + (r.pending ? (r.text ? streamHtml(r.text) : '<span class="ph">Thinking…</span>') : repErr(r) ? (r.err && r.text ? (r.who === 'claude' ? claudeHtml : textHtml)(r.text) : '') + '<div class="rerr">' + esc(repErr(r)) + (b.pdf ? '' : ' <button class="lnk" data-c="retry" data-rk="' + rk + '">Retry</button>') + '</div>' : (r.who === 'claude' ? claudeHtml : textHtml)(r.text)) + '</div>') + '</div>'; }).join('');
   const tick = '<label class="tocl" title="Claude replies in this thread"><input type="checkbox" data-ctoc' + tc + '><span>✦ Send to Claude</span></label>';
   const fb = c.from && !b.pdf ? c.from : null;
@@ -1769,7 +1750,7 @@ function cmtCard(b, c) {
     (fb ? '<div class="cfrom" title="This comment was a ' + esc(fromName(fb)) + ' block — ↩ Block puts it back"><i></i><b>' + esc(fromName(fb, true)) + '</b></div>' : '') +
     (c.spine ? '<div class="cspn">On the spine' + (c.spt ? ': ' + esc(c.spt) : '') + '</div>' : '') +
     (c.quote ? '<div class="cq">' + inlineHtml(c.quote) + '</div>' : c.region ? '<div class="cq">▭ ' + esc(b.ink && b.ink.src ? 'area on ' + b.ink.src : 'area of the drawing') + '</div>' : '') +
-    (editing ? '<textarea data-ctext="1" rows="2" placeholder="Comment… ($math$ works · mention the book or #book and Claude reads it)">' + esc(cmtDrafts['e:' + c.id] != null ? cmtDrafts['e:' + c.id] : (c.text || '')) + '</textarea><div class="ced">' + tick + '<div class="cbtns"><button class="btn" data-c="cancel">Cancel</button><button class="btn go" data-c="save">' + ((b.pdf ? !c.text : freshCmts.has(c.id)) ? 'Comment' : 'Save') + '</button></div></div>' + (reps ? '<div class="cthr">' + reps + '</div>' : '')
+    (editing ? '<textarea data-ctext="1" rows="2" placeholder="Comment… ($math$ works · mention the book or #book and Claude reads it)">' + esc(cmtDrafts['e:' + c.id] != null ? cmtDrafts['e:' + c.id] : showMath(c.text)) + '</textarea><div class="ced">' + tick + '<div class="cbtns"><button class="btn" data-c="cancel">Cancel</button><button class="btn go" data-c="save">' + ((b.pdf ? !c.text : freshCmts.has(c.id)) ? 'Comment' : 'Save') + '</button></div></div>' + (reps ? '<div class="cthr">' + reps + '</div>' : '')
       : '<div class="cthr">' + (c.who === 'claude' ? '<div class="who cw">✦ Claude</div>' : '') + (c.text ? '<div class="cb">' + (c.who === 'claude' ? claudeHtml : textHtml)(c.text) + '</div>' : '') + reps + '</div>' +
         '<div class="creply' + (cmtDrafts[c.id] ? ' has' : '') + '"><textarea data-creply="1" rows="1" placeholder="Reply…">' + esc(cmtDrafts[c.id] || '') + '</textarea><div class="cr2">' + tick + '<span class="grow"></span><button class="btn go" data-c="reply" title="Reply (Enter)">Reply</button></div></div>' +
         '<div class="cr"><span class="cdate" title="' + esc(fmtDate(c.created)) + '">' + esc(fmtShort(c.created)) + '</span><span class="grow"></span>' + ((c.hl || []).length ? '<button class="lnk muted" data-c="keephl" title="Keep highlights: keep only the parts you highlighted in this thread and remove the rest">✂ Keep</button>' : '') + (fb ? '<button class="lnk muted" data-c="toblock" title="Put it back in the notes as a ' + esc(fromName(fb)) + ' block">↩ Block</button>' : '') + '<button class="lnk muted" data-c="edit" title="Edit">Edit</button>' + (b.pdf ? '' : '<button class="lnk muted" data-c="del" title="Delete this comment and its replies">Delete</button>') + '<button class="lnk muted" data-c="resolve" title="' + (c.resolved ? 'Reopen' : 'Resolve') + '">' + (c.resolved ? 'Reopen' : 'Resolve') + '</button></div>') + '</div>';
@@ -1779,7 +1760,7 @@ const CMC = new Map();
 function cmtCardM(b, c) {
   if (state.editingCmt === c.id || (state.editingRep && state.editingRep.cid === c.id) || pendingReps[c.id]) return cmtCard(b, c);
   const cj = JSON.stringify(c); let refs = ''; if (cj.indexOf('@[') >= 0) cj.replace(/@\[([^\]]+)\]/g, (m, id) => { refs += refHtml(id); return m; });
-  const k = [b.id, b.ink && b.ink.src || '', toClaudeDefault(), cmtDrafts[c.id] || '', lsGet('nb.fmode'), MLR.ok, new Date().toDateString(), refs, cj].join('\u0001');
+  const k = [b.id, b.ink && b.ink.src || '', toClaudeDefault(), cmtDrafts[c.id] || '', new Date().toDateString(), refs, cj].join('\u0001');
   let h = CMC.get(k); if (h != null) return h;
   h = cmtCard(b, c); if (CMC.size > 3000) CMC.clear(); CMC.set(k, h); return h;
 }
@@ -1963,14 +1944,14 @@ document.addEventListener('click', e => {
   const act = e.target.closest('[data-c]'); if (!act) return;
   const b = state.blocks.get(card.dataset.cb); if (!b) return;
   const c = (b.comments || []).find(x => x.id === card.dataset.cid); if (!c) return;
-  const k = act.dataset.c;
+  const k = act.dataset.c; if (/^(edit|redit|reply|save)$/.test(k)) freezeMath(c);
   if (k === 'keephl') { keepHighlights(b, c); return; }
   if (k === 'toblock') { commentToBlock(b, c); return; }
   if (k === 'edit') { state.editingCmt = c.id; state.editingRep = null; }
   if (k === 'redit' || k === 'rsave' || k === 'rcancel' || k === 'rdel') {
     const rk = act.dataset.rk; const r = repOf(c, rk); if (!r) return;
     if (k === 'redit') { state.editingRep = { cid: c.id, rk }; state.editingCmt = null; }
-    if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const v = ta ? ta.value.trim() : r.text;
+    if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const v = ta ? markMath(ta.value.trim(), r.text) : r.text;
       if (v) { if (v !== r.text) { r.text = v; r.edited = now(); } } else c.replies = c.replies.filter(x => x !== r);
       state.editingRep = null; delete cmtDrafts['r:' + c.id + ':' + rk]; Store.saveBlock(state.docId, b, 0); }
     if (k === 'rcancel') { state.editingRep = null; delete cmtDrafts['r:' + c.id + ':' + rk]; }
@@ -1985,7 +1966,7 @@ document.addEventListener('click', e => {
   if (k === 'save' || k === 'cancel' || k === 'edit') delete cmtDrafts['e:' + c.id];
   // a comment with nothing in it (no words, no quote, no area, no replies) is dropped; anything else is kept
   const empty = x => !x.text && !x.quote && !x.region && !(x.replies || []).length;
-  if (k === 'save') { const ta = card.querySelector('textarea[data-ctext]'); const v = ta ? ta.value.trim() : c.text; c.text = v; state.editingCmt = null; freshCmts.delete(c.id); if (empty(c) && !toClaude) b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); if (toClaude && b.comments.includes(c)) claudeReply(b, c, c.text || (c.quote ? 'Explain this: "' + c.quote + '"' : 'Explain this block.')); }
+  if (k === 'save') { const ta = card.querySelector('textarea[data-ctext]'); const v = ta ? markMath(ta.value.trim(), c.text) : c.text; c.text = v; state.editingCmt = null; freshCmts.delete(c.id); if (empty(c) && !toClaude) b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); if (toClaude && b.comments.includes(c)) claudeReply(b, c, c.text || (c.quote ? 'Explain this: "' + c.quote + '"' : 'Explain this block.')); }
   // Cancel only throws away a comment you just started (never an existing thread, even one with no words of its own)
   if (k === 'cancel') { state.editingCmt = null; if (freshCmts.has(c.id) && !c.text && !(c.replies || []).length && !pendingReps[c.id]) { b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); } freshCmts.delete(c.id); }
   if (k === 'resolve') { const bid = b.id, cid = c.id, was = !!c.resolved; c.resolved = !was; Store.saveBlock(state.docId, b, 0);
@@ -1995,7 +1976,7 @@ document.addEventListener('click', e => {
   if (k === 'retry') { const rk = act.dataset.rk; const r = repOf(c, rk); if (!r) return; c.replies = (c.replies || []).filter(x => x !== r); Store.saveBlock(state.docId, b, 0);
     const lastMe = (c.replies || []).filter(x => x.who !== 'claude').pop(); claudeReply(b, c, r.q || (lastMe && lastMe.text) || c.text || (c.quote ? 'Explain this: "' + c.quote + '"' : 'Explain this block.')); return; }
   if (k === 'reply') {
-    const inp = card.querySelector('[data-creply]'); const v = inp.value.trim();
+    const inp = card.querySelector('[data-creply]'); const v = markMath(inp.value.trim());
     if (!v && !toClaude) { inp.focus(); return; }
     delete cmtDrafts[c.id];
     if (v) { c.replies = (c.replies || []).concat([{ id: uid('r'), who: 'me', text: v, t: now() }]); Store.saveBlock(state.docId, b, 0); delete cthrPos[c.id]; } // a long thread then opens at your new reply
@@ -2487,20 +2468,20 @@ document.addEventListener('pointerdown', e => {
 blocksEl.addEventListener('input', e => {
   const cell = e.target.closest('[data-cell]');
   if (cell) {
-    const b = state.blocks.get(cell.closest('.blk').dataset.id); const [i, j] = cell.dataset.cell.split(',').map(Number);
-    b.rows = rowsOf(b).map(r => r.slice()); while (b.rows[i].length <= j) b.rows[i].push(''); b.rows[i][j] = cell.value.replace(/\$([^$]+)\$/g, (m, x) => !x.trim() || x.includes(C.TY) || C.isTexLike(x) || (/^[0-9]/.test(x) && /\s$/.test(x)) ? m : '$' + x.match(/^\s*/)[0] + C.TY + x.replace(/^\s*/, '') + '$'); delete b.text; // $…$ typed in a cell is Typst, like in the text
+    const b = state.blocks.get(cell.closest('.blk').dataset.id); freezeMath(b); const [i, j] = cell.dataset.cell.split(',').map(Number);
+    b.rows = rowsOf(b).map(r => r.slice()); while (b.rows[i].length <= j) b.rows[i].push(''); b.rows[i][j] = markMath(cell.value, b.rows[i][j]); delete b.text;
     refreshPreview(b); Store.saveBlock(state.docId, b, 700); return;
   }
   const f = e.target.closest('[data-field]'); if (!f) return;
-  const blk = f.closest('.blk'); const b = state.blocks.get(blk.dataset.id); if (!b) return;
+  const blk = f.closest('.blk'); const b = state.blocks.get(blk.dataset.id); if (!b) return; freezeMath(b);
   const field = f.dataset.field;
   if (field === 'cap') { if (b.type === 'ink') b.ink = Object.assign({}, b.ink, { cap: f.value }); else b.img = Object.assign({}, b.img, { cap: f.value }); }
-  else if (f.dataset.ty) { if (e.inputType === 'insertText' && e.data) RT.tySnipTA(f, e.data); b[field] = f.value.trim() ? (C.isTexLike(f.value) ? f.value : C.TY + f.value) : ''; } // (LaTeX typed here is kept as LaTeX) // Typst equation: saved with its marker
-  else b[field] = f.tagName === 'MATH-FIELD' ? RT.unwrapLines(f.value) : f.value;
+  else if (f.dataset.eq) { if (e.inputType === 'insertText' && e.data) RT.shortFormTA(f); b[field] = f.value === f._was.v ? f._was.text : eqStore(f.value); }
+  else b[field] = f.value;
   b.updated = now();
   if (f.tagName === 'TEXTAREA') autoSize(f);
   state.lastAuto = null;
-  if (field === 'text' && !f._skipStarter && maybeShortcut(b, f)) return; f._skipStarter = false; // (a phrase that became "|" isn't the table starter)
+  if (field === 'text' && maybeShortcut(b, f)) return;
   if (field === 'kind') { blk.querySelector('.slot').innerHTML = ''; renderBlock(b); focusField(b.id, {}); }
   else refreshPreview(b);
   Store.saveBlock(state.docId, b, 700);
@@ -2511,7 +2492,7 @@ function maybeShortcut(b, f) {
   if (b.type !== 'p' || f.selectionStart !== f.value.length) return false;
   const v = f.value; let m;
   if ((m = v.match(/^(#{1,3})\s$/))) { b.text = ''; convertBlocks([b.id], 'h' + m[1].length); return true; }
-  if (/^(\$\$|eq:)\s$/i.test(v)) { b.text = ''; convertBlocks([b.id], 'math'); return true; }
+  if (/^eq:\s$/i.test(v)) { b.text = ''; convertBlocks([b.id], 'math'); return true; }
   if ((m = v.match(/^```([\w+#.-]*)\s$/))) { b.text = ''; b.lang = codeLang(m[1]); convertBlocks([b.id], 'code'); return true; }
   if (/^---$/.test(v)) { b.text = ''; convertBlocks([b.id], 'divider'); insertAfter(b.id, 'p'); return true; }
   if (/^\|\s$/.test(v)) { b.text = ''; convertBlocks([b.id], 'table'); return true; } // "| " (the space isn't left in the first cell; "|x| …" stays text)
@@ -2547,16 +2528,14 @@ blocksEl.addEventListener('keydown', e => {
   }
   if (e.target.closest('.matom,.drawbox')) return;
   const f = e.target.closest('[data-field],[data-cell]'); if (!f) return;
-  if (f.dataset.ty && !e.metaKey && !e.ctrlKey && !e.altKey) { // Typst equation: Backspace right after a shortcut undoes it; Tab steps out of ( ) / "…"
-    const b0 = state.blocks.get(f.closest('.blk').dataset.id);
-    const done = () => { e.preventDefault(); e.stopPropagation(); b0.text = f.value.trim() ? (C.isTexLike(f.value) ? f.value : C.TY + f.value) : ''; refreshPreview(b0); Store.saveBlock(state.docId, b0, 700); };
-    if (e.key === 'Backspace' && RT.tyUndoTA(f)) return done();
-    if (e.key === 'Tab' && !e.shiftKey && RT.tyTabTA(f)) return done();
+  if (f.dataset.eq && !e.metaKey && !e.ctrlKey && !e.altKey) { // equation: Backspace right after a quick form undoes it; Tab steps out of ( ) / "…"
+    const u = f._undo, o = f.selectionStart; if (e.key === 'Backspace' && u && f.value === u.now && o === f.selectionEnd) { e.preventDefault(); f._undo = null; f.value = u.old; f.setSelectionRange(u.o, u.o); f.dispatchEvent(new InputEvent('input', { bubbles: true })); return; }
+    if (e.key === 'Tab' && !e.shiftKey && o === f.selectionEnd) { const to = RT.stepOut(f.value, o); if (to >= 0) { e.preventDefault(); f.setSelectionRange(to, to); return; } }
   }
   if (popKey(e)) return;
   const blk = f.closest('.blk'); const id = blk.dataset.id; const b = state.blocks.get(id);
   const mod = MOD(e);
-  if (mod && e.key === 'Enter') { if (f.tagName === 'MATH-FIELD') return; e.preventDefault(); insertAfter(id, 'p'); return; }
+  if (mod && e.key === 'Enter') { e.preventDefault(); insertAfter(id, 'p'); return; }
   if (e.key === 'Escape') { e.preventDefault(); if (document.querySelector('.pop.ac,.pop.pal,.menu')) { closePops(); return; } stopEdit(true); return; } // a menu open: Esc closes it first
   if (mod && !e.shiftKey && !e.altKey && ['b', 'i', 'u'].includes(e.key.toLowerCase())) { e.preventDefault(); format({ b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()]); return; }
   if (mod && e.shiftKey && (e.code === 'Digit8' || e.code === 'Digit7' || e.code === 'Digit9')) { e.preventDefault(); format(e.code === 'Digit8' ? 'ul' : e.code === 'Digit7' ? 'ol' : 'task'); return; } // like Google Docs
@@ -2675,7 +2654,7 @@ function lineStep(sel, x, y, dir) {
 // …and keeps extending with Shift+arrows while the notes are selected as text
 document.addEventListener('keydown', e => {
   if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return;
-  const t = e.target; if (t && t.closest && t.closest('input,textarea,[contenteditable="true"],math-field')) return;
+  const t = e.target; if (t && t.closest && t.closest('input,textarea,[contenteditable="true"]')) return;
   const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return; const n = s.focusNode; const el = n && (n.nodeType === 1 ? n : n.parentElement); if (!el || !el.closest('#blocks')) return;
   e.preventDefault();
   if (/Up|Down/.test(e.key)) { const r = document.createRange(); r.setStart(s.focusNode, s.focusOffset); let q = [...r.getClientRects()].find(z => z.height); if (!q) { const el2 = s.focusNode.nodeType === 1 ? s.focusNode : s.focusNode.parentElement; q = el2.getBoundingClientRect(); } const dir = e.key === 'ArrowUp' ? -1 : 1; lineStep(s, q.left, dir > 0 ? q.bottom : q.top, dir); return; }
@@ -2796,7 +2775,7 @@ function typeText(f, text) {
 // ---------------------------------------------------------------- global keys
 document.addEventListener('keydown', e => {
   const mod = MOD(e); const k = e.key.toLowerCase();
-  const inField = e.target.closest && e.target.closest('textarea,input,select,[contenteditable],math-field,.drawbox');
+  const inField = e.target.closest && e.target.closest('textarea,input,select,[contenteditable],.drawbox');
   if (e.target.closest && e.target.closest('embedpdf-container')) return; // the PDF reader handles its own keys
   if (mod && k === 'f') { e.preventDefault(); if (typeof Panel !== 'undefined' && Panel.reader && Panel.reader.pdf && !$('rpanel').hidden && (Panel._overReader || (e.target.closest && e.target.closest('#rpanel')))) Panel.openFind(); else openFind(); return; }
   if (mod && k === 'g' && !e.altKey && !(e.target.closest && e.target.closest('#rpanel'))) { e.preventDefault(); if ($('findbar').hidden || !state.find.q) openFind(); else stepFind(e.shiftKey ? -1 : 1); return; } // next / previous match
@@ -2844,7 +2823,7 @@ document.addEventListener('keydown', e => {
 // copying rendered notes / comments / chat puts the LaTeX ($…$) on the clipboard instead of KaTeX's jumbled glyphs
 document.addEventListener('copy', e => {
   const sel = getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount || !e.clipboardData) return;
-  const t = e.target; if (t && t.closest && t.closest('textarea,input,.rt,math-field')) return;
+  const t = e.target; if (t && t.closest && t.closest('textarea,input,.rt')) return;
   const r = sel.getRangeAt(0); const ca = r.commonAncestorContainer; const el = ca.nodeType === 1 ? ca : ca.parentElement;
   // text selected in the notes (one block or across several): keep formatting, math and the breaks between blocks
   // text selected in a comment, a Claude reply, an ✦ Explain result or the Ask Claude chat: its own text with line breaks and $math$, without the buttons
@@ -2976,20 +2955,8 @@ function clipFormulaParts(cd) {
   if (!parts.some(p => p.m != null)) return [{ m: s }]; // no delimiters: all of it is the formula
   return parts.filter(p => p.m != null ? p.m : p.t.trim());
 }
-function pasteIntoMathField(mf, cd) {
-  let tex = cd.getData('application/x-latex') || '';
-  if (!tex.trim()) tex = clipFormulaParts(cd).map(p => p.m != null ? C.wordsToTex(p.m) : '\\text{' + p.t.trim().replace(/[\\{}$]/g, '') + '}').join(' ');
-  tex = RT.unwrapLines(String(tex).replace(/\s*\n\s*/g, ' ')).trim(); if (!tex) return;
-  try { mf.insert(tex, { format: 'latex', insertionMode: 'replaceSelection', selectionMode: 'after', focus: true }); } catch (e) { return; }
-  mf.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-}
 function pasteIntoSrc(sp, cd) {
-  const el = sp.closest('.rt'); const ty = sp.dataset.lang === 'typst';
-  const txt = clipFormulaParts(cd).filter(p => p.m != null).map(p => { // words around the copied formula stay out of the formula
-    const v = p.m;
-    if (ty) { if (v.startsWith(C.TY)) return v.slice(1); const tex = C.wordsToTex(v); const y = texAsTypst(tex); return y != null ? y : tex; }
-    return v.startsWith(C.TY) ? C.wordsToTex(v) : v;
-  }).join(' ').replace(/\s*\n\s*/g, ' ').trim();
+  const el = sp.closest('.rt'); const txt = clipFormulaParts(cd).filter(p => p.m != null).map(p => formulaSrc(p.m, C.wordsToTex(p.m))).join(' ').replace(/\s*\n\s*/g, ' ').trim(); // words around the copied formula stay out of the formula
   if (!txt) return;
   const s = getSelection(); if (!s.rangeCount) return; const r = s.getRangeAt(0); if (!sp.contains(r.startContainer) || !sp.contains(r.endContainer)) return;
   if (el) RT.push(el);
@@ -3003,7 +2970,6 @@ function pasteIntoSrc(sp, cd) {
 document.addEventListener('paste', e => {
   const t = e.target, cd = e.clipboardData; if (!cd || !t || !t.closest) return;
   if ([...cd.items].some(i => i.type.startsWith('image/'))) return;
-  { const mf = t.closest('math-field'); if (mf) { e.preventDefault(); e.stopPropagation(); pasteIntoMathField(mf, cd); return; } }
   { const sp = t.closest('.rt') && RT.curSrc(); if (sp && t.closest('.rt').contains(sp)) { e.preventDefault(); e.stopPropagation(); pasteIntoSrc(sp, cd); return; } }
   const field = t.closest('textarea,input'); const rt = !field && t.closest('.rt');
   if (!field && !rt) return;
@@ -3041,7 +3007,7 @@ document.addEventListener('paste', e => {
   const items = e.clipboardData && [...e.clipboardData.items].filter(i => i.type.startsWith('image/'));
   if (items && items.length) {
     // a picture pasted into the Ask box, a comment / reply, the readings panel or a PDF card is not meant for the notes
-    if (e.target.closest && e.target.closest('textarea,input,#rpanel,.cmt,.annpop,math-field')) { if (!(e.clipboardData.getData('text/plain') || '').trim()) { e.preventDefault(); toast('Images can’t be pasted here — paste them into the notes'); } return; }
+    if (e.target.closest && e.target.closest('textarea,input,#rpanel,.cmt,.annpop')) { if (!(e.clipboardData.getData('text/plain') || '').trim()) { e.preventDefault(); toast('Images can’t be pasted here — paste them into the notes'); } return; }
     e.preventDefault();
     const after = state.editing || selIds().pop() || state.order[state.order.length - 1];
     const b = insertAfter(after, 'image', { img: { w: 75 } }, false); putImage(b.id, items[0].getAsFile()); return;
@@ -3051,10 +3017,12 @@ document.addEventListener('paste', e => {
   if (e.target.id === 'pasteCatcher') { setTimeout(() => e.target.blur(), 0); const cbs = clipBlocks(e.clipboardData); e.preventDefault(); if (cbs) pasteBlocks(selIds().pop(), cbs); return; }
   if (!inField && !(e.target.closest && e.target.closest('.rt'))) { const cbs = clipBlocks(e.clipboardData); const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (cbs || (state.clip && !t)) { e.preventDefault(); pasteBlocks(selIds().pop(), cbs || state.clip.blocks); } }
 });
-// pasted text: \( … \) → $…$, \[ … \] (on its own line) → displayed $ … $, $$…$$ in a sentence → inline $…$
+// pasted text: \( … \) → $…$; \[ … \], $$ … $$ and \begin{align} … \end{align} on their own lines → displayed $ … $; in a sentence → inline
 function pasteDelims(pt) {
-  let v = String(pt || '').replace(/\\\[([\s\S]+?)\\\]/g, (x, a, off, s) => { const m = a.trim().replace(/\s*\n\s*/g, ' '); return /(^|\n)[ \t]*$/.test(s.slice(0, off)) && /^[ \t]*(\n|$)/.test(s.slice(off + x.length)) ? '$ ' + m + ' $' : '$' + m + '$'; })
-    .replace(/\\\(([\s\S]+?)\\\)/g, (x, a) => '$' + a.trim().replace(/\s*\n\s*/g, ' ') + '$');
+  const own = (s, off, x) => /(^|\n)[ \t]*$/.test(s.slice(0, off)) && /^[ \t]*(\n|$)/.test(s.slice(off + x.length)), one = a => a.trim().replace(/\s*\n\s*/g, ' '), put = (a, disp) => disp ? '$ ' + one(a) + ' $' : '$' + one(a) + '$';
+  let v = String(pt || '').replace(/(^|\n)([ \t]*)\\begin\{(equation|align|gather|multline|eqnarray)(\*?)\}([\s\S]+?)\\end\{\3\4\}(?=[ \t]*(?:\n|$))/g, (x, p, ind, env, st, a, off, s) => (s.slice(0, off).match(/\$/g) || []).length % 2 ? x : p + put(/^(align|eqnarray)$/.test(env) ? '\\begin{aligned}' + a + '\\end{aligned}' : /^(gather|multline)$/.test(env) ? '\\begin{gathered}' + a + '\\end{gathered}' : a.replace(/\\label\{[^}]*\}/g, ''), true))
+    .replace(/\$\$((?:(?!\n\s*\n)[^$])+?)\$\$/g, (x, a, off, s) => a.includes('\n') ? put(a, own(s, off, x)) : x)
+    .replace(/\\\[([\s\S]+?)\\\]/g, (x, a, off, s) => put(a, own(s, off, x))).replace(/\\\(([\s\S]+?)\\\)/g, (x, a) => put(a));
   return v.split('\n').map(l => /^\s*\$\$[^$]+\$\$\s*$/.test(l) ? l : l.replace(/\$\$([^$\n]+)\$\$/g, (x, a) => '$' + a.trim() + '$')).join('\n');
 }
 // "Figure 1", "Theorem 3" … in text pasted from elsewhere are that source's numbering: don't turn them into links to these notes
@@ -3192,19 +3160,8 @@ $('fCase').onclick = () => { state.find.cs = !state.find.cs; $('fCase').setAttri
 $('fRepl').onclick = () => doReplace(false); $('fReplAll').onclick = () => doReplace(true);
 
 // ---------------------------------------------------------------- formatting + toolbar
-// undo / redo inside MathLive's formula editor; when the formula has nothing left to undo, `after` takes over (the sentence's own history)
-function mfHistory(mf, dir, after) {
-  let can = true; try { can = dir > 0 ? mf.canRedo() : mf.canUndo(); } catch (e) {}
-  let v0 = ''; try { v0 = mf.value; } catch (e) {}
-  if (can) { try { mf.executeCommand(dir > 0 ? 'redo' : 'undo'); } catch (e) {} }
-  let v1 = v0; try { v1 = mf.value; } catch (e) {}
-  if (v1 !== v0) { mf.dispatchEvent(new Event('input', { bubbles: true, composed: true })); return true; }
-  if (after) after(); return false;
-}
 function format(kind) {
   const f = state.field && document.body.contains(state.field) ? state.field : null;
-  { const am = document.activeElement; if ((kind === 'undo' || kind === 'redo') && am && am.tagName === 'MATH-FIELD') { const dir = kind === 'redo' ? 1 : -1; const atom = am.closest('.matom'); const rt = am.closest('.rt');
-      mfHistory(am, dir, () => { if (atom && atom._done && rt) { atom._done('after'); RT.undo(rt, dir); } }); return; } }
   if (kind === 'undo') { if (f && document.activeElement === f) { if (RT.is(f)) RT.undo(f, -1); else document.execCommand('undo'); } else undo(); return; }
   if (kind === 'redo') { if (f && document.activeElement === f) { if (RT.is(f)) RT.undo(f, 1); else document.execCommand('redo'); } else redo(); return; }
   if (kind === 'photo') { photoAside(); return; }
@@ -3554,30 +3511,27 @@ function popKey(e) {
   return false;
 }
 
-// ---------------------------------------------------------------- symbol palette (inserts the words you'd type)
+// ---------------------------------------------------------------- symbol palette
+// what goes in is what you would type inside a formula, so the palette also teaches the short forms. ‸ = where the caret goes in a template
 const PAL = {
-  Stats: [['\\bar{x}', 'xbar'], ['\\hat{\\theta}', 'theta hat'], ['\\sigma^2', 'sigma^2'], ['\\E[X]', 'E[X]'], ['\\Var(X)', 'Var(X)'], ['\\Cov(X,Y)', 'Cov(X, Y)'], ['P(A\\mid B)', 'P(A | B)'], ['X\\sim', 'X ~ '], ['\\iid', 'iid'],
-    ['N(\\mu,\\sigma^2)', 'N(mu, sigma^2)'], ['\\mathrm{Bin}(n,p)', 'Bin(n, p)'], ['\\mathrm{Pois}(\\lambda)', 'Pois(lambda)'], ['\\mathrm{Expo}(\\lambda)', 'Expo(lambda)'], ['\\mathrm{Unif}(0,1)', 'Unif(0, 1)'], ['\\mathrm{Beta}(a,b)', 'Beta(a, b)'], ['\\text{Gamma}(a)', '"Gamma"(a)'],
-    ['\\chi^2_k', 'chi^2_k'], ['t_n', 't_n'], ['\\Phi(z)', 'Phi(z)'], ['z_{\\alpha/2}', 'z_(alpha/2)'], ['\\xrightarrow{d}', '->^d'], ['\\xrightarrow{P}', '->^P'], ['\\xrightarrow{\\text{a.s.}}', '->^{a.s.}'], ['\\eqd', 'eqd'], ['\\indep', 'indep'],
-    ['\\tfrac1n\\sum x_i', '1/n sum from i=1 to n of x_i'], ['\\tfrac{\\bar x-\\mu}{\\sigma/\\sqrt n}', '(xbar - mu)/(sigma/sqrt(n))'], ['f_X(x)', 'f_X(x)'], ['F_X(x)', 'F_X(x)'], ['I(A)', 'I(A)'], ['\\binom nk p^k q^{n-k}', 'binom(n, k) p^k q^(n-k)']],
-  Relations: [['\\le', '<='], ['\\ge', '>='], ['\\ne', '!='], ['\\approx', 'approx'], ['\\sim', '~'], ['\\equiv', 'equiv'], ['\\propto', 'prop'], ['\\to', '->'], ['\\Rightarrow', '=>'], ['\\iff', '<=>'], ['\\mapsto', '|->'], ['\\ll', '<<'], ['\\gg', '>>'], [':=', ':=']],
-  Operators: [['\\sum_{i=1}^n', 'sum from i=1 to n of '], ['\\prod_{i=1}^n', 'product from i=1 to n of '], ['\\int_a^b', 'integral from a to b of '], ['\\lim_{n\\to\\infty}', 'lim as n goes to infinity of '], ['\\frac ab', 'a/b'], ['\\sqrt x', 'sqrt(x)'], ['|x|', 'abs(x)'], ['\\|x\\|', 'norm(x)'], ['\\binom nk', 'n choose k'],
-    ['n!', 'n!'], ['\\pm', '+-'], ['\\times', 'times'], ['\\cdot', 'dot'], ['\\circ', 'compose'], ['x^{-1}', 'x inverse'], ['x^*', 'x*'], ['\\lfloor x\\rfloor', 'floor(x)'], ['\\max_x', 'max over x of ']],
-  Greek: 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Sigma Phi Psi Omega'.split(' ').map(g => ['\\' + (g === 'epsilon' ? 'varepsilon' : g === 'phi' ? 'varphi' : g), g]),
-  Sets: [['\\in', 'in'], ['\\notin', 'notin'], ['\\subseteq', 'subseteq'], ['\\cup', 'union'], ['\\cap', 'inter'], ['\\setminus', 'setminus'], ['A^c', 'A^c'], ['\\emptyset', 'emptyset'], ['\\forall', 'forall'], ['\\exists', 'exists'], ['\\R', 'RR'], ['\\N', 'NN'], ['\\Z', 'ZZ'], ['\\Q', 'QQ'],
-    ['2^\\Omega', '2^Omega'], ['\\sigma(\\mathcal A)', 'sigma(cal(A))'], ['\\bigcup_n A_n', 'bigunion_n A_n'], ['\\bigcap_n A_n', 'biginter_n A_n'], ['\\mathcal F', 'cal(F)']],
-  Matrices: [['\\begin{bmatrix}a&b\\\\c&d\\end{bmatrix}', '[[a, b], [c, d]]', '\\begin{bmatrix}\\placeholder{}&\\placeholder{}\\\\\\placeholder{}&\\placeholder{}\\end{bmatrix}'], ['\\begin{bmatrix}a\\\\b\\end{bmatrix}', '[[a], [b]]', '\\begin{bmatrix}\\placeholder{}\\\\\\placeholder{}\\end{bmatrix}'], ['\\underset{\\dimn{n\\times p}}{X}', 'X::{n x p}', '\\underset{\\dimn{\\placeholder{}}}{\\placeholder{}}'],
-    ['A^{\\top}', 'A^T'], ['A^{-1}', 'A^(-1)'], ['\\det A', 'det(A)'], ['\\operatorname{tr}(A)', 'tr(A)'], ['I_n', 'I_n'], ['\\lVert x\\rVert', 'norm(x)'], ['\\langle x,y\\rangle', '<x, y>'], ['x^{\\top}Ay', 'x^T A y'], ['\\operatorname{rank}(A)', 'rank(A)'], ['\\otimes', 'otimes']],
-  Calculus: [['\\partial', 'partial'], ['\\nabla', 'nabla'], ['\\infty', 'oo'], ['\\frac{dy}{dx}', 'dy/dx'], ["f'(x)", "f'(x)"], ['e^{x}', 'e^x'], ['\\log', 'log'], ['\\exp', 'exp'], ['\\int_0^\\infty', 'integral from 0 to infinity of '], ['\\,dx', 'dx']]
+  Stats: ['bar(x)', 'hat(theta)', 'sigma^2', 'E[X]', 'Var(X)', 'Cov(X, Y)', 'P(A | B)', 'X ~ ', 'iid', 'N(mu, sigma^2)', 'Bin(n, p)', 'Pois(lambda)', 'Expo(lambda)', 'Unif(0, 1)', 'Beta(a, b)', '"Gamma"(a)', 'chi^2_k', 't_n', 'Phi(z)', 'z_(alpha/2)', '->^d', '->^P', '->^as', 'eqd', 'indep', '1/n sum_(i=1)^n x_i', '(bar(x) - mu)/(sigma/sqrt(n))', 'f_X(x)', 'F_X(x)', 'I(A)', 'binom(n, k) p^k q^(n-k)'],
+  Relations: ['<=', '>=', '!=', '~~', '~', 'equiv', 'prop', '->', '=>', '<=>', '|->', '<<', '>>', ':='],
+  Operators: ['sum_(i=1)^n ', 'prod_(i=1)^n ', 'int_a^b ', 'lim_(n->oo) ', 'a/b', 'sqrt(x)', 'abs(x)', 'norm(x)', 'binom(n, k)', 'n!', '+-', 'times', 'dot', 'compose', 'x^(-1)', 'x^*', 'floor(x)', 'max_x ', 'argmax_x '],
+  Greek: 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Sigma Phi Psi Omega'.split(' '),
+  Sets: ['in', 'notin', 'subseteq', 'union', 'inter', 'setminus', 'A^c', 'emptyset', 'forall', 'exists', 'RR', 'NN', 'ZZ', 'QQ', '2^Omega', 'sigma(cal(A))', 'bigunion_n A_n', 'biginter_n A_n', 'cal(F)'],
+  Matrices: [['[[a, b], [c, d]]', '[[‸, ], [, ]]'], ['[[a], [b]]', '[[‸], []]'], '\\underset{n \\times p}{X}', 'A^T', 'A^(-1)', 'det(A)', 'tr(A)', 'I_n', 'norm(x)', '\\langle x, y \\rangle', 'x^T A y', 'rank(A)', 'otimes'],
+  Calculus: ['partial', 'nabla', 'oo', 'dy/dx', "f'(x)", 'e^x', 'log', 'exp', 'int_0^oo ', 'dx']
 };
 function openPalette() {
   closePops();
   const p = document.createElement('div'); p.className = 'pop pal';
   const tabs = Object.keys(PAL); let cur = lsGet('nb.palTab') || 'Stats'; if (!PAL[cur]) cur = 'Stats'; let q = '';
   const all = () => Object.values(PAL).flat();
-  const items = () => q ? all().filter(it => (it[1] + ' ' + it[0]).toLowerCase().includes(q.toLowerCase())).slice(0, 40) : PAL[cur];
-  const drawGrid = () => { p.querySelector('.grid').innerHTML = items().map((it, k) => '<button data-k="' + k + '" title="types: ' + esc(it[1]) + '"><span class="g">' + km(it[0], false) + '</span><span class="w">' + esc(it[1].trim()) + '</span></button>').join('') || '<span class="hint">No match</span>'; };
-  p.innerHTML = '<input class="psearch" placeholder="Search symbols: lam, sum, chi, iid…" aria-label="Search symbols"><div class="ptabs">' + tabs.map(t => '<button data-t="' + t + '" aria-selected="' + (t === cur) + '">' + t + '</button>').join('') + '</div><div class="grid"></div><div class="hint" style="margin-top:6px">Inserts the plain words — you can type them yourself next time.</div><div class="fmode" role="group" aria-label="Clicking a formula"><span class="hint">Formulas:</span> <button data-fm="typst" aria-pressed="' + (fmode() === 'typst') + '">Typst + math above</button><button data-fm="words" aria-pressed="' + (fmode() === 'words') + '">Your words + math above</button><button data-fm="symbols" aria-pressed="' + (fmode() === 'symbols') + '">Symbols in place</button><div class="hint fmhint" style="flex-basis:100%;margin:0">' + FM_HINT[fmode()] + '</div></div>';
+  const shown = it => Array.isArray(it) ? it[0] : it, texOf = it => F.toTex(shown(it)).tex;
+  const items = () => q ? all().filter(it => (shown(it) + ' ' + texOf(it)).toLowerCase().includes(q.toLowerCase())).slice(0, 40) : PAL[cur];
+  const drawGrid = () => { p.querySelector('.grid').innerHTML = items().map((it, k) => '<button data-k="' + k + '" title="Type: ' + esc(shown(it).trim()) + '"><span class="g">' + km(texOf(it), false) + '</span><span class="w">' + esc(shown(it).trim()) + '</span></button>').join('') || '<span class="hint">No match</span>'; };
+  p.innerHTML = '<input class="psearch" placeholder="Search symbols: lam, sum, chi, iid…" aria-label="Search symbols"><div class="ptabs">' + tabs.map(t => '<button data-t="' + t + '" aria-selected="' + (t === cur) + '">' + t + '</button>').join('') + '</div><div class="grid"></div><div class="hint" style="margin-top:6px">Under each symbol: what to type for it between $ and $. LaTeX works too.</div>' +
+    '<label class="amath"><input type="checkbox" data-automath' + (autoMathOn() ? ' checked' : '') + '><span>Make formulas as I type<small>x_i or n &gt;= 30 turns into math, and phrases are offered with Tab. Backspace right after puts your words back.</small></span></label>';
   document.body.appendChild(p); drawGrid();
   const anchor = document.querySelector('[data-f="symbols"]').getBoundingClientRect();
   p.style.left = Math.max(8, Math.min(window.innerWidth - p.offsetWidth - 8, anchor.left)) + 'px'; p.style.top = (anchor.bottom + 6) + 'px';
@@ -3585,17 +3539,16 @@ function openPalette() {
   srch.addEventListener('input', () => { q = srch.value.trim(); drawGrid(); });
   srch.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = p.querySelector('.grid button'); if (b) b.click(); } if (e.key === 'Escape') p.remove(); });
   p.addEventListener('mousedown', e => { if (!e.target.closest('.psearch')) e.preventDefault(); });
+  p.querySelector('[data-automath]').addEventListener('change', e => { lsSet('nb.automath', e.target.checked ? 'on' : 'off'); RT.tip(null); });
   p.addEventListener('click', e => {
-    const fm = e.target.closest('[data-fm]'); if (fm) { const fh = p.querySelector('.fmhint'); if (fh) fh.innerHTML = FM_HINT[fm.dataset.fm]; lsSet('nb.fmode', fm.dataset.fm); lsSet('nb.fmode.ty', '1'); C.setAutoMath(fm.dataset.fm !== 'typst'); RT.redrawMath(); p.querySelectorAll('[data-fm]').forEach(x => x.setAttribute('aria-pressed', String(x === fm))); return; }
     const t = e.target.closest('[data-t]'); if (t) { cur = t.dataset.t; lsSet('nb.palTab', cur); q = ''; srch.value = ''; p.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-selected', x.dataset.t === cur)); drawGrid(); return; }
     const b = e.target.closest('[data-k]'); if (!b) return;
     const fld = state.field && document.body.contains(state.field) ? state.field : null;
     if (!fld) { toast('Click into a block first'); return; }
-    const it = items()[+b.dataset.k]; const ins = it[1];
-    if (RT.is(fld)) { RT.insertMath(fld, it[2] || it[0], !!it[2]); if (q) p.remove(); return; }
-    if (fld.tagName === 'MATH-FIELD') { try { fld.executeCommand(['insert', it[2] || it[0]]); fld.focus(); } catch (e) {} if (q) p.remove(); return; }
-    const before = fld.value.slice(0, fld.selectionStart);
-    typeText(fld, (before && !/[\s(]$/.test(before) && /^[A-Za-z]/.test(ins) ? ' ' : '') + ins);
+    const it = items()[+b.dataset.k], ins = Array.isArray(it) ? it[1] : it;
+    if (RT.is(fld)) RT.insertMath(fld, ins, /\s$|‸/.test(ins));
+    else { const v = fld.value, before = v.slice(0, fld.selectionStart), raw = fld.dataset.eq || fld.closest('.codeb') || (before.match(/(^|[^\\])\$/g) || []).length % 2, t = raw ? (/[A-Za-z0-9)\]]$/.test(before) && /^[A-Za-z]/.test(ins) ? ' ' : '') + ins : '$' + ins.trim() + '$', at = t.indexOf('‸');
+      typeText(fld, t.replace('‸', '')); const c = before.length + (at >= 0 ? at : raw ? t.length : t.length - (/\s$/.test(ins) ? 1 : 0)); fld.setSelectionRange(c, c); }
     if (q) p.remove();
   });
   setTimeout(() => document.addEventListener('mousedown', function off(ev) { if (!p.contains(ev.target) && !ev.target.closest('[data-f="symbols"]')) { p.remove(); document.removeEventListener('mousedown', off); } }), 0);
@@ -4776,165 +4729,58 @@ let inkRz; window.addEventListener('resize', () => { clearTimeout(inkRz); inkRz 
 
 
 // ---------------------------------------------------------------- in-place rich editing: you edit the rendered text. Math shows as math (click,
-// arrow or Backspace into it to edit it as math), bold/italic/highlights show as formatting. The stored text stays the same simple syntax.
+// arrow or Backspace into it to edit it), bold/italic/highlights show as formatting. The stored text stays the same simple syntax.
+// Math is always a formula you can see: $ … $ in the stored text. While you type a sentence, only notation that can't be anything else (x_i, n >= 30)
+// turns into one, once, and Backspace gives back what you typed; phrases ("sum from i=1 to n of x_i") are only offered (Tab). js/formula.js decides.
 const ZW = '\uFEFF', SENT = '\uE001';
-const ML_SHORT = {
-  geq: '\\geq', leq: '\\leq', neq: '\\neq', subseteq: '\\subseteq', supseteq: '\\supseteq', union: '\\cup', cup: '\\cup', cap: '\\cap',
-  approx: '\\approx', sim: '\\sim', iid: '\\overset{\\text{iid}}{\\sim}', indep: '\\perp\\!\\!\\!\\perp', to: '\\to', implies: '\\Rightarrow', emptyset: '\\emptyset', given: '\\mid', cdot: '\\cdot', times: '\\times', pm: '\\pm',
-  xbar: '\\bar{x}', ybar: '\\bar{y}', Xbar: '\\bar{X}', thetahat: '\\hat{\\theta}', Var: '\\operatorname{Var}', Cov: '\\operatorname{Cov}', Corr: '\\operatorname{Corr}', propto: '\\propto', equiv: '\\equiv', mapsto: '\\mapsto',
-  partial: '\\partial', ldots: '\\ldots', cdots: '\\cdots', perp: '\\perp', inv: '^{-1}', notin: '\\notin', tr: '\\operatorname{tr}', rank: '\\operatorname{rank}', det: '\\det', otimes: '\\otimes', oplus: '\\oplus', ell: '\\ell', hbar: '\\hbar',
-  lim: '\\lim', sum: '\\sum', prod: '\\prod', int: '\\int', el: '\\ell', gradient: '\\nabla', Prob: 'P', prob: 'P', infty: '\\infty', oo: '\\infty', argmax: '\\operatorname*{arg\\,max}', argmin: '\\operatorname*{arg\\,min}', var: '\\operatorname{Var}', cong: '\\equiv', 'e[': '\\E['
-};
-// typing shortcuts: "expected value of " -> "E[", "variance of " -> "Var(", "covariance of " -> "Cov(", "prob of " -> "P(", "absolute value of " -> "|"; ". " closes the bracket they opened
-const PHRASES = { 'expected value': 'E[', expectation: 'E[', 'expected value of': 'E[', variance: 'Var[', covariance: 'Cov[', correlation: 'Corr[', 'absolute value': '|', prob: 'P(' };
-function phraseHit(before) {
-  const t = String(before).replace(/ /g, ' ');
-  const m = t.match(/(?:\b(?:the|The)\s+)?\b(expected value|expectation|variance|covariance|correlation|absolute value) (?:of|between)\s$/i) || t.match(/\b(prob) (?:of|that)\s$/i); // only the short “prob of / prob that”; “probability of” stays as words
-  if (m) return { len: m[0].length, rep: PHRASES[m[1].toLowerCase()] };
-  // ". " right after something opened that way (P( E[ Var[ Cov[ Corr[) closes it: "prob of X > 3. " -> "P(X > 3) "
-  if (/\S\.\s$/.test(t)) { const body = t.slice(0, -2); let d = 0;
-    for (let i = body.length - 1; i >= 0; i--) { const c = body[i]; if (c === ')' || c === ']') d++; else if (c === '(' || c === '[') { if (d) { d--; continue; } const pre = body.slice(Math.max(0, i - 4), i); if (!/(?:^|[^A-Za-z])(P|E|Var|Cov|Corr)$/.test(pre)) return null; if (i === body.length - 1) return null; return { len: 2, rep: (c === '(' ? ')' : ']') + ' ' }; } else if (c === '\n' || c === '$') return null; } }
-  return null;
-}
-const ML_EDIT = true; // MathLive's editor is available ("symbols in place")
-// how formulas are typed and edited (Equation Lab, Nov 9): 'typst' (the user's pick) = Typst source in the line with the finished math floating
-// above; 'words' = the notebook's own words; 'symbols' = MathLive's editor in place. Switch in the symbols palette (⌘;).
-const FM_HINT = {
-  typst: 'How you edit a formula: type it in Typst, e.g. <b>sum_(i=1)^n x_i</b>, with the finished math shown above while you type.',
-  words: 'How you edit a formula: type it in plain words, e.g. <b>sum from i=1 to n of x_i</b>, with the finished math shown above while you type.',
-  symbols: 'How you edit a formula: change the finished symbols directly, like an equation editor (fractions and subscripts are boxes you click into).',
-};
-const fmode = () => {
-  let v = lsGet('nb.fmode') || 'typst';
-  if (v === 'words' && lsGet('nb.fmode.ty') !== '1') { lsSet('nb.fmode', 'typst'); lsSet('nb.fmode.ty', '1'); v = 'typst'; } // moved to Typst once, Nov 9
-  return v === 'symbols' ? 'symbols' : v === 'words' ? 'words' : 'typst';
-};
-const TY_GREEK = 'alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega';
-C.setAutoMath(fmode() !== 'typst'); // Typst: only $ … $ is math; words in a sentence stay words
+const SF_OP = '(?:[A-Za-z]|' + F.GREEK + ')', SF_WORD = new RegExp('(?:(?:^|[^A-Za-z\\\\])' + SF_OP + '|[)\\]}0-9])(sr|cb|invs)$'), SF_NUM = new RegExp('(?:^|[^A-Za-z0-9_^.\\\\{])' + SF_OP + '\\d$');
+const autoMathOn = () => lsGet('nb.automath') !== 'off';
+const bareTex = (s) => String(s == null ? '' : s).replace(/^\s*[\uE0A0\uE0A1]/, '');
 // same formula? (compares what KaTeX would draw, so spacing and brace style don't matter)
 const mmlOf = t => { try { return katex.renderToString(tidyTex(t), { output: 'mathml', throwOnError: true, macros: Object.assign({}, KMAC), strict: false }).replace(/<annotation[\s\S]*?<\/annotation>/, '').replace(/\s+/g, '').replace(/ ?(stretchy|fence|lspace|rspace|separator)="[^"]*"/g, '').replace(/<mo>[|∣]<\/mo>/g, '|'); } catch (e) { return null; } };
-// a formula written another way, as Typst — only when the Typst gives back exactly the same formula
-function texAsTypst(tex) { try { const y = C.texToTypst(tex, KMAC); const a = mmlOf(C.typstToTex(y)), b = mmlOf(tex); return a && a === b ? y : null; } catch (e) { return null; } }
-// plain-text math (Typst mode, typed outside a formula): Unicode sub/superscripts where they exist, _(…) / ^(…) otherwise
-const SUBS = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎', a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ', o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ' };
-const SUPS = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', a: 'ᵃ', b: 'ᵇ', c: 'ᶜ', d: 'ᵈ', e: 'ᵉ', f: 'ᶠ', g: 'ᵍ', h: 'ʰ', i: 'ⁱ', j: 'ʲ', k: 'ᵏ', l: 'ˡ', m: 'ᵐ', n: 'ⁿ', o: 'ᵒ', p: 'ᵖ', r: 'ʳ', s: 'ˢ', t: 'ᵗ', u: 'ᵘ', v: 'ᵛ', w: 'ʷ', x: 'ˣ', y: 'ʸ', z: 'ᶻ' };
-const tyInf = (x) => /^(infinity|infty|oo|inf|∞)$/i.test(x) ? '∞' : /^[-−](infinity|infty|oo|inf|∞)$/i.test(x) ? '-∞' : x;
-function scriptTxt(x, map, mark) { x = tyInf(x); if ([...x].every(ch => map[ch])) return [...x].map(ch => map[ch]).join(''); return mark + ([...x].length === 1 ? x : '(' + x + ')'); }
-// symbols inside a script: -> → , <= ≤ , infinity ∞ , Greek names
-const GREEK_CH = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', iota: 'ι', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', upsilon: 'υ', phi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω' };
-function symTxt(x) {
-  return String(x).replace(/->/g, '→').replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/!=/g, '≠').replace(/(^|[^A-Za-z])(infinity|infty|oo)(?![A-Za-z])/g, '$1∞')
-    .replace(new RegExp('(^|[^A-Za-z])(' + Object.keys(GREEK_CH).join('|') + ')(?![A-Za-z])', 'g'), (m, a, g) => a + GREEK_CH[g]);
+// a formula as you type it → { tex, err }: err says what is missing or not understood (tex is still the best reading of the rest)
+function readFormula(src) {
+  const r = F.toTex(src); if (r.err || !r.tex) return r;
+  try { katex.renderToString(tidyTex(r.tex), { displayMode: true, throwOnError: true, strict: false, macros: Object.assign({}, KMAC) }); return r; }
+  catch (e) { const m = String((e && e.message) || '').match(/Undefined control sequence: (\\[A-Za-z]+|\\.)/); return { tex: r.tex, err: m ? m[1] + ' isn’t a command I know' : 'this can’t be read as a formula yet' }; }
 }
-// _ and ^ in a sentence (Typst mode): the word before the space gets real sub/superscripts — "x_i " → x~i~, "x_i^2 " → x~i~^2^,
-// "lim_(n->infinity) " → lim~n→∞~, "e^(-x) " → e^-x^. Only after a letter, a Greek letter or name, a number, a closing bracket or
-// lim/max/min/sup/inf/log/E/P/Var/Cov (so snake_case words and file_names stay as they are). A script runs to the space; (…) round it is dropped.
-const SCRIPT_BASE = new RegExp('^(?:[A-Za-z][\u0300-\u036f]*|[A-Za-z]\'+|[α-ωΑ-Ω][\u0300-\u036f]*|[0-9]+|[Σ∏∫⋃⋂∇∂→=⇒∼≈]|bigunion|biginter|lim|limsup|liminf|max|min|sup|inf|log|ln|exp|argmax|argmin|E|P|Var|Cov|' + Object.keys(GREEK_CH).join('|') + '|.*[)\\]])$');
-function tyScriptTok(tok) {
-  let d = 0, k = -1;
-  for (let i = 0; i < tok.length; i++) { const ch = tok[i]; if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d--; else if ((ch === '_' || ch === '^') && !d && i > 0) { k = i; break; } }
-  if (k < 0 || /[~$]/.test(tok) || /\^[^\s~^$]+\^|\^\{/.test(tok)) return tok; let base = tok.slice(0, k); if (!SCRIPT_BASE.test(base)) return tok;
-  const segs = []; let i = k;
-  while (i < tok.length) { const kind = tok[i]; if (kind !== '_' && kind !== '^') return tok; let j = i + 1; d = 0; for (; j < tok.length; j++) { const ch = tok[j]; if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d--; else if ((ch === '_' || ch === '^') && !d) break; } let body = tok.slice(i + 1, j); if (!body) return tok; if (/^\(.*\)$/.test(body) && body.lastIndexOf('(') === 0) body = body.slice(1, -1); segs.push((kind === '_' ? '~' : '^') + symTxt(body) + (kind === '_' ? '~' : '^')); i = j; }
-  if (/[\s~^]/.test(segs.map(x => x.slice(1, -1)).join(''))) return tok;
-  return (GREEK_CH[base] || TY_WORD[base] || base) + segs.join('');
+const sayErr = (m) => m[0].toUpperCase() + m.slice(1) + '.';
+function previewHtml(r, disp) { const h = km(r.tex, disp); return (h.includes(' fbad') ? '' : h) + (r.err ? '<div class="pverr">' + esc(sayErr(r.err)) + '</div>' : ''); }
+// what is saved between the $ … $: plain LaTeX as it is; anything with short forms gets the marker (never starts with a bare digit: "$5" is money)
+function storeFormula(txt) {
+  const t = String(txt || '').trim(); if (!t) return '';
+  if (!/^\d/.test(t)) { const a = mmlOf(t); if (a && a === mmlOf(F.toTex(t).tex) && a === mmlOf(C.wordsToTex(t))) return t; }
+  return C.FX + t;
 }
-// exp(…) just closed → e^…^ (spaces become thin spaces, x^2 inside becomes x²)
-function expSup(body) {
-  let t = symTxt(body).replace(/\s+/g, '\u2009'); let bad = false;
-  t = t.replace(/([_^])(\([^()]*\)|[^\s\u2009_^()+\-*/=,]+)/g, (m0, k, x) => { x = x.replace(/^\((.*)\)$/, '$1'); const map = k === '^' ? SUPS : SUBS; if (![...x].every(ch => map[ch])) { bad = true; return m0; } return [...x].map(ch => map[ch]).join(''); });
-  return bad || /[~^$]/.test(t) ? null : 'e^' + t + '^';
+// a saved formula as the text you edit: what was typed, unless it was read by older rules and would now read differently (then its LaTeX)
+function formulaSrc(src, tex) {
+  const v = bareTex(src != null ? src : tex).replace(/\uE000/g, ' ').trim(); if (src == null || String(src).startsWith(C.FX)) return v;
+  const a = mmlOf(tex); return a == null || /\\textcolor\{#B4462D\}/.test(tex) || a === mmlOf(F.toTex(v).tex) ? v : tex;
 }
-// the symbols palette's words, as plain text in a sentence (Typst mode; user, Nov 10: "as much of the substitution as the palette")
-const TY_WORD = { notin: '∉', subseteq: '⊆', subset: '⊂', supseteq: '⊇', supset: '⊃', setminus: '∖', emptyset: '∅', forall: '∀', nabla: '∇', infinity: '∞', infty: '∞', oo: '∞',
-  approx: '≈', equiv: '≡', propto: '∝', indep: '⫫', otimes: '⊗', oplus: '⊕', RR: 'ℝ', NN: 'ℕ', ZZ: 'ℤ', QQ: 'ℚ', CC: 'ℂ', bigunion: '⋃', biginter: '⋂', eqd: '=^d^', varepsilon: 'ε', varphi: 'φ', ell: 'ℓ', partial: null };
-const TY_REL = [['<=>', '⇔'], ['|->', '↦'], ['->', '→'], ['=>', '⇒'], ['<=', '≤'], ['>=', '≥'], ['!=', '≠'], ['~~', '≈'], ['+-', '±'], ['<<', '≪'], ['>>', '≫']];
-const SCRIPT_CAP = { A: '𝒜', B: 'ℬ', C: '𝒞', D: '𝒟', E: 'ℰ', F: 'ℱ', G: '𝒢', H: 'ℋ', I: 'ℐ', J: '𝒥', K: '𝒦', L: 'ℒ', M: 'ℳ', N: '𝒩', O: '𝒪', P: '𝒫', Q: '𝒬', R: 'ℛ', S: '𝒮', T: '𝒯', U: '𝒰', V: '𝒱', W: '𝒲', X: '𝒳', Y: '𝒴', Z: '𝒵' };
-const ACC_CH = { bar: '̄', hat: '̂', tilde: '̃', dot: '̇' };
-const mathTok = (t) => /^([A-Za-z]|[α-ωΑ-Ω]|[A-Za-z][̀-ͯ]+|[0-9]+|.*[)\]~^]|[𝒜-𝒵ℬℰℱℋℐℒℳℛℝℕℤℚℂ∅])$/u.test(t) && t !== 'I' && t !== 'a';
-// one word as typed (its own token): palette words → symbols, xbar → x̄, Xbar_n → X̄~n~, x_i^2 → x~i~^2^
-function tyToken(t) {
-  if (!t || /[$]/.test(t)) return t;
-  if (Object.prototype.hasOwnProperty.call(TY_WORD, t) && TY_WORD[t]) return TY_WORD[t];
-  if (GREEK_CH[t]) return GREEK_CH[t];
-  for (const [a, b] of TY_REL) if (t.includes(a)) t = t.split(a).join(b);
-  let m = /^(that|what|chat|Chat|That|What)$/.test(t) ? null : t.match(new RegExp('^([A-Za-z]|' + Object.keys(GREEK_CH).join('|') + ')(bar|hat|tilde|dot)(?=$|[_^])(.*)$')); // (not "that", "what")
-  if (m) t = (GREEK_CH[m[1]] || m[1]) + ACC_CH[m[2]] + m[3];
-  if ((m = t.match(/^([A-Za-z])inv$/))) t = m[1] + '^-1^';
-  return tyScriptTok(t);
+// plain text boxes (comments, captions, table cells) show and take $ … $ as you type it; the markers are put in when it is saved
+const showMath = (v) => String(v || '').replace(/[\uE0A0\uE0A1]/g, '');
+function markMath(v, old) {
+  v = String(v || ''); const was = new Map(); String(old || '').replace(/[\uE0A0\uE0A1][^$]*/g, m => { was.set(m.slice(1).trim(), m.trim()); return m; });
+  return v.replace(/(^|[^\\$])(\$\$?)(?!\$)((?:\\.|[^$\\])+)\2/g, (m, p, d, x, off) => { const core = x.trim(); if (!core || /^[\uE0A0\uE0A1]/.test(core) || (/^\d/.test(x) && (/\s$/.test(x) || /^\d/.test(v.slice(off + m.length))))) return m;
+    return p + d + x.match(/^\s*/)[0] + (was.get(core) || storeFormula(core)) + x.match(/\s*$/)[0] + d; });
 }
-function tyPlain(B) {
-  let r = B, m;
-  // e( → E[ , p( → P(  (a lone e / p)
-  if ((m = r.match(/(^|[^A-Za-z0-9_])([ep])\($/))) return r.slice(0, r.length - 2) + (m[2] === 'e' ? 'E[' : 'P(');
-  if (r.endsWith('(')) return r;
-  if (r.endsWith(')')) {
-    let d = 0, o = -1; for (let i = r.length - 1; i >= 0; i--) { const ch = r[i]; if (ch === ')') d++; else if (ch === '(') { if (!--d) { o = i; break; } } }
-    if (o > 0) { const fm = r.slice(0, o).match(/(^|[^A-Za-z])(exp|abs|norm|floor|ceil|sqrt|cal)$/); const body = r.slice(o + 1, -1);
-      if (fm && body.trim()) { const st = o - fm[2].length; const bt = symTxt(body);
-        const rep = fm[2] === 'exp' ? expSup(body) : fm[2] === 'abs' ? '|' + bt + '|' : fm[2] === 'norm' ? '‖' + bt + '‖' : fm[2] === 'floor' ? '⌊' + bt + '⌋' : fm[2] === 'ceil' ? '⌈' + bt + '⌉'
-          : fm[2] === 'sqrt' ? '√' + (/^[A-Za-z0-9α-ω]+$/.test(bt) ? bt : '(' + bt + ')') : (SCRIPT_CAP[body.trim()] || null);
-        if (rep) return r.slice(0, st) + rep; } }
-    // a ) that closes E[ (or any [) becomes ]
-    d = 0; for (let i = r.length - 2; i >= 0; i--) { const ch = r[i]; if (ch === '\n') break; if (')]'.includes(ch)) d++; else if ('(['.includes(ch)) { if (d) { d--; continue; } if (ch === '[') return r.slice(0, -1) + ']'; break; } }
-    return r;
-  }
-  if (!/[\s.,;:!?]$/.test(r)) return r;
-  // "given X" → "| X" (but "given that" stays); "partial f" → "∂f", "grad f" → "∇f" (but "partial derivative" stays); "theta hat" → θ̂; "there exists" → ∃
-  if ((m = r.match(/(^|[\s(\[,])given\s+(\S+)(\s)$/)) && !/^that\b/i.test(m[2])) r = r.slice(0, m.index + m[1].length) + '| ' + m[2] + m[3];
-  else if ((m = r.match(/(^|[\s(\[,])(partial|grad)\s+(\S+)(\s)$/)) && (mathTok(m[3]) || /^[A-Za-z]{1,2}([_^(]|$)/.test(m[3]) || GREEK_CH[m[3]])) r = r.slice(0, m.index + m[1].length) + (m[2] === 'grad' ? '∇' : '∂') + tyToken(m[3]) + m[4];
-  else if ((m = r.match(/(^|[\s(\[,])([A-Za-z]|[α-ωΑ-Ω]|alpha|beta|gamma|delta|theta|lambda|mu|sigma|tau|phi|psi|omega|pi|rho|eta)\s+(hat|bar|tilde)(\s)$/)) && m[2] !== 'a' && m[2] !== 'I') r = r.slice(0, m.index + m[1].length) + (GREEK_CH[m[2]] || m[2]) + ACC_CH[m[3]] + m[4];
-  else if ((m = r.match(/(^|[\s(\[,])there exists(\s)$/i))) r = r.slice(0, m.index + m[1].length) + '∃' + m[2];
-  const OPS = { sum: 'Σ', summation: 'Σ', product: '∏', prod: '∏', union: '⋃', intersection: '⋂', integral: '∫', int: '∫' };
-  // a big operator with limits, finished by the space after the upper limit: "sum from i=1 to n ", "product over k = 0 to infinity "
-  if ((m = r.match(/(^|[^A-Za-z])(sum|summation|product|prod|union|intersection|integral|int)\s+(?:from|over|for)?\s*(?:([A-Za-z])\s*=\s*)?([^\s,;:]+?)\s+(?:to|until|up to)\s+([^\s,;:]+?)([.,;:!?)]?\s)$/i))) {
-    const op = OPS[m[2].toLowerCase()]; const lo = (m[3] ? m[3] + '=' : '') + m[4];
-    return r.slice(0, m.index + m[1].length) + op + '~' + symTxt(lo.replace(/\s+/g, '')) + '~^' + symTxt(m[5]) + '^' + m[6];
-  }
-  // "of" right after one: "Σ~i=1~^n^ of x_i" → "Σ~i=1~^n^ x_i"
-  if ((m = r.match(/((?:[Σ∏⋃⋂∫]|lim|limsup|liminf|max|min|sup|inf)[~^]\S*) of\s$/))) return r.slice(0, m.index) + m[1] + ' ';
-  // limits: "limit as n goes to infinity ", "lim n -> 0 "; "max over x " → max~x~
-  if ((m = r.match(/(^|[^A-Za-z])(lim|limit|limsup|liminf)\s+(?:as\s+)?([A-Za-z])\s*(?:goes to|tends to|approaches|->|→)\s*([^\s,;:]+?)([.,;:!?)]?\s)$/i))) {
-    const op = m[2].toLowerCase() === 'limit' ? 'lim' : m[2].toLowerCase();
-    return r.slice(0, m.index + m[1].length) + op + '~' + m[3] + '→' + symTxt(tyInf(m[4])) + '~' + m[5];
-  }
-  if ((m = r.match(/(^|[^A-Za-z])(max|min|sup|inf|argmax|argmin)\s+over\s+(\S+?)(\s)$/))) return r.slice(0, m.index + m[1].length) + m[2] + '~' + symTxt(m[3]) + '~' + m[4];
-  // "x inverse" → x^-1^
-  if ((m = r.match(/(^|[\s(\[,])(\S+)\s+inverse(\s)$/)) && mathTok(m[2])) return r.slice(0, m.index + m[1].length) + m[2] + '^-1^' + m[3];
-  // in / union / inter between two math things: "x in A" → x ∈ A (the word before is one letter or a symbol, so "in the" stays)
-  if ((m = r.match(/(^|[\s(\[,])(\S+)\s+(in|union|inter|intersect|cup|cap)(\s)$/)) && mathTok(m[2])) return r.slice(0, r.length - m[3].length - 1) + { in: '∈', union: '∪', inter: '∩', intersect: '∩', cup: '∪', cap: '∩' }[m[3]] + m[4];
-  // the word just finished (before the space / punctuation)
-  if ((m = r.match(/(^|\s)(\S+?)([.,;:!?]*)(\s|[.,;:!?])$/)) && /[_^]/.test(m[2])) { const t = tyToken(m[2]); if (t !== m[2]) return r.slice(0, m.index + m[1].length) + t + m[3] + m[4]; } // the whole word: lim_(n->oo)
-  if ((m = r.match(/(^|[\s(\[,|])([^\s(\[,|]+?)([.,;:!?)]*)(\s|[.,;:!?])$/))) { const t = tyToken(m[2]); if (t !== m[2]) return r.slice(0, m.index + m[1].length) + t + m[3] + m[4]; }
-  // "X ~ N" → X ∼ N
-  return r.replace(/(\s)~(\s)$/, '$1∼$2');
-}
-// "$a$ $= b$" → "$a = b$" (inline formulas with only spaces between them). Typst when both can be Typst, else LaTeX.
-function joinMath(v) {
-  const re = /(^|[^$\\])\$(?![\s$])([^$\n]*?[^\s$\\])\$([ \t\u00a0]*)\$(?![\s$])([^$\n]*?[^\s$\\])\$(?!\$)/;
-  let m, out = v, guard = 0;
-  while ((m = re.exec(out)) && guard++ < 40) {
-    const a = m[2], b = m[4]; const ty = (x) => x.startsWith(C.TY) ? x.slice(1).trim() : texAsTypst(C.wordsToTex(x));
-    const ya = ty(a), yb = ty(b); const merged = ya != null && yb != null ? C.TY + ya + ' ' + yb : C.wordsToTex(a) + ' ' + C.wordsToTex(b);
-    const st = m.index + m[1].length; out = out.slice(0, st) + '$' + merged + '$' + out.slice(m.index + m[0].length);
-  }
-  return out;
-}
-// an equation block's text as you edit it: Typst (marker dropped), an older equation shown as Typst when that's exact, else as it was written
+// an equation block's text as you edit it, and back
 function eqSrcOf(text) {
-  const t = String(text || '');
-  if (t.startsWith(C.TY)) return { ty: true, v: t.slice(1) };
-  if (fmode() !== 'typst') return { ty: false, v: t };
-  if (!t.trim()) return { ty: true, v: '' };
-  const lines = t.split('\n').filter(l => l.trim()); const ys = lines.map(l => texAsTypst(mathBlockTex(l)));
-  return ys.every(y => y != null) ? { ty: true, v: ys.join('\n') } : { ty: false, v: t };
+  const t = String(text || ''), v = bareTex(t); if (!v.trim() || t.startsWith(C.FX)) return v;
+  const tex = mathBlockTex(t), a = mmlOf(tex); if (a == null || /\\textcolor\{#B4462D\}/.test(tex) || a === mmlOf(mathBlockTex(C.FX + v))) return v;
+  return eqRows(t).map(eqRowTex(t)).join('\n');
 }
-function typstPrev(src) { if (C.isTexLike(src)) return { tex: C.wordsToTex(src), tex0: 1 }; try { return { tex: C.typstToTex(src) }; } catch (e) { return { err: e && e.message || 'can’t read this yet' }; } }
+function eqStore(v) {
+  v = String(v || ''); if (!v.trim()) return '';
+  return !/^\s*\d/.test(v) && eqRows(v).every(l => { const a = mmlOf(l.replace(/&/g, '')); return a && a === mmlOf(F.toTex(l.replace(/&/g, '')).tex); }) && mmlOf(mathBlockTex(v)) === mmlOf(mathBlockTex(C.FX + v)) ? v : C.FX + v;
+}
 document.addEventListener('selectionchange', () => {
   const cur = RT.curSrc();
   document.querySelectorAll('.rt .msrc').forEach(sp => { if (sp !== cur) RT.closeSrc(sp, null); });
-  if (document.querySelector('.rt:focus, .rt:focus-within')) RT.srcPrev(); else RT.srcPrev(true);
+  if (cur) RT.srcPrev(); else RT.srcPrev(true);
+  if (RT._tip) { const s = getSelection(); if (!s.isCollapsed || !RT._tip.d.contains(s.focusNode) || RT.selOff(RT._tip.d)[0] !== RT._tip.c) RT.tip(null); }
 });
+document.addEventListener('scroll', () => { RT.tip(null); if (RT.curSrc()) RT.srcPrev(); }, true);
 const RT = {
   ready: false,
   is(f) { return !!(f && f.classList && f.classList.contains('rt')); },
@@ -5021,24 +4867,30 @@ const RT = {
     if (t === 'SPAN' && /bold|[6-9]00/.test(c.style.fontWeight || '')) return ['*', '*']; if (t === 'SPAN' && c.style.fontStyle === 'italic') return ['_', '_'];
     return ['', ''];
   },
+  // a text node's characters as they are stored: what is on the page as plain words must not come back as markup, so a literal $ is \$ and
+  // a ^ or ~ that would read as a super/subscript ("x^2+y^2") gets a \ too (not inside `code`)
+  units(n) {
+    const d = n.data, u = [...Array(d.length)].map((_, i) => /[\u200b\uFEFF\uE001]/.test(d[i]) ? '' : /[\u00a0\uE000]/.test(d[i]) ? ' ' : d[i]);
+    if (/[$^~]/.test(d) && !(n.parentElement && n.parentElement.closest('code'))) for (let i = 0; i < d.length; i++) if (d[i] === '$' || (/[\^~]/.test(d[i]) && d[i - 1] !== d[i] && RT.scr[d[i]].test(d.slice(i + 1)))) u[i] = '\\' + d[i];
+    return u;
+  },
+  scr: { '^': /^(?:[^\s~^$]+\^|\{[^\n$]+?\}\^)/, '~': /^(?:[^\s~^$]+~|\{[^\n$]+?\}~)/ },
   // DOM -> source. With `stop` ({node, offset}) returns the source text before that DOM position.
   ser(root, stop) {
     const STOP = {}; let out = '';
-    const clean = (d) => d.replace(/[\u200b\uFEFF\uE001]/g, '').replace(/[\u00a0\uE000]/g, ' ');
     const walk = (n) => {
       for (let i = 0; i < n.childNodes.length; i++) {
         if (stop && stop.node === n && stop.offset === i) throw STOP;
         const c = n.childNodes[i];
-        if (c.nodeType === 3) { if (stop && stop.node === c) { out += clean(c.data.slice(0, stop.offset)); throw STOP; } out += clean(c.data); continue; }
+        if (c.nodeType === 3) { const u = RT.units(c); if (stop && stop.node === c) { out += u.slice(0, stop.offset).join(''); throw STOP; } out += u.join(''); continue; }
         if (c.nodeType !== 1) continue;
-        if (c.classList.contains('matom')) { const tex = (c.dataset.cpo ? c.dataset.cpo : c.dataset.src != null && !c.classList.contains('editing') ? c.dataset.src : c.dataset.tex || '').replace(/\uE000/g, ' ').trim(); if (tex) out += c.classList.contains('disp') ? '$ ' + tex + ' $' : '$' + tex + '$'; if (stop && c.contains(stop.node)) throw STOP; continue; }
+        if (c.classList.contains('matom')) { const tex = (c.dataset.cpo ? c.dataset.cpo : c.dataset.src != null ? c.dataset.src : c.dataset.tex || '').replace(/\uE000/g, ' ').trim(); if (tex) out += c.classList.contains('disp') ? '$ ' + tex + ' $' : '$' + tex + '$'; if (stop && c.contains(stop.node)) throw STOP; continue; }
         if (c.classList.contains('refc')) { out += '@[' + c.dataset.id + ']'; if (stop && c.contains(stop.node)) throw STOP; continue; }
-        if (c.classList.contains('msrc') && c.dataset.w) { // words being edited: still saved as $words$
-          const d0 = c.classList.contains('disp') ? '$ ' : '$', d1 = c.classList.contains('disp') ? ' $' : '$';
-          const body = clean(c.textContent); const mk = c.dataset.lang === 'typst' ? C.TY : ''; // Typst being typed: saved with its marker
-          if (stop && stop.node === c) { out += d0 + mk + (stop.offset > 0 ? body : ''); throw STOP; }
-          if (stop && c.contains(stop.node)) { out += d0 + mk + clean(stop.node.nodeType === 3 ? stop.node.data.slice(0, stop.offset) : body); throw STOP; }
-          if (body.trim()) out += d0 + mk + body + d1; continue;
+        if (c.classList.contains('msrc')) { // a formula being typed is saved as it stands
+          const dp = c.classList.contains('disp') ? ' ' : '', t = RT.srcText(c), body = t.replace(/(^|[^\\])\$/g, '$1').trim(), same = c.dataset.orig != null && body === c.dataset.orig.trim();
+          const v = same ? (c.dataset.src != null ? c.dataset.src : c.dataset.tex) : C.FX + body;
+          if (stop && c.contains(stop.node)) { out += '$' + dp + v.slice(0, v.length - body.length) + RT.srcText(c, null, stop).trimStart(); throw STOP; }
+          if (body) out += '$' + dp + v + dp + '$'; continue;
         }
         if (c.tagName === 'BR') { out += '\n'; continue; }
         if (c.tagName === 'DIV' && c.classList.contains('rtp')) {
@@ -5079,9 +4931,9 @@ const RT = {
         if (c.nodeType === 3) {
           const L0 = tryAt(c, 0);
           if (L0 > target) { if (!best || tryAt(best.node, best.offset) < target) best = { node: c, offset: 0 }; return true; } // inside a list row's indentation: start of the row
-          const len = c.data.replace(/[\u200b\uFEFF\uE001]/g, '').length;
-          if (L0 + len >= target) {
-            let k = 0, acc = L0; while (k < c.data.length && (acc < target || c.data[k] === ZW)) { if (c.data[k] !== ZW && c.data[k] !== SENT) acc++; k++; }
+          const u = RT.units(c);
+          if (L0 + u.join('').length >= target) {
+            let k = 0, acc = L0; while (k < c.data.length && (acc < target || c.data[k] === ZW)) { acc += u[k].length; k++; }
             best = { node: c, offset: k }; if (acc >= target && (k >= c.data.length ? true : c.data[k] !== ZW)) return true;
           }
           continue;
@@ -5114,13 +4966,19 @@ const RT = {
     if (b != null && b !== a) { const q = RT.pos(el, b); r.setEnd(q.node, q.offset); } else r.collapse(true);
     s.removeAllRanges(); s.addRange(r); el._last = [a, b == null ? a : b];
   },
+  // a caret inside a formula's source (or between \ and its character) moves to after it
+  outOfMath(src, c) {
+    if (src[c - 1] === '\\' && /[$^~]/.test(src[c] || '')) return c + 1;
+    for (const [a, e] of mathSpans(src)) { const s = src.lastIndexOf('$', a - 1), t = src.indexOf('$', e); if (s < 0 || t < 0 || !/^\$\s*$/.test(src.slice(s, a))) continue; if (c > (src[s - 1] === '$' ? s - 1 : s) && c <= t) return src[s - 1] === '$' && src[t + 1] === '$' ? t + 2 : t + 1; }
+    return c;
+  },
   // re-render keeping the caret: a marker char rides along through the parse
   render(el, src, caret) {
     if (caret == null) { el.innerHTML = RT.html(src); RT.upd(el); return; }
+    caret = RT.outOfMath(src, caret);
     const marked = src.slice(0, caret) + SENT + src.slice(caret);
     el.innerHTML = RT.html(marked);
     let placed = false;
-    for (const a of el.querySelectorAll('.matom')) if ((a.dataset.tex || '').includes(SENT) || (a.dataset.src || '').includes(SENT)) { const t = a.dataset.tex.replace(/\uE001/g, ''); a.dataset.tex = t; if (a.dataset.src != null) { a.dataset.src = a.dataset.src.replace(/\uE001/g, ''); if (a.dataset.src === t) delete a.dataset.src; } a.innerHTML = km(t, a.classList.contains('disp')); const z = a.nextSibling; const s = getSelection(); const r = document.createRange(); if (z && z.nodeType === 3) r.setStart(z, z.data.startsWith(ZW) ? 1 : 0); else r.setStartAfter(a); r.collapse(true); s.removeAllRanges(); s.addRange(r); placed = true; }
     const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
     while ((n = tw.nextNode())) { const k = n.data.indexOf(SENT); if (k < 0) continue; n.data = n.data.slice(0, k) + n.data.slice(k + 1); if (!n.data) n.data = ZW; if (!placed) { const s = getSelection(); const r = document.createRange(); let o = n.data === ZW ? 1 : k; while (o < n.data.length && n.data[o] === ZW) o++; r.setStart(n, o); r.collapse(true); s.removeAllRanges(); s.addRange(r); placed = true; } }
     if (!placed) RT.setSel(el, Math.min(caret, RT.ser(el).length));
@@ -5133,54 +4991,23 @@ const RT = {
     const [a, b] = RT.selOff(el); const v = RT.ser(el); let t = text; if (el.dataset.single) t = t.replace(/\n+/g, ' ');
     RT.push(el); RT.render(el, v.slice(0, a) + t + v.slice(b), a + t.length); RT.fire(el, 'insertReplacementText');
   },
-  // superscript / subscript at the caret (⌘. / ⌘, and, in a sentence, _ / ^ after a letter): the caret goes into a real <sup>/<sub>
-  // (a zero-width space holds it there, so you SEE it move up / down); pressing the same again — or, for _ / ^, a space or punctuation —
-  // puts the caret back on the line. key = 1 for _ / ^ (ends at a space), 0 for ⌘. / ⌘, (stays on until pressed again, like Google Docs)
+  // superscript / subscript at the caret (⌘. / ⌘,): the caret goes into a real <sup>/<sub> (a zero-width space holds it there, so you SEE it
+  // move up / down); pressing the same again puts it back on the line, like Google Docs
   scriptEl() { const sl = getSelection(); if (!sl || !sl.rangeCount) return null; const n = sl.anchorNode; const el = n && (n.nodeType === 1 ? n : n.parentElement); return el && el.closest('sub,sup'); },
   caretAfter(node, text) { const t = document.createTextNode(text || '\u200b'); node.after(t); const r = document.createRange(); r.setStart(t, t.length); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); return t; },
-  script(d, tag, key) {
+  script(d, tag) {
     RT.push(d); const cur = RT.scriptEl(); const sl = getSelection();
     if (cur && d.contains(cur)) { // already in one: same kind → back to the line; the other kind → leave it and start that one
       RT.scriptTidy(cur); if (cur.tagName === tag) { RT.caretAfter(cur); RT.push(d); RT.fire(d); return; }
-      const nx = document.createElement(tag); cur.after(nx); nx.textContent = '\u200b'; if (key) nx.dataset.k = '1';
+      const nx = document.createElement(tag); cur.after(nx); nx.textContent = '\u200b';
       const r = document.createRange(); r.setStart(nx.firstChild, 1); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); RT.push(d); RT.fire(d); return;
     }
-    const r0 = sl.getRangeAt(0); const nx = document.createElement(tag); nx.textContent = '\u200b'; if (key) nx.dataset.k = '1'; r0.insertNode(nx);
+    const r0 = sl.getRangeAt(0); const nx = document.createElement(tag); nx.textContent = '\u200b'; r0.insertNode(nx);
     { let pv = nx.previousSibling; while (pv && pv.nodeType === 3 && !pv.data.replace(/[\u200b\uFEFF]/g, '')) pv = pv.previousSibling; // right after a script of the same kind: carry on in it
-      if (pv && pv.nodeType === 1 && pv.tagName === tag) { nx.remove(); if (key) pv.dataset.k = '1'; const t = document.createTextNode('\u200b'); pv.appendChild(t); const r1 = document.createRange(); r1.setStart(t, 1); r1.collapse(true); sl.removeAllRanges(); sl.addRange(r1); RT.push(d); RT.fire(d); return; } }
+      if (pv && pv.nodeType === 1 && pv.tagName === tag) { nx.remove(); const t = document.createTextNode('\u200b'); pv.appendChild(t); const r1 = document.createRange(); r1.setStart(t, 1); r1.collapse(true); sl.removeAllRanges(); sl.addRange(r1); RT.push(d); RT.fire(d); return; } }
     const r = document.createRange(); r.setStart(nx.firstChild, 1); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); RT.push(d); RT.fire(d);
   },
-  scriptTidy(el) { const t = el.textContent.replace(/[\u200b\uFEFF]/g, ''); if (!t) { el.remove(); return; } const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let x; const ns = []; while ((x = w.nextNode())) ns.push(x); ns.forEach(z => { if (/[\u200b\uFEFF]/.test(z.data)) z.data = z.data.replace(/[\u200b\uFEFF]/g, ''); }); if (el.dataset.k) { const x = symTxt(t); if (x !== t) el.textContent = x; } },
-  // typed _ ^ ( ) space or punctuation while a sentence's _ / ^ script is open (Typst mode)
-  scriptKey(d, data) {
-    const sl = getSelection(); if (!sl || !sl.isCollapsed || !sl.rangeCount) return false; const n = sl.anchorNode, o = sl.anchorOffset; if (!n || n.nodeType !== 3 || !o || n.data[o - 1] !== data) return false;
-    { const [c] = RT.selOff(d); if (((RT.ser(d).slice(0, c).match(/\$/g) || []).length) % 2) return false; } // between $ … $ you're typing a formula: _ and ^ are Typst's
-    const cur = RT.scriptEl(); const inS = cur && d.contains(cur) ? cur : null; const empty = inS && !inS.textContent.replace(/[\u200b\uFEFF]/g, '').replace(data, '');
-    const drop = () => { n.deleteData(o - 1, 1); const r = document.createRange(); r.setStart(n, o - 1); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); };
-    if (data === '_' || data === '^') {
-      const tag = data === '_' ? 'SUB' : 'SUP';
-      if (inS) { if (inS.dataset.par || inS.tagName === tag) return false; drop(); RT.script(d, tag, 1); return true; } // x_i^2: straight from the subscript into the superscript
-      // only after a letter / Greek letter / number / ) ] — so snake_case and file_names stay as typed
-      const before = n.data.slice(0, o - 1); const w = (before.match(/[^\s\u00a0]*$/) || [''])[0].replace(/^.*[(\[{,;=+*\/|<>](?=[^)\]}])/, '');
-      const ok = w ? (SCRIPT_BASE.test(w) || /[)\]∞]$/.test(w)) : !!(n.previousSibling && /^(SUB|SUP)$/.test(n.previousSibling.nodeName) && !before);
-      if (!ok) return false;
-      drop(); const g = GREEK_CH[w] || TY_WORD[w]; if (g && w) { const p = sl.anchorOffset; n.replaceData(p - w.length, w.length, g); const r = document.createRange(); r.setStart(n, p - w.length + g.length); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); }
-      RT.script(d, tag, 1); return true;
-    }
-    if (!inS || !inS.dataset.k) return false;
-    if (data === '(' && empty && !inS.dataset.par) { drop(); inS.dataset.par = '0'; RT.fire(d); return true; } // x_(n -> oo): the ( ) aren't shown and spaces stay inside
-    if (inS.dataset.par) {
-      if (data === '(') { inS.dataset.par = String(+inS.dataset.par + 1); return false; }
-      if (data === ')') { if (+inS.dataset.par > 0) { inS.dataset.par = String(+inS.dataset.par - 1); return false; } drop(); RT.scriptTidy(inS); RT.caretAfter(inS); RT.push(d); RT.fire(d); return true; }
-      return false;
-    }
-    const closes = (() => { const k = ')]}'.indexOf(data); if (k < 0) return false; const tx = inS.textContent; const o = '([{'[k]; let dp = 0; for (const ch of tx.slice(0, tx.lastIndexOf(data))) { if (ch === o) dp++; else if (ch === data && dp) dp--; } return !dp; })(); // E[X^2]: the ] closes a bracket opened on the line
-    if (/[\s.,;:!?]/.test(data) || closes) { drop(); const was = inS.isConnected; RT.scriptTidy(inS); let last = inS; if (inS.isConnected && inS.tagName === 'SUB' && inS.previousSibling && inS.previousSibling.nodeName === 'SUP') { last = inS.previousSibling; last.before(inS); } /* χ^2_k → χ~k~^2^ (stacked) */ if (inS.isConnected) RT.caretAfter(last, data); else if (was) { /* empty: keep the character typed */ const t = document.createTextNode((inS.tagName === 'SUB' ? '_' : '^') + data); n.parentNode.insertBefore(t, n.nextSibling); } RT.push(d); RT.fire(d); return true; }
-    return false;
-  },
-  // Backspace in a just-opened _ / ^ script: back to the character you typed
-  scriptUndo(d) { const cur = RT.scriptEl(); if (!cur || !d.contains(cur) || cur.textContent.replace(/[\u200b\uFEFF]/g, '')) return false;
-    const ch = cur.dataset.k ? (cur.tagName === 'SUB' ? '_' : '^') + (cur.dataset.par ? '(' : '') : ''; RT.push(d); const t = RT.caretAfter(cur, ch || '\u200b'); cur.remove(); RT.push(d); RT.fire(d); return true; },
+  scriptTidy(el) { const t = el.textContent.replace(/[\u200b\uFEFF]/g, ''); if (!t) { el.remove(); return; } const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let x; const ns = []; while ((x = w.nextNode())) ns.push(x); ns.forEach(z => { if (/[\u200b\uFEFF]/.test(z.data)) z.data = z.data.replace(/[\u200b\uFEFF]/g, ''); }); },
   fire(el, type) { el._noHist = true; el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: type || 'insertReplacementText' })); el._noHist = false; },
   // own undo stack per field (the browser's can't undo our re-renders)
   push(el) { const H = el._h; if (!H) return; const v = RT.ser(el); if (H.st[H.i] && H.st[H.i].v === v) return; H.st.length = H.i + 1; H.st.push({ v, c: RT.selOff(el)[0] }); H.i++; H.t = 0; },
@@ -5199,195 +5026,10 @@ const RT = {
     RT.render(el, s.v, cur === s.v ? Math.min(s.c, s.v.length) : c); RT.fire(el, dir > 0 ? 'historyRedo' : 'historyUndo'); H.t = 0; return true; // the caret goes where the text changed
   },
   hasMarkup(el) {
-    const re = /\$\$[^$]*[^$\s][^$]*\$\$|(?<!\$)\$[^$\s][^$]*\$(?!\$)|(^|[\s(])\*[^*\s][^*]*\*|==[^=\s][^=]*==|\?\?[^?\s][^?]*\?\?|`[^`]+`|@\[[^\]]+\]|__[^_\s][^_]*__/;
+    const re = /(^|[\s(])\*[^*\s][^*]*\*|==[^=\s][^=]*==|\?\?[^?\s][^?]*\?\?|`[^`]+`|@\[[^\]]+\]|__[^_\s][^_]*__/;
     const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
     while ((n = tw.nextNode())) { if (n.parentElement.closest('code,.matom,.refc,.msrc')) continue; if (re.test(n.data.replace(/\uFEFF/g, ''))) return true; }
     return false;
-  },
-  // "normal(" -> "N(" as you type the bracket
-  parenWord(el) {
-    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return false; const node = s.focusNode, off = s.focusOffset;
-    if (!node || node.nodeType !== 3 || !el.contains(node) || node.parentElement.closest('code,.matom,.refc,.msrc')) return false;
-    const m = node.data.slice(0, off).match(/(^|[^A-Za-z])(normal|Normal|gaussian|Gaussian)\($/); if (!m) return false;
-    const a = off - m[0].length + m[1].length; node.replaceData(a, off - a, 'N(');
-    const r = document.createRange(); r.setStart(node, a + 2); r.collapse(true); s.removeAllRanges(); s.addRange(r); RT.upd(el); return true;
-  },
-  // typing shortcut: "expected value of " -> "E[", "variance of " -> "Var(", "covariance of " -> "Cov(" (you finish with "]")
-  phrase(el) {
-    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return false;
-    const node = s.focusNode, off = s.focusOffset;
-    if (!node || node.nodeType !== 3 || !el.contains(node) || node.parentElement.closest('code,.matom,.refc,.msrc')) return false;
-    let hit = phraseHit(node.data.slice(0, off));
-    if (!hit) { // the phrase may span formatting (e.g. part of it is bold): look at the whole paragraph up to the caret
-      const p = node.parentElement.closest('.rtp') || el; const r0 = document.createRange(); r0.setStart(p, 0); r0.setEnd(node, off);
-      const h2 = phraseHit(r0.toString().replace(/\uFEFF/g, '')); if (!h2) return false;
-      for (let i = 0; i < h2.len; i++) s.modify('extend', 'backward', 'character');
-      if (s.toString().replace(/\uFEFF/g, '').length < h2.len) { s.collapseToEnd(); return false; }
-      const orig2 = s.toString().replace(/\uFEFF/g, ''); el._skipStarter = true; if (fmode() === 'typst') h2.rep = h2.rep.replace(/^(Var|Cov|Corr)\[$/, '$1(');
-      document.execCommand('insertText', false, h2.rep); RT.upd(el); RT.phraseOpened(el, h2.rep, orig2); return true;
-    }
-    if (fmode() === 'typst') hit = Object.assign({}, hit, { rep: hit.rep.replace(/^(Var|Cov|Corr)\[$/, '$1(') }); // Typst mode: Var(X), Cov(X, Y)
-    const a = off - hit.len; const orig = node.data.slice(a, off); el._skipStarter = true; node.replaceData(a, hit.len, hit.rep);
-    const r = document.createRange(); r.setStart(node, a + hit.rep.length); r.collapse(true); s.removeAllRanges(); s.addRange(r);
-    RT.upd(el); RT.phraseOpened(el, hit.rep, orig); return true;
-  },
-  // "expected value of e^r(x_0) " -> E[e^r(x_0)]: the bracket a phrase opened closes by itself after the argument (a symbol with no
-  // spaces inside, like the notes' rule); "covariance of X and Y " -> Cov[X, Y]. "prob of" (P( …) waits for ". " since it takes a statement.
-  phraseOpened(el, rep, orig) { el._ph = /\[$/.test(rep) || /^(Var|Cov|Corr)\($/.test(rep) ? { at: RT.selOff(el)[0], two: /^(Cov|Corr)[\[(]$/.test(rep), rep, orig: orig || '', op: rep.slice(-1), cl: rep.slice(-1) === '(' ? ')' : ']' } : null; },
-  phraseClose(el) {
-    const ph = el._ph; if (!ph) return false;
-    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return false;
-    const v = RT.ser(el); const c = RT.selOff(el)[0];
-    const OP = ph.op || '[', CL = ph.cl || ']';
-    if (c <= ph.at || v[ph.at - 1] !== OP) { el._ph = null; return false; }
-    const inner = v.slice(ph.at, c);
-    const bal = t => { let d = 0; for (const ch of t) { if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch) && --d < 0) return false; } return d === 0; };
-    { let d = 0; for (const ch of inner) { if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch) && --d < 0) { el._ph = null; return false; } } } // you closed it yourself
-    if (/\n/.test(inner)) { el._ph = null; return false; }
-    const unwrap = t => { if ((/^\(.*\)$/.test(t) || /^\[.*\]$/.test(t)) && bal(t.slice(1, -1))) return t.slice(1, -1); const m = t.match(/^\[(.*)\]([\^_].*)$/); return m && bal(m[1]) ? '(' + m[1] + ')' + m[2] : t; }; // "expected value of (e^R(X_0))" -> E[e^R(X_0)]; "[exp(x)]^n" -> E[(exp(x))^n]
-    let m, rep = null, done = true;
-    // the next word is an ordinary word ("expected value of the sum"): it wasn't math after all — put the words back
-    if ((m = inner.match(/^([a-z]{2,}) $/)) && !/^(log|ln|exp|sin|cos|tan|max|min|sup|inf|det|tr|sqrt|abs|lim)$/.test(m[1]) && ph.orig) { const a0 = ph.at - ph.rep.length; RT.push(el); RT.render(el, v.slice(0, a0) + ph.orig + inner + v.slice(c), a0 + ph.orig.length + inner.length); RT.fire(el, 'insertReplacementText'); el._ph = null; el._skipStarter = true; return true; }
-    if (ph.two) {
-      if ((m = inner.match(/^(\S+) and $/)) && bal(m[1])) { const sl = getSelection(); const n = sl.focusNode, o = sl.focusOffset; if (n && n.nodeType === 3 && n.data.slice(0, o).endsWith(' and ')) { n.replaceData(o - 5, 5, ', '); const r = document.createRange(); r.setStart(n, o - 3); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); RT.upd(el); el._skipStarter = true; return true; } rep = m[1] + ', '; done = false; }
-      else if ((m = inner.match(/^(\S+?),\s?(\S+?)([.,;:!?]*) $/)) && bal(m[1]) && bal(m[2])) rep = m[1] + ', ' + m[2] + CL + m[3] + ' ';
-      else if (/\s\S+\s\S+\s/.test(inner)) el._ph = null;
-    } else if (/^[(\[]/.test(inner)) { // a bracketed argument may have spaces inside: "expected value of [exp(lambda x_1)]^n "
-      let d = 0, e = -1; for (let i = 0; i < inner.length; i++) { const ch = inner[i]; if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch) && --d === 0) { e = i; break; } }
-      if (e < 0) return false; // still inside the brackets: wait
-      const mm = inner.slice(e + 1).match(/^([\^_]\S*?)?([.,;:!?]*) $/); if (!mm) { el._ph = null; return false; }
-      rep = unwrap(inner.slice(0, e + 1) + (mm[1] || '')) + CL + mm[2] + ' ';
-    } else if ((m = inner.match(/^(\S+?)([.,;:!?]+) $/)) && bal(m[1])) rep = unwrap(m[1]) + CL + m[2] + ' '; // E[X]. — the full stop stays outside
-    else if ((m = inner.match(/^(\S+) $/)) && bal(m[1])) rep = unwrap(m[1]) + CL + ' ';
-    else if (/\S\s+\S+\s$/.test(inner)) el._ph = null; // words, not a symbol: leave it to ". "
-    if (rep == null) return false;
-    RT.push(el); el._skipStarter = true; RT.render(el, v.slice(0, ph.at) + rep + v.slice(c), ph.at + rep.length); RT.fire(el, 'insertReplacementText');
-    if (done) el._ph = null;
-    return true;
-  },
-  // the drawing engine follows the editing style (KaTeX for Typst / words, MathLive for symbols): redraw after switching
-  redrawMath() { try { renderAll(); } catch (e) {} },
-  // ---- Typst shortcuts (Nov 10, from Obsidian's Latex Suite). In text: mk → a formula, dm → a displayed one (no $ to type).
-  // In a formula: xsr → x^2, cb → ^3, invs → ^(-1), sq → sqrt(|) (typing on "rt(" just fills in sqrt), text → "|", x1 → x_1 (one letter or a
-  // Greek name, then digits). Never inside "…". Backspace right after a shortcut undoes it.
-  // (fires on the space / Tab after "mk" or "dm" — tail = 1 when that space is already typed — so words like "mkdir", "dmesg" stay words)
-  tyStart(d, tail) {
-    tail = tail || 0; const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return false; const n = s.focusNode, o = s.focusOffset;
-    if (!n || n.nodeType !== 3 || !d.contains(n) || n.parentElement.closest('code,.matom,.refc,.msrc')) return false;
-    const B = n.data.slice(0, o); if (tail && !/^[ \u00a0\t]$/.test(B.slice(-1))) return false; const two = B.slice(-2 - tail, B.length - tail); if (two !== 'mk' && two !== 'dm') return false;
-    if (/[A-Za-z0-9\\$_\u200b\uFEFF]/.test(B.slice(-3 - tail, -2 - tail))) return false; // only a word of its own
-    n.deleteData(o - 2 - tail, 2 + tail); const r = document.createRange(); r.setStart(n, o - 2 - tail); r.collapse(true); s.removeAllRanges(); s.addRange(r);
-    RT.insertMath(d, '', true, undefined, two === 'dm'); return true;
-  },
-  // what a Typst shortcut does when ch was just typed: D = the text, o = the caret (after ch). null = nothing
-  tyRule(D, o, ch) {
-    const cnt = (re) => (D.match(re) || []).length;
-    // typing the closing ) or " that a shortcut already put there just steps over it
-    if (ch === ')' && D[o] === ')' && cnt(/\)/g) > cnt(/\(/g)) return { from: o - 1, n: 1, ins: '', c: o - 1, step: 1 };
-    if (ch === '"' && D[o] === '"' && cnt(/"/g) % 2) return { from: o - 1, n: 1, ins: '', c: o - 1, step: 1 };
-    const B = D.slice(0, o); if ((B.match(/"/g) || []).length % 2) return null; // inside "…": plain text
-    if (/\\[A-Za-z]*$/.test(B) || C.isTexLike(D)) return null; // typing a \command / writing LaTeX: no Typst shortcuts
-    const mk = (n, ins, cin, absorb) => ({ from: o - n, n, ins, c: o - n + (cin == null ? ins.length : cin), absorb });
-    if (B.endsWith('invs')) return mk(4, '^(-1)');
-    if (B.endsWith('sr')) return mk(2, '^2');
-    if (B.endsWith('cb')) return mk(2, '^3');
-    if (B.endsWith('sq') && !/[A-Za-z.]sq$/.test(B)) return mk(2, 'sqrt()', 5, 'rt(');
-    if (B.endsWith('text') && !/[A-Za-z.]text$/.test(B)) return mk(4, '""', 1);
-    if (/\d/.test(ch) && new RegExp('(^|[^A-Za-z0-9_^.])(' + TY_GREEK + '|[A-Za-z])\\d$').test(B)) return mk(1, '_' + ch);
-    return null;
-  },
-  tySnip(sp, ch) {
-    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return; const t = s.focusNode; if (!t || t.nodeType !== 3 || !sp.contains(t)) return; const o = s.focusOffset;
-    const put = (c) => { const r = document.createRange(); r.setStart(t, c); r.collapse(true); s.removeAllRanges(); s.addRange(r); };
-    const ab = sp._absorb; sp._absorb = null;
-    if (ab && ab.node === t && o === ab.at + 1 && ch === ab.rest[0]) { t.deleteData(o - 1, 1); put(o - 1); if (ab.rest.length > 1) sp._absorb = { node: t, at: o - 1, rest: ab.rest.slice(1) }; return; } // "sq" then "rt(": already sqrt(
-    sp._undo = null;
-    const r = RT.tyRule(t.data, o, ch); if (!r) return;
-    const old = t.data; t.deleteData(r.from, r.n); if (r.ins) t.insertData(r.from, r.ins);
-    if (r.step) { put(o); return; }
-    put(r.c); sp._undo = { node: t, old, oc: o, now: t.data, c: r.c }; if (r.absorb) sp._absorb = { node: t, at: r.c, rest: r.absorb };
-  },
-  // the same in a textarea (an equation block)
-  tySnipTA(f, ch) {
-    if (f.selectionStart !== f.selectionEnd) return; const o = f.selectionStart; const ab = f._absorb; f._absorb = null;
-    if (ab && o === ab.at + 1 && ch === ab.rest[0] && f.value.length === ab.len + 1) { f.value = f.value.slice(0, o - 1) + f.value.slice(o); f.setSelectionRange(o - 1, o - 1); if (ab.rest.length > 1) f._absorb = { at: o - 1, rest: ab.rest.slice(1), len: f.value.length }; return; }
-    f._undo = null;
-    const r = RT.tyRule(f.value, o, ch); if (!r) return;
-    const old = f.value; f.value = old.slice(0, r.from) + r.ins + old.slice(r.from + r.n);
-    if (r.step) { f.setSelectionRange(o, o); return; }
-    f.setSelectionRange(r.c, r.c); f._undo = { old, oc: o, now: f.value, c: r.c }; if (r.absorb) f._absorb = { at: r.c, rest: r.absorb, len: f.value.length };
-  },
-  tyUndoTA(f) { const u = f._undo; if (!u || f.value !== u.now || f.selectionStart !== u.c || f.selectionEnd !== u.c) return false; f.value = u.old; f.setSelectionRange(u.oc, u.oc); f._undo = null; f._absorb = null; return true; },
-  tyTabTA(f) { const to = RT.tyTabPos(f.value, f.selectionStart); if (to < 0 || f.selectionStart !== f.selectionEnd) return false; f._undo = null; f._absorb = null; f.setSelectionRange(to, to); return true; },
-  tyTabPos(d, o) {
-    if ((d.slice(0, o).match(/"/g) || []).length % 2) { const q = d.indexOf('"', o); return q >= 0 ? q + 1 : -1; }
-    let dep = 0; for (let i = o; i < d.length; i++) { const c = d[i]; if (c === '\n') break; if (c === '"') { const q = d.indexOf('"', i + 1); if (q < 0) break; i = q; continue; } if ('([{'.includes(c)) dep++; else if (')]}'.includes(c)) { if (!dep) return i + 1; dep--; } }
-    return -1;
-  },
-  tyUndo(sp) {
-    const u = sp._undo; if (!u) return false; const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return false;
-    if (s.focusNode !== u.node || s.focusOffset !== u.c || u.node.data !== u.now) return false;
-    u.node.data = u.old; const r = document.createRange(); r.setStart(u.node, u.oc); r.collapse(true); s.removeAllRanges(); s.addRange(r); sp._undo = null; sp._absorb = null; return true;
-  },
-  tyTab(sp) {
-    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return false; const t = s.focusNode; if (!t || t.nodeType !== 3 || !sp.contains(t)) return false;
-    const to = RT.tyTabPos(t.data, s.focusOffset); if (to < 0) return false; sp._undo = null; sp._absorb = null;
-    const r = document.createRange(); r.setStart(t, to); r.collapse(true); s.removeAllRanges(); s.addRange(r); return true;
-  },
-  // ---- Typst mode, plain text (Nov 10): what you type in words becomes plain symbols, never a formula — "sum from i=1 to n " → "Σᵢ₌₁ⁿ ",
-  // "integral from 0 to 1 " → "∫₀¹ ", "limit as n goes to infinity " → "lim_(n→∞) ", " -> " → " → ", " <= " → " ≤ ", " >= " → " ≥ ", " != " → " ≠ "
-  // ("expected value of" → E[, "variance of" → Var(, "covariance of" → Cov( are the phrase shortcuts above)
-  tyWords(el) {
-    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return false; const n = s.focusNode;
-    if (!n || n.nodeType !== 3 || !el.contains(n) || n.parentElement.closest('code,.matom,.refc,.msrc,sub,sup')) return false;
-    const v = RT.ser(el); const c = RT.selOff(el)[0]; const ls = v.lastIndexOf('\n', c - 1) + 1; const line = v.slice(ls, c);
-    if (((line.match(/(?<!\\)\$/g) || []).length) % 2) return false; // typing inside $ … $: that's Typst, leave it
-    const r = tyPlain(line); if (r == null || r === line) return false;
-    RT.push(el); el._skipStarter = true; RT.render(el, v.slice(0, ls) + r + v.slice(c), ls + r.length); RT.fire(el, 'insertReplacementText'); return true;
-  },
-  // two inline formulas next to each other (only spaces between) are one formula: join them; c = the caret, kept where it was
-  joinAt(v, c) { const M = '\uE002'; const w = joinMath(v.slice(0, c) + M + v.slice(c)); const k = w.indexOf(M); if (k >= 0) return { v: w.slice(0, k) + w.slice(k + 1), c: k }; const j = joinMath(v); return { v: j, c: Math.min(c, j.length) }; },
-  // Typst mode: the $ just typed at c-1 closes a formula → mark it as Typst (after any leading space, so "$ x $" stays displayed)
-  tyMark(v, c) {
-    const close = c - 1; if (v[close] !== '$' || v[close - 1] === '$' || v[close - 1] === '\\') return { v, c };
-    const ls = v.lastIndexOf('\n', close - 1) + 1; const ds = [];
-    for (let i = ls; i < close; i++) { if (v[i] === '\\') { i++; continue; } if (v[i] === '$') { if (v[i + 1] === '$') { i++; continue; } ds.push(i); } }
-    if (ds.length % 2 !== 1) return { v, c };
-    const o = ds[ds.length - 1]; const inner = v.slice(o + 1, close); if (!inner.trim() || inner.trim().startsWith(C.TY) || C.isTexLike(inner)) return { v, c }; // LaTeX stays LaTeX
-    if (/^[0-9]/.test(inner) && /\s$/.test(inner)) return { v, c }; // "$5 and $": dollars, not a formula
-    const at = o + 1 + inner.match(/^\s*/)[0].length;
-    return { v: v.slice(0, at) + C.TY + v.slice(at), c: c + 1 };
-  },
-  // turn finished natural-language math right before the caret into rendered math
-  autoMath(el) {
-    for (let guard = 0; guard < 6; guard++) {
-      const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return;
-      const node = s.focusNode, off = s.focusOffset;
-      if (!node || node.nodeType !== 3 || !el.contains(node) || node.parentElement.closest('code,.matom,.refc,.msrc')) return;
-      const before = node.data.slice(0, off); const zw = before.match(/^\uFEFF*/)[0].length; const text = before.slice(zw).replace(/\u00a0/g, ' ');
-      if (!/\S/.test(text) || text.length > 600) return;
-      if (((text.match(/(?<!\\)\$/g) || []).length) % 2) return; // typing inside your own $...$: leave it alone
-      const pieces = C.smartSplit(text); const mi = pieces.findIndex(p => p.t === 'math'); if (mi < 0) return;
-      const prefix = pieces.slice(0, mi).map(p => p.v).join(''); if (!text.startsWith(prefix)) return;
-      let e = -1, tex = ''; const want = pieces[mi].v.replace(/\s+/g, '');
-      for (let k = text.length; k > prefix.length; k--) {
-        const sub = text.slice(prefix.length, k); if (/\s$/.test(sub) || /^\s/.test(sub)) continue;
-        const ps = C.smartSplit(sub); if (ps.length === 1 && ps[0].t === 'math' && ps[0].v.replace(/\s+/g, '') === want) { e = k; tex = ps[0].v; break; }
-      }
-      if (e < 0) return;
-      const after = text.slice(e); const run = text.slice(prefix.length);
-      let depth = 0; for (const ch of run) { if ('([{'.includes(ch)) depth++; else if (')]}'.includes(ch)) depth--; } if (depth > 0) return;
-      const closed = /^[)\]]*[.;:!?]+\s/.test(after) || // a comma may continue a list (x_1, \dots, x_n): wait for more words
-         /^[.,;:!?)\]]*(\s+[^\s.,;:!?]+){3}[\s.,;:!?]/.test(after) || /[.;:!?]\s/.test(after);
-      if (!closed) return;
-      const a = zw + prefix.length, b = zw + e;
-      const mid = node.splitText(a); const rest = mid.splitText(b - a);
-      const words = text.slice(prefix.length, e).trim(); tex = tex.replace(/\uE000/g, ' ');
-      const keep = words !== tex && C.wordsToTex(words) === tex ? words : undefined; // the words you typed come back when you click the formula
-      const tmp = document.createElement('span'); tmp.innerHTML = RT.atomHtml(tex, false, keep); const atom = tmp.firstChild; const z = tmp.lastChild;
-      mid.replaceWith(atom); atom.after(z);
-      const r = document.createRange(); r.setStart(rest, Math.max(0, off - b)); r.collapse(true); s.removeAllRanges(); s.addRange(r);
-    }
   },
   near(el, dir) { // atom right before (dir<0) / after (dir>0) the caret, skipping zero-width spaces
     const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return null; let n = s.focusNode, o = s.focusOffset;
@@ -5397,281 +5039,158 @@ const RT = {
     while (sib && sib.nodeType === 3 && /^\uFEFF*$/.test(sib.data)) sib = dir < 0 ? sib.previousSibling : sib.nextSibling;
     return sib && sib.nodeType === 1 && sib.classList.contains('matom') && el.contains(sib) ? sib : null;
   },
-  // type LaTeX straight into the visual editor: \vec Y, \frac{1}{2}, e^{x}, x_{ij} work as in a .tex file, with no Enter/Tab needed
-  mlKeys(mf) {
-    if (mf._mlk) return; mf._mlk = true;
-    let buf = null, depth = 0, expect = false, single = false, prev = '', scr = null;
-    const stopEv = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
-    const ARGS = { frac: 2, dfrac: 2, tfrac: 2, cfrac: 2, binom: 2, dbinom: 2, tbinom: 2, overset: 2, underset: 2, stackrel: 2, sqrt: 1, vec: 1, hat: 1, bar: 1, tilde: 1, dot: 1, ddot: 1, check: 1, breve: 1, acute: 1, grave: 1, overline: 1, underline: 1, widehat: 1, widetilde: 1, overrightarrow: 1, overleftarrow: 1, mathbb: 1, mathcal: 1, mathbf: 1, mathrm: 1, mathit: 1, mathsf: 1, mathtt: 1, mathfrak: 1, mathscr: 1, boldsymbol: 1, bm: 1, text: 1, textbf: 1, textit: 1, textrm: 1, operatorname: 1, underbrace: 1, overbrace: 1, boxed: 1, cancel: 1, pmb: 1 };
-    const hasPh = () => { try { return /\\placeholder/.test(mf.value); } catch (e) { return false; } };
-    const nextOrOut = () => { try { if (hasPh()) { mf.executeCommand('moveToNextPlaceholder'); return true; } mf.executeCommand('moveAfterParent'); } catch (e) {} return false; };
-    // replace the \name being typed (MathLive's LaTeX mode) with the real command, caret in its first slot
-    const STYLE = new Set(['mathbb', 'mathcal', 'mathbf', 'mathrm', 'mathit', 'mathsf', 'mathtt', 'mathfrak', 'mathscr', 'boldsymbol', 'bm', 'pmb', 'text', 'textbf', 'textit', 'textrm', 'operatorname']);
-    let cap = null;
-    const finish = (how) => { const name = buf; buf = null; let n = 0;
-      try { mf.executeCommand(['complete', 'reject']); } catch (e) {}
-      if (!name) return 0;
-      if (STYLE.has(name) && (how === '{' || how === ' ')) { cap = { name, arg: '', one: how === ' ' }; return -1; }
-      n = ARGS[name] || 0;
-      try { mf.insert('\\' + name + '{#?}'.repeat(n), { selectionMode: 'placeholder', format: 'latex' }); } catch (e) {}
-      return n; };
-    mf._freshSlot = () => single; // the caret has just been moved into an empty slot (e.g. \frac's denominator)
-    mf._finishLatex = () => { if (buf != null) finish(); else if (mf.mode === 'latex') { try { mf.executeCommand(['complete', 'accept-all']); } catch (e) {} } };
-    mf.addEventListener('keydown', ev => {
-      if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return; const k = ev.key; const p = prev; prev = k;
-      if (k.length !== 1 && k !== 'Shift' && k !== 'Backspace' && buf == null) scr = null; // moved with the arrows etc.: no script is being typed any more
-      const stop = () => { ev.preventDefault(); ev.stopImmediatePropagation(); };
-      if (buf != null && mf.mode !== 'latex') buf = null; // left LaTeX mode some other way
-      if (buf == null && k === '\\' && mf.mode !== 'latex') { buf = ''; return; }
-      if (buf != null) {
-        if (k.length === 1 && /[a-zA-Z]/.test(k)) { buf += k; return; }
-        if (k === 'Backspace') { if (buf) buf = buf.slice(0, -1); else buf = null; return; }
-        if (buf === '' && k.length === 1) { buf = null; return; } // \{ \, \\ … : let MathLive handle it
-        if (k === ' ') { stop(); single = finish(' ') > 0; return; }
-        if (k === '{') { stop(); if (finish('{') > 0) depth++; return; }
-        if (k === 'Enter' || k === 'Tab') { stop(); single = finish() > 0; return; }
-        if (k === 'Escape') { stop(); finish(); return; }
-        if (k.length !== 1) return;
-        finish(); // any other character comes right after the command (and a closing } still closes the group below)
-      }
-      if (cap) { // the argument of \mathbb{…}, \text{…} etc.: collected, then inserted in one piece so the style sticks
-        if (k === 'Backspace') { stop(); cap.arg = cap.arg.slice(0, -1); return; }
-        if (k === 'Escape') { stop(); cap = null; return; }
-        if (k.length !== 1) return; stop();
-        if (k === '}' || (cap.one && cap.arg.length)) { const c = cap; cap = null; try { mf.insert('\\' + c.name + '{' + c.arg + '}', { format: 'latex' }); if (mf.mode !== 'math') mf.executeCommand(['switchMode', 'math']); } catch (e) {} if (k !== '}' && c.one) { /* the next key was typed after a one-letter argument */ try { mf.insert(k === ' ' ? '' : k); } catch (e) {} } return; }
-        cap.arg += k; return;
-      }
-      // _ and ^ typed without braces: everything up to the next space is the script (x_ij, x_i+1, a_n-1, e^tX, e^-x, lim_n->oo), like the notes.
-      // A comma, = < > | or a closing bracket also ends it; _ ends at "(" (p_theta(x)); ^ goes into "(" only for e to a function (e^R(X_0));
-      // "/" stays in ^ after 1 or letters (x^1/2) and always after e (e^-x/2), but t^2/2 is t²/2
-      while (scr && k.length === 1 && mf.mode === 'math') {
-        const t = scr.txt; let go = false;
-        if (scr.d > 0) { go = true; if (k === '(' || k === '[') scr.d++; else if (k === ')' || k === ']') scr.d--; else if (k === ' ') go = false; }
-        else if (!t && (k === '{' || k === '\\' || k === ' ' || k === '(' || k === '[')) { scr = null; go = null; } // braces, LaTeX, ^(…): MathLive's own way
-        else if (/[A-Za-z0-9+\-]/.test(k) || (k === '*' && (scr.sub || !t))) go = true;
-        else if (k === '>' && scr.sub && /-$/.test(t)) go = true; // lim_n->oo
-        else if (k === '/' && !scr.sub && (scr.e || /^-?(?:1|[A-Za-z]+)$/.test(t))) go = true;
-        else if (k === '(' && !scr.sub && scr.e && t) { go = true; scr.d = 1; }
-        else if (k === '.' && /\d$/.test(t)) go = true;
-        else if ((k === '^' || k === '_') && (scr.e || scr.d > 0) && t) go = true; // e^-x^2/2, e^R(X_0): a script inside the script
-        else if (scr.big && /[=<>]/.test(k)) go = true; // sum_i=1^n
-        if (go && (k === '^' || k === '_')) { stop(); scr.txt += k; try { mf.insert('#@' + k + '{#?}', { format: 'latex', selectionMode: 'placeholder' }); } catch (e) {} scr = { txt: '', d: 0, sub: k === '_', e: false, lv: 0, up: scr }; return; }
-        if (go) { scr.txt += k; if (k === '/') scr.lv++; return; } // a / inside the script opens a fraction: one more level to step out of
-        if (go === null) { scr = null; break; }
-        const up = scr.up, lv = scr.lv; scr = up || null; for (let q = 0; q <= lv; q++) { try { mf.executeCommand('moveAfterParent'); } catch (e) {} }
-        if (!up) { if (k === ' ') { stop(); return; } break; }
-      }
-      if ((k === '^' || k === '_') && mf.mode === 'math') { let e = false, big = false; try { const bf = mf.getValue(0, mf.position, 'latex').replace(/\s+$/, ''); if (k === '^') e = /(^|[^\\A-Za-z])e$/.test(bf); else big = /\\(?:sum|prod|int|lim|limsup|liminf|bigcup|bigcap|cup|cap|max|min|sup|inf|operatorname\*?\{arg\\,m(?:ax|in)\})$/.test(bf); } catch (x) {} scr = { txt: '', d: 0, sub: k === '_', e, big, lv: 0 }; }
-      if (k === '{' && (expect || p === '^' || p === '_')) { stop(); depth++; expect = false; return; }
-      if (k === '}' && depth > 0) { stop(); depth--; if (nextOrOut()) expect = true; return; }
-      if (single && k.length === 1 && k !== ' ') { single = false; setTimeout(() => { if (nextOrOut()) single = true; }, 0); return; }
-    }, { capture: true });
+  // ---- math while typing a sentence
+  // the line up to the caret, or null (inside code, a formula, a sub/superscript, or with something selected)
+  lineAt(d) {
+    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed || !d.contains(s.focusNode)) return null; const n = s.focusNode, h = n.nodeType === 1 ? n : n.parentElement;
+    if (h.closest('code,.matom,.refc,.msrc,sub,sup')) return null; return RT.lineOf(RT.ser(d), RT.selOff(d)[0]);
   },
-  cfgMF(mf) {
-    RT.mlKeys(mf);
-    try {
-      mf.mathVirtualKeyboardPolicy = 'manual'; mf.smartFence = false; mf.smartSuperscript = false;
-      const base = Object.assign({}, mf.inlineShortcuts); for (const k of ['sub', 'sup', 'sube', 'supe', 'not', 'xx', 'and', 'or', 'lt', 'gt', 'TT', 'mm', 'cm', 'km', 'kg', 'ch', 'sh', 'th', 'tg', 'lb', 'lg', 'ii', 'jj', 'ee', 'del', 'deg', 'square', 'diamond', 'mean', 'median', 'fft', 'divide']) delete base[k];
-      mf.inlineShortcuts = Object.assign(base, ML_SHORT);
-      const mac = {}; for (const [k, v] of Object.entries(KMAC)) mac[k.slice(1)] = v; mac.dimn = { args: 1, def: '\\textcolor{gray}{#1}' }; Object.assign(mac, ML_EXTRA);
-      mf.macros = Object.assign({}, mf.macros, mac);
-      mf.keybindings = (mf.keybindings || []).concat([{ key: 'alt+[Comma]', ifMode: 'math', command: 'addColumnAfter' }, { key: 'ctrl+shift+[Enter]', ifMode: 'math', command: 'addColumnAfter' }, { key: 'cmd+shift+[Enter]', ifMode: 'math', command: 'addColumnAfter' }]);
-    } catch (e) {}
+  lineOf(v, c) { const ls = v.lastIndexOf('\n', c - 1) + 1; return { v, c, ls, line: v.slice(ls, c) }; },
+  // what you undid stays undone: the words, with what stood before them
+  _no: [],
+  reject(pre, raw) { if (raw) RT._no.push({ pre, raw }); if (RT._no.length > 200) RT._no.shift(); },
+  rejected(line, h) { return RT._no.some(r => { const k = line.lastIndexOf(r.pre + r.raw); return k >= 0 && k + r.pre.length < h.to && k + r.pre.length + r.raw.length > h.from; }); },
+  // the notation just finished before the caret becomes a formula
+  auto(d, at) {
+    if (!autoMathOn()) return false; at = at || RT.lineAt(d); if (!at || !/[_^\\=<>~|(+\-]/.test(at.line)) return false;
+    const h = F.prose(at.line, x => !RT.rejected(at.line, x) && !readFormula(x.src).err); return !!h && RT.place(d, at.ls + h.from, at.ls + h.to, h.src);
   },
-  // "a \\ b" outside any environment: KaTeX shows separate lines, MathLive would squash them into one, so edit it as a gathered block
-  topBreak(t) { let d = 0, env = 0; for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '\\') { if (t[i + 1] === '\\') { if (!d && !env) return true; i++; continue; } if (t.startsWith('begin{', i + 1)) env++; else if (t.startsWith('end{', i + 1)) env--; i++; continue; } if (c === '{') d++; else if (c === '}') d--; } return false; },
-  wrapLines(t) { t = String(t || ''); return RT.topBreak(t) ? '\\begin{gathered}' + t + '\\end{gathered}' : t; },
-  unwrapLines(t) { t = String(t || '').trim(); const m = t.match(/^\\begin\{gathered\}([\s\S]*)\\end\{gathered\}$/); return m && !/\\(begin|end)\{gathered\}/.test(m[1]) ? m[1].trim() : t; },
+  // replace the source range a…b (plain words, maybe with formulas in them) by one formula; Backspace or ⌘Z right after puts it back
+  place(d, a, b, src, disp) {
+    const v0 = RT.ser(d), c0 = RT.selOff(d)[0], p = RT.pos(d, a), q = RT.pos(d, b), host = x => x.nodeType === 1 ? x : x.parentElement; if (host(p.node) !== host(q.node)) return false;
+    RT.push(d); const live = document.activeElement === d; const r = document.createRange(); r.setStart(p.node, p.offset); r.setEnd(q.node, q.offset); const frag = r.extractContents();
+    const st = storeFormula(src), tmp = document.createElement('span'); tmp.innerHTML = RT.atomHtml(C.wordsToTex(st), !!disp, st); const atom = tmp.firstChild, z = tmp.lastChild; r.insertNode(z); r.insertNode(atom); RT.dropEmpty(atom, z);
+    const v1 = RT.ser(d), c1 = Math.max(0, c0 >= b ? c0 + v1.length - v0.length : a + v1.length - v0.length + (b - a)); if (live) RT.setSel(d, c1); RT.fire(d); RT.push(d);
+    const ls = v0.lastIndexOf('\n', a - 1) + 1; d._conv = { atom, z, frag, v1, c1, c0, raw: v0.slice(a, b), pre: v0.slice(Math.max(ls, a - 12), a) }; return true;
+  },
+  dropEmpty(atom, z) { for (const n of [atom.previousSibling, z.nextSibling]) if (n && n.nodeType === 3 && !n.data) n.remove(); },
+  unconv(d) {
+    const k = d._conv; if (!k || !k.atom.isConnected || RT.selOff(d)[0] !== k.c1 || RT.ser(d) !== k.v1) return false; d._conv = null;
+    k.atom.replaceWith(k.frag); if (k.z.data.startsWith(ZW)) k.z.data = k.z.data.slice(1); d.normalize(); const H = d._h; if (H && H.i > 0 && H.st[H.i].v === k.v1) { H.st.length = H.i; H.i--; }
+    RT.reject(k.pre, k.raw); RT.setSel(d, k.c0); RT.fire(d); RT.push(d); RT.tip(null); return true;
+  },
+  // the formula a phrase would make, offered next to the caret: Tab (or a tap) takes it, typing on ignores it, Esc hides it
+  tip(d) {
+    let el = $('mathTip'); const off = () => { if (el) el.hidden = true; RT._tip = null; }; if (!d || !autoMathOn() || (state.ac && document.body.contains(state.ac.el))) return off();
+    const at = RT.lineAt(d), h = at && F.suggest(at.line); if (!h || RT.rejected(at.line, h)) return off(); const r = readFormula(h.src); if (r.err) return off();
+    if (!el) { el = document.createElement('button'); el.type = 'button'; el.id = 'mathTip'; el.className = 'mathtip'; el.tabIndex = -1; document.body.appendChild(el); el.addEventListener('pointerdown', e => { e.preventDefault(); RT.takeTip(); }); }
+    el.innerHTML = km(r.tex, false) + '<kbd>Tab</kbd>'; el.setAttribute('aria-label', 'Turn “' + showMath(at.line.slice(h.from, h.to)).replace(/\$/g, '') + '” into a formula'); el.hidden = false;
+    const s = getSelection().getRangeAt(0).cloneRange(); let b = s.getBoundingClientRect(); if (!b.height && s.startContainer.nodeType === 3 && s.startOffset) { s.setStart(s.startContainer, s.startOffset - 1); b = s.getBoundingClientRect(); b = { left: b.right, right: b.right, top: b.top, bottom: b.bottom, height: b.height }; } if (!b.height) return off();
+    el.style.left = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, b.left + 4)) + 'px'; el.style.top = (b.bottom + 6 + el.offsetHeight > innerHeight ? b.top - el.offsetHeight - 6 : b.bottom + 6) + 'px';
+    RT._tip = { d, v: at.v, c: at.c, from: at.ls + h.from, to: at.ls + h.to, src: h.src, line: at.line, h };
+  },
+  takeTip() { const t = RT._tip; RT.tip(null); return !!t && RT.ser(t.d) === t.v && RT.place(t.d, t.from, t.to, t.src); },
+  // leaving the block: finish what was being typed
+  leave(root) { if (!root) return; RT.closeAllSrc(root, null); RT.tip(null); root.querySelectorAll('.rt').forEach(d => { if (d._tv != null && d._tv === RT.ser(d)) RT.auto(d, RT.lineOf(d._tv, d._tc)); }); },
+  // $ just typed in a sentence: closes the "$ …" before it if that reads as math, otherwise opens a formula
+  dollar(d) {
+    const s = getSelection(), n = s.focusNode, o = s.focusOffset; if (!n || n.nodeType !== 3 || n.data[o - 1] !== '$' || n.parentElement.closest('code,.matom,.refc,sub,sup')) return false;
+    const drop = (from) => { n.deleteData(from, o - from); const r = document.createRange(); r.setStart(n, from); r.collapse(true); s.removeAllRanges(); s.addRange(r); };
+    if (n.data[o - 2] === '\\') { n.deleteData(o - 2, 1); RT.push(d); RT.fire(d); return true; } // \$ is a dollar sign
+    const at = RT.lineOf(RT.ser(d), RT.selOff(d)[0]), line = at.line.slice(0, -2), k = line.lastIndexOf('\\$');
+    if (k >= 0) { const t = showMath(line.slice(k + 2)).replace(/\$/g, ''), sp0 = /^\s/.test(t), sp1 = /\s$/.test(t);
+      if (t.trim() && sp0 === sp1 && !/[-+*\/=,(<>~]\s*$/.test(t) && !(/^\s*\d/.test(t) && (sp1 || (t.match(/[A-Za-z]{3,}/g) || []).some(w => !F.known(w)))) && RT.place(d, at.ls + k, at.c, t, sp0)) return true; }
+    drop(o - 1); RT.openNew(d, '$'); return true;
+  },
+  // "mk" → a formula, "dm" → a displayed one (then a space or Tab; tail = 1 when the space is already typed)
+  trigger(d, tail) {
+    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return false; const n = s.focusNode, o = s.focusOffset; if (!n || n.nodeType !== 3 || !d.contains(n) || n.parentElement.closest('code,.matom,.refc,.msrc,sub,sup')) return false;
+    const m = n.data.slice(0, o).match(tail ? /(?:^|[^A-Za-z0-9\\$_])((mk|dm)[ \u00a0])$/ : /(?:^|[^A-Za-z0-9\\$_])((mk|dm))$/); if (!m) return false; const from = o - m[1].length;
+    n.deleteData(from, m[1].length); const r = document.createRange(); r.setStart(n, from); r.collapse(true); s.removeAllRanges(); s.addRange(r); RT.openNew(d, m[1], m[2] === 'dm'); return true;
+  },
+  // ---- a formula open for editing: its source in the line, the finished math above it. typed = what opened it (null for an existing formula)
+  srcEl(text, disp) { const sp = document.createElement('span'); sp.className = 'msrc' + (disp ? ' disp' : ''); sp.textContent = '\u200b' + text; sp._hist = [{ t: '\u200b' + text, o: text.length }]; sp._hi = 0; return sp; }, // (the zero-width space keeps the caret inside at the very start)
+  srcText(sp, a, b) { const r = document.createRange(); r.selectNodeContents(sp); if (a) r.setStart(a.node, a.offset); if (b) r.setEnd(b.node, b.offset); return r.toString().replace(/[\u200b\uFEFF\uE001]/g, '').replace(/\u00a0/g, ' '); },
+  srcCaret(sp, pos) { sp.normalize(); const t = sp.firstChild || sp.appendChild(document.createTextNode('\u200b')); const r = document.createRange(); r.setStart(t, Math.min(pos + 1, t.data.length)); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); },
+  openNew(d, typed, disp, text) {
+    let s = getSelection(); if (!s.rangeCount || !d.contains(s.anchorNode)) { RT.setSel(d, RT.ser(d).length); s = getSelection(); } if (document.activeElement !== d) d.focus({ preventScroll: true });
+    RT.push(d); const r = getSelection().getRangeAt(0); r.deleteContents(); const at = (text || '').indexOf('\u2038'); const sp = RT.srcEl((text || '').replace('\u2038', ''), disp); sp.dataset.typed = typed || ''; const z = document.createTextNode(ZW); r.insertNode(z); r.insertNode(sp); RT.dropEmpty(sp, z);
+    RT.srcCaret(sp, at >= 0 ? at : (text || '').length); RT.fire(d); RT.srcPrev(); return sp;
+  },
   openAtom(atom, how) {
-    how = how || {};
-    if (!ML_EDIT) return RT.openSrc(atom, how);
-    if (fmode() !== 'symbols') return RT.openWords(atom, how);
-    if (atom.querySelector('math-field')) return;
-    const el = atom.closest('.rt'); if (!el) return;
-    if (!window.MathfieldElement) { // fallback: show it as editable $…$ text
-      const t = document.createTextNode('$' + (atom.dataset.tex || '') + '$'); atom.replaceWith(t); const s = getSelection(); const r = document.createRange(); r.setStart(t, how.at === 'start' ? 1 : t.data.length - 1); r.collapse(true); s.removeAllRanges(); s.addRange(r); return;
-    }
-    RT.push(el);
-    const isDisp = atom.classList.contains('disp'); const zk = (atom.offsetWidth ? atom.getBoundingClientRect().width / atom.offsetWidth : 1) || 1;
-    const aw0 = atom.getBoundingClientRect().width; const k0el = atom.querySelector('.katex'), k0 = k0el && k0el.getBoundingClientRect(), mb0 = parseFloat(getComputedStyle(atom).marginBottom) || 0;
-    const after = () => { const s = document.createElement('span'); s.style.cssText = 'display:inline-block;width:0;height:0'; atom.after(s); const t = s.getBoundingClientRect().top; s.remove(); return t; }; // where the text after it sits
-    const m0 = isDisp ? after() : 0; const kd = atom.querySelector('.katex-display'), sl0 = kd ? kd.scrollLeft : 0; // a long equation: open it scrolled the way you were looking at it
-    const mf = new window.MathfieldElement();
-    atom.classList.add('editing'); atom.innerHTML = ''; atom.appendChild(mf); RT.cfgMF(mf);
-    // a formula in a sentence is edited at the same (text-style) size it is shown at: no big fractions or sums, no growing line
-    if (!isDisp) { try { mf.defaultMode = 'inline-math'; } catch (e) {} if (aw0) atom.style.minWidth = (aw0 / zk) + 'px'; } // never narrower than it was, so the words after it stay put
-    mf.value = RT.wrapLines(atom.dataset.tex || ''); let mv0 = ''; try { mv0 = mf.value; } catch (e) {}
-    // a display equation: keep the editor centred where the equation was and the text below it where it was
-    if (isDisp && k0) { const fit = () => { if (!mf.isConnected) return; mf.style.marginTop = '0px'; atom.style.marginBottom = mb0 + 'px'; const k1 = mf.getBoundingClientRect(); if (!k1.height) return;
-      mf.style.marginTop = (((k0.top + k0.height / 2) - (k1.top + k1.height / 2)) / zk) + 'px'; atom.style.marginBottom = (mb0 + (m0 - after()) / zk) + 'px'; };
-      fit(); requestAnimationFrame(fit); setTimeout(fit, 120); }
-    let closed = false;
-    // a \command still being typed (MathLive's LaTeX mode, e.g. "\vec") isn't in mf.value until it is accepted
-    const commit = () => { try { if (mf._finishLatex) mf._finishLatex(); else if (mf.mode === 'latex') mf.executeCommand(['complete', 'accept-all']); } catch (e) {} };
-    const done = (where) => {
-      if (closed) return; commit(); closed = true;
-      let tex = ''; try { tex = RT.unwrapLines(mf.value || '').trim(); } catch (e) {}
-      tex = tidyTex(tex); if (!tex.replace(/[{}\s]/g, '')) tex = '';
-      atom.classList.remove('editing'); atom.style.marginBottom = ''; atom.style.minWidth = '';
-      const s = getSelection(); const r = document.createRange();
-      if (!tex) { const z = atom.nextSibling; const par = atom.parentNode; const idx = [...par.childNodes].indexOf(atom); atom.remove(); if (z && z.nodeType === 3 && z.data.startsWith(ZW)) z.data = z.data.slice(1); r.setStart(par, Math.min(idx, par.childNodes.length)); }
-      else { let ch = true; try { ch = mf.value !== mv0; } catch (e) {} if (ch) delete atom.dataset.src; // edited as symbols: the words it came from no longer match
-        atom.dataset.tex = tex; atom.innerHTML = km(tex, atom.classList.contains('disp')); if (where === 'before') r.setStartBefore(atom); else { const z = atom.nextSibling; if (z && z.nodeType === 3) r.setStart(z, z.data.startsWith(ZW) ? 1 : 0); else r.setStartAfter(atom); } }
-      r.collapse(true);
-      if (where) { el.focus({ preventScroll: true }); s.removeAllRanges(); s.addRange(r); }
-      RT.fire(el, 'insertReplacementText'); RT.push(el);
-    };
-    mf.addEventListener('input', () => { try { atom.dataset.tex = RT.unwrapLines(mf.value); } catch (e) {} });
-    mf.addEventListener('move-out', ev => { ev.preventDefault(); done(ev.detail && ev.detail.direction === 'backward' ? 'before' : 'after'); });
-    atom._done = done; atom._commit = commit;
-    mf.addEventListener('keydown', ev => {
-      // Tab goes to the next empty slot (\frac's denominator …) while there is one, and only then leaves the formula
-      if (ev.key === 'Tab' && !ev.altKey && !ev.shiftKey) { if (mf._freshSlot && mf._freshSlot()) { ev.preventDefault(); ev.stopPropagation(); return; } const p0 = mf.position; try { mf.executeCommand('moveToNextPlaceholder'); } catch (e) {} if (mf.position !== p0) { ev.preventDefault(); ev.stopPropagation(); return; } }
-      if (ev.key === 'Escape' || (ev.key === 'Enter' && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) || (ev.key === 'Tab' && !ev.altKey)) { ev.preventDefault(); ev.stopPropagation(); done(ev.key === 'Tab' && ev.shiftKey ? 'before' : 'after'); return; }
-      if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && /^[zy]$/i.test(ev.key)) { ev.preventDefault(); ev.stopPropagation(); mfHistory(mf, ev.key.toLowerCase() === 'y' || ev.shiftKey ? 1 : -1, () => { done('after'); RT.undo(el, ev.key.toLowerCase() === 'y' || ev.shiftKey ? 1 : -1); }); return; }
-      // a space at the very end of the formula continues the sentence (no Enter / Esc needed)
-      if (ev.key === ' ' && !ev.ctrlKey && !ev.metaKey && !ev.altKey && mf.mode !== 'latex' && mf.mode !== 'text') { let endPos = false; try { endPos = mf.selectionIsCollapsed !== false && mf.position >= mf.lastOffset; } catch (e) {} if (endPos) { ev.preventDefault(); ev.stopPropagation(); done('after'); try { document.execCommand('insertText', false, ' '); } catch (e2) {} return; } }
-    }, { capture: true });
-    mf.addEventListener('focusout', () => setTimeout(() => { if (!closed && !(mf.hasFocus && mf.hasFocus())) done(null); }, 60));
-    setTimeout(() => {
-      // where you clicked, worked out before focusing (focusing scrolls a long equation to its end)
-      let o0 = -1; try { if (how.x != null && !mf.setCaretPoint && mf.getOffsetFromPoint) o0 = mf.getOffsetFromPoint(how.x, how.y); } catch (e) {}
-      mf.focus();
-      try {
-        if (how.x != null && mf.setCaretPoint) mf.setCaretPoint(how.x, how.y);
-        else if (how.x != null && mf.getOffsetFromPoint) { if (o0 < 0) o0 = mf.getOffsetFromPoint(how.x, how.y); mf.position = o0 >= 0 ? o0 : mf.lastOffset; } // caret where you clicked inside the formula
-        else mf.position = how.at === 'start' ? 0 : mf.lastOffset;
-        if (isDisp && how.x != null) { const c = mf.shadowRoot && mf.shadowRoot.querySelector('[part=content]'); if (c) { c.scrollLeft = sl0; requestAnimationFrame(() => { c.scrollLeft = sl0; }); } }
-        if (how.cmd) mf.executeCommand(how.cmd);
-        if (how.select) mf.executeCommand('selectAll');
-      } catch (e) {}
-    }, 0);
+    const el = atom.closest('.rt'); if (!el) return; how = how || {}; RT.push(el); RT.tip(null);
+    const disp = atom.classList.contains('disp'), tex0 = atom.dataset.tex || '', src0 = atom.dataset.src, words = formulaSrc(src0, tex0), r0 = atom.getBoundingClientRect();
+    const sp = RT.srcEl(words, disp); sp.dataset.tex = tex0; if (src0 != null) sp.dataset.src = src0; sp.dataset.orig = words; atom.replaceWith(sp);
+    let pos = how.at === 'start' ? 0 : words.length; if (how.x != null && r0.width > 0) pos = Math.max(0, Math.min(words.length, Math.round((how.x - r0.left) / r0.width * words.length))); // about where you clicked
+    el.focus({ preventScroll: true }); RT.srcCaret(sp, pos); RT.srcPrev();
   },
-  // ---- edit a formula as its LaTeX source in place ("$\vec Y$"), with a live preview; it turns back into math when the caret leaves
-  openSrc(atom, how) {
-    const el = atom.closest('.rt'); if (!el) return; how = how || {};
-    RT.push(el);
-    const disp = atom.classList.contains('disp'); const d0 = disp ? '$$' : '$';
-    let tex = atom.dataset.src != null ? atom.dataset.src : (atom.dataset.tex || ''); const ph = /\\placeholder\{\}/.test(tex); tex = tex.replace(/\\placeholder\{\}/g, '');
-    const sp = document.createElement('span'); sp.className = 'msrc'; sp.textContent = d0 + tex + d0; atom.replaceWith(sp);
-    const t = sp.firstChild; let pos = how.at === 'start' ? d0.length : d0.length + tex.length;
-    if (ph) { const k = tex.indexOf('{}'); if (k >= 0) pos = d0.length + k + 1; }
-    if (how.cmd === 'deleteBackward' && tex && pos > d0.length) { t.deleteData(pos - 1, 1); pos--; }
-    if (how.cmd === 'deleteForward' && tex && pos < t.data.length - d0.length) t.deleteData(pos, 1);
-    el.focus({ preventScroll: true });
-    const s = getSelection(); const r = document.createRange(); r.setStart(t, pos); r.collapse(true);
-    if (how.select && tex) r.setEnd(t, d0.length + tex.length);
-    s.removeAllRanges(); s.addRange(r);
-    RT.srcPrev(); if (how.cmd) RT.fire(el, 'insertReplacementText');
-  },
-  // words mode: the formula turns back into the words you typed (or its LaTeX if it was written that way); the math floats above while you edit
-  openWords(atom, how) {
-    const el = atom.closest('.rt'); if (!el) return; how = how || {};
-    RT.push(el);
-    const disp = atom.classList.contains('disp');
-    const tex0 = (atom.dataset.tex || '').replace(/\\placeholder\{\}/g, ''), src0 = atom.dataset.src;
-    // Typst: a formula typed in Typst comes back as its Typst; one written another way is shown as Typst when that reads back the same
-    let lang = 'words', words = null;
-    if (src0 != null && src0.startsWith(C.TY)) { lang = 'typst'; words = src0.slice(1); }
-    else if (fmode() === 'typst') { if (!tex0.trim()) { lang = 'typst'; words = ''; } else { const y = texAsTypst(tex0); if (y != null) { lang = 'typst'; words = y; } } }
-    if (words == null) words = (src0 != null ? src0 : tex0).replace(/\uE000/g, ' ');
-    const r0 = atom.getBoundingClientRect();
-    const sp = document.createElement('span'); sp.className = 'msrc w' + (disp ? ' disp' : ''); sp.dataset.w = '1'; sp.dataset.lang = lang; sp.dataset.tex = tex0; if (src0 != null) sp.dataset.src = src0; sp.dataset.orig = words;
-    sp.textContent = '\u200b' + words; // a zero-width space first, so the caret at the very start stays inside the words
-    atom.replaceWith(sp);
-    const t = sp.firstChild; let pos = how.at === 'start' ? 1 : t.data.length;
-    if (how.x != null && r0.width > 0 && words) pos = 1 + Math.max(0, Math.min(words.length, Math.round((how.x - r0.left) / r0.width * words.length))); // about where you clicked
-    if (how.cmd === 'deleteBackward' && words && pos > 1) { t.deleteData(pos - 1, 1); pos--; }
-    if (how.cmd === 'deleteForward' && words && pos < t.data.length) t.deleteData(pos, 1);
-    el.focus({ preventScroll: true });
-    if (how.x != null) { const cp = document.caretRangeFromPoint ? document.caretRangeFromPoint(how.x, how.y) : null; if (cp && cp.startContainer === t) pos = Math.max(1, cp.startOffset); }
-    const s = getSelection(); const r = document.createRange(); r.setStart(t, Math.min(pos, t.data.length)); r.collapse(true); s.removeAllRanges(); s.addRange(r);
-    RT.srcPrev(); if (how.cmd) RT.fire(el, 'insertReplacementText');
-  },
-  closeWords(sp, where) {
-    const el = sp.closest('.rt'); const disp = sp.classList.contains('disp');
-    const txt = sp.textContent.replace(/[\u200b\uFEFF]/g, '').replace(/\u00a0/g, ' ').trim();
-    const s = getSelection(); const r = document.createRange(); let after = null;
-    if (!txt) { const par = sp.parentNode, idx = [...par.childNodes].indexOf(sp); sp.remove(); r.setStart(par, Math.min(idx, par.childNodes.length)); after = 'set'; }
+  curSrc() { const s = getSelection(); if (!s.rangeCount) return null; const n = s.focusNode, e = n && (n.nodeType === 1 ? n : n.parentElement); return e && e.closest('.rt .msrc'); },
+  // back to finished math (nothing changed: exactly the formula it was). where: 'before' / 'after' puts the caret there, null leaves it alone
+  closeSrc(sp, where, byDollar) {
+    if (!sp || !sp.isConnected) return; const el = sp.closest('.rt'), disp = sp.classList.contains('disp'), txt = RT.srcText(sp).replace(/(^|[^\\])\$/g, '$1').trim(); const s = getSelection(), r = document.createRange();
+    if (!txt) { r.setStartBefore(sp); sp.remove(); }
+    else if (sp.dataset.typed === '$' && !byDollar && /^\d[\d.,]*(?:[kKmMbB%]|bn)?[.,;:!?)]*$/.test(txt)) { const t = document.createTextNode('$' + txt); sp.replaceWith(t); r.setStart(t, t.data.length); } // "$5" at the end of a line is money
     else {
-      const same = txt === (sp.dataset.orig || '').trim(); // nothing changed: the formula comes back exactly as it was
-      let tex, src;
-      if (same) { tex = sp.dataset.tex; src = sp.dataset.src; }
-      else if (sp.dataset.lang === 'typst' && C.isTexLike(txt)) { tex = C.wordsToTex(txt); src = tex !== txt ? txt : undefined; } // LaTeX: kept as LaTeX
-      else if (sp.dataset.lang === 'typst') { const r = typstPrev(txt); tex = r.err ? C.tyErrTex(txt) : r.tex; src = C.TY + txt; }
-      else { tex = C.wordsToTex(txt); src = tex !== txt ? txt : undefined; }
-      const tmp = document.createElement('span'); tmp.innerHTML = RT.atomHtml(tex, disp, src); const atom = tmp.firstChild;
-      sp.replaceWith(atom); after = atom;
-      const zz = atom.nextSibling; if (!(zz && zz.nodeType === 3 && zz.data.startsWith(ZW))) atom.after(document.createTextNode(ZW));
+      const same = sp.dataset.orig != null && txt === sp.dataset.orig.trim(), src = same ? sp.dataset.src : storeFormula(txt), tex = same ? sp.dataset.tex : C.wordsToTex(src);
+      const tmp = document.createElement('span'); tmp.innerHTML = RT.atomHtml(tex, disp, src); const atom = tmp.firstChild; sp.replaceWith(atom); let z = atom.nextSibling; if (!(z && z.nodeType === 3 && z.data.startsWith(ZW))) { z = document.createTextNode(ZW); atom.after(z); }
+      if (where === 'before') r.setStartBefore(atom); else r.setStart(z, 1);
     }
-    if (where && el) {
-      if (after && after.nodeType === 1) { if (where === 'before') r.setStartBefore(after); else { const zz = after.nextSibling; r.setStart(zz, zz.data.startsWith(ZW) ? 1 : 0); } }
-      r.collapse(true); el.focus({ preventScroll: true }); s.removeAllRanges(); s.addRange(r);
-    }
-    RT.srcPrev(true);
-    if (el && fmode() === 'typst') { const v = RT.ser(el); const c = where ? RT.selOff(el)[0] : v.length; const j = RT.joinAt(v, c); if (j.v !== v) RT.render(el, j.v, j.c); } // two formulas side by side become one
-    if (el) { RT.upd(el); RT.fire(el, 'insertReplacementText'); RT.push(el); }
-  },
-  curSrc() { const s = getSelection(); if (!s.rangeCount) return null; const n = s.focusNode; const e = n && (n.nodeType === 1 ? n : n.parentElement); return e && e.closest('.rt .msrc'); },
-  closeSrc(sp, where) {
-    if (!sp || !sp.isConnected) return; if (sp.dataset.w) return RT.closeWords(sp, where); const el = sp.closest('.rt');
-    const txt = sp.textContent.replace(/[​﻿]/g, ''); const m = txt.match(/^\$\$([\s\S]*)\$\$$/) || txt.match(/^\$([\s\S]*)\$$/);
-    const s = getSelection(); const r = document.createRange(); let after = null;
-    if (m && m[1].trim()) {
-      const disp = txt.startsWith('$$') || (/^\s/.test(m[1]) && /\s$/.test(m[1]));
-      const tmp = document.createElement('span'); tmp.innerHTML = RT.atomHtml(C.mathToLatex(m[1].trim()), disp, m[1].trim()); const atom = tmp.firstChild;
-      sp.replaceWith(atom); after = atom;
-      const z = atom.nextSibling; if (!(z && z.nodeType === 3 && z.data.startsWith(ZW))) atom.after(document.createTextNode(ZW));
-    } else if (m) { const par = sp.parentNode, idx = [...par.childNodes].indexOf(sp); sp.remove(); r.setStart(par, Math.min(idx, par.childNodes.length)); after = 'set'; }
-    else { const tn = document.createTextNode(sp.textContent); sp.replaceWith(tn); after = tn; }
-    if (where && el) {
-      if (after && after.nodeType === 1) { if (where === 'before') r.setStartBefore(after); else { const z = after.nextSibling; r.setStart(z, z.data.startsWith(ZW) ? 1 : 0); } }
-      else if (after && after.nodeType === 3) r.setStart(after, after.data.length);
-      r.collapse(true); el.focus({ preventScroll: true }); s.removeAllRanges(); s.addRange(r);
-    }
-    RT.srcPrev(true);
-    if (el) { RT.fire(el, 'insertReplacementText'); RT.push(el); }
+    r.collapse(true); if (where && el) { el.focus({ preventScroll: true }); s.removeAllRanges(); s.addRange(r); } RT.srcPrev(true);
+    if (el) { RT.upd(el); RT.fire(el); RT.push(el); }
   },
   closeAllSrc(root, where) { (root || document).querySelectorAll('.rt .msrc').forEach(sp => RT.closeSrc(sp, where)); },
-  // floating preview of the formula being typed: an open .msrc, or an unclosed "$…" before the caret
-  srcPrev(hide) {
-    let pv = document.getElementById('msrcPrev');
-    const off = () => { if (pv) pv.hidden = true; };
-    if (hide) return off();
-    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return off();
-    let tex = '', disp = false, rect = null; const sp = RT.curSrc();
-    const wm = !!(sp && sp.dataset.w); let ty = wm ? sp.dataset.lang === 'typst' : false;
-    if (wm) { tex = sp.textContent.replace(/[\u200b\uFEFF]/g, ''); disp = sp.classList.contains('disp'); rect = sp.getBoundingClientRect(); }
-    else if (sp) { const txt = sp.textContent.replace(/[​﻿]/g, ''); disp = txt.startsWith('$$'); tex = txt.replace(/^\$\$?|\$\$?$/g, ''); rect = sp.getBoundingClientRect(); }
-    else {
-      const n = s.focusNode; if (!n || n.nodeType !== 3 || !n.parentElement.closest('.rt') || n.parentElement.closest('code,.matom,.refc')) return off();
-      const before = n.data.slice(0, s.focusOffset).replace(/[​﻿]/g, ''); const ds = [...before.matchAll(/(?<!\\)\$+/g)];
-      let cnt = 0; ds.forEach(x => cnt += x[0].length >= 2 ? 0 : 1); const dd = ds.filter(x => x[0].length >= 2).length;
-      const lastD = ds[ds.length - 1]; if (!lastD || (cnt % 2 === 0 && dd % 2 === 0)) return off();
-      disp = lastD[0].length >= 2 && dd % 2 === 1; tex = before.slice(lastD.index + lastD[0].length); ty = fmode() === 'typst';
-      const rr = s.getRangeAt(0).cloneRange(); rect = rr.getBoundingClientRect(); if (!rect || (!rect.width && !rect.height && !rect.left)) rect = n.parentElement.getBoundingClientRect();
-    }
-    if (!tex.trim()) return off();
-    if (!pv) { pv = document.createElement('div'); pv.id = 'msrcPrev'; pv.className = 'msrcprev'; document.body.appendChild(pv); }
-    let html = '', stale = false;
-    if (ty) { const r = typstPrev(tex.trim()); if (r.err) { stale = !!(pv.innerHTML && !pv.hidden && pv._ty); html = stale ? pv.innerHTML : '<span class="pvwait">' + esc(tex.trim()) + '</span>'; } else html = km(r.tex, disp); } // half-typed Typst: keep showing the last good math, faded
-    else { try { html = km(wm ? C.wordsToTex(tex.trim()) : C.mathToLatex(tex.trim()), disp); } catch (e) { html = esc(tex); } }
-    const up = wm || ty; pv._ty = ty;
-    pv.innerHTML = html; pv.hidden = false; pv.classList.toggle('above', up); pv.classList.toggle('stale', stale);
-    const w = pv.offsetWidth, h = pv.offsetHeight;
-    let top = up ? rect.top - h - 6 : rect.bottom + 6; // words / Typst: above what you type, like OneNote (below only when there is no room)
-    if (up ? top < 8 : top + h > innerHeight - 8) top = up ? rect.bottom + 6 : rect.top - h - 6;
-    const left = up && disp ? rect.left + rect.width / 2 - w / 2 : rect.left;
-    pv.style.left = Math.max(8, Math.min(innerWidth - w - 8, left)) + 'px'; pv.style.top = Math.max(8, top) + 'px';
+  // it wasn't math after all ("$5 ", "mk sounds good"): back to exactly what was typed
+  literal(sp, text) { const el = sp.closest('.rt'), t = document.createTextNode(text), z = sp.nextSibling; sp.replaceWith(t); if (z && z.nodeType === 3 && z.data.startsWith(ZW)) z.data = z.data.slice(1); const r = document.createRange(); r.setStart(t, t.data.length); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); RT.srcPrev(true); RT.upd(el); RT.fire(el); RT.push(el); },
+  notMath(typed, t) {
+    if (typed === '$') return /^\s/.test(t) || /^\d[\d.,]*(?:\s?[-–\/]\s?\$?\d[\d.,]*)?(?:[kKmMbB%+]|bn)?(?:\/[a-z]+)?[.,;:!?)]*\s$/.test(t) || /^[A-Z][A-Z_]{2,}[\s\/]$/.test(t); // "$ ", "$5 ", "$HOME/"
+    const m = typed && typed !== '$$' && t.match(/^([A-Za-z]{2,})[\s.,!?]$/); return !!m && (/^(me|is|it|on|at|of|we|so|my|he|do|go|be|by|as|or|an|up|us|no|am|ok|if|and|for|not|with|you|the|but|are|was|has|can)$/.test(m[1].toLowerCase()) || (m[1].length > 2 && !F.known(m[1])));
   },
-  insertMath(el, tex, open, src, disp) {
-    const s = getSelection(); if (!s.rangeCount || !el.contains(s.anchorNode)) RT.setSel(el, RT.ser(el).length);
-    const r = getSelection().getRangeAt(0); r.deleteContents();
-    const tmp = document.createElement('span'); tmp.innerHTML = RT.atomHtml(tex || '', !!disp, src); const atom = tmp.firstChild, z = tmp.lastChild;
-    r.insertNode(z); r.insertNode(atom); for (const n of [atom.previousSibling, atom.nextSibling]) if (n && n !== z && n.nodeType === 3 && !n.data) n.remove();
-    const r2 = document.createRange(); r2.setStart(z, 1); r2.collapse(true); s.removeAllRanges(); s.addRange(r2);
-    RT.fire(el, 'insertReplacementText'); RT.push(el);
-    if (open || !tex) RT.openAtom(atom, { at: 'start', cmd: /placeholder/.test(tex || '') ? 'moveToNextPlaceholder' : null });
+  srcInput(sp, data) {
+    const d = sp.closest('.rt'), s = getSelection(), n = s.focusNode, o = s.focusOffset, typed = sp.dataset.typed;
+    if (data === '$' && n.nodeType === 3 && n.data[o - 1] === '$' && n.data[o - 2] !== '\\') { // $ closes the formula; right after the first one it makes it a displayed equation
+      n.deleteData(o - 1, 1); const empty = !RT.srcText(sp).trim(), disp = sp.classList.contains('disp');
+      if (empty) { if (typed === '$') { sp.classList.add('disp'); sp.dataset.typed = '$$'; } RT.srcCaret(sp, 0); return; }
+      if (typed === '$' && /^\d[\d.,]*\s?[-–\/]$/.test(RT.srcText(sp).trim())) { RT.literal(sp, '$' + RT.srcText(sp).trim() + '$'); RT.dollar(d); return; } // "$5-$10"
+      RT.closeSrc(sp, 'after', true); d._swallow = disp; return;
+    }
+    if (typed != null && data) { const t = RT.srcText(sp); if (RT.notMath(typed, t)) return RT.literal(sp, typed + sp.textContent.replace(/[\u200b\uFEFF]/g, '')); }
+    sp._undo = null; if (data && n.nodeType === 3) { const r = RT.shortForm(n.data.slice(0, o)); if (r) { const old = n.data; n.replaceData(o - r.n, r.n, r.ins); const c = document.createRange(); c.setStart(n, o - r.n + r.ins.length); c.collapse(true); s.removeAllRanges(); s.addRange(c); sp._undo = { n, old, o, now: n.data, c: o - r.n + r.ins.length }; } }
+    const t = sp.textContent, H = sp._hist; if (H[sp._hi].t !== t) { H.length = ++sp._hi + 0; H.push({ t, o: RT.srcText(sp, null, { node: getSelection().focusNode, offset: getSelection().focusOffset }).length }); }
+  },
+  // quick forms inside a formula, after one letter, a Greek name or a bracket: xsr → x^2, xcb → x^3, Ainvs → A^(-1), x1 → x_1. Backspace right after undoes it
+  shortForm(B) {
+    if ((B.match(/"/g) || []).length % 2 || /\\[A-Za-z]*$/.test(B)) return null;
+    const m = B.match(SF_WORD); if (m) return { n: m[1].length, ins: { sr: '^2', cb: '^3', invs: '^(-1)' }[m[1]] };
+    return SF_NUM.test(B) && !/\\[A-Za-z]/.test(B) ? { n: 1, ins: '_' + B.slice(-1) } : null;
+  },
+  shortFormTA(f) { const o = f.selectionStart; f._undo = null; if (o !== f.selectionEnd) return; const r = RT.shortForm(f.value.slice(0, o)); if (!r) return; const old = f.value; f.setRangeText(r.ins, o - r.n, o, 'end'); f._undo = { old, o, now: f.value }; },
+  // Tab inside brackets or quotes steps out of them
+  stepOut(d, o) {
+    if ((d.slice(0, o).match(/"/g) || []).length % 2) { const q = d.indexOf('"', o); return q >= 0 ? q + 1 : -1; }
+    let dep = 0; for (let i = o; i < d.length; i++) { const c = d[i]; if (c === '\n') break; if ('([{'.includes(c)) dep++; else if (')]}'.includes(c)) { if (!dep) return i + 1; dep--; } }
+    return -1;
+  },
+  srcKey(d, sp, e) { // keys while a formula is open; true = handled
+    const k = e.key, mod = MOD(e), s = getSelection(), n = s.focusNode, o = s.focusOffset; if (e.isComposing) return false;
+    if (mod && !e.altKey && /^[zy]$/i.test(k)) { // undo inside the formula first, then in the sentence
+      const H = sp._hist, i = sp._hi + (k.toLowerCase() === 'y' || e.shiftKey ? 1 : -1); if (i >= H.length) return true;
+      if (i < 0) { RT.closeSrc(sp, 'after'); return true; } sp._hi = i; sp.textContent = H[i].t; RT.srcCaret(sp, H[i].o); sp._undo = null; RT.fire(d); RT.srcPrev(); return true; }
+    if (mod) return /^[biu]$/i.test(k); if (e.altKey) return false;
+    if (k === 'Tab' && !e.shiftKey && n && n.nodeType === 3 && s.isCollapsed) { const to = RT.stepOut(n.data, o); if (to >= 0) { const r = document.createRange(); r.setStart(n, to); r.collapse(true); s.removeAllRanges(); s.addRange(r); return true; } }
+    if (k === 'Enter' || k === 'Escape' || k === 'Tab') { RT.closeSrc(sp, k === 'Tab' && e.shiftKey ? 'before' : 'after'); return true; }
+    if (!e.shiftKey && (k === 'Home' || k === 'End')) { RT.srcCaret(sp, k === 'Home' ? 0 : RT.srcText(sp).length); return true; }
+    if (e.shiftKey || !s.isCollapsed) return false; const at = { node: n, offset: o };
+    if (k === 'Backspace') {
+      const u = sp._undo; if (u && u.n === n && n.data === u.now && o === u.c) { n.data = u.old; const r = document.createRange(); r.setStart(n, u.o); r.collapse(true); s.removeAllRanges(); s.addRange(r); sp._undo = null; RT.fire(d); RT.srcPrev(); return true; }
+      if (!RT.srcText(sp)) { if (/^(mk|dm)/.test(sp.dataset.typed || '') && sp._hist.length === 1) RT.literal(sp, sp.dataset.typed); else RT.closeSrc(sp, 'after'); return true; } }
+    if ((k === 'Backspace' || k === 'ArrowLeft') && !RT.srcText(sp, null, at)) { RT.closeSrc(sp, 'before'); return true; }
+    if ((k === 'Delete' || k === 'ArrowRight') && !RT.srcText(sp, at)) { RT.closeSrc(sp, 'after'); return true; }
+    return false;
+  },
+  // the finished math above the formula you are typing, with a quiet word about what is missing
+  srcPrev(hide) {
+    let pv = $('msrcPrev'); const off = () => { if (pv) pv.hidden = true; }, sp = hide ? null : RT.curSrc(); if (!sp) return off();
+    const t = RT.srcText(sp).trim(); if (!t || (sp.dataset.typed === '$' && /^\d[\d.,]*$/.test(t))) return off();
+    if (!pv) { pv = document.createElement('div'); pv.id = 'msrcPrev'; pv.className = 'msrcprev'; document.body.appendChild(pv); }
+    pv.innerHTML = previewHtml(readFormula(t), sp.classList.contains('disp')); pv.hidden = false;
+    const b = sp.getBoundingClientRect(), w = pv.offsetWidth, h = pv.offsetHeight; let top = b.top - h - 6; if (top < 8) top = b.bottom + 6;
+    pv.style.left = Math.max(8, Math.min(innerWidth - w - 8, sp.classList.contains('disp') ? b.left + b.width / 2 - w / 2 : b.left)) + 'px'; pv.style.top = Math.max(8, top) + 'px';
+  },
+  // from the symbols palette or a command: src goes in as a finished formula, or open with the caret at ‸
+  insertMath(d, src, open) {
+    const sp = RT.curSrc(); if (sp && d.contains(sp)) { document.execCommand('insertText', false, src.replace('\u2038', '')); return; }
+    if (open || !src) { RT.openNew(d, '', false, src); return; }
+    if (document.activeElement !== d) d.focus({ preventScroll: true }); const [a, b] = RT.selOff(d); RT.place(d, a, b, src);
   },
   // the selection cut at line ends: one range per line it touches, each without the line's bullet or number, so a mark never holds a line break
   // (Nov 26, user: "highlighting across bullet point is buggy" — one <mark> used to swallow whole bullet lines and split a bullet in two)
@@ -5761,38 +5280,24 @@ const RT = {
     const mk = /x/i.test(pre) ? '☑ ' : /\[/.test(pre) ? '☐ ' : '• ';
     RT.push(el); RT.render(el, v.slice(0, ls) + m[1] + mk + v.slice(a), ls + m[1].length + 2); RT.fire(el, 'insertReplacementText'); return true;
   },
-  // words selected to become math: the sentence's super/subscripts (^2^, ~2~, ², ₂) become the formula's, and "log2 (10)" is log base 2
-  scriptsToMath(t, typst) {
-    if (/\\[a-zA-Z]/.test(t)) typst = false; // LaTeX in the selection: it is read as LaTeX
-    const w = (k, x) => (k === '^' ? '^' : '_') + (typst ? '(' + x + ')' : '{' + x + '}');
-    const UP = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ', UPN = '0123456789+-ni', DN = '₀₁₂₃₄₅₆₇₈₉₊₋', DNN = '0123456789+-';
-    return String(t || '').replace(/√\s*\(/g, typst ? 'sqrt(' : '√(').replace(/√([A-Za-z0-9α-ω]+)/g, typst ? 'sqrt($1)' : '√$1')
-      .replace(/\^\{([^{}]*)\}\^/g, (m, x) => w('^', x)).replace(/~\{([^{}]*)\}~/g, (m, x) => w('~', x))
-      .replace(/\^([^\s~^$]+)\^/g, (m, x) => w('^', x)).replace(/~([^\s~^$]+)~/g, (m, x) => w('~', x))
-      .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ]+/g, m => w('^', [...m].map(c => UPN[UP.indexOf(c)]).join('')))
-      .replace(/[₀₁₂₃₄₅₆₇₈₉₊₋]+/g, m => w('~', [...m].map(c => DNN[DN.indexOf(c)]).join('')))
-      .replace(/(^|[^A-Za-z\\])(log|lg)(\d{1,2})(?![\w.])/g, (m, p, f, n) => p + f + w('~', n))
-      .replace(/"[^"]*"|[\\#.]?[A-Za-z]{2,}(?:\.[A-Za-z.]*)?/g, m => !typst || /^["\\#.]/.test(m) || m.includes('.') || RT.tyKnown(m) ? m : [...m].join(' '));
-  },
-  // is this run of letters a name Typst math (or the notebook's macros) knows? If not, selected words read it letter by letter
-  tyKnown(wd) {
-    RT._tyK = RT._tyK || new Map(); if (RT._tyK.has(wd)) return RT._tyK.get(wd);
-    const can = src => { try { katex.renderToString(C.typstToTex(src), { throwOnError: true, macros: Object.assign({}, KMAC) }); return true; } catch (e) { return false; } };
-    const ok = can(wd) || can(wd + '(x)') || can(wd + '(x, y)'); // (sqrt, binom… are names only with their brackets)
-    RT._tyK.set(wd, ok); return ok;
+  // words selected to become math: the sentence's super/subscripts (^2^, ~2~) become the formula's; a phrase ("sum from i=1 to n of x_i") its formula
+  selToMath(t) {
+    const w = (k, x) => (k === '^' ? '^' : '_') + (x.length > 1 ? '(' + x + ')' : x);
+    t = showMath(t).replace(/([\^~])\{([^{}]*)\}\1/g, (m, k, x) => w(k, x)).replace(/([\^~])([^\s~^$]+)\1/g, (m, k, x) => w(k, x)).replace(/\\([\^~])/g, '$1').replace(/\$/g, ' ').replace(/\s+/g, ' ').trim();
+    const h = F.suggest(t + ' '); return h && !h.from && h.to >= t.length ? h.src : t;
   },
   format(el, kind) {
     el.focus();
-    if (kind === 'sup' || kind === 'sub') { const sl = getSelection(); if (sl && sl.isCollapsed) { RT.script(el, kind === 'sup' ? 'SUP' : 'SUB', 0); return; } // no selection: the caret moves up / down so you can see it
+    if (kind === 'sup' || kind === 'sub') { const sl = getSelection(); if (sl && sl.isCollapsed) { RT.script(el, kind === 'sup' ? 'SUP' : 'SUB'); return; } // no selection: the caret moves up / down so you can see it
       RT.push(el); document.execCommand(kind === 'sup' ? 'superscript' : 'subscript'); RT.push(el); RT.fire(el, 'insertReplacementText'); return; } // selected words: the browser's own toggle, like Google Docs
     if (kind === 'bold' || kind === 'italic' || kind === 'underline') { RT.push(el); document.execCommand(kind); RT.push(el); return; }
     if (kind === 'hl') { const c = state.hlColor; RT.wrapSel(el, () => { const m = document.createElement('mark'); m.className = 'hl hl-' + c; m.dataset.c = c; return m; }, 'mark'); return; }
     if (kind === 'code') { RT.wrapSel(el, () => document.createElement('code'), 'code'); return; }
     if (kind === 'ask') { RT.wrapSel(el, () => { const m = document.createElement('span'); m.className = 'ask'; return m; }, 'span.ask'); return; }
     if (kind === 'math' || kind === 'wrapmath') {
-      const [a, b] = RT.selOff(el); const txt = b > a ? RT.scriptsToMath(RT.ser(el).slice(a, b).replace(/\$/g, ' ').replace(/\s+/g, ' ').trim(), fmode() === 'typst') : '';
-      if (txt && fmode() === 'typst' && !/\\[a-zA-Z]/.test(txt)) { const r = typstPrev(txt); RT.insertMath(el, r.err ? C.tyErrTex(txt) : r.tex, kind === 'math', C.TY + txt); } // selected text read as Typst
-      else RT.insertMath(el, txt ? C.mathToLatex(/\\[a-zA-Z]/.test(txt) ? txt : C.rewritePhrases(txt)) : '', kind === 'math' || !txt);
+      const [a, b] = RT.selOff(el), v = RT.ser(el), txt = b > a ? RT.selToMath(v.slice(a, b)) : ''; if (!txt) { RT.openNew(el, ''); return; }
+      if (!RT.place(el, a, b, txt)) { RT.push(el); const st = '$' + storeFormula(txt) + '$'; RT.render(el, v.slice(0, a) + st + v.slice(b), a + st.length); RT.fire(el); RT.push(el); }
+      if (kind === 'math') { const at = RT.near(el, -1); if (at) RT.openAtom(at, { at: 'end' }); return; }
       if (kind === 'wrapmath') { const s = getSelection(); const z = s.focusNode; let at = z && z.previousSibling; while (at && at.nodeType === 3 && /^\uFEFF*$/.test(at.data)) at = at.previousSibling; el._wrapped = { atom: at && at.classList && at.classList.contains('matom') ? at : null, t: Date.now() }; }
       return;
     }
@@ -5814,40 +5319,33 @@ const RT = {
     d.addEventListener('input', e => {
       RT.upd(d);
       if (e.isComposing || d._noHist) return;
-      const t = e.inputType || '', data = e.data || '';
-      const inSrc = RT.curSrc();
-      if (t === 'insertText' && data && inSrc && inSrc.dataset.lang === 'typst') RT.tySnip(inSrc, data);
-      if (t === 'insertText' && data && !inSrc) {
-        const tym = fmode() === 'typst'; // Typst: math is only what you put between $ … $ (no guessing from words)
-        if (tym && data === ' ' && RT.tyStart(d, 1)) {}
-        else if (tym && /[_^()\]}\s.,;:!?]/.test(data) && RT.scriptKey(d, data)) {}
-        else if (/[$*=?`\]]/.test(data) && RT.hasMarkup(d)) { RT.push(d); let [c] = RT.selOff(d); let v = RT.ser(d); if (data === '$' && tym) { const r = RT.tyMark(v, c); const j = RT.joinAt(r.v, r.c); v = j.v; c = j.c; } RT.render(d, v, c); }
-        else if (data === '(' && RT.parenWord(d)) {}
-        else if (data === ' ' && RT.bulletAuto(d)) {}
-        else if (tym) { if (data === ' ' && RT.phraseClose(d)) {} else if (data === ' ' && RT.phrase(d)) {} else if (/[\s.,;:!?()]/.test(data)) RT.tyWords(d); } // plain words → plain symbols, never a formula
-        else if (data === ' ' && RT.phraseClose(d)) { if (!d._ph) RT.autoMath(d); }
-        else if (data === ' ' && RT.phrase(d)) {}
-        else if (/[\s.,;:!?)]/.test(data)) RT.autoMath(d);
+      const t = e.inputType || '', data = t === 'insertText' ? e.data || '' : '', sp = RT.curSrc(), swallow = d._swallow; d._swallow = false; d._tv = null;
+      if (sp) { RT.srcInput(sp, data); RT.srcPrev(); RT.tip(null); return; }
+      if (data) {
+        const s = getSelection(), n = s.focusNode, o = s.focusOffset;
+        if (data === '$' && swallow && n.nodeType === 3 && n.data[o - 1] === '$') { n.deleteData(o - 1, 1); RT.setSel(d, RT.selOff(d)[0]); } // the second $ of a closing $$
+        else if (data === '$' && RT.dollar(d)) {}
+        else if (/[*=?`\]]/.test(data) && RT.hasMarkup(d)) { RT.push(d); RT.render(d, RT.ser(d), RT.selOff(d)[0]); }
+        else if (data === ' ' && (RT.bulletAuto(d) || RT.trigger(d, 1) || RT.auto(d))) {}
+        if (!RT.curSrc()) { d._tv = RT.ser(d); d._tc = RT.selOff(d)[0]; }
       }
-      RT.hist(d, t, data);
-      RT.srcPrev();
+      if (!RT.curSrc()) RT.hist(d, t, data); RT.srcPrev(); RT.tip(data && !RT.curSrc() ? d : null);
     });
     d.addEventListener('keydown', e => {
       if (e.target !== d) return;
       const mod = MOD(e); const k = e.key;
-      { const sp = RT.curSrc();
-        if (sp && sp.dataset.lang === 'typst' && !mod && !e.altKey) { // Typst shortcuts: Backspace right after one undoes it; Tab leaves ( … ) / " … " before leaving the formula
-          if (k === 'Backspace' && RT.tyUndo(sp)) { e.preventDefault(); e.stopPropagation(); RT.srcPrev(); return; }
-          if (k === 'Tab' && !e.shiftKey && RT.tyTab(sp)) { e.preventDefault(); e.stopPropagation(); RT.srcPrev(); return; } }
-        if (sp && !mod && !e.altKey && (k === 'Enter' || k === 'Escape' || k === 'Tab')) { e.preventDefault(); e.stopPropagation(); RT.closeSrc(sp, k === 'Tab' && e.shiftKey ? 'before' : 'after'); return; } }
-      if (k === 'Tab' && !mod && !e.altKey && !e.shiftKey && fmode() === 'typst' && !RT.curSrc() && RT.tyStart(d, 0)) { e.preventDefault(); e.stopPropagation(); return; } // "mk" + Tab
+      const eat = () => { e.preventDefault(); e.stopPropagation(); };
+      { const sp = RT.curSrc(); if (sp && RT.srcKey(d, sp, e)) { eat(); return; } if (sp) return; }
+      if (k === 'Tab' && !mod && !e.altKey && !e.shiftKey && !(state.ac && document.body.contains(state.ac.el)) && (RT.trigger(d, 0) || RT.takeTip())) { eat(); return; }
+      if (k === 'Escape' && RT._tip && RT._tip.d === d) { const t = RT._tip; RT.reject(t.line.slice(Math.max(0, t.h.from - 12), t.h.from), t.line.slice(t.h.from, t.h.to)); RT.tip(null); eat(); return; }
+      if (k === 'Enter' && !mod && !e.isComposing) { RT.auto(d); RT.tip(null); }
+      if (k === 'Backspace' && !mod && !e.altKey && !e.shiftKey && RT.unconv(d)) { eat(); return; }
       if (mod && !e.altKey && (k.toLowerCase() === 'z' || k.toLowerCase() === 'y')) { e.preventDefault(); e.stopPropagation(); const dir = k.toLowerCase() === 'y' || e.shiftKey ? 1 : -1;
-        const blk = d.closest('#blocks .blk'); if (dir < 0 && blk && state.lastAuto && revertAuto(blk.dataset.id)) return;
+        if (dir < 0 && RT.unconv(d)) return; const blk = d.closest('#blocks .blk'); if (dir < 0 && blk && state.lastAuto && revertAuto(blk.dataset.id)) return;
         // past the start (end) of this block's own typing history: carry on with the notes' undo (redo), as one stack
         if (!RT.undo(d, dir) && blk && state.editing === blk.dataset.id) { stopEdit(); if (dir < 0) undo(); else redo(); }
         return; }
       if (mod && e.shiftKey && k.toLowerCase() === 'e') { e.preventDefault(); e.stopPropagation(); RT.format(d, 'math'); return; }
-      if (k === 'Backspace' && !mod && !e.altKey && !e.shiftKey && RT.scriptUndo(d)) { e.preventDefault(); e.stopPropagation(); return; }
       if (mod && !e.shiftKey && !e.altKey && (k === '.' || k === ',')) { e.preventDefault(); e.stopPropagation(); RT.format(d, k === '.' ? 'sup' : 'sub'); return; } // ⌘. superscript, ⌘, subscript (Google Docs)
       // typing a wrapping character over a selection wraps it: $ → math ($$ → displayed), * bold, _ italic, ` code, = highlight
       if (!mod && !e.altKey) {
@@ -5862,8 +5360,8 @@ const RT = {
         }
       }
       if (e.shiftKey || mod || e.altKey) return;
-      if (k === 'Backspace' || k === 'ArrowLeft') { const a = RT.near(d, -1); if (a) { e.preventDefault(); e.stopPropagation(); RT.openAtom(a, { at: 'end', cmd: k === 'Backspace' ? 'deleteBackward' : null }); return; } }
-      if (k === 'Delete' || k === 'ArrowRight') { const a = RT.near(d, 1); if (a) { e.preventDefault(); e.stopPropagation(); RT.openAtom(a, { at: 'start', cmd: k === 'Delete' ? 'deleteForward' : null }); return; } }
+      if (k === 'Backspace' || k === 'ArrowLeft') { const a = RT.near(d, -1); if (a) { e.preventDefault(); e.stopPropagation(); RT.openAtom(a, { at: 'end' }); return; } }
+      if (k === 'Delete' || k === 'ArrowRight') { const a = RT.near(d, 1); if (a) { e.preventDefault(); e.stopPropagation(); RT.openAtom(a, { at: 'start' }); return; } }
       if (k === 'Backspace') { const s = getSelection(); if (s.isCollapsed && s.focusNode.nodeType === 3 && s.focusOffset > 0 && s.focusNode.data[s.focusOffset - 1] === ZW) { const n = s.focusNode; let o = s.focusOffset; while (o > 0 && n.data[o - 1] === ZW) { n.data = n.data.slice(0, o - 1) + n.data.slice(o); o--; } const r = document.createRange(); r.setStart(n, o); r.collapse(true); s.removeAllRanges(); s.addRange(r); } }
     });
     // a drag that starts in the words and ends inside a formula: the browser stops the selection at the formula's edge; carry it on to
@@ -5876,7 +5374,7 @@ const RT = {
       addEventListener('mousemove', mv, true); addEventListener('mouseup', up, true);
     });
     d.addEventListener('mousedown', e => {
-      const a = e.target.closest && e.target.closest('.matom'); if (!a || !d.contains(a) || a.classList.contains('editing')) return;
+      const a = e.target.closest && e.target.closest('.matom'); if (!a || !d.contains(a)) return;
       e.preventDefault(); if (e.button !== 0) return;
       // Nov 10: a click opens the formula; a DRAG that starts on it selects (the whole formula plus whatever you drag over), so a
       // formula that wraps onto the next line can be copied with the text around it
@@ -5896,16 +5394,14 @@ const RT = {
       addEventListener('mousemove', mv, true); addEventListener('mouseup', up, true);
     });
     d.addEventListener('paste', e => {
-      if (e.target && e.target.closest && e.target.closest('math-field')) return;
       const cd = e.clipboardData; if (!cd) return; if ([...cd.items].some(i => i.type.startsWith('image/'))) return;
       const t = cd.getData('text/plain'); if (t == null) return; e.preventDefault(); e.stopPropagation();
       { const cbs = clipBlocks(cd); if (cbs && pasteBlocksInto(d, cbs)) return; } // copied blocks: paste them as blocks (one text block pastes inline, formatting kept)
       const mk = RT.clipMarkup(cd); RT.insert(d, mk != null ? mk : t.replace(/\r/g, ''));
     });
     const onCopy = (e, cut) => {
-      if (e.target && e.target.closest && e.target.closest('math-field')) return; // MathLive copies its own selection
       const s = getSelection(); if (!s.rangeCount || s.isCollapsed || !e.clipboardData) return; const r = s.getRangeAt(0);
-      if (!d.contains(r.commonAncestorContainer)) return; const ce = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement; if (ce && ce.closest('math-field')) return;
+      if (!d.contains(r.commonAncestorContainer)) return;
       let mk = '', plain = ''; try { mk = RT.selMarkup(d, r); plain = kmacPlain(RT.selPlain(r)); } catch (err) { return; }
       const box = document.createElement('div'); box.appendChild(r.cloneContents());
       e.preventDefault(); e.clipboardData.setData('text/plain', plain); e.clipboardData.setData('text/html', '<span data-nbrt="' + encodeURIComponent(mk) + '"></span>' + box.innerHTML);
@@ -5916,19 +5412,6 @@ const RT = {
     d.addEventListener('drop', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('text/plain')) { e.preventDefault(); } });
   }
 };
-
-// the same shortcuts in plain text boxes: comments, replies, captions, table cells (not code)
-document.addEventListener('input', e => {
-  const t = e.target; if (!t || !t.matches || e.isComposing || e.inputType !== 'insertText' || (e.data !== ' ' && e.data !== '(')) return;
-  if (e.data === '(') { if (!t.matches('.cmt textarea, .blk textarea[data-field="text"], .blk input[data-field="cap"], .blk [data-cell], #chatIn') || t.closest('.codeb')) return; const end = t.selectionEnd; if (end == null || t.selectionStart !== end) return;
-    const m = t.value.slice(0, end).match(/(^|[^A-Za-z])(normal|Normal|gaussian|Gaussian)\($/); if (!m) return; t.setRangeText('N(', end - m[0].length + m[1].length, end, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); return; }
-  if (!t.matches('.cmt textarea, .blk textarea[data-field="text"], .blk input[data-field="cap"], .blk [data-cell], #chatIn')) return;
-  if (t.closest('.codeb')) return;
-  const end = t.selectionEnd; if (end == null || t.selectionStart !== end) return;
-  const hit = phraseHit(t.value.slice(0, end)); if (!hit) return;
-  t.setRangeText(hit.rep, end - hit.len, end, 'end');
-  t.dispatchEvent(new Event('input', { bubbles: true }));
-}, true);
 
 // ---------------------------------------------------------------- photos & sketches → typed notes, clean diagrams, review asides
 const BLOCK_SCHEMA = 'Blocks use: {"type":"p","text":"…"} paragraphs (plain words; math inside $...$ as LaTeX; "- " lines for lists; *bold*), {"type":"h2","text":"…"} section headings and {"type":"h3","text":"…"} subsections, {"type":"math","text":"<LaTeX of one displayed equation, no $; \\\\begin{aligned}…\\\\end{aligned} for a multi-line derivation>"}, {"type":"box","kind":"def|thm|prop|lem|cor|claim|proof|ex|pencil|prob|sol|rmk|intu|motiv|warn|fix|sum","title":"short name or empty","text":"…"} (pencil = exercise, prob/sol = problem and its solution, sum = summary, fix = correction), {"type":"table","rows":[["h1","h2"],["a","b"]]}. Matrices: \\\\begin{bmatrix}…\\\\end{bmatrix}. This is JSON: write every LaTeX backslash doubled ("$\\\\frac{a}{b}$", "\\\\theta"), and newlines inside text as \\n.';
@@ -7732,8 +7215,8 @@ function chosenOpts(o) {
 }
 window.__nbChosenOpts = chosenOpts;
 function withChosenModel(s) {
-  const w = function (input, o) { return s(input, chosenOpts(o)); };
-  if (typeof s.json === 'function') w.json = (input, o) => s.json(input, chosenOpts(o));
+  const w = function (input, o) { return s(C.explicitTex(input), chosenOpts(o)); };
+  if (typeof s.json === 'function') w.json = (input, o) => s.json(C.explicitTex(input), chosenOpts(o));
   if (typeof s.limits === 'function') w.limits = (...a) => s.limits(...a);
   return w;
 }
@@ -7764,7 +7247,7 @@ function blockPlain(b) {
   const n = state.nums[b.id] || {};
   if (b.type === 'table') return rowsOf(b).map(r => '| ' + r.join(' | ') + ' |').join('\n');
   if (b.type === 'box') { const K = KINDS[b.kind] || {}; const lab = (K.num || K.own) && n.label ? n.label : (K.label || n.label || ''); /* unnumbered labels already end in "(title)" — don't repeat it */ return lab + (b.title ? ' (' + b.title + ')' : '') + ': ' + (b.text || ''); }
-  if (b.type === 'math') return 'Equation ' + (n.label || '') + ': ' + (b.text || '');
+  if (b.type === 'math') return 'Equation ' + (n.label || '') + ': ' + mathBlockTex(b.text);
   if (b.type === 'ink' && !(b.ink && b.ink.img)) return '[drawing' + (b.ink && b.ink.cap ? ': ' + b.ink.cap : '') + ((b.ink && b.ink.shapes || []).filter(x => x.txt).length ? ' — labels: ' + b.ink.shapes.filter(x => x.txt).map(x => x.txt).join('; ') : '') + ']';
   if (b.ink && b.ink.img) return '[printed page' + (b.ink.src ? ' ' + b.ink.src : '') + ']' + (b.ink.text ? ':\n' + b.ink.text.slice(0, 1500) : '');
   if (b.type === 'page') return '[handwritten page]';
@@ -8149,7 +7632,7 @@ function modal(html, cls) {
   // a click on the dark backdrop closes a dialog — but not one that is working or holds a form (it has a Cancel button): that would lose the work
   const cancelBtn = () => [...m.querySelectorAll('[data-x="cancel"]')].find(x => /cancel/i.test(x.textContent)) || null;
   m.addEventListener('click', e => { if ((e.target === m && !cancelBtn()) || e.target.closest('[data-x="cancel"]')) m.remove(); });
-  const focusable = () => [...box.querySelectorAll('input:not([type=hidden]):not([disabled]),textarea:not([disabled]),select:not([disabled]),button:not([disabled]),[href],[tabindex]:not([tabindex="-1"]),math-field')].filter(x => x.offsetParent !== null || x === document.activeElement);
+  const focusable = () => [...box.querySelectorAll('input:not([type=hidden]):not([disabled]),textarea:not([disabled]),select:not([disabled]),button:not([disabled]),[href],[tabindex]:not([tabindex="-1"])')].filter(x => x.offsetParent !== null || x === document.activeElement);
   const keys = e => {
     if (!m.isConnected) { document.removeEventListener('keydown', keys, true); return; }
     const top = [...document.querySelectorAll('.modal')].pop(); if (top !== m) return; // the dialog in front handles the keys
@@ -8330,7 +7813,7 @@ async function nRasterAll(R, onProg) {
   const fix = '.npm .katex-display{margin:0!important;text-align:left!important}.npm .katex-display>.katex{text-align:left!important}.npm{display:block;width:max-content;line-height:1;margin:0 0 10px 4px;white-space:nowrap}';
   const st = document.createElement('style'); st.textContent = fix; document.head.appendChild(st);
   const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-99999px;top:0;width:1600px;background:transparent;font-family:"Source Serif 4",Georgia,serif'; document.body.appendChild(host);
-  const htmlOf = e => e.k === 'h' ? '<span style="font-family:Georgia,\'Times New Roman\',serif;' + (e.b ? 'font-weight:bold;' : '') + (e.i ? 'font-style:italic;' : '') + '">' + esc(e.text) + '</span>' : kmK(e.tex, e.k === 'dm');
+  const htmlOf = e => e.k === 'h' ? '<span style="font-family:Georgia,\'Times New Roman\',serif;' + (e.b ? 'font-weight:bold;' : '') + (e.i ? 'font-style:italic;' : '') + '">' + esc(e.text) + '</span>' : km(e.tex, e.k === 'dm');
   try {
     for (let g = 0; g < ents.length; g += 40) {
       if (onProg) onProg(g, ents.length);
@@ -8374,7 +7857,7 @@ async function exportNotesPdf(o) {
   const minH = Math.min(4, ...ordered().filter(b => /^h[123]$/.test(b.type)).map(b => +b.type[1]));
   // pass 1: turn every block into items (collects all math)
   const plan = []; let cmtNo = 0; NPDF_NOHL = !!o.handin; o.skipped = 0;
-  for (const b of ordered()) {
+  for (const b of ordered().map(frozen)) {
     if (b.aside && !o.asides) continue;
     if (b.type === 'page') continue;
     if (o.handin && b.type === 'box' && b.kind === 'sol' && !String(b.text || '').replace(/[\s\u200b]/g, '')) { o.skipped++; continue; } // hand-in: an empty solution box isn't handed in
@@ -9000,19 +8483,19 @@ const Ann = {
     if (k === 'redit' || k === 'rsave' || k === 'rcancel' || k === 'rdel') {
       const rk = act.dataset.rk; const r = repOf(b, rk); if (!r) return;
       if (k === 'redit') { state.editingRep = { cid: id, rk }; state.editingCmt = null; }
-      if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const v = ta ? ta.value.trim() : r.text; this.snap();
+      if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const v = ta ? markMath(ta.value.trim(), r.text) : r.text; this.snap();
         if (v) { if (v !== r.text) { r.text = v; r.edited = now(); } } else b.replies = b.replies.filter(x => x !== r); state.editingRep = null; delete cmtDrafts['r:' + id + ':' + rk]; }
       if (k === 'rcancel') { state.editingRep = null; delete cmtDrafts['r:' + id + ':' + rk]; }
       if (k === 'rdel') { this.snap(); b.replies = b.replies.filter(x => x !== r); if (state.editingRep && state.editingRep.cid === id) state.editingRep = null; }
       after(); if (k === 'redit') { const ta = document.querySelector('.pcmt[data-cid="' + id + '"] textarea[data-repedit]'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } } return;
     }
-    if (k === 'save') { const ta = card.querySelector('textarea[data-ctext]'); const v = ta ? ta.value.trim() : ''; delete cmtDrafts['e:' + id]; state.editingCmt = null;
+    if (k === 'save') { const ta = card.querySelector('textarea[data-ctext]'); const v = ta ? markMath(ta.value.trim(), b.text) : ''; delete cmtDrafts['e:' + id]; state.editingCmt = null;
       if (!v && !toClaude && !(b.replies || []).length) { this.remove('box:' + id); this.renderCmts(); return; }
       this.snap(); b.text = v; if (b.kind === 'new') b.kind = toClaude ? 'ask' : 'note'; after();
       if (toClaude) this.ask(b, v || (b.quote ? 'Explain this: "' + b.quote.slice(0, 600) + '"' : 'Explain this part.')); return; }
     if (k === 'cancel') { delete cmtDrafts['e:' + id]; state.editingCmt = null; if (b.kind === 'new' && !b.text) { this.remove('box:' + id); this.renderCmts(); return; } this.renderCmts(); return; }
     if (k === 'resolve') { this.snap(); b.resolved = !b.resolved; after(); return; }
-    if (k === 'reply') { const inp = card.querySelector('[data-creply]'); const v = inp ? inp.value.trim() : '';
+    if (k === 'reply') { const inp = card.querySelector('[data-creply]'); const v = inp ? markMath(inp.value.trim()) : '';
       if (!v && !toClaude) { if (inp) inp.focus(); return; } delete cmtDrafts[id];
       if (v) { this.snap(); b.replies = (b.replies || []).concat([{ id: uid('r'), who: 'me', text: v, t: now() }]); }
       after(); if (toClaude) this.ask(b, v || b.text || (b.quote ? 'Explain this: "' + b.quote.slice(0, 600) + '"' : 'Explain this part.')); return; }
@@ -9135,7 +8618,7 @@ document.addEventListener('pointerdown', e => { if (document.querySelector('.hlp
 window.addEventListener('keydown', e => {
   const R = Panel.reader; if (!R || !R.bus || $('rpanel').hidden || !(Panel._overReader || document.body.classList.contains('readfull'))) return;
   if (e.key === 'Escape' && document.querySelector('.hlpop')) { e.preventDefault(); e.stopPropagation(); Panel.closeHlPop(); return; }
-  const t = e.target; if (t && t.closest && t.closest('textarea,input,select,[contenteditable],math-field')) return;
+  const t = e.target; if (t && t.closest && t.closest('textarea,input,select,[contenteditable]')) return;
   const mod = e.metaKey || e.ctrlKey, k = (e.key || '').toLowerCase();
   if (mod && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); e.stopPropagation(); R.bus.dispatch('editingaction', { source: Panel, name: k === 'y' || e.shiftKey ? 'redo' : 'undo' }); return; }
   if ((e.key === 'Backspace' || e.key === 'Delete') && ['hl', 'text', 'draw'].includes(Panel.rtool)) { e.preventDefault(); e.stopPropagation(); R.bus.dispatch('editingaction', { source: Panel, name: 'delete' }); }
@@ -9149,7 +8632,7 @@ const pvClipGuard = e => { const t = e.target; if (t && t.closest && t.closest('
 ['copy', 'cut', 'paste'].forEach(t => document.addEventListener(t, pvClipGuard));
 // …and its keyboard shortcuts (Backspace / Delete remove a mark, arrows move it) listen on the whole window: typing in Ask or the notes
 // must never reach them (user: "backspace in the ask does not work")
-document.addEventListener('keydown', e => { const t = e.target; if (t && t.closest && t.closest('textarea,input,select,[contenteditable],math-field') && !t.closest('.reader .pdfViewer')) e.stopPropagation(); });
+document.addEventListener('keydown', e => { const t = e.target; if (t && t.closest && t.closest('textarea,input,select,[contenteditable]') && !t.closest('.reader .pdfViewer')) e.stopPropagation(); });
 // Where you're working: your last press was on the PDF (its viewer or its bars) or somewhere else (the notes, Ask …)
 addEventListener('pointerdown', e => { const p = e.composedPath ? e.composedPath() : []; Panel._inPdf = p.some(n => n && n.nodeType === 1 && (n.id === 'epLayer' || n.tagName === 'EMBEDPDF-CONTAINER' || (n.classList && (n.classList.contains('epbar') || n.classList.contains('rtool'))))); }, true);
 // EmbedPDF's keyboard shortcuts listen on the whole page once a PDF is open: ⌘C copies the PDF's selection, ⌘Z / ⌘Y, ⌘F, ⌘= ⌘− ⌘0 ⌘1,
@@ -9158,7 +8641,7 @@ addEventListener('pointerdown', e => { const p = e.composedPath ? e.composedPath
 // EmbedPDF's own listeners are held back — the notebook's undo / copy / find work as usual everywhere else.
 const epKeyForPdf = e => {
   const path = e.composedPath ? e.composedPath() : []; if (path.some(n => n && n.tagName === 'EMBEDPDF-CONTAINER')) return true;
-  const t = e.target; if (t && t.closest && t.closest('textarea,input,select,[contenteditable],math-field')) return false;
+  const t = e.target; if (t && t.closest && t.closest('textarea,input,select,[contenteditable]')) return false;
   if (!Panel.reader || !(Panel._inPdf || ((e.metaKey || e.ctrlKey) && (Panel._overReader || document.body.classList.contains('readfull'))))) return false; // (arrows, h, p: only after a click on the PDF)
   const s = getSelection(); if (s && !s.isCollapsed && String(s).trim()) return false; // (text selected in the notes: ⌘C copies that)
   return true;
@@ -9178,7 +8661,7 @@ try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () =
 // with the pointer over the PDF (keyboard focus elsewhere): ⌘Z / ⌘⇧Z undo / redo your marks, ⌘F searches the PDF; Backspace never reaches the notes
 window.addEventListener('keydown', e => {
   const R = Panel.reader; if (!R || !R.ep || !R.reg || $('rpanel').hidden || !(Panel._overReader || document.body.classList.contains('readfull'))) return;
-  const t = e.target; if (t && t.closest && (t.closest('embedpdf-container') || t.closest('textarea,input,select,[contenteditable],math-field'))) return;
+  const t = e.target; if (t && t.closest && (t.closest('embedpdf-container') || t.closest('textarea,input,select,[contenteditable]'))) return;
   const mod = e.metaKey || e.ctrlKey, k = (e.key || '').toLowerCase();
   if (mod && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); e.stopPropagation(); try { R.reg.getPlugin('commands').provides().execute(k === 'y' || e.shiftKey ? 'history:redo' : 'history:undo'); } catch (x) {} return; }
   if (mod && k === 'f') { e.preventDefault(); e.stopPropagation(); Panel.openFind(); return; }
@@ -9280,7 +8763,7 @@ document.addEventListener('click', e => {
 ['mousedown', 'dblclick'].forEach(n => document.addEventListener(n, e => { if (Study.on && e.target.closest && e.target.closest('#blocks .bx.recall:not(.shown)')) { e.preventDefault(); e.stopPropagation(); } }, true));
 document.addEventListener('keydown', e => {
   if (!Study.on || e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || state.editing || document.querySelector('.modal')) return;
-  const t = e.target; if (t && t.closest && (t.closest('input,textarea,select,[contenteditable="true"],math-field') || (t.closest('button') && !t.closest('#studyBtn,#studybar')))) return;
+  const t = e.target; if (t && t.closest && (t.closest('input,textarea,select,[contenteditable="true"]') || (t.closest('button') && !t.closest('#studyBtn,#studybar')))) return;
   e.preventDefault(); e.stopPropagation(); Study.next();
 }, true);
 
@@ -10579,14 +10062,14 @@ document.addEventListener('input', e => { if (Panel.page && e.target.closest && 
 // unseen. ⌘Z / ⌘⇧Z undo / redo your marks on the PDF, ⌘F searches the PDF.
 window.addEventListener('keydown', e => {
   if (!Panel.page || !Panel.reader || e.defaultPrevented) return; const t = e.target;
-  if (t && t.closest && t.closest('textarea,input,select,[contenteditable],math-field,embedpdf-container,.modal,.menu,.annpop,.rpanel')) return;
+  if (t && t.closest && t.closest('textarea,input,select,[contenteditable],embedpdf-container,.modal,.menu,.annpop,.rpanel')) return;
   const mod = e.metaKey || e.ctrlKey, k = (e.key || '').toLowerCase(); const R = Panel.reader;
   if (mod && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); e.stopPropagation(); try { R.reg.getPlugin('commands').provides().execute(k === 'y' || e.shiftKey ? 'history:redo' : 'history:undo'); } catch (x) {} return; }
   if (mod && k === 'f') { e.preventDefault(); e.stopPropagation(); Panel.openFind(); return; }
   if (e.key === 'Escape' || e.key === 'Tab' || (mod && /^[cp=+\-0]$/.test(k))) return;
   if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter' || (mod && /^[abdeiukvx.,/;]$/.test(k)) || (!mod && e.key.length === 1)) e.stopPropagation(); // (the PDF's own Delete for a selected mark still runs)
 }, true);
-['paste', 'cut'].forEach(ty => window.addEventListener(ty, e => { if (!Panel.page) return; const t = e.target; if (t && t.closest && t.closest('textarea,input,[contenteditable],math-field,embedpdf-container,.modal,.annpop,.rpanel')) return; e.stopPropagation(); }, true));
+['paste', 'cut'].forEach(ty => window.addEventListener(ty, e => { if (!Panel.page) return; const t = e.target; if (t && t.closest && t.closest('textarea,input,[contenteditable],embedpdf-container,.modal,.annpop,.rpanel')) return; e.stopPropagation(); }, true));
 // Quote / ✦ Explain / 💬 Comment next to text you select in the PDF, like the bubble over a selection in the notes
 const PdfBub = {
   el: null,
@@ -10955,6 +10438,7 @@ function texCtx() { return { ref: (id) => { const t = state.blocks.get(id); cons
 function inl(src, ctx) { return C.noteToLatex(src || '', ctx).replace(/\\\\\n/g, ' ').replace(/^\\mbox\{\}$/, ''); }
 const LST = { python: 'Python', r: 'R', c: 'C', cpp: 'C++', java: 'Java', sql: 'SQL', bash: 'bash', matlab: 'Matlab', julia: '', javascript: '', latex: 'TeX' };
 function blockLatex(b, opt) {
+  b = frozen(b);
   opt = opt || {};
   const ctx = Object.assign(texCtx(), { plain: !!opt.plain }); const n = state.nums[b.id] || {}; const L = '\\label{' + LBL(b.id) + '}';
   let out = '';
