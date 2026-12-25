@@ -521,10 +521,10 @@
     await put2('docs/' + d1, { id: d1, title: 'Welcome — try the notebook', course: 'Demo', created: t, updated: t });
     const B = [
       ['h2', 'Typing math the easy way'],
-      ['p', 'Write math in plain words and it turns into symbols — for example sum from i=1 to n of x_i or X ~ N(mu, sigma^2). Real LaTeX works too: $\\int_0^1 f(x)\\,dx$.'],
+      ['p', 'Type $\uE0A1x_i$ or $\uE0A1X ~ N(mu, sigma^2)$ in a sentence and it becomes a formula; your other words stay words. A dollar sign starts a formula of your own, in LaTeX, short forms, or both: $\uE0A1\\int_0^1 f(x)\\,dx = lim_(n->oo) 1/n sum_(i=1)^n f(i/n)$. Click it to see how it is written.'],
       ['box:def', 'A random vector $X$ is *Multivariate Normal* if $t\'X$ is Normal for every constant vector $t$.', 'Multivariate Normal'],
       ['box:thm', 'The distribution of a random vector $X$ is determined by the distributions of all the linear combinations $t\'X$.', 'Cramér–Wold'],
-      ['math', 'Var(t\'X) = t\' Sigma t >= 0'],
+      ['math', '\uE0A1Var(t\'X) = t\' Sigma t >= 0'],
       ['p', 'Select some text and press 💬 to comment, or ✦ Claude to ask about it. Any block can also become a comment: right-click it (or its ⋯) → 💬 Turn into a comment.'],
       ['p', 'Optional extras: AI help (your own Claude, OpenAI or Harvard key) and Google Drive backup, both under ⚙ Settings at the top right. For a walk-through: Export → ✦ Take the tour.'],
       ['h2', 'Handwriting'],
@@ -540,7 +540,7 @@
   const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; if (el.closest('[hidden]')) return false; const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight + 4000; };
   const STEPS = [
     { sel: ['#side .newrow', '#sideBtn'], t: 'Your notes', b: 'Every note lives in this list. <b>+ Lecture</b> starts typed notes, <b>Handwritten</b> gives you pages for a stylus or mouse, and <b>Course</b> groups notes (and readings) by class.', alt: 'Tap ☰ to show your notes list.' },
-    { sel: ['#scroll .blk'], t: 'Just type', b: 'A note is a list of blocks: click and type. Start a line with <code>def:</code>, <code>thm:</code>, <code>pf:</code> or <code>ex:</code> for a boxed definition, theorem, proof or example; <code>#</code> for a heading. Math: type <code>mk</code> and a space, or put it between <code>$ … $</code>.' },
+    { sel: ['#scroll .blk'], t: 'Just type', b: 'A note is a list of blocks: click and type. Start a line with <code>def:</code>, <code>thm:</code>, <code>pf:</code> or <code>ex:</code> for a boxed definition, theorem, proof or example; <code>#</code> for a heading. Math: type <code>$</code>, then LaTeX or short forms such as <code>x_i/n</code>.' },
     { sel: ['#fmt [data-f="insert"]'], t: 'Insert anything', b: '<b>＋ Insert</b> (or type <code>/</code> on an empty line) adds equations, tables, pictures, theorem boxes, code, drawings and more.' },
     { sel: ['#scroll [data-g="handle"]'], t: 'Move and select blocks', b: 'Each block has a <b>⠿</b> handle on its left: drag it to move the block, click to select it (Shift-click for a range), then copy, cut, duplicate or delete. Copied blocks paste back as the same blocks.' },
     { sel: ['#fmt [data-f="comment"]'], t: 'Comments', b: 'Select some text and press <b>💬</b> to comment in the margin. Right-click a block → <b>Turn into a comment</b> to move a side thought out of the way.' },

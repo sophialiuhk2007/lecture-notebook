@@ -726,6 +726,7 @@ body.readfull .rpanel .rchat > .chat{flex:1;min-height:0}
 .katex.fbad{font:.88em/1.4 var(--f-mono);color:var(--muted);white-space:pre-wrap;border-bottom:1px dotted var(--muted)}.katex.fbad .katex-html{white-space:inherit}
 /* the formula a phrase would make, offered at the caret */
 .mathtip{position:fixed;z-index:120;display:flex;align-items:center;gap:8px;max-width:min(520px,92vw);overflow:hidden;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:7px;box-shadow:var(--shadow);padding:3px 8px;font:14px/1.5 var(--f-body);cursor:pointer}.mathtip[hidden]{display:none}.mathtip kbd{font:11px var(--f-ui);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;background:none}
+@media(hover:none){.mathtip{padding:7px 11px}.mathtip kbd{font-size:0}.mathtip kbd::after{content:'Use';font-size:11px}}
 .pop.pal .amath{display:flex;gap:7px;align-items:flex-start;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font:13px/1.35 var(--f-ui);cursor:pointer}.pop.pal .amath small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
 .msrcprev{position:fixed;z-index:120;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:6px 10px;max-width:min(640px,92vw);overflow-x:auto;pointer-events:none;color:var(--ink)}.msrcprev .katex-display{margin:0}
 .hlbub .hlkeep{width:auto!important;padding:0 8px!important;font-size:12px;white-space:nowrap}

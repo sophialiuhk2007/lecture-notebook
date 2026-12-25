@@ -85,6 +85,7 @@ const show = s => s == null ? s : String(s).replace(/\uE0A1/g, '').replace(/\uE0
     async equation() {
       g = await page(); await fresh(g); await T(g, '/eq'); await K(g, 'Enter'); await g.waitForSelector('.blk.editing [data-eq]'); const see = () => g.evaluate(() => { const e = document.querySelector('.blk.editing'); return [(e.querySelector('.eqlive annotation') || {}).textContent || '', e.querySelector('.eqerr').textContent]; });
       await T(g, 'sum_(i=1)^n \\frac{x_i}{n'); let s = await see(); eq('half typed equation', [/\\sum/.test(s[0]), !!s[1]], [true, true]); await T(g, '} = bar(x)'); s = await see(); eq('live', [/\\bar\{x\}/.test(s[0]), s[1]], [true, '']); await K(g, 'Escape'); eq('stored as typed', show(await stored(g)), 'sum_(i=1)^n \\frac{x_i}{n} = bar(x)'); eq('drawn', await g.evaluate(() => /\\sum/.test([...document.querySelectorAll('#blocks .eq annotation')].pop().textContent)), true);
+      await fresh(g); await T(g, '$$ '); await g.waitForSelector('.blk.editing [data-eq]'); await T(g, 'a/b'); await K(g, 'Escape'); eq('$$ and a space', show(await stored(g)), 'a/b');
       eq('no errors', g.errs, []);
     },
     async boxes() { // table cells, comments

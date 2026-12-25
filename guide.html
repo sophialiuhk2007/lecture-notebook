@@ -101,22 +101,25 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 
 <section id="math">
 <h2>Typing math</h2>
-<p>Formulas are typed in <b>Typst</b>, a math syntax that is shorter than LaTeX. Type <code>mk</code> and a space (or Tab) to start a formula, <code>dm</code> for a displayed one, or put it between <code>$ … $</code>. The finished math floats above while you type; press <kbd>Esc</kbd>, <kbd>Enter</kbd> or arrow out to turn it back into math. Click a formula to edit it again.</p>
+<p><code>$</code> starts a formula; a second <code>$</code>, <kbd>Esc</kbd>, <kbd>Enter</kbd> or an arrow key ends it. <code>$$</code> makes a displayed one. The finished math shows above while you type. Click a formula, or arrow into it, to edit it again.</p>
+<p>Inside a formula, write LaTeX, the short forms below, or both together: <code>\frac{a}{b} + sum_(i=1)^n x_i</code>. A formula that isn’t finished says what is missing and keeps what you typed.</p>
 <div class="tbl"><table>
 <tr><th>Type</th><th>You get</th></tr>
 <tr><td><code>sum_(i=1)^n x_i</code></td><td>a sum from i = 1 to n of xᵢ</td></tr>
 <tr><td><code>(a+b)/2</code></td><td>a fraction</td></tr>
-<tr><td><code>bar(X)_n stretch(->)^P mu</code></td><td>X̄ₙ converges in probability to μ</td></tr>
+<tr><td><code>bar(X)_n -&gt;^P mu</code></td><td>X̄ₙ converges in probability to μ</td></tr>
 <tr><td><code>x in RR</code>, <code>sqrt(n)</code></td><td>x ∈ ℝ, √n</td></tr>
-<tr><td><code>cases(1 &amp; x >= 0, 0 &amp; x &lt; 0)</code></td><td>a piecewise function</td></tr>
-<tr><td><code>mat(a, b; c, d)</code></td><td>a 2×2 matrix (<kbd>⌘↵</kbd> adds a row, <kbd>⌘⇧↵</kbd> a column)</td></tr>
+<tr><td><code>cases(1 &amp; x &gt;= 0, 0 &amp; x &lt; 0)</code></td><td>a piecewise function</td></tr>
+<tr><td><code>[[a, b], [c, d]]</code></td><td>a 2×2 matrix</td></tr>
 <tr><td><code>"iid"</code></td><td>words inside a formula</td></tr>
 </table></div>
-<h3>Quick shortcuts inside a formula</h3>
-<p><code>xsr</code> → x², <code>cb</code> → ³, <code>invs</code> → ⁻¹, <code>sq</code> → √( ), <code>x1</code> → x₁. Backspace right after a shortcut undoes it. Letters next to each other are one name, so write <code>a b</code> for a·b (<code>xbar</code> and <code>thetahat</code> still work).</p>
 <h3>Math in ordinary sentences</h3>
-<p>Outside a formula your words stay words, but a few phrases become symbols: <i>expected value of X</i> → E[X], <i>variance of X</i> → Var(X), <i>sum from i=1 to n</i> → Σ, <i>limit as n goes to infinity</i> → lim, <code>X ~ N</code> → ∼, <code>-&gt; &lt;= &gt;= !=</code> → → ≤ ≥ ≠, Greek names → letters. <code>x_i^2</code> makes real sub- and superscripts. Select words and type <code>$</code> to turn them into math.</p>
-<div class="tip">Know LaTeX already? <code>$\int_0^1 f(x)\,dx$</code> works too. The <b>∑</b> button (<kbd>⌘;</kbd>) lists every symbol and stats shortcut.</div>
+<p>Your words stay words. Only notation that can’t be anything else, such as <code>x_i</code>, <code>n &gt;= 30</code> or <code>P(X &gt; 3) = 1/2</code>, becomes a formula when you type the space after it. <kbd>Backspace</kbd> or <kbd>⌘Z</kbd> right after puts back exactly what you typed, and it stays that way.</p>
+<p>Phrases are only offered. After “sum from i=1 to n of x_i”, “expected value of X” or “theta”, the formula appears next to the cursor: <kbd>Tab</kbd> takes it, typing on ignores it. Select words and type <code>$</code> to make them a formula. Amounts such as $5 stay as they are.</p>
+<p>To switch both off, untick “Make formulas as I type” at the bottom of the symbols palette.</p>
+<h3>Quick keys</h3>
+<p><code>mk</code> then <kbd>Tab</kbd> or a space starts a formula, <code>dm</code> a displayed one. Inside: <code>xsr</code> → x², <code>xcb</code> → x³, <code>x1</code> → x₁, <code>Ainvs</code> → A⁻¹; <kbd>Backspace</kbd> right after undoes it. <kbd>Tab</kbd> steps out of ( ), then out of the formula.</p>
+<div class="tip">The <b>∑</b> button (<kbd>⌘;</kbd>) lists every symbol with what to type for it.</div>
 </section>
 
 <section id="blocks">
@@ -132,7 +135,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <tr><td><code>ex:</code> <code>rmk:</code> <code>intu:</code> <code>motiv:</code> <code>warn:</code> <code>exercise:</code></td><td>Example, Remark, Intuition, Motivation, Watch out, Exercise</td></tr>
 <tr><td><code>fix:</code> / <code>ask:</code></td><td>A correction / a question for your teacher</td></tr>
 <tr><td><code>#</code> <code>##</code> <code>###</code></td><td>Headings (they build the Outline tab)</td></tr>
-<tr><td><code>$$</code></td><td>Numbered equation</td></tr>
+<tr><td><code>$$</code> and a space</td><td>Numbered equation</td></tr>
 <tr><td><code>|</code></td><td>Table</td></tr>
 <tr><td><code>draw:</code></td><td>Drawing with pen, shapes, arrows and text boxes</td></tr>
 <tr><td><code>```python</code></td><td>Code</td></tr>
@@ -263,7 +266,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <tr><td><kbd>⌘⇧M</kbd></td><td>Comment</td></tr>
 <tr><td><kbd>⌘⇧K</kbd></td><td>Mark (to-do, ask, important…)</td></tr>
 <tr><td><kbd>⌘⇧E</kbd></td><td>Empty formula</td></tr>
-<tr><td><kbd>⌘;</kbd></td><td>Symbols &amp; stats shortcuts</td></tr>
+<tr><td><kbd>⌘;</kbd></td><td>Symbols, and what to type for them</td></tr>
 <tr><td><kbd>⌘A</kbd></td><td>Select all blocks (twice inside a block)</td></tr>
 <tr><td><kbd>⌥↑</kbd> / <kbd>⌥↓</kbd></td><td>Move selected blocks</td></tr>
 <tr><td><kbd>⌘D</kbd></td><td>Duplicate selected blocks</td></tr>

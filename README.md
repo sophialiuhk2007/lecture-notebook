@@ -8,8 +8,8 @@ The first time you open it, a one-minute tour shows you around (replay it any ti
 
 ## What it does
 
-- **Math without the pain.** Type `mk` and a space, then `sum_(i=1)^n x_i` or `bar(X)_n -> mu`, and see real math as you type. LaTeX (`$...$`) works too.
-- **Tidy structure.** Start a line with `def:`, `thm:`, `pf:`, `ex:` for coloured boxes; `$$` for numbered equations; write “by Theorem 3” and it becomes a live link.
+- **Math without the pain.** Type `$`, then LaTeX or short forms such as `sum_(i=1)^n x_i`, mixed as you like, and see real math as you type. Your ordinary words are never rewritten.
+- **Tidy structure.** Start a line with `def:`, `thm:`, `pf:`, `ex:` for coloured boxes; `$$` and a space for numbered equations; write “by Theorem 3” and it becomes a live link.
 - **Handwriting.** Pages for Apple Pencil, Windows pens or a mouse, plus scratch paper beside your typed notes.
 - **Course readings.** Keep PDFs next to your notes: highlight, draw, box a formula and comment on it.
 - **Comments and marks** in the margin; a Marks tab collects your to-dos and questions for the teacher.
@@ -86,4 +86,4 @@ The relay only forwards chat and model-list requests to Harvard's two OpenAI pro
 
 ## Credits
 
-Built with [KaTeX](https://katex.org) (MIT), [MathLive](https://cortexjs.io/mathlive/) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [EmbedPDF](https://www.embedpdf.com) / [PDFium](https://pdfium.googlesource.com/pdfium/) (MIT / BSD-3-Clause), [highlight.js](https://highlightjs.org) (BSD-3-Clause) and [JSZip](https://stuk.github.io/jszip/) (MIT or GPLv3). KaTeX's math fonts are included under their own open-source license (see the KaTeX repository). Text fonts (IBM Plex, Source Serif) are loaded from Google Fonts under the SIL Open Font License.
+Built with [KaTeX](https://katex.org) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [EmbedPDF](https://www.embedpdf.com) / [PDFium](https://pdfium.googlesource.com/pdfium/) (MIT / BSD-3-Clause), [highlight.js](https://highlightjs.org) (BSD-3-Clause) and [JSZip](https://stuk.github.io/jszip/) (MIT or GPLv3). KaTeX's math fonts are included under their own open-source license (see the KaTeX repository). Text fonts (IBM Plex, Source Serif) are loaded from Google Fonts under the SIL Open Font License.
