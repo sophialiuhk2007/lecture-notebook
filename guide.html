@@ -102,7 +102,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 
 <section id="math">
 <h2>Typing math</h2>
-<p><code>$</code> starts a formula; a second <code>$</code>, <kbd>Esc</kbd>, <kbd>Enter</kbd> or an arrow key ends it. <code>$$</code> makes a displayed one. The finished math shows above while you type. Click a formula, or arrow into it, to edit it again.</p>
+<p><code>$</code> starts a formula; a second <code>$</code>, <kbd>Esc</kbd>, <kbd>Enter</kbd> or an arrow key ends it. <code>$$</code> makes a displayed one. The formula opens in a small card, with the finished math drawn as you type. Click a formula, or arrow into it, to edit it again.</p>
 <p>Inside a formula, write LaTeX, the short forms below, or both together: <code>\frac{a}{b} + sum_(i=1)^n x_i</code>. A formula that isn’t finished says what is missing and keeps what you typed.</p>
 <div class="tbl"><table>
 <tr><th>Type</th><th>You get</th></tr>
@@ -118,6 +118,15 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <p>Your words stay words. Only notation that can’t be anything else, such as <code>x_i</code>, <code>n &gt;= 30</code> or <code>P(X &gt; 3) = 1/2</code>, becomes a formula when you type the space after it. <kbd>Backspace</kbd> or <kbd>⌘Z</kbd> right after puts back exactly what you typed, and it stays that way.</p>
 <p>Phrases are only offered. After “sum from i=1 to n of x_i”, “expected value of X” or “theta”, the formula appears next to the cursor: <kbd>Tab</kbd> takes it, typing on ignores it. Select words and type <code>$</code> to make them a formula. Amounts such as $5 stay as they are.</p>
 <p>To switch both off, untick “Make formulas as I type” at the bottom of the symbols palette.</p>
+<h3>Typing it fast</h3>
+<div class="tbl"><table>
+<tr><th>Type in a formula</th><th>You get</th></tr>
+<tr><td><code>;a</code> <code>;b</code> <code>;q</code> <code>;qhat</code></td><td>α, β, θ, θ̂. In a sentence, <code>;a</code> and a space does the same.</td></tr>
+<tr><td><code>//</code></td><td>a fraction, with the cursor in the top; after <code>x</code>, x is the top</td></tr>
+<tr><td><code>mat23</code> and a space</td><td>an empty 2×3 matrix (<code>pmat22</code> for round brackets)</td></tr>
+<tr><td>part of a name: <code>conv</code>, <code>expec</code>, <code>infin</code></td><td>a list by meaning: converges in distribution, expected value, infinity. <kbd>Tab</kbd> takes the first.</td></tr>
+</table></div>
+<p><kbd>Tab</kbd> goes to the next empty place. Brackets close themselves. The list also offers formulas this note already has. Under <b>Yours</b> in the symbols palette you can give a formula you use a lot a short name of your own.</p>
 <h3>Quick keys</h3>
 <p><code>mk</code> then <kbd>Tab</kbd> or a space starts a formula, <code>dm</code> a displayed one. Inside: <code>xsr</code> → x², <code>xcb</code> → x³, <code>x1</code> → x₁, <code>Ainvs</code> → A⁻¹; <kbd>Backspace</kbd> right after undoes it. <kbd>Tab</kbd> steps out of ( ), then out of the formula.</p>
 <div class="tip">The <b>∑</b> button (<kbd>⌘;</kbd>) lists every symbol with what to type for it.</div>
