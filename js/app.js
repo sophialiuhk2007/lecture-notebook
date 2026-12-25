@@ -1300,7 +1300,7 @@ const { hash, renderSide, SideReads, sideReadingMenu, fmtShort, fmtDate, markSta
   km, claudeHtml, inlineHtml, renderBlock, renderAll, viewHidden, barTitle, hlKeepText, wrapQuote,
   openDoc, newDoc, importTex, duplicateDoc, convertInkDoc, trashDoc, trashDocs, restoreDoc, purgeDoc, liveDocs, moveDocToCourse, courseNames, sectionNames, renameCourse, makeFolder, folderDocs, dropFolders, newTarget,
   jumpTo, openFind, openMenu, toast, stopEdit, insertAfter, selIds, setCmtsHidden, refreshCmtCards, askMark,
-  get SideNote() { return SideNote; },   get Panel() { return Panel; },   convertReading: (r) => convertReading(r)
+  get SideNote() { return SideNote; }, get Panel() { return Panel; }, get Ask() { return Ask; }, convertReading: (r) => convertReading(r)
 });
 
 // ---------------------------------------------------------------- comments (with Claude replies)
@@ -5342,7 +5342,8 @@ const Drive = {
   render() {
     const b = $('driveBtn'); if (!b) return;
     if (!this.mcp || (this.mcp.hidden && this.mcp.hidden())) { b.hidden = true; return; }
-    const st = this.status; b.hidden = st !== 'error' && st !== 'busy'; // quiet while all is well; ⋯ › Google Drive opens the same menu const ago = this.lastAt ? fmtAgo(this.lastAt) : '';
+    const st = this.status; b.hidden = st !== 'error' && st !== 'busy'; // quiet while all is well; ⋯ › Google Drive opens the same menu
+    const ago = this.lastAt ? fmtAgo(this.lastAt) : '';
     b.className = 'ib drive' + (st === 'error' ? ' warn' : st === 'busy' ? ' busy' : this.cfg.auto ? ' on' : '');
     const nf = (this.failed || []).length;
     b.title = this.progress ? 'Drive: ' + this.progress.replace('backing up ', '') : st === 'busy' ? 'Drive: saving…' : st === 'error' ? 'Drive: ' + (nf ? nf + ' not backed up' : 'error') + '. Click for details.' : this.cfg.auto ? 'Drive: backed up' + (ago ? ' ' + ago : '') : 'Drive backup off';
@@ -7200,7 +7201,7 @@ function renderHelp() {
   const T = (rows) => '<table>' + rows.map(r => '<tr><td>' + esc(r[0]) + '</td><td>' + r[1] + '</td></tr>').join('') + '</table>';
   $('help').innerHTML = '<div style="display:flex;align-items:center"><h2>Help</h2><span class="grow"></span>' + (starterNote() ? '<button class="lnk" id="helpStart">Open “Start here”</button>' : '') + '<a class="lnk" href="guide.html" target="_blank" rel="noopener" style="margin:0 14px">User guide</a><button class="ib" id="helpClose" aria-label="Close">✕</button></div>' +
     '<h3>Keys</h3>' + T([[M + 'J', 'ask about the selected words, the block you’re in, or the note'], [M + 'Z / ' + M + SHIFT + 'Z', 'undo / redo (text inside a block, or whole-block changes outside)'], [M + 'F', 'find & replace (' + M + 'G / ' + M + SHIFT + 'G next / previous)'], [M + '/', 'in code: comment / uncomment the line or the selected lines (also on selected code blocks); elsewhere this help'], ['? · ' + M + '/', 'this help'], [M + 'A', 'select all blocks (press twice inside a block)'], ['Shift-click / ' + M + 'click', 'select several blocks'], ['⌫ · ' + M + 'C · ' + M + 'X · ' + M + 'V · ' + M + 'D', 'delete · copy · cut · paste · duplicate selected blocks'], [M + '↵', 'new block below'], [M + 'B / I / U', 'bold / italic / underline'], [M + SHIFT + 'H', 'highlight'], [M + SHIFT + 'K', 'mark (to-do, double-check, ask, try it, important, possible error)'], [M + SHIFT + 'M', 'comment'], [M + ';', 'symbols & stats shortcuts'], [ALT + '↑ / ' + ALT + '↓', 'move block(s)'], [M + '\\', 'show or hide the notes list'], ['Right-click a block', 'block menu']].map(r => [r[0], esc(r[1])])) +
-    '<h3>After the lecture</h3><p><b>Recall</b>, at the top, is a short sheet of the note in your own words. <b>Marks</b> (' + M + SHIFT + 'K) keep to-dos, questions for your teacher and things to double-check; they are listed on the left, next to the outline. To keep what you add later apart from the lecture, turn on <b>⋯ › Show › Write new blocks as asides</b>; the same menu hides asides or shows only the results.</p>' +
+    '<h3>After the lecture</h3><p><b>Recall</b>, at the top, is a short sheet of the note in your own words. <b>After class</b>, on the left next to the outline, gathers what is left to sort out: where you were lost, what you asked, and the blocks you marked (' + M + SHIFT + 'K). Press <b>Got it</b> on one and say it in one line of your own; it goes to Recall. To keep what you add later apart from the lecture, turn on <b>⋯ › Show › Write new blocks as asides</b>; the same menu hides asides or shows only the results.</p>' +
     '<h3>Handwritten notes</h3><p>The arrow next to <b>New note</b> makes a note of paper pages for a pen. A new page appears as you reach the bottom. <b>Convert to typed notes</b> makes a typed copy and leaves the handwriting untouched.</p>' +
     '<h3>Readings</h3><p><b>Reading</b> keeps each course’s PDFs next to your notes. Select text to highlight it, comment on it, quote it into your notes or ask about it.</p>' +
     '<details><summary>Typing math and text, in detail</summary>' +
