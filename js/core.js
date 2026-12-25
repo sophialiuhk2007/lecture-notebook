@@ -1273,28 +1273,32 @@ let REAL_TEX = false; // text written by Claude: $ … $ is LaTeX exactly as wri
 function setRealTex(v) { REAL_TEX = !!v; }
 function mathSrc(x) { return REAL_TEX && !/^[\uE0A0\uE0A1]/.test(x) ? tidyTex(x) : wordsToTex(x); }
 function setAutoMath(v) { AUTO_MATH = !!v; }
+// the formula that starts at the $ at i, or null when that $ is a dollar sign: a…b is what is between the $ … $, end is just after it
+function mathAt(s, i) {
+  const span = (a, b, end, disp) => { while (/\s/.test(s[a])) a++; while (/\s/.test(s[b - 1])) b--; return { at: i, a, b, end, disp }; };
+  if (s[i + 1] === '$') { const k = s.indexOf('$$', i + 2); if (k > i + 2 && s.slice(i + 2, k).trim()) return span(i + 2, k, k + 2, true); } // $$ … $$ (LaTeX-style) is displayed math
+  const next = (k) => { let j = s.indexOf('$', k); while (j > 0 && s[j - 1] === '\\' && s[j - 2] !== '\\') j = s.indexOf('$', j + 1); return j; }, num = /[0-9]/.test(s[i + 1] || ''); // (\$ inside a formula is a dollar sign)
+  let j = next(i + 1); while (j > i && num && /[0-9]/.test(s[j + 1] || '')) j = next(j + 1); if (j < 0) return null;
+  const inner = s.slice(i + 1, j); if (!inner.trim() || (num && /\s$/.test(inner))) return null; // "$5 and $10": dollars, not math
+  return span(i + 1, j, j + 1, /^\s/.test(inner) && /\s$/.test(inner));
+}
+function mathRanges(s) {
+  const out = []; if (!s.includes('$')) return out;
+  for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === '\\' && /[$^~]/.test(s[i + 1] || '')) i++; else if (c === '`') { const j = s.indexOf('`', i + 1); if (j > i) i = j; } else if (c === '$') { const m = mathAt(s, i); if (m) { out.push(m); i = m.end - 1; } } }
+  return out;
+}
 function parseInline(s, opts) {
   const out = []; let i = 0, buf = '';
+  // where a *bold*, _italic_, __underline__ or ==highlight== may end: not inside a formula ("_see $x_i$ now_")
+  let ends = s; for (const m of mathRanges(s)) ends = ends.slice(0, m.at) + '\uFFFF'.repeat(m.end - m.at) + ends.slice(m.end);
   const pushText = () => { if (buf) { const parts = (opts && opts.plain) || !AUTO_MATH || REAL_TEX ? [{ t: 'text', v: buf }] : smartSplit(buf); if (parts.some(x => x.t === 'math')) wordsOf(buf, parts); for (const n of parts) out.push(n); buf = ''; } };
   while (i < s.length) {
     const c = s[i];
     if (c === '\\' && /[$^~]/.test(s[i + 1] || '')) { buf += s[i + 1]; i += 2; continue; } // \$, and \^ \~ where a plain one would start a script
-    if (c === '$' && s[i + 1] === '$') { // $$ … $$ (LaTeX-style) is displayed math
-      const k = s.indexOf('$$', i + 2);
-      if (k > i + 2 && s.slice(i + 2, k).trim()) { pushText(); out.push({ t: 'dmath', v: mathSrc(s.slice(i + 2, k).trim()), src: s.slice(i + 2, k).trim() }); i = k + 2; continue; }
-    }
     if (c === '$') {
-      const nextD = (k) => { let j = s.indexOf('$', k); while (j > 0 && s[j - 1] === '\\' && s[j - 2] !== '\\') j = s.indexOf('$', j + 1); return j; }; // (\$ inside a formula is a dollar sign)
-      let j = nextD(i + 1);
-      while (j > i && /[0-9]/.test(s[j + 1] || '') && /^[0-9]/.test(s.slice(i + 1))) j = nextD(j + 1);
-      if (j > i && /[0-9]/.test(s[i + 1] || '') && /\s$/.test(s.slice(i + 1, j))) { buf += '$'; i++; continue; } // "$5 and $10": dollars, not math
-      if (j > i) {
-        pushText();
-        const inner = s.slice(i + 1, j);
-        const display = /^\s/.test(inner) && /\s$/.test(inner) && inner.trim().length > 0;
-        out.push({ t: display ? 'dmath' : 'math', v: mathSrc(inner.trim()), src: inner.trim() }); // $…$ may hold the words you typed (words mode)
-        i = j + 1; continue;
-      }
+      const m = mathAt(s, i);
+      if (m) { pushText(); out.push({ t: m.disp ? 'dmath' : 'math', v: mathSrc(s.slice(m.a, m.b)), src: s.slice(m.a, m.b) }); i = m.end; continue; } // $…$ may hold the words you typed (words mode)
+      buf += '$'; i++; continue;
     }
     if (c === '%' && s[i + 1] === '%' && s[i + 2] === '{') { // %%{c=red,s=lg}text%% — coloured / resized text (can nest)
       const cl = s.indexOf('}', i + 3); const spec = cl > 0 ? s.slice(i + 3, cl) : '';
@@ -1310,7 +1314,7 @@ function parseInline(s, opts) {
     }
     if ((c === '~' || c === '^') && s[i - 1] !== c && s[i + 1] && !/[ \t\r\n\u00a0~^$]/.test(s[i + 1])) {
       const m = s.slice(i + 1).match(c === '~' ? /^([^ \t\r\n\u00a0~^$]+)~/ : /^([^ \t\r\n\u00a0~^$]+)\^/); // (thin spaces allowed: e^−x²/2^)
-      if (m && s[i + 1 + m[0].length] !== c) { pushText(); out.push({ t: c === '~' ? 'sub' : 'sup', v: parseInline(m[1], Object.assign({}, opts, { plain: true })) }); i += m[0].length + 1; continue; }
+      if (m && m[1] !== '\uE001' && s[i + 1 + m[0].length] !== c) { pushText(); out.push({ t: c === '~' ? 'sub' : 'sup', v: parseInline(m[1], Object.assign({}, opts, { plain: true })) }); i += m[0].length + 1; continue; }
     }
     // Claude's correction markers (handwriting → typed): ⟦fix: what you wrote ⟶ correct version⟧, ⟦added: …⟧, ⟦check: …⟧ —
     // own brackets, so underscores, $math$ and * inside can't break them (the old _[corrected: was …]_ italics did)
@@ -1329,20 +1333,20 @@ function parseInline(s, opts) {
     }
     // **bold** (Claude's markdown; Nov 12 testing: 32 stored replies showed the asterisks)
     if (c === '*' && s[i + 1] === '*' && (i === 0 || !/[A-Za-z0-9*\\]/.test(s[i - 1])) && s[i + 2] && !/[\s*]/.test(s[i + 2])) {
-      const j = s.indexOf('**', i + 2);
+      const j = ends.indexOf('**', i + 2);
       if (j > i + 2 && !/\s/.test(s[j - 1]) && s[j + 2] !== '*') { pushText(); out.push({ t: 'b', v: parseInline(s.slice(i + 2, j), opts) }); i = j + 2; continue; }
     }
     if (c === '*' && (i === 0 || /[\s(]/.test(s[i - 1])) && s[i + 1] && s[i + 1] !== ' ' && s[i + 1] !== '*') {
-      const j = s.indexOf('*', i + 1);
-      if (j > i + 1 && s[j - 1] !== ' ') { pushText(); out.push({ t: 'b', v: parseInline(s.slice(i + 1, j), opts) }); i = j + 1; continue; }
+      const j = ends.indexOf('*', i + 1);
+      if (j > i + 1 && s[j - 1] !== ' ' && s.slice(i + 1, j) !== '\uE001') { pushText(); out.push({ t: 'b', v: parseInline(s.slice(i + 1, j), opts) }); i = j + 1; continue; }
     }
     if (c === '_' && s[i + 1] !== '_' && (i === 0 || /[\s(]/.test(s[i - 1])) && s[i + 1] && s[i + 1] !== ' ') {
-      const m = s.slice(i + 1).match(/^([^_]*?[^\s_])_(?=$|[\s.,;:!?)])/);
-      if (m) { pushText(); out.push({ t: 'i', v: parseInline(m[1], opts) }); i += m[0].length + 1; continue; }
+      const m = ends.slice(i + 1).match(/^([^_]*?[^\s_])_(?=$|[\s.,;:!?)])/);
+      if (m) { pushText(); out.push({ t: 'i', v: parseInline(s.slice(i + 1, i + 1 + m[1].length), opts) }); i += m[0].length + 1; continue; }
     }
-    if (c === '_' && s[i + 1] === '_' && s[i + 2] && s[i + 2] !== ' ') { const j = s.indexOf('__', i + 2); if (j > i + 2) { pushText(); out.push({ t: 'u', v: parseInline(s.slice(i + 2, j), opts) }); i = j + 2; continue; } }
+    if (c === '_' && s[i + 1] === '_' && s[i + 2] && s[i + 2] !== ' ') { const j = ends.indexOf('__', i + 2); if (j > i + 2) { pushText(); out.push({ t: 'u', v: parseInline(s.slice(i + 2, j), opts) }); i = j + 2; continue; } }
     if (c === '=' && s[i + 1] === '=' && s[i + 2] && s[i + 2] !== ' ' && s[i + 2] !== '=') {
-      const j = s.indexOf('==', i + 2);
+      const j = ends.indexOf('==', i + 2);
       if (j > i + 2) { pushText(); let inner = s.slice(i + 2, j), col = 'yellow'; const cm = inner.match(/^\{(\w+)\}/); if (cm) { col = cm[1]; inner = inner.slice(cm[0].length); } out.push({ t: 'hl', c: col, v: parseInline(inner, opts) }); i = j + 2; continue; }
     }
     if (c === '@' && s[i + 1] === '[') { const j = s.indexOf(']', i + 2); if (j > i + 2) { pushText(); out.push({ t: 'ref', id: s.slice(i + 2, j) }); i = j + 1; continue; } }
@@ -1483,6 +1487,6 @@ function pdfRectsFor(ps, s, e) {
   return rects.map(r => [+r[0].toFixed(1), +r[1].toFixed(1), +r[2].toFixed(1), +r[3].toFixed(1), r[4]]);
 }
 
-const API = { scriptTex, isTexLike, setAutoMath, setRealTex, TY, FX, explicitTex, typstToTex, texToTypst, tyErrTex, tidyTex, slashFrac, isPureLatex, collectInline, inlText, parseInline, smartSplit, rewritePhrases, wordsToTex, lettersOf, buildTexStream, locate, texSpanFor, wrapRange, paragraphEnd, generate, parseEmbedded, mathToLatex, parseNote, noteToLatex, noteToHtml, buildPdfStream, pdfRectsFor, PREAMBLE_BLOCK };
+const API = { scriptTex, isTexLike, setAutoMath, setRealTex, TY, FX, explicitTex, mathRanges, typstToTex, texToTypst, tyErrTex, tidyTex, slashFrac, isPureLatex, collectInline, inlText, parseInline, smartSplit, rewritePhrases, wordsToTex, lettersOf, buildTexStream, locate, texSpanFor, wrapRange, paragraphEnd, generate, parseEmbedded, mathToLatex, parseNote, noteToLatex, noteToHtml, buildPdfStream, pdfRectsFor, PREAMBLE_BLOCK };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.AnnCore = API;
 })(typeof window !== 'undefined' ? window : globalThis);

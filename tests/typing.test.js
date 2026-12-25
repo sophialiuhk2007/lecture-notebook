@@ -37,6 +37,7 @@ const show = s => s == null ? s : String(s).replace(/\uE0A1/g, '').replace(/\uE0
     },
     async undoing() {
       g = await page();
+      await fresh(g); await K(g, 'Control+i'); await T(g, 'see x_i now '); await K(g, 'Control+i'); await T(g, 'and y_j '); eq('in italics', await val(g), '_see $x_i$ now_ and $y_j$ '); await K(g, 'Escape'); eq('italics drawn', await g.evaluate(() => { const v = [...document.querySelectorAll('#blocks .view')].pop(); return [v.querySelectorAll('i .katex, em .katex').length, v.querySelectorAll('.katex').length]; }), [1, 2]);
       await fresh(g); await T(g, 'Take x_i '); await K(g, 'Backspace'); eq('Backspace gives the words back', await val(g), 'Take x_i '); await T(g, 'and y_j '); eq('…and they stay', await val(g), 'Take x_i and $y_j$ ');
       await K(g, 'Control+z'); eq('⌘Z too', await val(g), 'Take x_i and y_j '); await T(g, 'or z '); eq('no reconversion', await val(g), 'Take x_i and y_j or z ');
       await K(g, 'Escape'); eq('nor on leaving', show(await stored(g)), 'Take x_i and y_j or z ');
@@ -103,6 +104,14 @@ const show = s => s == null ? s : String(s).replace(/\uE0A1/g, '').replace(/\uE0
         for (const id of ids) { const t0 = await tex(id), v0 = await vis(id), ism = cases[+id.slice(3)].type === 'math'; const bx = await g.locator('#b-' + id + ' .slot').boundingBox(); await g.mouse.click(bx.x + bx.width - 4, bx.y + bx.height / 2); await g.waitForTimeout(60); await K(g, 'Control+End'); await T(g, ism ? ' + 1' : ' zz'); await K(g, 'Escape', 'Escape'); await g.waitForTimeout(40); const t1 = await tex(id), nz = x => x.replace(/[\s{}]/g, ''); eq(mode + ' edit keeps the look of ' + id, [t1.map(nz).map((x, i) => x.startsWith(nz(t0[i] || '').slice(0, ism ? 10 : 99))), (await vis(id)).replace(/ ?zz$/, '')], [t0.map(() => true), v0]); }
         eq(mode + ' no errors', g.errs, []);
       }
+    },
+    async fuzz() { // whatever the text holds, opening it and saving it gives the same text; every caret spot survives a redraw
+      g = await page(); const r = await g.evaluate(() => { const RT = __nb.RT, out = []; let seed = 5; const rnd = k => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % k;
+        const B = ['x', 'word', ' ', ' ', '$', '$x_i$', '$\uE0A1mu/2$', '$ y^2 $', '$\uE0A0sum_(i=1)^n i$', '\\$ ', '$5', '*', '*bold*', '_it_', '__u__', '==h==', '`a$b^c^`', '~i~', '^2^', '^', '~', 'x^2+y^2', '\n', '\n\n', '• one\n', '1. two\n', '  • in\n', ', ', '(', ')', 'é', '=', '\\frac{a}{b}'], d = document.createElement('div'); d.className = 'rt'; d.contentEditable = 'true'; document.body.appendChild(d);
+        const see = () => { const c = d.cloneNode(true); c.querySelectorAll('.katex').forEach(k => k.replaceWith('⟦' + k.querySelector('annotation').textContent + '⟧')); return c.textContent.replace(/[\u200b\uFEFF]/g, ''); };
+        for (let i = 0; i < 3000 && out.length < 6; i++) { let t = ''; for (let k = 1 + rnd(9); k--;) t += B[rnd(B.length)]; if (/\$ [^$]|`[^`]*$|\$.*`|\$\$|\$5.*\$/.test(t)) continue; /* (text no one can read one way only) */ d.innerHTML = RT.html(t); const a = RT.ser(d), v = see(); d.innerHTML = RT.html(a); const b = RT.ser(d); if (a !== b || v !== see()) { out.push([t, a, b, v, see()]); continue; }
+          if (i % 10 === 0) for (let c = 0; c <= a.length; c++) { RT.render(d, a, c); if (RT.ser(d).replace(/\n+/g, '\n').trimEnd() !== a.replace(/\n+/g, '\n').trimEnd()) { out.push(['caret', c, a, RT.ser(d)]); break; } } }
+        d.remove(); return out; }); eq('open and save', r, []); eq('no errors', g.errs, []);
     },
     async out() { // exports read both forms
       g = await page(); await fresh(g); await T(g, 'A x_i and $mu/2$ cost $5 '); await K(g, 'Escape'); const L = await g.evaluate(() => __nb.docLatex({})); eq('LaTeX export', /A \$x_\{?i\}?\$ and \$\\frac\{\\mu\}\{2\}\$ cost \\\$5/.test(L), true); eq('no markers', /[\uE000-\uF8FF]/.test(L), false);

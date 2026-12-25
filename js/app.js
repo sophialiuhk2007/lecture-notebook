@@ -3089,13 +3089,7 @@ function runFind(keep) {
   showFindCur();
 }
 // source ranges of the formulas in a text, in reading order (each one is one rendered formula)
-function mathSpans(src) {
-  src = String(src || ''); const flat = []; const walk = a => { for (const n of a) { if (n.t === 'math' || n.t === 'dmath') flat.push(n); else if (Array.isArray(n.v)) walk(n.v); } };
-  try { for (const bl of C.parseNote(src)) { if (bl.type === 'p') bl.lines.forEach(walk); else if (bl.items) bl.items.forEach(walk); } } catch (e) { return []; }
-  const out = []; let p = 0;
-  for (const n of flat) { const mv = n.src != null ? n.src : n.v; const k = src.indexOf(mv, p); if (k < 0) return out; out.push([k, k + mv.length]); p = k + mv.length; }
-  return out;
-}
+function mathSpans(src) { return C.mathRanges(String(src || '')).map(m => [m.a, m.b]); }
 // matches inside formulas: highlight the whole formula (the text inside rendered math can't be marked letter by letter)
 function markMath(el, b, hits, q) {
   if (!b || !el) return; const view = el.querySelector('.view'); if (!view) return;
@@ -4761,8 +4755,7 @@ function formulaSrc(src, tex) {
 const showMath = (v) => String(v || '').replace(/[\uE0A0\uE0A1]/g, '');
 function markMath(v, old) {
   v = String(v || ''); const was = new Map(); String(old || '').replace(/[\uE0A0\uE0A1][^$]*/g, m => { was.set(m.slice(1).trim(), m.trim()); return m; });
-  return v.replace(/(^|[^\\$])(\$\$?)(?!\$)((?:\\.|[^$\\])+)\2/g, (m, p, d, x, off) => { const core = x.trim(); if (!core || /^[\uE0A0\uE0A1]/.test(core) || (/^\d/.test(x) && (/\s$/.test(x) || /^\d/.test(v.slice(off + m.length))))) return m;
-    return p + d + x.match(/^\s*/)[0] + (was.get(core) || storeFormula(core)) + x.match(/\s*$/)[0] + d; });
+  let out = '', p = 0; for (const m of C.mathRanges(v)) { const x = v.slice(m.a, m.b); out += v.slice(p, m.a) + (/^[\uE0A0\uE0A1]/.test(x) ? x : was.get(x) || storeFormula(x)); p = m.b; } return out + v.slice(p);
 }
 // an equation block's text as you edit it, and back
 function eqSrcOf(text) {
@@ -4929,10 +4922,9 @@ const RT = {
       for (let i = 0; i < n.childNodes.length; i++) {
         const c = n.childNodes[i];
         if (c.nodeType === 3) {
-          const L0 = tryAt(c, 0);
+          const u = RT.units(c), len = u.join('').length, L0 = len ? tryAt(c, c.data.length) - len : tryAt(c, 0); // (counted from the end: the opening mark of *bold* is only there once it has text)
           if (L0 > target) { if (!best || tryAt(best.node, best.offset) < target) best = { node: c, offset: 0 }; return true; } // inside a list row's indentation: start of the row
-          const u = RT.units(c);
-          if (L0 + u.join('').length >= target) {
+          if (L0 + len >= target) {
             let k = 0, acc = L0; while (k < c.data.length && (acc < target || c.data[k] === ZW)) { acc += u[k].length; k++; }
             best = { node: c, offset: k }; if (acc >= target && (k >= c.data.length ? true : c.data[k] !== ZW)) return true;
           }
@@ -4968,9 +4960,8 @@ const RT = {
   },
   // a caret inside a formula's source (or between \ and its character) moves to after it
   outOfMath(src, c) {
-    if (src[c - 1] === '\\' && /[$^~]/.test(src[c] || '')) return c + 1;
-    for (const [a, e] of mathSpans(src)) { const s = src.lastIndexOf('$', a - 1), t = src.indexOf('$', e); if (s < 0 || t < 0 || !/^\$\s*$/.test(src.slice(s, a))) continue; if (c > (src[s - 1] === '$' ? s - 1 : s) && c <= t) return src[s - 1] === '$' && src[t + 1] === '$' ? t + 2 : t + 1; }
-    return c;
+    for (const m of C.mathRanges(src)) if (c > m.at && c < m.end) return m.end;
+    return src[c - 1] === '\\' && /[$^~]/.test(src[c] || '') ? c + 1 : c;
   },
   // re-render keeping the caret: a marker char rides along through the parse
   render(el, src, caret) {
@@ -5043,7 +5034,7 @@ const RT = {
   // the line up to the caret, or null (inside code, a formula, a sub/superscript, or with something selected)
   lineAt(d) {
     const s = getSelection(); if (!s.rangeCount || !s.isCollapsed || !d.contains(s.focusNode)) return null; const n = s.focusNode, h = n.nodeType === 1 ? n : n.parentElement;
-    if (h.closest('code,.matom,.refc,.msrc,sub,sup')) return null; return RT.lineOf(RT.ser(d), RT.selOff(d)[0]);
+    if (h.closest('code,.matom,.refc,.msrc,sub,sup')) return null; const pre = RT.ser(d, { node: n, offset: s.focusOffset }), ls = pre.lastIndexOf('\n') + 1; return { v: RT.ser(d), c: pre.length, ls, line: pre.slice(ls) };
   },
   lineOf(v, c) { const ls = v.lastIndexOf('\n', c - 1) + 1; return { v, c, ls, line: v.slice(ls, c) }; },
   // what you undid stays undone: the words, with what stood before them

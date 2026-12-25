@@ -27,7 +27,8 @@ for (const t of ['the sum of it', 'expected value of the', 'in the', 'a plan', '
 // ---- the parser: explicit formulas, dollars, escapes; nothing is guessed
 const kinds = (s) => C.parseInline(s).map(x => x.t + ':' + (typeof x.v === 'string' ? x.v : JSON.stringify(x.v)));
 eq('words are words', kinds('x_i and theta >= 3'), ['text:x_i and theta >= 3']); eq('money', kinds('$5 and $10'), ['text:$5 and $10']); eq('money then math', kinds('\\$5 and $x$'), ['text:$5 and ', 'math:x']); eq('escaped carets', kinds('x\\^2+y^2'), ['text:x^2+y^2']); eq('display', kinds('$ x $'), ['dmath:x']); eq('old scripts', C.parseInline('x~i~^2^').map(x => x.t), ['text', 'sub', 'sup']);
-eq('marker', kinds('$' + FX + 'mu/2$'), ['math:\\frac{\\mu}{2}']); eq('dollar in a formula', C.parseInline('$a \\text{\\$} b$ c').map(x => x.t), ['math', 'text']); eq('digit after a formula', C.parseInline('$x$2').map(x => x.t), ['math', 'text']);
+for (const [m, t] of [['*', 'b'], ['_', 'i'], ['__', 'u'], ['==', 'hl']]) eq('formula inside ' + m, C.parseInline(m + 'see $x_i^*==__y$ now' + m).map(x => [x.t, Array.isArray(x.v) ? x.v.map(y => y.t) : x.v]), [[t, ['text', 'math', 'text']]]);
+eq('money and italics', C.parseInline('$5 _and_ $6').map(x => x.t), ['text', 'i', 'text']); eq('marker', kinds('$' + FX + 'mu/2$'), ['math:\\frac{\\mu}{2}']); eq('dollar in a formula', C.parseInline('$a \\text{\\$} b$ c').map(x => x.t), ['math', 'text']); eq('digit after a formula', C.parseInline('$x$2').map(x => x.t), ['math', 'text']);
 eq('old Typst marker', kinds('$\uE0A0sum_(i=1)^n x_i$').length, 1); C.setAutoMath(true); eq('old guessing, when asked', C.parseInline('take x_i here').some(x => x.t === 'math'), true); C.setAutoMath(false);
 eq('LaTeX export', C.noteToLatex('A $' + FX + 'x_i/2$ costs \\$5 & x\\^2', {}).replace(/\s+/g, ' ').trim(), 'A $\\frac{x_i}{2}$ costs \\$5 \\& x\\^{}2'); eq('explicit', C.explicitTex('a $' + FX + 'mu$ b'), 'a $\\mu$ b');
 
