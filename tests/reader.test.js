@@ -134,5 +134,17 @@ const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { 
     await g.click('.rdbar [data-rd=highlight]'); await shot(g, 'phone-tool'); await g.click('.rdtool [data-rd=done]'); await g.click('#rclose'); assert(await g.locator('#rpanel').isHidden());
   }, { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
 
+  await test('exports: the PDF has the math fonts, the LaTeX is balanced and has no stray symbols', async g => {
+    await note(g); await g.evaluate(() => { const S = __nb.state; S.blocks.clear(); S.order.length = 0; let p = 0; const add = (type, x) => { const b = Object.assign({ id: 'x' + (++p), type, text: '', pos: p * 1024 }, x); S.blocks.set(b.id, b); S.order.push(b.id); };
+      add('h1', { text: 'Limits & $\\sqrt{n}$ rates_1' }); add('p', { text: '**Bold** 50% of A&B, $X_n \\to_d N(0,\\sigma^2)$ ✓ and \\$5', comments: [{ id: 'c', who: 'me', text: 'Why $\\sigma$?', quote: '50% of A&B' }] }); add('p', { text: 'Only an aside $y$', aside: { t: '2026-01-02' } }); add('math', { text: '\\bar X_n = \\frac{1}{n}\\sum_{i=1}^n X_i' });
+      for (const kind of ['def', 'thm', 'proof', 'prob', 'sol', 'rmk', 'ask', 'read']) add('box', { kind, title: 'T & $x^2$', text: 'Body $\\E[X]=\\mu$, see @[x2].' }); add('code', { lang: 'python', text: 'x = {"a": 1} # 100%' }); add('table', { rows: [['a', 'b & c'], ['$t$', '1']] }); add('divider'); });
+    for (const o of [{}, { plain: true, noAsides: true, comments: false, marks: false }]) { const t = await g.evaluate(o => __nb.docLatex(o), o), pre = t.slice(0, t.indexOf('\\begin{document}')), v = t.slice(pre.length).replace(/\\begin\{lstlisting\}[\s\S]*?\\end\{lstlisting\}/g, ''), st = [];
+      for (const m of v.matchAll(/\\(begin|end)\{([^}]*)\}/g)) { if (m[1] === 'begin') { st.push(m[2]); if (/^nb/.test(m[2])) assert(new RegExp('(newtheorem\\*?|newtcolorbox)\\{' + m[2] + '\\}').test(pre), m[2] + ' is defined'); } else assert.strictEqual(st.pop(), m[2]); } assert.strictEqual(st.length, 0);
+      const x = v.replace(/\\[\\{}$%&#_]/g, ''); assert.strictEqual(x.split('{').length, x.split('}').length); assert.strictEqual(x.split('$').length % 2, 1); assert.match(pre, /DeclareUnicodeCharacter\{2713\}/); assert.strictEqual(/Only an aside/.test(v), !o.noAsides); assert.strictEqual(/50\\% of A\\&B''/.test(v), !o.plain); }
+    const fonts = new Set(); g.on('response', r => { if (r.ok() && /KaTeX_\w+-\w+\.woff2/.test(r.url())) fonts.add(r.url().split('/').pop()); });
+    const [d] = await Promise.all([g.waitForEvent('download', { timeout: 30000 }), (async () => { await g.click('#exportBtn'); await g.click('.menu >> text=/PDF/ >> nth=0'); await g.click('.modal .btn.go'); })()]);
+    assert(fs.readFileSync(await d.path()).subarray(0, 5).equals(Buffer.from('%PDF-'))); assert(fonts.has('KaTeX_Main-Regular.woff2') && fonts.has('KaTeX_Math-Italic.woff2'), 'formulas are drawn with their fonts');
+  });
+
   await br.close(); srv.close(); console.log(failed ? failed + ' failed' : 'all passed'); process.exit(failed ? 1 : 0);
 })();

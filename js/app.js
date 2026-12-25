@@ -6845,9 +6845,9 @@ function strokePdf(s) {
 let PDF_KCSS = null;
 async function pdfKatexCss() {
   if (PDF_KCSS) return PDF_KCSS;
-  let css = ''; for (const st of document.querySelectorAll('style')) if (st.textContent.includes('.katex')) { css = st.textContent; break; }
+  const at = new URL('css/katex.css', document.baseURI), css = await (await fetch(at)).text(); // (the pictures are drawn on their own: they need the math fonts and rules inside them)
   const m = css.match(/@font-face\{[^}]*\}/g) || []; let fontCss = '';
-  await Promise.all(m.map(async ff => { const u = (ff.match(/url\(([^)]+)\)/) || [])[1]; if (!u) return; try { const b = await (await fetch(u.replace(/["']/g, ''))).blob(); const d = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); fontCss += ff.replace(/url\([^)]+\)/, 'url(' + d + ')'); } catch (e) {} }));
+  await Promise.all(m.map(async ff => { const u = (ff.match(/url\(([^)]+)\)/) || [])[1]; if (!u) return; try { const b = await (await fetch(new URL(u.replace(/["']/g, ''), at))).blob(); const d = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); fontCss += ff.replace(/url\([^)]+\)/, 'url(' + d + ')'); } catch (e) {} }));
   const katexRules = css.replace(/@font-face\{[^}]*\}/g, '').match(/[^{}]*\.katex[^{}]*\{[^{}]*\}/g) || [];
   PDF_KCSS = fontCss + katexRules.join('') + '.dl{font-family:"Source Serif 4",Georgia,serif;line-height:1.25;box-sizing:border-box}.dl p{margin:0}.dl ul,.dl ol{margin:0;padding-left:1.1em}.dl-b{display:flex;align-items:center;justify-content:center;text-align:center;padding:2px 4px}';
   return PDF_KCSS;
@@ -8540,7 +8540,7 @@ async function exportNotesPdf(o) {
       const vlines = [[]]; let col = 0;
       for (const sg of nCodeSegs(P.code, b.lang)) { const parts = sg.t.split('\n'); parts.forEach((pt, k) => { if (k) { vlines.push([]); col = 0; } while (pt.length) { const take = Math.min(pt.length, maxc - col); vlines[vlines.length - 1].push({ t: pt.slice(0, take), c: sg.c, i: sg.i, col }); col += take; pt = pt.slice(take); if (col >= maxc && pt.length) { vlines.push([]); col = 0; } } }); }
       while (vlines.length > 1 && !vlines[vlines.length - 1].length) vlines.pop();
-      y += 3; box = { col: '#D0D7DE', x0: mar, w: CWd, bg: true, bgA: 1, frame: false, y0: y, at: cur.ops.length, padB: 4 }; box.bgCol = '#F6F8FA'; y += 5;
+      need(12 + Math.min(3, vlines.length) * fs * 1.38); y += 3; box = { col: '#D0D7DE', x0: mar, w: CWd, bg: true, bgA: 1, frame: false, y0: y, at: cur.ops.length, padB: 4 }; box.bgCol = '#F6F8FA'; y += 5;
       if (b.lang) { op('BT 0 Tr ' + pdfRgb('#6E7781') + ' rg /F1 7.5 Tf 1 0 0 1 ' + PF(W - mar - 6 - nMeasure(b.lang, 'r', 7.5)) + ' ' + Y(y + 6) + ' Tm (' + winAnsiLossy(b.lang) + ') Tj ET'); }
       for (const ln of vlines) { need(fs * 1.38); let t = ''; for (const sg of ln) { if (!sg.t) continue; t += 'BT 0 Tr ' + pdfRgb(sg.c) + ' rg /' + (sg.i ? 'F6' : 'F5') + ' ' + fs + ' Tf 1 0 0 1 ' + PF(mar + 7 + sg.col * cwid) + ' ' + Y(y + fs) + ' Tm (' + winAnsiLossy(sg.t.replace(/\t/g, '    ')) + ') Tj ET\n'; } if (t) op(t); y += fs * 1.38; }
       closeSeg(); box = null; y += 10;
@@ -10800,7 +10800,7 @@ function blockLatex(b, opt) {
   if (b.aside && out) out = '\\begin{nbaside}{Aside' + (b.aside.t ? ', added ' + new Date(b.aside.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '') + '}\n' + out + '\n\\end{nbaside}';
   const mk = Object.keys(b.marks || {}).filter(k => MARKS[k] && !b.marks[k].done && k !== 'redo'); // “Redo” is a private study mark: never exported
   if (mk.length && out && opt.marks !== false) out = '\\marginpar{\\footnotesize\\color{nbask}' + mk.map(k => MARKS[k].label).join(', ') + '}' + out;
-  if (opt.comments !== false) for (const c of (b.comments || [])) if (!c.resolved && c.text) out += '\n\\begin{nbcomment}{' + (c.who === 'claude' ? 'Claude' : 'My note') + '}' + (c.quote ? '\\textit{``' + c.quote.replace(/[\\{}$&%#_^~]/g, '') + "''} --- " : '') + C.noteToLatex(c.text, ctx) + (c.replies || []).map(r => '\\par\\textbf{' + (r.who === 'claude' ? 'Claude' : 'Me') + ':} ' + C.noteToLatex(r.text, ctx)).join('') + '\\end{nbcomment}';
+  if (opt.comments !== false) for (const c of (b.comments || [])) if (!c.resolved && c.text) out += '\n\\begin{nbcomment}{' + (c.who === 'claude' ? 'Claude' : 'My note') + '}' + (c.quote ? '\\textit{``' + c.quote.replace(/[\\{}$&%#_^~]/g, k => ({ '\\': '\\textbackslash{}', '^': '\\^{}', '~': '\\~{}' })[k] || '\\' + k) + "''} --- " : '') + C.noteToLatex(c.text, ctx) + (c.replies || []).map(r => '\\par\\textbf{' + (r.who === 'claude' ? 'Claude' : 'Me') + ':} ' + C.noteToLatex(r.text, ctx)).join('') + '\\end{nbcomment}';
   return out;
 }
 const TEX_PRE = String.raw`\documentclass[11pt]{article}
@@ -10862,6 +10862,12 @@ function texCompat(pre, body, opt) {
   const style = opt.plain ? [] : lines.filter(l => /^\\(definecolor|colorlet|newtcolorbox|soulregister|lstset)/.test(l));
   return '% ---- added by Lecture Notebook\n' + need.concat(prov, style).join('\n') + '\n' + (opt.plain ? texPlainDefs() : '');
 }
+// characters LaTeX's text fonts don't have (✓, emoji, …) stop pdflatex with an error: each one used gets a meaning in the preamble
+const TEX_UNI = { '✓': '\\ensuremath{\\checkmark}', '✔': '\\ensuremath{\\checkmark}', '✗': '\\ensuremath{\\times}', '✘': '\\ensuremath{\\times}', '★': '\\ensuremath{\\bigstar}', '☆': '\\ensuremath{\\star}', '□': '\\ensuremath{\\square}', '☐': '\\ensuremath{\\square}', '■': '\\ensuremath{\\blacksquare}', '•': '\\textbullet{}', '●': '\\textbullet{}', '✦': '\\ensuremath{\\star}', '\u200b': '', '\ufe0f': '' };
+function texUni(body) {
+  const l = [...new Set(body.match(/[^\x00-\x7f\u00a0-\u017f\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]/gu) || [])];
+  return l.length ? '\\ifdefined\\DeclareUnicodeCharacter' + l.map(c => '\\DeclareUnicodeCharacter{' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0') + '}{' + (TEX_UNI[c] != null ? TEX_UNI[c] : '?') + '}').join('') + '\\fi\n' : '';
+}
 function docLatex(opt) {
   opt = opt || {};
   const m = state.docs.get(state.docId) || {};
@@ -10881,8 +10887,8 @@ function docLatex(opt) {
     if (pre) body += pre + '\n\n';
     if (out) body += out + '\n\n';
   }
-  if (T) return T.pre.replace(/\s+$/, '') + '\n' + texCompat(T.pre, body, opt) + '\n\\begin{document}\n\n' + body + (T.post ? T.post + '\n\n' : '') + '\\end{document}\n';
-  let t = TEX_PRE + (opt.plain ? texPlainDefs() : '') + '\\title{' + inl(m.title || 'Notes', texCtx()) + '}\\author{' + inl(m.course || '', texCtx()) + '}\\date{' + new Date(m.updated || Date.now()).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) + '}\n\\begin{document}\n\\maketitle\n\n';
+  if (T) return T.pre.replace(/\s+$/, '') + '\n' + texCompat(T.pre, body, opt) + texUni(body) + '\n\\begin{document}\n\n' + body + (T.post ? T.post + '\n\n' : '') + '\\end{document}\n';
+  let t = TEX_PRE + (opt.plain ? texPlainDefs() : '') + texUni((m.title || '') + (m.course || '') + body) + '\\title{' + inl(m.title || 'Notes', texCtx()) + '}\\author{' + inl(m.course || '', texCtx()) + '}\\date{' + new Date(m.updated || Date.now()).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) + '}\n\\begin{document}\n\\maketitle\n\n';
   return t + body + '\\end{document}\n';
 }
 // → true once the file is saved (or handed to the browser's download); false if it was declined or failed
