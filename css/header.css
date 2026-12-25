@@ -42,9 +42,10 @@ body.inkfull .dtshow{display:none}
 .ol a:not(.bx) .olt{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .ol a.bx{padding:4px 9px 4px 22px;font-size:12.5px}.ol a.bx em{font-size:11.5px;min-width:3.6em}
 .ol a .olt .katex{font-size:1em;line-height:1}
+.ol a.bx .olt:has(.katex){text-overflow:clip;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent)} /* (an ellipsis cuts math into stray pieces) */
 .ol a:focus-visible{outline-offset:-2px}
 
-@media (max-width:640px){.dtshow b{font-size:27px}.dtshow span{font-size:16px}}
+@media (max-width:640px){.sidenote{max-height:46%}.dtshow b{font-size:27px}.dtshow span{font-size:16px}}
 @media (pointer:coarse){.ol a{padding-block:8px}.docitem{padding-block:8px}}
 @media (prefers-reduced-motion:reduce){.bartitle{transition:none}}
 @media print{.dtshow{display:none!important}textarea.dtitle.asleep{position:static;width:100%;height:auto;min-height:1.2em;opacity:1;white-space:normal}}

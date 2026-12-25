@@ -759,7 +759,7 @@ const T_LEAD = /^(my (own )?(scribed )?notes|notes|review|lecture notes)$/i, T_N
   T_DATE = /^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s*)?(?:\d{1,2}[\/.]\d{1,2}(?:[\/.]\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:,?\s*\d{4})?|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s*\d{4})?)$/i;
 function splitTitle(title) {
   let t = String(title || '').trim(), tag = ''; const c = t.match(/\s*\(((?:test )?copy(?: \d+)?)\)$/i); if (c) { tag = c[1]; t = t.slice(0, c.index); }
-  const parts = t.split(/\s+[·—–]\s+/).filter(Boolean); if (parts.length < 2) return null;
+  const parts = t.split(/\s+[·—–]\s+/).filter(Boolean); if (parts.length < 2) return tag && t ? { name: t, topic: '', date: '', lead: '', tag } : null;
   let lead = ''; if (T_LEAD.test(parts[0])) lead = parts.shift();
   if (!T_NAME.test(parts[0]) && t.length < 40) return null; // short enough to read whole
   const name = parts.shift(), at = parts.findIndex(x => T_DATE.test(x)), date = at < 0 ? '' : parts.splice(at, 1)[0];
@@ -1502,7 +1502,7 @@ function renderSide() {
   // several notes selected (Ctrl/⌘-click, Shift-click): highlight them and offer bulk moves
   const SS = state.sideSel; for (const id of [...SS]) { const m = state.docs.get(id); if (!m || m.trashed) SS.delete(id); }
   if (SS.size) h = '<div class="ssbar" role="toolbar" aria-label="Selected notes"><b>' + SS.size + ' selected</b><button class="lnk" data-ss="move">Move</button><button class="lnk" data-ss="trash">Trash</button><button class="lnk muted" data-ss="clear" title="Clear selection (Esc)" aria-label="Clear selection">✕</button></div>' + h;
-  host.innerHTML = h;
+  host.innerHTML = h; sideCur();
   if (SS.size) host.querySelectorAll('.docrow[data-doc]').forEach(r => r.classList.toggle('msel', SS.has(r.dataset.doc)));
   if (refocus) { const x = host.querySelector(refocus); if (x) x.focus({ preventScroll: true }); }
   if (q.length >= 2) Search.schedule($('docSearch').value.trim());
@@ -1572,14 +1572,26 @@ function olHtml(t, math) {
   if (h == null) { try { h = math ? km(t, false) : inlineHtml(t); } catch (e) { h = esc(t); } if (OLC.size > 400) OLC.clear(); OLC.set(k, h); }
   return h;
 }
+// a note just opened: its row is brought into view (the list gets shorter as the outline under it fills)
+let sideFor = null, sideAt = 0;
+function sideCur() {
+  if (sideFor !== state.docId) { sideFor = state.docId; sideAt = Date.now(); } if (Date.now() - sideAt > 2500) return;
+  const host = $('sideBody'), row = host.querySelector('.docrow[aria-current="true"]'); if (!row) return; const a = row.getBoundingClientRect(), h = host.getBoundingClientRect();
+  if (a.top < h.top || a.bottom > h.bottom) host.scrollTop += a.top - h.top - Math.max(0, (h.height - a.height) / 2);
+}
+if (window.ResizeObserver) new ResizeObserver(sideCur).observe($('sideBody'));
 // "you are here": the outline entry for the part of the note at the top of the screen
 const OL_STMT = { def: 'Def', thm: 'Thm', prop: 'Prop', lem: 'Lemma', cor: 'Cor', claim: 'Claim' };
+let olPin = null, olGo = 0; // the entry just chosen: it is "here" (wherever on the screen the jump put it) until you scroll on yourself
+for (const ev of ['wheel', 'touchmove', 'keydown', 'mousedown']) $('scroll').addEventListener(ev, () => { olPin = null; }, { passive: true });
+$('noteBody').addEventListener('focusout', () => setTimeout(olHere, 0));
 function olHere() {
   if (state.side !== 'outline') return; const host = $('noteBody'), sc = $('scroll'); if (!host || !sc) return;
   const as = [...host.querySelectorAll('.ol a[data-jump]')]; if (!as.length) return;
   const top = sc.getBoundingClientRect().top + 90; let cur = null;
   for (const a of as) { const el = $('b-' + a.dataset.jump); if (!el) continue; if (el.getBoundingClientRect().top <= top) cur = a; else break; }
-  cur = cur || as[0]; const ae = document.activeElement, foc = host.contains(ae) ? ae.dataset.osec : null, one = !as.some(a => !a.matches('.bx')); // one: no headings
+  if (olPin) { const el = $('b-' + olPin), a = as.find(x => x.dataset.jump === olPin), q = el && el.getBoundingClientRect(); if (a && q && (Date.now() - olGo < 1200 || (q.bottom > top - 90 && q.top < innerHeight))) cur = a; else olPin = null; }
+  cur = cur || as[0]; const ae = document.activeElement, foc = host.contains(ae) && ae.matches(':focus-visible') ? ae.dataset.osec : null, one = !as.some(a => !a.matches('.bx')); // one: no headings
   as.forEach(a => { const o = a.dataset.osec, s = !a.matches('.bx'); a.hidden = !s && !one && o !== cur.dataset.osec && o !== foc; if (s) a.classList.toggle('open', o === cur.dataset.osec); a.tabIndex = a === cur || a === ae ? 0 : -1; });
   if (!cur.classList.contains('here')) { const r = cur.getBoundingClientRect(), hr = host.getBoundingClientRect(); if (r.top < hr.top || r.bottom > hr.bottom) host.scrollTop += r.top - hr.top - hr.height / 3; } // the list follows the page
   as.forEach(a => { const on = a === cur; a.classList.toggle('here', on); if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); });
@@ -1709,7 +1721,7 @@ $('sideBody').addEventListener('click', e => {
 });
 $('noteBody').addEventListener('click', e => {
   const t = e.target;
-  const j = t.closest('[data-jump]'); if (j) { jumpTo(j.dataset.jump); $('side').classList.remove('open'); return; }
+  const j = t.closest('[data-jump]'); if (j) { olPin = j.dataset.jump; olGo = Date.now(); jumpTo(j.dataset.jump); olHere(); $('side').classList.remove('open'); return; }
   const mf = t.closest('[data-mf]'); if (mf) { state.markFilter = mf.dataset.mf; renderNoteSide(); return; }
   const mi = t.closest('.mi'); if (!mi) return;
   const b = state.blocks.get(mi.dataset.mb); if (!b) return;
