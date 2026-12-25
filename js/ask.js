@@ -9,7 +9,7 @@ window.NBAsk = function (H) {
   const { state, esc, uid, now, toast } = H; const $ = id => document.getElementById(id);
 
   // icons for what is said over and over on answers and comments; the words are in the tooltip and for screen readers
-  const PATHS = { line: 'M3 13h10M4 10l6.5-6.5 2 2L6 12H4z', save: 'M3.5 2.5h9v11h-9zM8 5.5v5M5.5 8h5', saved: 'M3.5 2.5h9v11h-9zM5.8 8.2l1.6 1.6 3-3.4', copy: 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7', retry: 'M12.8 8a4.8 4.8 0 1 1-1.5-3.5M12.9 2.4v2.8h-2.8', done: 'M3.5 8.5l3 3 6-7', send: 'M8 13V3.5M4 7.2 8 3.2l4 4', stop: 'M4.5 4.5h7v7h-7z' };
+  const PATHS = { idea: 'M6 11.5h4M6.5 13.5h3M5.8 9.6a4 4 0 1 1 4.4 0c-.5.4-.7 1-.7 1.9h-3c0-.9-.2-1.5-.7-1.9z', quiz: 'M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2M6.3 6.4a1.8 1.8 0 1 1 2.5 1.7c-.6.3-.8.6-.8 1.2M8 11.4v.1', line: 'M3 13h10M4 10l6.5-6.5 2 2L6 12H4z', save: 'M3.5 2.5h9v11h-9zM8 5.5v5M5.5 8h5', saved: 'M3.5 2.5h9v11h-9zM5.8 8.2l1.6 1.6 3-3.4', copy: 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7', retry: 'M12.8 8a4.8 4.8 0 1 1-1.5-3.5M12.9 2.4v2.8h-2.8', done: 'M3.5 8.5l3 3 6-7', send: 'M8 13V3.5M4 7.2 8 3.2l4 4', stop: 'M4.5 4.5h7v7h-7z' };
   const icon = k => '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + PATHS[k] + '"/></svg>';
   const says = t => ' title="' + esc(t) + '" aria-label="' + esc(t) + '"';
 
@@ -324,7 +324,7 @@ window.NBAsk = function (H) {
     H.closePops(); if (box) closeBox(); H.hideBubbles(); const b = state.blocks.get(t.bid); const about = t.quote || (b.type === 'math' ? H.eqToText(b.text) : [b.title, b.text].filter(Boolean).join(': ').trim()) || (t.blocks ? '' : (state.nums[b.id] || {}).label || 'this block');
     const el = document.createElement('div'); el.className = 'pop askbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Ask');
     const quick = b.type === 'widget' || b.type === 'ink' || b.type === 'image' ? ['explain'] : H.isProofBlock(b) && !t.quote ? ['explain', 'proof'] : ['explain', 'example', 'why'];
-    el.innerHTML = '<div class="cq">' + (t.blocks ? t.blocks.length + ' blocks' : H.inlineHtml(shorten(about))) + '</div><div class="abin"><textarea rows="1" placeholder="What is unclear? Enter alone explains it" aria-label="Your question"></textarea><button class="btn go" data-ab="send">Ask</button></div>' +
+    el.innerHTML = '<div class="cq">' + (t.blocks ? t.blocks.length + ' blocks' : H.inlineHtml(shorten(about))) + '</div><div class="abin"><textarea rows="1" placeholder="What is unclear?" aria-label="Your question"></textarea><button class="btn go" data-ab="send">Ask</button></div>' +
       '<div class="achips">' + quick.map(m => '<button data-ab="' + m + '">' + MODES[m].label + '</button>').join('') + '<button data-ab="lost" title="' + H.keyName('J') + ' again. Marks the place to come back to, without asking">Lost here</button></div>';
     document.body.appendChild(el); box = { el, t }; const ta = el.querySelector('textarea'); ta.value = draft; const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight + 2) + 'px'; };
     const r = t.rect || $('b-' + t.bid).getBoundingClientRect(), h = el.offsetHeight + 24, w = el.offsetWidth; const below = r.bottom + 8;
