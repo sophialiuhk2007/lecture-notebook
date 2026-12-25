@@ -581,6 +581,7 @@ const RT = {
     const disp = atom.classList.contains('disp'), tex0 = atom.dataset.tex || '', src0 = atom.dataset.src, words = formulaSrc(src0, tex0), r0 = atom.getBoundingClientRect();
     const sp = RT.srcEl(words, disp, true); sp.firstChild.innerHTML = km(tex0, disp); sp.dataset.tex = tex0; if (src0 != null) sp.dataset.src = src0; sp.dataset.orig = words; atom.replaceWith(sp);
     let pos = how.at === 'start' ? 0 : words.length; if (how.x != null && r0.width > 0) pos = Math.max(0, Math.min(words.length, Math.round((how.x - r0.left) / r0.width * words.length))); // about where you clicked
+    if (how.part != null) pos = Math.max(0, Math.min(words.length, Math.round(how.part * words.length)));
     el.focus({ preventScroll: true }); RT.srcCaret(sp, pos); RT.srcPrev();
   },
   curSrc() { const s = getSelection(); if (!s.rangeCount) return null; const n = s.focusNode, e = n && (n.nodeType === 1 ? n : n.parentElement); return e && e.closest('.rt .msrc'); },
