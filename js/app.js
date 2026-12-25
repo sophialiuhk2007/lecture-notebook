@@ -10903,8 +10903,8 @@ const Extras = {
   // { k: 'Example 4', t: 'A singular MVN' }: what a button says
   name(b) {
     const n = state.nums[b.id] || {}, K = KINDS[b.kind] || {}, pf = this.proofName(b);
-    if (pf) return { k: pf, t: '' };
-    if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', t: b.title ? plain(b.title) : b.kind === 'warn' || b.kind === 'fix' ? this.words(b.text, 6) : '' };
+    if (pf) return { k: /\n\s*[*_]+Proof\b/.test(b.text) ? 'Proofs' : pf, t: '' };
+    if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', src: b.title, t: b.title ? plain(b.title) : b.kind === 'warn' || b.kind === 'fix' ? this.words(b.text, 6) : '' };
     if (/^h[123]$/.test(b.type)) return { k: plain(b.text), t: '' };
     if (b.type === 'widget') return { k: 'Interactive', t: this.words(b.ask, 6) };
     if (b.type === 'ink' || b.type === 'image') return { k: n.label || 'Figure', t: plain((b.ink || b.img || {}).cap || '') };
@@ -10948,7 +10948,7 @@ const Extras = {
     if (!x || x.i !== 0) { if (bar) bar.remove(); return; }
     if (!bar) { bar = document.createElement('div'); bar.className = 'xfbar'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Details'); el.insertBefore(bar, el.firstChild); }
     const html = x.g.items.map(it => { const n = it.ids.reduce((k, id) => k + ((state.blocks.get(id) || {}).comments || []).filter(c => !c.resolved).length, 0), full = it.k + (it.t ? ' · ' + it.t : '') + (n ? ' (' + n + (n === 1 ? ' comment)' : ' comments)') : '');
-      return '<button class="xfbtn' + (it.warn ? ' warn' : '') + '" data-xf="' + esc(it.id) + '" aria-expanded="' + this.isOpen(it) + '" aria-controls="' + esc(it.ids.map(i => 'b-' + i).join(' ')) + '" aria-label="' + esc(full) + '" title="' + esc(full) + '"><span class="xfk">' + esc(it.k) + '</span>' + (it.t ? '<span class="xft"> · ' + esc(it.t) + '</span>' : '') + (n ? '<i class="xfn"></i>' : '') + '</button>'; }).join('');
+      return '<button class="xfbtn' + (it.warn ? ' warn' : '') + '" data-xf="' + esc(it.id) + '" aria-expanded="' + this.isOpen(it) + '" aria-controls="' + esc(it.ids.map(i => 'b-' + i).join(' ')) + '" aria-label="' + esc(full) + '" title="' + esc(full) + '"><span class="xfk">' + esc(it.k) + '</span>' + (it.t ? '<span class="xft"> · ' + (it.src && it.src.includes('$') ? olHtml(it.src) : esc(it.t)) + '</span>' : '') + (n ? '<i class="xfn"></i>' : '') + '</button>'; }).join('');
     if (bar._h !== html) { bar._h = html; bar.innerHTML = html; }
   },
   click(e) {
