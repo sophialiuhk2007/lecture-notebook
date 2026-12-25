@@ -6,6 +6,7 @@
    Pure functions, no DOM: window.Formula (browser) or module.exports (node). */
 (function (root) {
 'use strict';
+const W = root.MathWords || (typeof require === 'function' ? require('./mathwords.js') : null);
 const G = {};
 for (const g of 'alpha beta gamma delta zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega'.split(' ')) G[g] = '\\' + g;
 G.epsilon = G.eps = '\\varepsilon'; G.phi = '\\varphi'; G.varepsilon = '\\varepsilon'; G.varphi = '\\varphi'; G.vartheta = '\\vartheta';
@@ -62,7 +63,11 @@ const DECL = /^\s*\\(?:bf|rm|it|sf|tt|cal|displaystyle|textstyle|scriptstyle|scr
 
 // ---------------------------------------------------------------- reader
 function braceEnd(s, i) { let d = 0; for (let k = i; k < s.length; k++) { if (s[k] === '\\') { k++; continue; } if (s[k] === '{') d++; else if (s[k] === '}' && --d === 0) return k; } return -1; }
-function toTex(src) {
+function toTex(src) { // a formula said in English ("x squared plus 1") is read as what it says; the note keeps your words
+  if (W && !/^\s*\\begin/.test(String(src || ''))) { const e = W.read(String(src || '').replace(/[\u200b\uFEFF]/g, '').replace(/\u00a0/g, ' ').trim(), { known }); if (e) { const r = shortToTex(e); if (!r.err) return r; } }
+  return shortToTex(src);
+}
+function shortToTex(src) {
   const s = String(src == null ? '' : src).replace(/[\u200b\uFEFF]/g, '').replace(/\u00a0/g, ' ').trim();
   let p = 0, err = '', script = 0; const n = s.length;
   const latex = /\\[A-Za-z]/.test(s), fail = (m) => { if (!err) err = m; };
@@ -422,6 +427,8 @@ function suggest(line) {
   if ((m = t.match(/(^|[\s(["“])(\S+)$/))) { const w = m[2], f = readMath(w); // one word: theta, infinity, xbar, n-1, x_train; an arrow between words
     if (own(G, w) || w === 'infinity' || (f && ACCWP.test(w) && !NOACC.test(w)) || (/^(->|=>|<=>|<->|<=|>=|!=|~~|\+-)$/.test(w) && m0[3] && !m0[2] && !anyM((t.slice(0, m.index).match(/\S+$/) || [''])[0])) || (f && f.maybe && /^[B-HJ-Zb-z]_[A-Za-z]+$/.test(w))
       || (f && !f.ev && f.ops && f.letter && !f.prod && /[a-zα-ω]/.test(w) && w.length <= 12 && !/^k?[mg]\/|^cm\//.test(w) && !/^[aI][-/]|[-/][aI]$/.test(w))) put(w, 1); }
+  // the longest end of the line that reads as math in English: "x squared plus y squared", "expected value of X given Y"
+  if (W) { const e = W.tail(t, { atom: anyM, letter: sure }); if (e && (!best || e.from < best.a) && !shortToTex(S(e.src)).err) best = { a: e.from, src: S(e.src) }; }
   return best && { from: q.map[best.a], to: q.map[t.length], src: best.src };
 }
 const known = (w) => own(WORD, w) || own(CALL, w) || DIST.has(w) || ACRO.has(w); // a name that means something inside a formula
