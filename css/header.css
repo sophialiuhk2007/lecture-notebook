@@ -1,10 +1,10 @@
 /* The note's title, the notes list, the outline and the top bar's copy of the title. */
 
 /* ---------- the page's title: a short name, the topics in a quiet line under it; the whole title comes back while it is edited ---------- */
-.dtshow{cursor:text;margin:0 0 10px;font-family:var(--f-body);overflow-wrap:break-word}
+.dtshow{cursor:text;margin:0 0 3px;font-family:var(--f-body);overflow-wrap:break-word}
 .dtshow[hidden]{display:none}
-.dtshow b{display:block;font-weight:700;font-size:32px;line-height:1.2;color:var(--ink);text-wrap:balance}
-.dtshow span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:6px;font-size:17px;line-height:1.45;color:var(--muted);text-wrap:pretty}
+.dtshow b{display:block;font-weight:700;font-size:26px;line-height:1.2;color:var(--ink);text-wrap:balance}
+.dtshow span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:1px;font-size:15.5px;line-height:1.4;color:var(--muted);text-wrap:pretty}
 .dtshow span[hidden]{display:none}
 .paper{position:relative}
 textarea.dtitle.asleep{position:absolute;width:1px;height:1px;min-height:0;opacity:0;pointer-events:none;overflow:hidden;white-space:nowrap}
@@ -56,7 +56,7 @@ body.inkfull .dtshow{display:none}
   .fhead:is(:hover,:focus-within) .n,.shead:is(:hover,:focus-within) .n{display:inline;visibility:hidden}
   .docrow:is(:hover,:focus-within) .docitem span{visibility:hidden}
 }
-@media (max-width:640px){.sidenote{max-height:46%}.dtshow b{font-size:27px}.dtshow span{font-size:16px}}
+@media (max-width:640px){.sidenote{max-height:46%}.dtshow b{font-size:24px}.dtshow span{font-size:15px}}
 @media (pointer:coarse){.ol a{padding-block:8px}.docitem{padding-block:8px}}
 @media (prefers-reduced-motion:reduce){.bartitle{transition:none}}
 @media print{.dtshow{display:none!important}textarea.dtitle.asleep{position:static;width:100%;height:auto;min-height:1.2em;opacity:1;white-space:normal}}

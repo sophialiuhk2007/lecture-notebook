@@ -49,7 +49,7 @@ T('a symbol with two meanings: the one above in the same part, or none', async g
 });
 T('the same line again keeps the meaning; "for any V" is another V', async g => {
   await g.note(['*Notation.* $V = \\mathrm{Cov}(Y)$ from here on.', ...Array(14).fill('exercise|Pad|Words to fill the page.'), 'thm|One|$V = \\mathrm{Cov}(Y)$ is symmetric. So $V$ is square.', 'thm|Two|For any symmetric matrix $V$ this holds, and $V$ is fine.']); const id = w => g.evaluate(w => [...window.__nb.state.blocks.values()].find(b => (b.text || '').includes(w)).id, w);
-  await point(g, '$V', await id('is square')); assert.match(await card(g), /from here on/); await point(g, '$V', await id('For any')); assert.equal(await card(g), '');
+  await point(g, '$V', await id('is square')); assert.match(await card(g), /from here on/); await g.mouse.move(4, 400); await g.wait(500); /* (the card must not be under the pointer) */ await point(g, '$V', await id('For any')); assert.equal(await card(g), '');
 });
 T('"if A = …" names nothing', async g => {
   await g.note(['def|Diagonalizable|A matrix is diagonalizable if $A = QDQ^{-1}$ holds.', ...long(8), 'Take $A$ here.']); await point(g, '$A'); assert.equal(await card(g), '');

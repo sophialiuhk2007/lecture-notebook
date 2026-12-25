@@ -9,22 +9,22 @@
 .blk.editing:has(.ip-math){position:relative;z-index:30}
 .ed.ip-math{position:relative}
 .ip-math .eq{background:color-mix(in srgb,var(--accent) 6%,transparent)}
-.eqcard{position:absolute;left:-12px;right:-12px;top:calc(100% + 6px);z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:8px 12px}
+.eqcard{position:absolute;left:50%;transform:translateX(-50%);width:max-content;min-width:min(320px,100%);max-width:calc(100% + 24px);top:calc(100% + 3px);z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:3px 10px}
 .eqcard:focus-within{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
-.ip-math .eqcard .ip-text{display:block;width:100%;font:14.5px/1.6 var(--f-mono)!important;text-align:left;color:var(--ink);background:none;padding:0;margin:0;min-height:0}
+.ip-math .eqcard .ip-text{display:block;width:100%;font:13.5px/1.5 var(--f-mono)!important;field-sizing:content;text-align:left;color:var(--ink);background:none;padding:0;margin:0;min-height:0}
 .eqcard .eqerr{min-height:0;margin:0}.eqcard .eqerr:not(:empty){margin-top:4px}
 .rt .msrc.float{font:inherit;background:none;box-shadow:none;padding:0;position:relative;display:inline-block;white-space:normal;max-width:100%}
 .rt .msrc.float.disp{display:block;width:auto;margin:0;text-align:center}
 .msrc.float .mlive{border-radius:3px;background:color-mix(in srgb,var(--accent) 10%,transparent);cursor:text}
 .msrc.float:not(.disp) .mlive{display:inline-block;min-width:.6em;min-height:1em;max-width:100%}
 .msrc.float.disp .mlive{display:block;min-height:2.4em}.msrc.float.disp .mlive .katex-display{margin:.7em 0;padding:2px 0}
-.msrc.float .mcard{position:absolute;z-index:40;top:calc(100% + 6px);left:0;width:max-content;min-width:120px;max-width:min(560px,80vw);background:var(--panel);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:8px;box-shadow:var(--shadow);padding:5px 10px;font:14px/1.5 var(--f-mono);font-style:normal;color:var(--ink);text-align:left;text-indent:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.msrc.float .mcard{position:absolute;z-index:40;top:calc(100% + 3px);left:0;width:max-content;min-width:120px;max-width:min(560px,80vw);background:var(--panel);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:8px;box-shadow:var(--shadow);padding:3px 9px;font:13.5px/1.5 var(--f-mono);font-style:normal;color:var(--ink);text-align:left;text-indent:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .msrc.float.disp .mcard{left:50%;transform:translateX(-50%)}
 .mcard[data-err]::after{content:attr(data-err);display:block;font:12px/1.4 var(--f-ui);color:var(--muted)}
 .blk.editing:has(.msrc.float){position:relative;z-index:30}
 .msrcprev .pverr:empty{display:none}
-.mathmenu{position:fixed;z-index:130;min-width:220px;max-width:min(440px,92vw);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px}.mathmenu[hidden]{display:none}
-.mathmenu button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:inherit;border-radius:7px;padding:5px 9px;text-align:left;cursor:pointer;font:13px var(--f-ui)}
+.mathmenu{position:fixed;z-index:130;min-width:0;max-width:min(440px,92vw);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px}.mathmenu[hidden]{display:none}
+.mathmenu button{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;color:inherit;border-radius:7px;padding:1px 7px;text-align:left;cursor:pointer;font:12.5px var(--f-ui)}
 .mathmenu button:hover,.mathmenu button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .mathmenu .g{flex:none;max-width:260px;overflow:hidden;font-size:15px}.mathmenu .w{flex:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mathmenu kbd{font:11px var(--f-ui);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;background:none}
@@ -34,4 +34,8 @@
 .mykeys{display:grid;gap:6px;margin-top:8px}.mykeys form{display:flex;gap:6px}.mykeys input{min-width:0;font:13px var(--f-mono);padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink)}.mykeys input:first-child{width:72px}.mykeys input:nth-child(2){flex:1}
 .mykeys .row{display:flex;align-items:center;gap:10px;font:13px var(--f-ui)}.mykeys .row b{font:13px var(--f-mono);min-width:60px}.mykeys .row span{flex:1}
 .rt:has(.msrc.float){overflow:visible!important}
-.mathmenu .g{padding:4px 0 2px}
+.mathmenu{padding:3px}.mathmenu .g{padding:3px 0 1px;font-size:14px}
+/* symbols palette: the symbols themselves; what to type for one shows when it is pointed at */
+.pop.pal{width:min(372px,calc(100vw - 24px))}
+.pal .grid{display:flex;flex-wrap:wrap;gap:1px;max-height:236px}.pal .grid button{flex:0 0 auto;min-width:42px;max-width:100%;border-color:transparent;background:none;min-height:34px;justify-content:center;padding:1px 7px}.pal .grid button:hover{background:color-mix(in srgb,var(--accent) 10%,transparent);border-color:transparent}.pal .grid .g{font-size:14px;padding:2px 0;max-width:none}
+.palfoot{display:flex;align-items:center;gap:8px;min-height:22px;margin-top:4px;font:12px var(--f-ui);color:var(--muted)}.palsay{flex:1;min-width:0;font-family:var(--f-mono);white-space:pre;overflow:hidden;text-overflow:ellipsis}.palfoot label{display:flex;gap:5px;align-items:center;cursor:pointer}.palfoot input{margin:0}
