@@ -1703,13 +1703,13 @@ function showBack() {
   clearTimeout(state.backT); state.backT = setTimeout(() => { state.back = []; showBack(); }, 20000);
 }
 let prevEl = null;
-function showPreview(a) {
+function showPreview(a, part) { // part: only this much of the block, already typeset
   hidePreview();
   const id = a.dataset.ref; const t = state.blocks.get(id); if (!t) return;
   const tel = $('b-' + id); const sc = $('scroll').getBoundingClientRect();
   if (tel && !tel.classList.contains('hidden-by-view')) { const r = tel.getBoundingClientRect(); if (r.bottom > sc.top + 20 && r.top < sc.bottom - 20) { drawArrow(a, tel); return; } }
   prevEl = document.createElement('div'); prevEl.className = 'preview';
-  prevEl.innerHTML = '<div class="ptag">' + esc((state.nums[id] || {}).label || '') + ' — click to jump</div><div class="view">' + viewHtml(t) + '</div>';
+  prevEl.innerHTML = '<div class="ptag">' + esc((state.nums[id] || {}).label || 'In your notes') + ' — click to jump</div><div class="view">' + (part || viewHtml(t)) + '</div>';
   document.body.appendChild(prevEl);
   const r = a.getBoundingClientRect();
   let y = r.bottom + 8; if (y + prevEl.offsetHeight > window.innerHeight - 10) y = r.top - prevEl.offsetHeight - 8;
@@ -2087,6 +2087,7 @@ blocksEl.addEventListener('mouseout', e => {
   const a = e.target.closest('a.ref'); if (a && !a.contains(e.relatedTarget)) { if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.preview')) clearTimeout(prevHideT); else hidePreviewSoon(); if (!state.editing) clearArrows(); }
   const blk = e.target.closest('.blk'); if (blk && !blk.contains(e.relatedTarget) && !state.editing) clearArrows();
 });
+window.NBPeek({ root: blocksEl, scroller: $('scroll'), state, plain, showPreview, hidePreview, hidePreviewSoon, clearArrows });
 $('scroll').addEventListener('scroll', () => { hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows(); if (state.ac && state.ac.place) state.ac.place(); else closePops(true); }, { passive: true });
 blocksEl.addEventListener('contextmenu', e => {
   const blk = e.target.closest('.blk'); if (!blk || e.target.closest('textarea,input,canvas.inkedit')) return;
