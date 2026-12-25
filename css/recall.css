@@ -93,6 +93,7 @@ body.rv-drag,body.rv-drag *{cursor:grabbing!important;user-select:none}
 .oldspine{width:min(680px,calc(100vw - 60px))}.oldspine h3{font:600 17px/1.3 var(--f-body);margin:20px 0 4px}
 .oldspine details{margin:6px 0}.oldspine summary{cursor:pointer;color:var(--accent);font-size:13px}.os-a{padding:4px 0 6px;font:15px/1.45 var(--f-body)}.os-q{margin-top:6px;font-size:13.5px}
 @media (hover:none){.rc-more{opacity:.6}.rc-grip{opacity:.4}}
+#recall .rt.empty{font:inherit;padding:0;margin:0} /* (.empty is also the name of a list with nothing in it) */
 #recall .rt:before{font-size:inherit}
 @media (max-width:640px){
   .rv-scope{flex:1 0 100%}.rv-bar .rv-n{flex:1 1 0;min-width:0}.rv-bar:has(.rv-n) .grow{display:none}

@@ -211,6 +211,7 @@ body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset
   .fhead>button,.shead>button,.docrow>button.more{display:block;width:34px;height:34px;opacity:.7}.fhead .n,.shead .n{display:none}
 }
 @media (pointer:coarse){
+  body{touch-action:manipulation}#docSearch{font-size:16px} /* no zooming in by a double tap or by touching the search box */
   .fhead,.shead,.docrow{min-height:42px}.docitem{min-height:42px;align-items:center}
   .menu button,.ac button,.inslist button{min-height:42px;align-items:center}.mrowx button{min-height:40px;min-width:44px}
   .seg button{min-height:34px}.newsplit .btn{min-height:40px}.tabs button{min-height:38px}
