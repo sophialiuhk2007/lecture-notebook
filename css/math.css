@@ -11,7 +11,7 @@
 .ip-math .eq{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .eqcard{position:absolute;left:-12px;right:-12px;top:calc(100% + 6px);z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:8px 12px}
 .eqcard:focus-within{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
-.ip-math .eqcard .ip-text{display:block;width:100%;font:14.5px/1.6 var(--f-mono)!important;text-align:left;color:var(--ink);background:none;padding:0;margin:0}
+.ip-math .eqcard .ip-text{display:block;width:100%;font:14.5px/1.6 var(--f-mono)!important;text-align:left;color:var(--ink);background:none;padding:0;margin:0;min-height:0}
 .eqcard .eqerr{min-height:0;margin:0}.eqcard .eqerr:not(:empty){margin-top:4px}
 .rt .msrc.float{font:inherit;background:none;box-shadow:none;padding:0;position:relative;display:inline-block;white-space:normal;max-width:100%}
 .rt .msrc.float.disp{display:block;width:auto;margin:0;text-align:center}
@@ -28,7 +28,10 @@
 .mathmenu button:hover,.mathmenu button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .mathmenu .g{flex:none;max-width:260px;overflow:hidden;font-size:15px}.mathmenu .w{flex:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mathmenu kbd{font:11px var(--f-ui);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;background:none}
+#blocks .view ::selection,#blocks .rt ::selection{background:color-mix(in srgb,var(--accent) 24%,transparent);color:inherit}
 /* a selected formula: one even colour, not a patchwork of KaTeX's boxes */
-.katex.msel{background:color-mix(in srgb,var(--accent) 24%,transparent);border-radius:2px}.katex.msel *::selection,.katex.msel::selection{background:transparent;color:inherit}
+.katex.msel{background:color-mix(in srgb,var(--accent) 24%,transparent);border-radius:2px}#blocks .view .katex.msel *::selection,#blocks .rt .katex.msel *::selection,#blocks .katex.msel::selection,.katex.msel *::selection{background:transparent;color:inherit}
 .mykeys{display:grid;gap:6px;margin-top:8px}.mykeys form{display:flex;gap:6px}.mykeys input{min-width:0;font:13px var(--f-mono);padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink)}.mykeys input:first-child{width:72px}.mykeys input:nth-child(2){flex:1}
 .mykeys .row{display:flex;align-items:center;gap:10px;font:13px var(--f-ui)}.mykeys .row b{font:13px var(--f-mono);min-width:60px}.mykeys .row span{flex:1}
+.rt:has(.msrc.float){overflow:visible!important}
+.mathmenu .g{padding:4px 0 2px}

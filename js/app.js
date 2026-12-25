@@ -762,6 +762,7 @@ function focusField(id, opts) {
     if (opts.anchored) requestAnimationFrame(() => { if (Math.abs(scr.scrollTop - st0) > 2 && state.editing === id) scr.scrollTop = st0; });
     if (opts.caret != null && f.setSelectionRange && f.classList && f.classList.contains('rt')) { try { f.setSelectionRange(opts.caret, opts.caret); } catch (e) {} } // a given spot in the text (merging blocks)
     else if (f.setSelectionRange && f.value !== undefined && !(opts.cy != null && f.classList && f.classList.contains('rt'))) { const p = opts.at === 'start' ? 0 : f.value.length; try { f.setSelectionRange(p, p); } catch (e) {} }
+    else if (opts.math && f.classList && f.classList.contains('rt') && f.querySelectorAll('.matom').length === opts.math.all) RT.openAtom(f.querySelectorAll('.matom')[opts.math.n], { part: opts.math.part });
     // put the cursor where you clicked (not at the very end of a long block)
     else if (opts.cy != null && f.classList && f.classList.contains('rt')) { try { const hit0 = opts.noAtom ? null : document.elementFromPoint(opts.cx, opts.cy), at0 = hit0 && hit0.closest && hit0.closest('.matom');
       if (at0 && f.contains(at0)) { const r = document.createRange(); r.setStartAfter(at0); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); RT.openAtom(at0, { x: opts.cx, y: opts.cy }); } else { const cr = document.caretRangeFromPoint ? document.caretRangeFromPoint(opts.cx, opts.cy) : (document.caretPositionFromPoint ? (p => { if (!p) return null; const r = document.createRange(); r.setStart(p.offsetNode, p.offset); return r; })(document.caretPositionFromPoint(opts.cx, opts.cy)) : null); if (cr && f.contains(cr.startContainer) && !(cr.startContainer.parentElement && cr.startContainer.parentElement.closest('.matom'))) { cr.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(cr); } else { const at = cr && cr.startContainer.parentElement && cr.startContainer.parentElement.closest('.matom'); const sl = getSelection(); if (at && f.contains(at)) { const r = document.createRange(); r.setStartAfter(at); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); } else if (f.setSelectionRange) { const p = (f.value || '').length; f.setSelectionRange(p, p); } } } } catch (e) {} }
@@ -2000,7 +2001,9 @@ blocksEl.addEventListener('click', e => {
   if (e.shiftKey || e.metaKey || e.ctrlKey) { if (state.editing) stopEdit(); selectClick(id, e); return; }
   if (!getSelection().isCollapsed && (blk.contains(getSelection().anchorNode) || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5)) return; // words were selected (the drag may have started just outside the block)
   if (b.type === 'image' && !(b.img && (b.img.asset || b.img.data))) { state.imgTarget = id; $('fileIn').click(); }
-  startEdit(id, { cx: e.clientX, cy: e.clientY });
+  // the formula you clicked, by its place in the text: the editor may lay the line out a little differently, so where you clicked isn't enough
+  const kx = e.target.closest('.katex'), body = blk.querySelector('.slot .view > .bx > .bb') || blk.querySelector('.slot .view'), ks = kx && body && body.contains(kx) ? [...body.querySelectorAll('.katex')] : [];
+  startEdit(id, { cx: e.clientX, cy: e.clientY, math: ks.length ? { n: ks.indexOf(kx), all: ks.length, part: (e.clientX - kx.getBoundingClientRect().left) / (kx.getBoundingClientRect().width || 1) } : null });
 });
 function selectClick(id, e) {
   if (e.shiftKey && state.selAnchor) { const a = state.order.indexOf(state.selAnchor), z = state.order.indexOf(id); const [i, j] = a < z ? [a, z] : [z, a]; setSel(state.order.slice(i, j + 1), state.selAnchor); }
