@@ -92,6 +92,11 @@ body.rv-drag,body.rv-drag *{cursor:grabbing!important;user-select:none}
 .rv-nil,.rv-none{color:var(--muted);margin:18px 0}
 .oldspine{width:min(680px,calc(100vw - 60px))}.oldspine h3{font:600 17px/1.3 var(--f-body);margin:20px 0 4px}
 .oldspine details{margin:6px 0}.oldspine summary{cursor:pointer;color:var(--accent);font-size:13px}.os-a{padding:4px 0 6px;font:15px/1.45 var(--f-body)}.os-q{margin-top:6px;font-size:13.5px}
+/* while a line is written, what goes with it hangs under it, over the page: nothing below moves */
+#recall .editing{z-index:3;box-sizing:border-box;align-content:start;position:relative}
+#recall [data-f].ed{position:relative}
+#recall [data-f].ed>.rc-act{font:13px var(--f-ui);position:absolute;z-index:2;left:-5px;top:calc(100% + 9px);margin:0;padding:6px 12px;max-width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--panel);box-shadow:var(--shadow)}
+#recall [data-f].ed>.rc-act .lnk{font-family:var(--f-ui)}
 @media (hover:none){.rc-more{opacity:.6}.rc-grip{opacity:.4}}
 #recall .rt:before{font-size:inherit}
 @media (max-width:640px){

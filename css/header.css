@@ -8,6 +8,7 @@
 .dtshow span[hidden]{display:none}
 .paper{position:relative}
 textarea.dtitle.asleep{position:absolute;width:1px;height:1px;min-height:0;opacity:0;pointer-events:none;overflow:hidden;white-space:nowrap}
+textarea.dtitle.over{position:absolute;z-index:8;box-sizing:border-box;margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);font-size:22px;line-height:1.4;letter-spacing:-.005em}
 .dtop{display:block;height:1px;margin-bottom:-1px}
 body.inkfull .dtshow{display:none}
 

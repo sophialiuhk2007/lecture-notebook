@@ -236,11 +236,12 @@ function startEdit(id, f, pt) {
   endEdit(); if (V.test || V.scope !== 'lecture') return; const c = f === 'one' ? null : card(id); if (f !== 'one' && !c) return;
   const root = f === 'one' ? el().querySelector('.rv-one') : el().querySelector('.rc[data-c="' + CSS.escape(id) + '"]');
   let cell = root && root.querySelector('[data-f="' + f + '"]'); if (f === 'f' && root && !cell) { cell = document.createElement('div'); cell.className = 'rc-f'; cell.dataset.f = 'f'; root.querySelector('.rc-line').after(cell); } if (!cell) return;
+  root.style.minHeight = root.offsetHeight + 'px'; // what is under it stays where it is
   const src = f === 'one' ? V.sheet.one : f === 'f' ? N.eqToText(c.f) : c[f]; const faint = f === 'line' && c.sug && !c.line ? c.sug : f === 'one' && !V.sheet.one ? V.sheet.oneSug : '';
   const d = document.createElement('div'); d.className = 'rt'; d.contentEditable = 'true'; d.spellcheck = f !== 'f'; d.dataset.ph = PH[f]; d.setAttribute('role', 'textbox'); d.setAttribute('aria-label', f === 'one' ? 'This lecture in one sentence' : f === 'f' ? 'Formula' : f === 'cue' ? 'Cue' : 'My line');
   d.innerHTML = N.RT.html(src || ''); cell.innerHTML = ''; cell.className = cell.className.replace(/\b(sug|none)\b/g, '') + ' ed'; cell.removeAttribute('tabindex'); cell.append(d); N.RT.attach(d);
   root.classList.add('editing'); root.querySelectorAll('.rc-act').forEach(x => x.remove());
-  if (f === 'line' || f === 'one') { const a = document.createElement('div'); a.className = 'rc-act'; a.innerHTML = (faint ? '<div class="view sug">' + (f === 'one' ? N.inlineHtml(faint) : text(faint)) + '</div>' : '') + (f === 'line' ? '<button class="lnk" data-a="check">Check my line</button>' : '') + '<span class="hint">Enter for the next card</span>'; if (f === 'one') a.querySelector('.hint').remove(); cell.after(a); }
+  if (f === 'line' || f === 'one') { const a = document.createElement('div'); a.className = 'rc-act'; a.innerHTML = (faint ? '<div class="view sug">' + (f === 'one' ? N.inlineHtml(faint) : text(faint)) + '</div>' : '') + (f === 'line' ? '<button class="lnk" data-a="check">Check my line</button>' : '') + '<span class="hint">Enter for the next card</span>'; if (f === 'one') a.querySelector('.hint').remove(); if (a.firstChild) cell.append(a); }
   V.edit = { id, f, d, cell, before: N.clone(V.sheet) };
   d.focus({ preventScroll: true }); N.setField(d); d.addEventListener('input', () => { clearTimeout(V.edit && V.edit.t); if (V.edit) V.edit.t = setTimeout(() => { if (V.edit && V.edit.d === d) { take(); save(V.doc, V.sheet, true); } }, 700); });
   const r = pt && document.caretRangeFromPoint ? document.caretRangeFromPoint(pt.x, pt.y) : null;
@@ -487,7 +488,7 @@ function click(e) {
   const s = t.closest('[data-src]'); if (s) { e.preventDefault(); N.hidePreview(); N.jumpTo(s.dataset.src); return; }
   const ref = t.closest('a.ref'); if (ref) { e.preventDefault(); if (ref.dataset.ref) N.jumpTo(ref.dataset.ref); return; }
   if (V.test) { if (li && li.classList.contains('hid')) reveal(+li.dataset.i); return; }
-  const f = t.closest('[data-f]'); if (!f || t.closest('.rt') || V.scope !== 'lecture') return;
+  const f = t.closest('[data-f]'); if (!f || t.closest('.rt,.rc-act') || V.scope !== 'lecture') return;
   const sel = getSelection(); if (sel && !sel.isCollapsed && f.contains(sel.anchorNode)) return; // selecting words, not editing
   startEdit(id, f.dataset.f, { x: e.clientX, y: e.clientY });
 }

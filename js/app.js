@@ -767,7 +767,12 @@ function splitTitle(title) {
 }
 // the page's own title while it isn't being edited: the name, and the topics in a quiet line under it
 function titleShow() {
-  const t = $('dtitle'), box = $('dtshow'), sp = document.activeElement === t ? null : splitTitle(t.value);
+  const t = $('dtitle'), box = $('dtshow');
+  if (document.activeElement === t) { // the whole title, in a card over the short one, which keeps its room: the page under it stays put
+    if (!box.hidden && !t.classList.contains('over')) { t.classList.remove('asleep'); t.classList.add('over'); box.style.visibility = 'hidden'; t.style.cssText += ';top:' + (box.offsetTop - 11) + 'px;left:' + (box.offsetLeft - 15) + 'px;width:' + (box.offsetWidth + 30) + 'px'; }
+    return; }
+  if (t.classList.contains('over')) { t.classList.remove('over'); t.style.top = t.style.left = t.style.width = box.style.visibility = ''; }
+  const sp = splitTitle(t.value);
   box.hidden = !sp; t.classList.toggle('asleep', !!sp); if (!sp) return;
   const m = state.docs.get(state.docId) || {}, d = new Date(m.created || NaN), n = (sp.date.match(/\d+/g) || []).map(Number); // the date is in the line below already, if it is the same day
   const same = !isNaN(d) && n.includes(d.getDate()), sec = (m.section || '').toLowerCase();
@@ -775,7 +780,9 @@ function titleShow() {
   box.title = t.value; box.querySelector('b').textContent = sp.name; const s = box.querySelector('span'); s.textContent = rest; s.hidden = !rest;
 }
 $('dtitle').addEventListener('focus', titleShow); $('dtitle').addEventListener('blur', titleShow);
-$('dtshow').addEventListener('click', () => { const g = getSelection(); if (g && !g.isCollapsed && $('dtshow').contains(g.anchorNode)) return; const t = $('dtitle'); t.focus(); t.selectionStart = t.selectionEnd = t.value.length; });
+$('dtshow').addEventListener('click', e => { const g = getSelection(); if (g && !g.isCollapsed && $('dtshow').contains(g.anchorNode)) return; const t = $('dtitle'), cr = caretAt(e.clientX, e.clientY); let at = -1;
+  if (cr && cr.startContainer.nodeType === 3) { const x = cr.startContainer.data, o = cr.startOffset, a = x.lastIndexOf(' · ', o - 1) + 1 && x.lastIndexOf(' · ', o - 1) + 3, z = x.indexOf(' · ', a), k = t.value.indexOf(x.slice(a, z < 0 ? undefined : z)); if (k >= 0) at = k + o - a; } // the same place in the whole title
+  t.focus({ preventScroll: true }); t.selectionStart = t.selectionEnd = at < 0 ? t.value.length : at; });
 // the top bar names the note only once the page's own title has scrolled away
 if (window.IntersectionObserver) new IntersectionObserver(es => { const e = es[es.length - 1]; $('barTitle').classList.toggle('away', !e.isIntersecting); }, { root: $('scroll') }).observe($('dtop'));
 // the open note's name in the top bar (the window's title too)
@@ -788,11 +795,11 @@ $('barTitle').onclick = () => $('scroll').scrollTo({ top: 0, behavior: 'smooth' 
 function editorHtml(b) {
   b = frozen(b);
   const ta = (ph, cls) => '<textarea data-field="text" rows="1" spellcheck="' + (b.type === 'code' ? 'false' : 'true') + '" placeholder="' + esc(ph) + '" class="' + (cls || 'ip-text') + '">' + esc(b.text || '') + '</textarea>';
-  const rt = (ph, cls, field) => '<div class="rt ' + (cls || 'ip-text') + '" contenteditable="true" spellcheck="true" data-field="' + (field || 'text') + '" data-ph="' + esc(ph) + '"' + (field === 'title' ? ' data-single="1"' : '') + '>' + RT.html(field === 'title' ? b.title : b.text) + '</div>';
+  const rt = (ph, cls, field) => '<div class="rt ' + (cls || 'ip-text') + '" contenteditable="true" spellcheck="true" data-field="' + (field || 'text') + '" data-ph="' + esc(ph) + '"' + (field === 'title' ? ' data-single="1"' : '') + '>' + RT.html(field === 'title' ? (b.kind === 'proof' ? String(b.title || '').replace(/^\s*(@\[[^\]]+\])\s*$/, 'of $1') : b.title) : b.text) + '</div>';
   const n = state.nums[b.id] || {};
   switch (b.type) {
     case 'h1': case 'h2': case 'h3': return '<div class="ed ip ip-' + b.type + '"><span class="secn">' + esc(n.num || '') + '</span>' + rt('Heading', 'ip-text ip-head') + '</div>';
-    case 'math': return '<div class="ed ip ip-math"><div class="eq eqlivew"><div class="eqb eqlive view">' + (b.text ? km(mathBlockTex(b.text), true) : '') + '</div><div class="eqn">' + esc(n.label || '') + '</div></div><textarea data-field="text" data-eq="1" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="LaTeX or short forms, e.g.  P(N_t = k) = e^(-lambda t) (lambda t)^k / k!" class="ip-text ip-mono">' + esc(eqSrcOf(b.text)) + '</textarea><div class="pverr eqerr" role="status"></div></div>';
+    case 'math': return '<div class="ed ip ip-math"><div class="eq eqlivew"><div class="eqb eqlive view">' + (b.text ? km(mathBlockTex(b.text), true) : '') + '</div><div class="eqn">' + esc(n.label || '') + '</div></div><div class="eqsrc"><textarea data-field="text" data-eq="1" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="LaTeX or short forms, e.g.  P(N_t = k) = e^(-lambda t) (lambda t)^k / k!" class="ip-text ip-mono">' + esc(eqSrcOf(b.text)) + '</textarea><div class="pverr eqerr" role="status"></div></div></div>';
     case 'box': {
       const K = KINDS[b.kind] || KINDS.rmk;
       const lab = b.kind === 'proof' ? 'Proof' : (K.num ? K.label + ' ' + (n.num || '') : K.label);
@@ -806,7 +813,7 @@ function editorHtml(b) {
     case 'table': {
       const rows = rowsOf(b); const nc = Math.max(...rows.map(r => r.length));
       let h = '<div class="ed ip tedit"><div class="tbl"><table>';
-      rows.forEach((r, i) => { h += '<tr>' + Array.from({ length: nc }, (_, j) => '<' + (i === 0 ? 'th' : 'td') + '><input data-cell="' + i + ',' + j + '" value="' + esc(showMath(r[j])) + '" placeholder="' + (i === 0 ? 'Header' : '') + '" aria-label="Row ' + (i + 1) + ' column ' + (j + 1) + '"></' + (i === 0 ? 'th' : 'td') + '>').join('') + '</tr>'; });
+      rows.forEach((r, i) => { h += '<tr>' + Array.from({ length: nc }, (_, j) => '<' + (i === 0 ? 'th' : 'td') + '><div class="rt ip-cell" contenteditable="true" role="textbox" spellcheck="true" data-single="1" data-cell="' + i + ',' + j + '" data-ph="' + (i === 0 ? 'Header' : '') + '" aria-label="Row ' + (i + 1) + ' column ' + (j + 1) + '">' + RT.html(r[j]) + '</div></' + (i === 0 ? 'th' : 'td') + '>').join('') + '</tr>'; });
       return h + '</table></div><div class="tbar"><button class="btn" data-tb="addrow">+ Row</button><button class="btn" data-tb="addcol">+ Column</button><button class="btn" data-tb="delrow" title="Delete the row you’re in">− Row</button><button class="btn" data-tb="delcol" title="Delete the column you’re in">− Column</button></div></div>';
     }
     case 'image': {
@@ -860,8 +867,8 @@ function startEdit(id, opts) {
     // sizes on screen include the page zoom (Aa −/+), CSS sizes don't: convert, or a zoomed page gets a gap below the block you click
     const zk = (el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1) || 1;
     const h0 = sl.getBoundingClientRect().height / zk; const er0 = el.getBoundingClientRect(), so0 = sl.getBoundingClientRect().top - er0.top; sl.innerHTML = ''; renderBlock(b);
-    if (!['ink', 'image', 'widget'].includes(b.type) && h0) { sl.style.minHeight = h0 + 'px';
-      // the rendered view's outer margins (lists, boxes) don't exist in the editor: pad the editor by the same amount so nothing around it moves
+    if (!['ink', 'image', 'widget'].includes(b.type) && h0) {
+      // the editor is laid out by the same rules as the view (.view, .ip); should some block still differ, pad it, so nothing around it moves
       const dt = (so0 - (sl.getBoundingClientRect().top - el.getBoundingClientRect().top)) / zk; if (dt > 0.3) sl.style.paddingTop = dt + 'px';
       const dh = (er0.height - el.getBoundingClientRect().height) / zk; if (dh > 0.3) sl.style.paddingBottom = dh + 'px'; }
     else if (b.type === 'ink' && h0) { const dh = (er0.height - el.getBoundingClientRect().height) / zk; if (dh > 0.3 && dh < 12) sl.style.paddingBottom = dh + 'px'; } }
@@ -876,22 +883,34 @@ function startEdit(id, opts) {
 }
 function focusField(id, opts) {
   const el = $('b-' + id); if (!el) return;
-  const f = el.querySelector(opts.field ? '[data-field="' + opts.field + '"],[data-cell="' + opts.field + '"]' : '.rt[data-field="text"],textarea[data-field="text"]') || el.querySelector('.rt, textarea, input[data-field], input[data-cell]');
+  const under = opts.cy != null && !opts.field && !opts.noAtom && document.elementFromPoint(opts.cx, opts.cy), hit = under && under.closest('.rt,textarea[data-field]'); // the part you clicked: the name, a cell, a caption or the text
+  const f = hit && el.contains(hit) ? hit : el.querySelector(opts.field ? '[data-field="' + opts.field + '"],[data-cell="' + opts.field + '"]' : '.rt[data-field="text"],textarea[data-field="text"]') || el.querySelector('.rt, textarea, input[data-field]');
   const scr = $('scroll'), st0 = scr.scrollTop;
   if (f) {
     f.focus({ preventScroll: true });
+    if (f.classList.contains('ip-code') && opts.cy != null) { // the field lies over the same words, drawn: the caret goes where they were clicked
+      const pre = f.parentElement.querySelector('.codehl'); f.style.pointerEvents = 'none'; pre.style.pointerEvents = 'auto'; const cr = caretAt(opts.cx, opts.cy); f.style.pointerEvents = pre.style.pointerEvents = '';
+      if (cr && pre.contains(cr.startContainer)) { const r = document.createRange(); r.setStart(pre, 0); r.setEnd(cr.startContainer, cr.startOffset); opts = Object.assign({}, opts, { caret: Math.min(f.value.length, r.toString().length) }); }
+    }
     if (opts.anchored && scr.scrollTop !== st0) scr.scrollTop = st0; // some editors (the equation field) scroll themselves into view on focus
-    if (opts.anchored) requestAnimationFrame(() => { if (Math.abs(scr.scrollTop - st0) > 2 && state.editing === id) scr.scrollTop = st0; });
-    if (opts.caret != null && f.setSelectionRange && f.classList && f.classList.contains('rt')) { try { f.setSelectionRange(opts.caret, opts.caret); } catch (e) {} } // a given spot in the text (merging blocks)
+    if (opts.caret != null && f.setSelectionRange) { try { f.setSelectionRange(opts.caret, opts.caret); } catch (e) {} } // a given spot in the text (merging blocks)
     else if (f.setSelectionRange && f.value !== undefined && !(opts.cy != null && f.classList && f.classList.contains('rt'))) { const p = opts.at === 'start' ? 0 : f.value.length; try { f.setSelectionRange(p, p); } catch (e) {} }
     // put the cursor where you clicked (not at the very end of a long block)
     else if (opts.cy != null && f.classList && f.classList.contains('rt')) { try { const hit0 = opts.noAtom ? null : document.elementFromPoint(opts.cx, opts.cy), at0 = hit0 && hit0.closest && hit0.closest('.matom');
       if (at0 && f.contains(at0)) { const r = document.createRange(); r.setStartAfter(at0); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); RT.openAtom(at0, { x: opts.cx, y: opts.cy }); } else { const cr = document.caretRangeFromPoint ? document.caretRangeFromPoint(opts.cx, opts.cy) : (document.caretPositionFromPoint ? (p => { if (!p) return null; const r = document.createRange(); r.setStart(p.offsetNode, p.offset); return r; })(document.caretPositionFromPoint(opts.cx, opts.cy)) : null); if (cr && f.contains(cr.startContainer) && !(cr.startContainer.parentElement && cr.startContainer.parentElement.closest('.matom'))) { cr.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(cr); } else { const at = cr && cr.startContainer.parentElement && cr.startContainer.parentElement.closest('.matom'); const sl = getSelection(); if (at && f.contains(at)) { const r = document.createRange(); r.setStartAfter(at); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); } else if (f.setSelectionRange) { const p = (f.value || '').length; f.setSelectionRange(p, p); } } } } catch (e) {} }
     state.field = f;
   }
-  if (opts.anchored) return;
-  const r = el.getBoundingClientRect(), s = $('scroll').getBoundingClientRect();
-  if (r.bottom < s.top + 40 || r.top > s.bottom - 120) $('scroll').scrollBy({ top: r.top - s.top - 140 });
+  if (!(opts.anchored && under && under.tagName === 'IMG')) showCaret(f || el); // (a click on a tall picture doesn't go down to its caption)
+  if (opts.anchored) { const st1 = scr.scrollTop; requestAnimationFrame(() => { if (Math.abs(scr.scrollTop - st1) > 2 && state.editing === id) scr.scrollTop = st1; }); }
+}
+// the page scrolls for the caret only when the caret is off screen, and then just far enough; from further off, it comes in near the top
+function showCaret(f) {
+  if (!f || !f.isConnected) return; const sc = $('scroll'), s = sc.getBoundingClientRect(), vv = window.visualViewport, fb = $('findbar');
+  const top = s.top + (fb && !fb.hidden ? fb.offsetHeight : 0) + 16, bot = Math.min(s.bottom, vv ? vv.offsetTop + vv.height : s.bottom) - 24; let q = RT.is(f) && caretRect();
+  if (!q) { q = f.getBoundingClientRect(); const card = f.closest('.eqsrc'); if (card) q = card.getBoundingClientRect();
+    else if (f.classList.contains('ip-code')) { const c = getComputedStyle(f), lh = parseFloat(c.lineHeight) || 23, y = q.top + parseFloat(c.paddingTop) + lh * (f.value.slice(0, f.selectionEnd).split('\n').length - 1); q = { top: y, bottom: y + lh }; } }
+  const d = q.bottom > bot ? Math.min(q.bottom - bot, q.top - top) : q.top < top ? q.top - top : 0; if (Math.abs(d) < 1) return;
+  sc.scrollTop += Math.abs(d) > s.height / 2 ? q.top - s.top - 140 : d;
 }
 function stopEdit(keepSel) {
   const id = state.editing; if (!id) return;
@@ -2532,7 +2551,7 @@ blocksEl.addEventListener('input', e => {
   const cell = e.target.closest('[data-cell]');
   if (cell) {
     const b = state.blocks.get(cell.closest('.blk').dataset.id); freezeMath(b); const [i, j] = cell.dataset.cell.split(',').map(Number);
-    b.rows = rowsOf(b).map(r => r.slice()); while (b.rows[i].length <= j) b.rows[i].push(''); b.rows[i][j] = markMath(cell.value, b.rows[i][j]); delete b.text;
+    b.rows = rowsOf(b).map(r => r.slice()); while (b.rows[i].length <= j) b.rows[i].push(''); b.rows[i][j] = cell.value; delete b.text;
     refreshPreview(b); Store.saveBlock(state.docId, b, 700); return;
   }
   const f = e.target.closest('[data-field]'); if (!f) return;
@@ -2640,7 +2659,7 @@ blocksEl.addEventListener('keydown', e => {
     if (e.key === 'Delete' && atEnd && !e.shiftKey) { if (mergeBlocks(id, 1)) e.preventDefault(); return; }
   }
   if (e.key === 'ArrowUp' && atStart && !e.shiftKey && !cell) { const nid = Extras.step(id, -1); if (nid) { e.preventDefault(); startEdit(nid); } }
-  if (e.key === 'ArrowDown' && atEnd && !e.shiftKey && isTA(f)) { const nid = Extras.step(id, 1); if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } }
+  if (e.key === 'ArrowDown' && atEnd && !e.shiftKey && isTA(f) && !cell) { const nid = Extras.step(id, 1); if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } }
   if (f.dataset.field === 'title' && e.key === 'Enter') { e.preventDefault(); focusField(id, { field: 'text' }); return; }
   // Enter in a heading ends it (Notion): the words after the caret go on in a new Text block; Shift+Enter still breaks the line
   if (/^h[123]$/.test(b.type) && f.dataset.field === 'text' && isTA(f) && e.key === 'Enter' && !e.shiftKey && !mod && !e.altKey && !e.isComposing) {
@@ -2681,6 +2700,7 @@ function gotoBlock(nid, dir, x) {
   if (v && ['p', 'h1', 'h2', 'h3', 'box'].includes(b.type)) { const r = document.createRange(); r.selectNodeContents(v.querySelector('.bb') || v); const rs = [...r.getClientRects()].filter(q => q.height);
     if (rs.length) { const q = dir < 0 ? rs.reduce((a, c) => c.bottom > a.bottom ? c : a) : rs.reduce((a, c) => c.top < a.top ? c : a); y = q.top + Math.min(q.height / 2, 10); } }
   if (y == null) { startEdit(nid, dir < 0 ? {} : { at: 'start' }); return; }
+  { const sc = $('scroll'), s = sc.getBoundingClientRect(), d = y > s.bottom - 40 ? y - s.bottom + 40 : y < s.top + 32 ? y - s.top - 32 : 0; if (d) { const t = sc.scrollTop; sc.scrollTop += d; y -= sc.scrollTop - t; } } // that line on screen first: the caret can only be put where it shows
   startEdit(nid, { cx: x, cy: y, noAtom: true });
 }
 // Backspace at the start of a block joins it to the one above; Delete at the end pulls the next one up (as in Notion)
@@ -4931,7 +4951,7 @@ const RT = {
       ls.forEach((l, i) => { const ind = l.match(/^[ \u00a0]*/)[0]; let rest = l.slice(ind.length); if (/^- /.test(rest)) rest = '• ' + rest.slice(2);
         const mm = rest.match(/^([•◦▪+☐☑]|\d+[.)])\s/);
         // text right before / after a list gets the same breathing room as in the rendered note (paragraph / list margins)
-        if (mm) { const lv = lvs[i]; const task = /[☐☑]/.test(mm[1]); h += '<div class="rtl' + (task ? ' rtask' : '') + (i > 0 && (!isL[i - 1] || brk[i]) && !/^\s*(\$\$[^$]+\$\$|\$\s[^$]*\s\$)\s*$/.test(ls[i - 1]) ? ' gt' : '') + (i < ls.length - 1 && (!isL[i + 1] || brk[i + 1]) ? ' gb' : '') + '" data-ind="' + ind.length + '" style="--lv:' + lv + ';--mw:' + RT.mw(mm[0]) + 'em">' + (RT.inl(C.parseInline(rest)) || '<br>') + '</div>'; prevDiv = true; }
+        if (mm) { const lv = lvs[i]; const task = /[☐☑]/.test(mm[1]); h += '<div class="rtl' + (task ? ' rtask' : '') + (i > 0 && (!isL[i - 1] || brk[i]) && !/^\s*(\$\$[^$]+\$\$|\$\s[^$]*\s\$)\s*$/.test(ls[i - 1]) ? ' gt' : '') + (i < ls.length - 1 && (!isL[i + 1] || brk[i + 1]) ? ' gb' : '') + '" data-ind="' + ind.length + '" style="--lv:' + lv + ';--mw:' + RT.mw(mm[0]) + 'em">' + (RT.inl(C.parseInline(rest)).replace(mm[0], '<span class="rtm">$&</span>') || '<br>') + '</div>'; prevDiv = true; }
         else { if (i > 0 && !prevDiv) h += '<br>'; h += '\u00a0'.repeat(ind.length) + RT.inl(C.parseInline(rest)); prevDiv = false; }
       });
       if (/\n$/.test(par)) h += '<br>'; if (!h) h = '<br>';
@@ -4945,7 +4965,7 @@ const RT = {
     box.innerHTML = '<span style="display:inline-block;width:10em;height:1px"></span><span></span>'; box.lastChild.textContent = mk; host.appendChild(box);
     const em = box.firstChild.getBoundingClientRect().width / 10; const w = em ? box.lastChild.getBoundingClientRect().width / em : 0.6; box.remove();
     if (!RT._mwHook && document.fonts) { RT._mwHook = true; const reset = () => { RT._mw = {}; }; document.fonts.ready.then(reset); try { document.fonts.addEventListener('loadingdone', reset); } catch (e) {} }
-    return em ? (c[mk] = Math.round(w * 1000) / 1000) : w; // (the notes are hidden: a guess, not remembered)
+    return em ? (c[mk] = Math.round(w * 1e5) / 1e5) : w; // (the notes are hidden: a guess, not remembered)
   },
   // the selection as note source (*bold*, __underline__, $math$ …), keeping formatting that starts before the selection
   // formulas only partly in the selection: mark them with the LaTeX of the selected part (ser / selPlain use it)
@@ -5100,9 +5120,10 @@ const RT = {
     if (!placed) RT.setSel(el, Math.min(caret, RT.ser(el).length));
     RT.upd(el);
   },
-  upd(el) { el.classList.toggle('empty', !el.textContent.replace(/\uFEFF/g, '').trim() && !el.querySelector('.matom,.refc'));
+  upd(el) { if (el.dataset.field === 'title') el.classList.toggle('ofref', /^\s*of\s*$/.test([...el.querySelectorAll('.rtp')].map(p => [...p.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join('')).join('').replace(/[\u200b\uFEFF]/g, '')) && !!el.querySelector('.refc')); // ("Proof of Theorem 3", not "Proof (of Theorem 3)")
+    el.classList.toggle('empty', !el.textContent.replace(/\uFEFF/g, '').trim() && !el.querySelector('.matom,.refc'));
     // a display formula that ends its paragraph (only the caret spot after it) shouldn't add an empty line the rendered note doesn't have
-    el.querySelectorAll('.matom.disp').forEach(a => { let n = a.nextSibling; while (n && n.nodeType === 3 && !n.data.replace(/[\u200b\uFEFF]/g, '')) n = n.nextSibling; a.classList.toggle('dend', !n || (n.nodeType === 1 && n.tagName === 'DIV')); a.classList.toggle('dnl', !!n && n.nodeName === 'BR' && !!n.nextSibling); a.classList.toggle('dpar', !n && !!a.parentElement && a.parentElement.classList.contains('rtp') && !!a.parentElement.nextElementSibling); }); },
+    el.querySelectorAll('.matom.disp,.msrc.disp').forEach(a => { let n = a.nextSibling; while (n && n.nodeType === 3 && !n.data.replace(/[\u200b\uFEFF]/g, '')) n = n.nextSibling; a.classList.toggle('dend', !n || (n.nodeType === 1 && n.tagName === 'DIV')); const nl = !!n && n.nodeName === 'BR' && !!n.nextSibling; a.classList.toggle('dnl', nl); a.classList.toggle('dnd', nl && n.nextSibling.nodeType === 1 && n.nextSibling.matches('.disp')); a.classList.toggle('dpar', !n && !!a.parentElement && a.parentElement.classList.contains('rtp') && !!a.parentElement.nextElementSibling); }); },
   insert(el, text) {
     const [a, b] = RT.selOff(el); const v = RT.ser(el); let t = text; if (el.dataset.single) t = t.replace(/\n+/g, ' ');
     RT.push(el); RT.render(el, v.slice(0, a) + t + v.slice(b), a + t.length); RT.fire(el, 'insertReplacementText');
@@ -5173,7 +5194,7 @@ const RT = {
   },
   // replace the source range a…b (plain words, maybe with formulas in them) by one formula; Backspace or ⌘Z right after puts it back
   place(d, a, b, src, disp) {
-    const v0 = RT.ser(d), c0 = RT.selOff(d)[0], p = RT.pos(d, a), q = RT.pos(d, b), host = x => x.nodeType === 1 ? x : x.parentElement; if (host(p.node) !== host(q.node)) return false;
+    const v0 = RT.ser(d), c0 = RT.selOff(d)[0], p = RT.pos(d, a), q = RT.pos(d, b), host = x => x.nodeType === 1 ? x : x.parentElement; { const m = host(p.node).closest('.rtm'); if (m && !m.contains(q.node)) { p.node = m.parentNode; p.offset = [...m.parentNode.childNodes].indexOf(m) + 1; } } // (after a list line's marker) if (host(p.node) !== host(q.node)) return false;
     RT.push(d); const live = document.activeElement === d; const r = document.createRange(); r.setStart(p.node, p.offset); r.setEnd(q.node, q.offset); const frag = r.extractContents();
     const st = storeFormula(src), tmp = document.createElement('span'); tmp.innerHTML = RT.atomHtml(C.wordsToTex(st), !!disp, st); const atom = tmp.firstChild, z = tmp.lastChild; r.insertNode(z); r.insertNode(atom); RT.dropEmpty(atom, z);
     const v1 = RT.ser(d), c1 = Math.max(0, c0 >= b ? c0 + v1.length - v0.length : a + v1.length - v0.length + (b - a)); if (live) RT.setSel(d, c1); RT.fire(d); RT.push(d);
@@ -5225,8 +5246,10 @@ const RT = {
   },
   openAtom(atom, how) {
     const el = atom.closest('.rt'); if (!el) return; how = how || {}; RT.push(el); RT.tip(null);
-    const disp = atom.classList.contains('disp'), tex0 = atom.dataset.tex || '', src0 = atom.dataset.src, words = formulaSrc(src0, tex0), r0 = atom.getBoundingClientRect();
+    const disp = atom.classList.contains('disp'), tex0 = atom.dataset.tex || '', src0 = atom.dataset.src, words = formulaSrc(src0, tex0), r0 = atom.getBoundingClientRect(), H0 = el.getBoundingClientRect().height;
     const sp = RT.srcEl(words, disp); sp.dataset.tex = tex0; if (src0 != null) sp.dataset.src = src0; sp.dataset.orig = words; atom.replaceWith(sp);
+    if (disp) { RT.upd(el); const g = (H0 - el.getBoundingClientRect().height) / (el.getBoundingClientRect().width / el.offsetWidth || 1); // its source stands in the room the formula had
+      if (g > 0) sp.style.paddingBlock = g / 2 + 'px'; else if (g < 0) { const c = getComputedStyle(sp), m = parseFloat(c.marginTop) || 0, cut = Math.min(m, -g / 2), mb = parseFloat(c.marginBottom) || 0; sp.style.marginTop = m - cut + 'px'; sp.style.marginBottom = mb - cut + 'px'; } }
     let pos = how.at === 'start' ? 0 : words.length; if (how.x != null && r0.width > 0) pos = Math.max(0, Math.min(words.length, Math.round((how.x - r0.left) / r0.width * words.length))); // about where you clicked
     el.focus({ preventScroll: true }); RT.srcCaret(sp, pos); RT.srcPrev();
   },
