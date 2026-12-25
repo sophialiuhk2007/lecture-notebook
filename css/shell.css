@@ -101,7 +101,7 @@ body.recallmode .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz
 .bx .bh{font:500 13px/1.4 var(--f-ui);padding:0 var(--bxh);display:flex;gap:3px 10px;align-items:baseline;flex-wrap:wrap;color:var(--k)}
 .bx .bh .bt{font:600 16.5px/1.4 var(--f-body);color:var(--ink)}
 .bx .bb{padding:3px var(--bxh) 2px;font-size:16.5px;line-height:1.65}
-:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum){--k:var(--k-def);--s:var(--k-def-soft);--bxh:20px;border-radius:12px;margin:12px 0}
+:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum){--k:var(--k-def);--s:var(--k-def-soft);--bxh:20px;border-radius:12px;margin:8px 0}
 :is(.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim){--k:var(--k-thm);--s:var(--k-thm-soft)}
 :is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bh{padding-top:17px}
 :is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bh .bt{font-size:18px}
