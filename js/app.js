@@ -3811,6 +3811,7 @@ const BOXY = new Set(Object.keys(SHP).concat(['text', 'tbl']));
 const LINEY = new Set(['line', 'arrow']);
 const LINE_TOOLS = { line: ['Line', 'line'], arrow: ['Arrow', 'arrow'], dbl: ['Double arrow', 'arrow'], curve: ['Curved arrow', 'arrow'], elbow: ['Elbow connector', 'arrow'] };
 const SHAPE_TOOLS = new Set(Object.keys(SHP).concat(Object.keys(LINE_TOOLS), ['tbl']));
+const isPutTool = t => t === 'tbl' || !!LINE_TOOLS[t] || (!!SHP[t] && t !== 'text'), putIcon = t => t === 'tbl' ? Ink.IC.tbl : LINE_TOOLS[t] ? Ink.lineIcon(t) : shpIcon(SHP[t] ? t : 'rect', 18);
 const INK_TOUCH = (navigator.maxTouchPoints || 0) > 0 || !!(window.matchMedia && matchMedia('(any-pointer: coarse)').matches); // a touch screen: show the "draw with finger" switch
 const INK_KEYS = { s: 'lasso', v: 'select', p: 'pen', h: 'hl', e: 'erase', r: 'rect', o: 'ellipse', d: 'diamond', a: 'arrow', l: 'line', c: 'curve', t: 'text' };
 const LBL_CACHE = new Map();
@@ -4304,20 +4305,39 @@ const Ink = {
   sizeWarn(b) { if (b._warned || Store.mode === 'db') return; /* big drawings are stored in chunks: no size limit */ const k = b.ink || {}; const ns = (k.strokes || []).length, last = SZN.get(b) || 0; if (ns - last < 25 && ns >= last) return; SZN.set(b, ns); let n = 2000 + 220 * (k.shapes || []).length; for (const st of k.strokes || []) n += (st.z ? st.z.length : (st.p ? st.p.length * 4 : 0)) + 56; if (n > 200000 && !b._warned) { b._warned = true; toast(b.type === 'page' ? 'This page is getting very full — continue on a new page.' : 'This drawing is getting large — add another drawing block for more.'); } },
   // ---- html
   boxHtml(b, cls) { return '<div class="drawbox ' + (cls || '') + '" data-ink="' + esc(b.id) + '" data-tool="' + esc(Ink.tool) + '"><canvas></canvas><svg class="dsvg" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg></div>'; },
-  lastShape: lsGet('nb.lastShape') || 'rect', lastLine: lsGet('nb.lastLine') || 'arrow',
+  lastPut: lsGet('nb.lastPut') || lsGet('nb.lastShape') || 'rect',
   lineIcon(t) { const d = { line: 'M3 17 L17 3', arrow: 'M3 17 L16 4 M9 4 L16 4 L16 11', dbl: 'M4 16 L16 4 M10 4 L16 4 L16 10 M4 10 L4 16 L10 16', curve: 'M3 17 C3 8 9 4 16 4 M11 2 L16 4 L13 9', elbow: 'M3 16 L10 16 L10 4 L16 4 M13 1.5 L16 4 L13 6.5' }[t]; return '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; },
+  // the same row everywhere (handwriting pages, scratch paper, drawings in a note): what you write with, what you put in, how it looks
+  IC: (() => { const i = d => '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; return {
+    select: i('<path d="M5 3.5 15.5 10l-4.6 1.2L8.6 16z"/>'), lasso: i('<path d="M10 3c5 0 8 2.5 7 6-1 3.5-6 4-9.5 3C4 11 2 9 3 6.5 4 4 7 3 10 3Z" stroke-dasharray="2.6 2.400"/><path d="M7 12c-1 2 0 4 2 5"/>'), pen: i('<path d="m13 3.5 3.5 3.5L7.5 16H4v-3.5z"/><path d="m11 5.5 3.5 3.5"/>'),
+    hl: i('<path d="M6 12 12 3.5l4 3L10 15z" fill="var(--ihl,#FFE45C)"/><path d="M6 12 4.5 16.5 10 15"/>'), erase: i('<path d="m11.5 4 4.5 4.5-7 7H6.5l-3-3z"/><path d="m7.5 8 4.5 4.5M9 15.5h7"/>'), text: i('<path d="M4.5 5V4h11v1M10 4v12M8 16h4"/>'), tbl: i('<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 8h14M3 12h14M8 4v12"/>'), cbox: i('<path d="M4 4.5h12v9H9.5L6 16.5v-3H4z"/>') }; })(),
+  toolBtn(id, title) { return '<button class="btn ib' + (Ink.tool === id ? ' on' : '') + '" data-it="' + id + '" title="' + esc(title) + '" aria-label="' + esc(title.split(' (')[0]) + '">' + Ink.IC[id] + '</button>'; },
+  putIcon() { const t = Ink.tool, last = Ink.lastPut; return { on: isPutTool(t), html: (isPutTool(t) ? putIcon(t) : putIcon(last)) + '<i class="car">▾</i>' }; },
+  dotHtml() { const hl = Ink.tool === 'hl', d = 7 + [1.6, 2.4, 3.6].indexOf(Ink.size) * 4; return '<i class="inkdot" style="width:' + d + 'px;height:' + d + 'px;background:' + (hl ? Ink.hlColor : Ink.color) + '"></i><i class="car">▾</i>'; },
+  swHtml(n) { const sw = (k, cls, l, cur, name) => l.map((c, i) => (n && ![0, 2, 3].includes(i) && k === 'ic') || (n && i > 2 && k === 'hc') ? '' : '<button class="sw ' + cls + (cur === c ? ' on' : '') + '" data-' + k + '="' + c + '" style="background:' + c + '" title="' + name[i] + '" aria-label="' + name[i] + '"></button>').join('');
+    return sw('ic', 'inkc', INK_COLORS, Ink.color, ['Black', 'Grey', 'Blue', 'Red', 'Green', 'Purple', 'Orange']) + sw('hc', 'hlc', HL_COLORS, Ink.hlColor, ['Yellow', 'Green', 'Pink', 'Blue', 'Orange']); },
   toolsHtml() {
-    const tb = (id, label, title) => '<button class="btn ib' + (Ink.tool === id ? ' on' : '') + '" data-it="' + id + '" title="' + esc(title) + '" aria-label="' + esc(title.split(' (')[0]) + '">' + label + '</button>';
-    const shapeOn = !!SHP[Ink.tool] && Ink.tool !== 'text', lineOn = !!LINE_TOOLS[Ink.tool];
-    return tb('select', '↖', 'Select & move (V) · double-click a shape, or just start typing, to write in it') + tb('lasso', '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.6 2" stroke-linecap="round" aria-hidden="true"><path d="M10 3 C15 3 18 5.5 17 9 C16 12.5 11 13 7.5 12 C4 11 2 9 3 6.5 C4 4 7 3 10 3 Z"/><path d="M7 12 C6 14 7 16 9 17" stroke-dasharray="none"/></svg>', 'Lasso select (S) · circle ink to select it; then drag to move, pull a corner to resize, pick a colour to recolour, ⌘C / ⌘V to copy and paste') + tb('pen', '✎', 'Pen (P) · hold still at the end of a stroke to snap it to a line / box / circle') + tb('hl', '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 13 L12 3 L16 6 L9 16 Z" fill="#FFE45C" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M5 13 L4 17 L9 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>', 'Highlighter (H) · see-through marker, pick its colour on the right') + tb('erase', '⌫', 'Eraser (E) · or the eraser end of your pen') +
-      '<span class="vsep"></span><button class="btn ib drop' + (shapeOn ? ' on' : '') + '" data-ia="shapes" title="Shapes — boxes, circles, 3D shapes, flowchart, arrows, callouts, brackets">' + shpIcon(shapeOn ? Ink.tool : Ink.lastShape, 18) + '<i class="car">▾</i></button>' +
-      '<button class="btn ib drop' + (lineOn ? ' on' : '') + '" data-ia="lines" title="Lines & arrows — straight, curved, elbow">' + Ink.lineIcon(lineOn ? Ink.tool : Ink.lastLine) + '<i class="car">▾</i></button>' + tb('text', 'T', 'Text box (T) · or double-click anywhere') + tb('tbl', '▦', 'Table — drag out a table, then double-click a cell to type (Tab moves to the next cell)') + tb('cbox', '💬', 'Comment on an area — drag a box around it') +
-      '<span class="vsep"></span>' + INK_COLORS.map(c => '<button class="sw inkc' + (Ink.color === c ? ' on' : '') + '" data-ic="' + c + '" style="background:' + c + '" aria-label="Color"></button>').join('') + HL_COLORS.map(c => '<button class="sw hlc' + (Ink.hlColor === c ? ' on' : '') + '" data-hc="' + c + '" style="background:' + c + '" aria-label="Highlighter colour"></button>').join('') +
-      '<span class="vsep"></span>' + [1.6, 2.4, 3.6].map((s, i) => '<button class="btn ib' + (Ink.size === s ? ' on' : '') + '" data-is="' + s + '" title="' + ['Thin', 'Medium', 'Thick'][i] + '"><i class="dotw" style="width:' + (3 + i * 2.5) + 'px;height:' + (3 + i * 2.5) + 'px"></i></button>').join('') +
-      '<button class="btn ib' + (Ink.fill ? ' on' : '') + '" data-ia="fill" title="Fill shapes with a light tint">Fill</button>' + '<button class="btn ib inkpaste" data-ia="paste" title="Paste what you copied (⌘V)"' + (Ink.clip ? '' : ' hidden') + '>Paste</button>' +
-      (INK_TOUCH ? '<button class="btn ib fingr' + (Ink.penOnly ? '' : ' on') + '" data-ia="finger" aria-pressed="' + !Ink.penOnly + '" title="Draw with finger — when off, a finger scrolls and only the stylus (or mouse) draws">✋<span class="fgl"> Draw with finger</span></button>' : '') +
-'';
+    const tb = Ink.toolBtn, put = Ink.putIcon();
+    return tb('pen', 'Pen (P) · hold still at the end of a stroke to snap it to a line, box or circle') + tb('hl', 'Highlighter (H)') + tb('erase', 'Eraser (E) · or the eraser end of your pen') + tb('lasso', 'Lasso (S) · circle ink to move, resize or recolour it') + tb('select', 'Select and move shapes (V)') +
+      '<span class="vsep"></span>' + Ink.swHtml(1) + '<button class="btn ib drop" data-ia="look" title="Colour and thickness" aria-label="Colour and thickness" aria-haspopup="true">' + Ink.dotHtml() + '</button>' +
+      '<span class="vsep"></span>' + tb('text', 'Text box (T) · or double-click anywhere') + '<button class="btn ib drop' + (put.on ? ' on' : '') + '" data-ia="shapes" title="Shapes, lines and tables" aria-label="Shapes, lines and tables" aria-haspopup="true">' + put.html + '</button>' +
+      '<button class="btn ib inkpaste" data-ia="paste" title="Paste what you copied (⌘V)"' + (Ink.clip ? '' : ' hidden') + '>Paste</button>' +
+      (INK_TOUCH ? '<button class="btn ib fingr' + (Ink.penOnly ? '' : ' on') + '" data-ia="finger" aria-pressed="' + !Ink.penOnly + '" title="Draw with finger: when off, a finger scrolls and only the stylus (or mouse) draws" aria-label="Draw with finger">✋</button>' : '');
   },
+  // colour, thickness and fill, for the tool in use and for what's selected
+  lookPop(a, bar, ctlFor) {
+    const was = document.querySelector('.inkpop'); closePops(); if (was) return; const p = document.createElement('div'); p.className = 'pop inkpop'; p.dataset.tool = Ink.tool; const ctl = ctlFor(), sel = ctl && ctl.sel.size;
+    p.innerHTML = '<div class="iprow">' + Ink.swHtml() + '</div><div class="iprow">' + [1.6, 2.4, 3.6].map((v, i) => '<button class="btn ib' + (Ink.size === v ? ' on' : '') + '" data-is="' + v + '" title="' + ['Thin', 'Medium', 'Thick'][i] + '" aria-label="' + ['Thin', 'Medium', 'Thick'][i] + '"><i class="dotw" style="width:' + (4 + i * 4) + 'px;height:' + (4 + i * 4) + 'px"></i></button>').join('') +
+      '<span class="grow"></span><button class="btn ib' + (Ink.fill && !sel ? ' on' : '') + '" data-ia="fill" title="Fill shapes with a light tint">Fill shapes</button></div>';
+    document.body.appendChild(p); Ink.popAt(p, a); p.addEventListener('click', e => { Ink.onBar(e, p, ctlFor); if (e.target.closest('[data-ic],[data-hc]')) p.remove(); });
+  },
+  popAt(p, a) {
+    const r = a.getBoundingClientRect(); p.style.left = Math.max(8, Math.min(window.innerWidth - p.offsetWidth - 8, r.left)) + 'px'; let y = r.bottom + 6; if (y + p.offsetHeight > window.innerHeight - 8) y = Math.max(8, r.top - p.offsetHeight - 6); p.style.top = y + 'px';
+    p.addEventListener('mousedown', e => e.preventDefault());
+    setTimeout(() => document.addEventListener('pointerdown', function off(ev) { if (!p.contains(ev.target)) { if (!a.contains(ev.target)) p.remove(); document.removeEventListener('pointerdown', off, true); } }, true), 0);
+  },
+  // what you set once, in the ⋯ of a drawing or the scratch paper
+  setupItems(ink, setBg) { return [{ head: 'Paper' }].concat([['plain', 'Blank'], ['lines', 'Lined'], ['grid', 'Grid']].map(([v, l]) => ({ html: l + ((ink.bg || 'plain') === v ? '<small>✓</small>' : ''), fn: () => setBg(v) })), [{ sep: true }, { html: 'Stylus only<small>' + (Ink.penOnly ? 'on' : 'off') + ' · a finger scrolls</small>', fn: () => { Ink.penOnly = !Ink.penOnly; lsSet('nb.penOnly', Ink.penOnly ? '1' : '0'); Ink.syncBars(); } }]); },
   // small toolbar that floats just above whatever is selected (no layout jumps)
   placeFloat(ctl, ink) {
     const fl = ctl.float; if (!fl) return;
@@ -4335,24 +4355,21 @@ const Ink = {
   shapePicker(anchor) {
     closePops();
     const p = document.createElement('div'); p.className = 'pop shpgrid';
-    p.innerHTML = SHP_CATS.map(cat => '<div class="sgh">' + esc(cat) + '</div><div class="sgg">' + Object.entries(SHP).filter(([k, v]) => v[1] === cat).map(([k, v]) => '<button data-shp="' + k + '" title="' + esc(v[0]) + '" aria-label="' + esc(v[0]) + '"' + (Ink.tool === k ? ' class="on"' : '') + '>' + shpIcon(k, 22) + '</button>').join('') + '</div>').join('');
-    document.body.appendChild(p);
-    const r = anchor.getBoundingClientRect(); p.style.left = Math.max(8, Math.min(window.innerWidth - p.offsetWidth - 8, r.left)) + 'px'; let y = r.bottom + 6; if (y + p.offsetHeight > window.innerHeight - 8) y = Math.max(8, r.top - p.offsetHeight - 6); p.style.top = y + 'px';
-    p.addEventListener('mousedown', e => e.preventDefault());
-    p.addEventListener('click', e => { const b = e.target.closest('[data-shp]'); if (!b) return; Ink.lastShape = b.dataset.shp; lsSet('nb.lastShape', Ink.lastShape); Ink.setTool(Ink.lastShape); p.remove(); });
-    setTimeout(() => document.addEventListener('pointerdown', function off(ev) { if (!p.contains(ev.target)) { p.remove(); document.removeEventListener('pointerdown', off, true); } }, true), 0);
+    const cell = (k, l, ic) => '<button data-shp="' + k + '" title="' + esc(l) + '" aria-label="' + esc(l) + '"' + (Ink.tool === k ? ' class="on"' : '') + '>' + ic + '</button>';
+    p.innerHTML = '<div class="sgh">Lines and tables</div><div class="sgg">' + Object.entries(LINE_TOOLS).map(([k, v]) => cell(k, v[0], Ink.lineIcon(k))).join('') + cell('tbl', 'Table: drag it out, then double-click a cell to type', Ink.IC.tbl) + '</div>' +
+      SHP_CATS.map(cat => '<div class="sgh">' + esc(cat) + '</div><div class="sgg">' + Object.entries(SHP).filter(([k, v]) => v[1] === cat).map(([k, v]) => cell(k, v[0], shpIcon(k, 22))).join('') + '</div>').join('');
+    document.body.appendChild(p); Ink.popAt(p, anchor);
+    p.addEventListener('click', e => { const b = e.target.closest('[data-shp]'); if (!b) return; Ink.lastPut = b.dataset.shp; lsSet('nb.lastPut', Ink.lastPut); Ink.setTool(Ink.lastPut); p.remove(); });
   },
   editorHtml(b) {
     const ink = Ink.data(b);
-    return '<div class="ed inked"><div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="block">' + Ink.toolsHtml() + '<span class="vsep"></span>' +
-      '<select data-ia="bg" aria-label="Background">' + [['plain', 'blank'], ['lines', 'lines'], ['grid', 'grid']].map(x => '<option value="' + x[0] + '"' + ((ink.bg || 'plain') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>' +
-      '<label class="hint" title="With a stylus: your palm/finger can’t draw, one finger scrolls"><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '> stylus only</label>' +
-      '<span class="grow"></span><button class="btn" data-ia="ai" title="Claude: type out the handwriting, or tidy the sketch into a clean diagram">✦ Convert ▾</button><button class="btn go" data-ia="done">Done</button></div>' +
+    return '<div class="ed inked"><div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="block">' + Ink.toolsHtml() + Ink.toolBtn('cbox', 'Comment on an area: drag a box around it') +
+      '<span class="grow"></span><button class="btn ib" data-ia="setup" title="Paper and stylus" aria-label="Paper and stylus" aria-haspopup="true">⋯</button><button class="btn" data-ia="ai" title="Type out the handwriting, or tidy the sketch into a clean diagram">Convert ▾</button><button class="btn go" data-ia="done">Done</button></div>' +
       // the toolbar floats above the drawing and the caption sits where it always is, so nothing jumps when you click in
       '<figure class="inkfig edfig"><div class="dwrap">' + Ink.boxHtml(b, 'edit') + '<div class="dgrow" title="Drag to make the drawing taller or shorter"></div></div><figcaption><b>' + esc(((state.nums[b.id] || {}).label) || 'Figure') + '.</b> <span class="rt ip-cap" contenteditable="true" spellcheck="true" data-field="cap" data-single="1" data-ph="Add a caption (optional, math works)">' + RT.html(ink.cap || '') + '</span></figcaption></figure></div>';
   },
   syncBars() {
-    document.querySelectorAll('.inkbar').forEach(bar => {
+    document.querySelectorAll('.inkbar,.inkpop').forEach(bar => {
       bar.querySelectorAll('[data-it]').forEach(x => x.classList.toggle('on', x.dataset.it === Ink.tool));
       bar.querySelectorAll('[data-ic]').forEach(x => x.classList.toggle('on', x.dataset.ic === Ink.color));
       bar.querySelectorAll('[data-hc]').forEach(x => x.classList.toggle('on', x.dataset.hc === Ink.hlColor)); bar.dataset.tool = Ink.tool;
@@ -4360,8 +4377,8 @@ const Ink = {
       bar.querySelectorAll('[data-is]').forEach(x => x.classList.toggle('on', +x.dataset.is === Ink.size));
       const f = bar.querySelector('[data-ia="fill"]'); if (f) f.classList.toggle('on', Ink.fill);
       bar.querySelectorAll('[data-ia="finger"]').forEach(x => { x.classList.toggle('on', !Ink.penOnly); x.setAttribute('aria-pressed', String(!Ink.penOnly)); }); bar.querySelectorAll('input[data-ia="penonly"]').forEach(x => { x.checked = Ink.penOnly; }); bar.querySelectorAll('input[data-ia="snap"]').forEach(x => { x.checked = Ink.snapPages; });
-      const sb = bar.querySelector('[data-ia="shapes"]'); if (sb) { const on = !!SHP[Ink.tool]; sb.classList.toggle('on', on); sb.innerHTML = shpIcon(on ? Ink.tool : Ink.lastShape, 18) + '<i class="car">▾</i>'; }
-      const lb = bar.querySelector('[data-ia="lines"]'); if (lb) { const on = !!LINE_TOOLS[Ink.tool]; lb.classList.toggle('on', on); lb.innerHTML = Ink.lineIcon(on ? Ink.tool : Ink.lastLine) + '<i class="car">▾</i>'; }
+      const sb = bar.querySelector('[data-ia="shapes"]'); if (sb) { const put = Ink.putIcon(); sb.classList.toggle('on', put.on); sb.innerHTML = put.html; }
+      const lk = bar.querySelector('[data-ia="look"]'); if (lk) lk.innerHTML = Ink.dotHtml(); bar.style.setProperty('--ihl', Ink.hlColor);
     });
   },
   // ---- interaction
@@ -4384,7 +4401,6 @@ const Ink = {
     if (bar) {
       bar.addEventListener('mousedown', e => { if (!e.target.closest('select,input')) e.preventDefault(); });
       bar.addEventListener('click', e => { Ink.active = ctl; Ink.onBar(e, bar, () => ctl); });
-      const sel = bar.querySelector('select[data-ia="bg"]'); if (sel) sel.addEventListener('change', () => { change('background', [id], () => { I().bg = sel.value; }); lsSet('nb.inkbg', sel.value); ctl.repaint(); ctl.save(); });
     }
     let act = null, lastTap = { t: 0, x: -99, y: -99 }, lastDot = null;
     // a thin overlay canvas shows the tip of the stroke right under the pen, using the browser's predicted pen positions
@@ -4687,7 +4703,8 @@ const Ink = {
       if (k === 'finger') { Ink.penOnly = !Ink.penOnly; lsSet('nb.penOnly', Ink.penOnly ? '1' : '0'); Ink.syncBars(); toast(Ink.penOnly ? 'A finger scrolls — draw with the stylus' : 'Your finger draws now'); return; }
       if (k === 'snap') { Ink.snapPages = a.checked; lsSet('nb.inkSnap', a.checked ? '1' : '0'); return; }
       if (k === 'shapes') { Ink.shapePicker(a); return; }
-      if (k === 'lines') { openMenu(a, Object.entries(LINE_TOOLS).map(([id, v]) => ({ html: Ink.lineIcon(id) + ' ' + esc(v[0]), fn: () => { Ink.lastLine = id; lsSet('nb.lastLine', id); Ink.setTool(id); } }))); return; }
+      if (k === 'look') { Ink.lookPop(a, bar, ctlFor); return; }
+      if (k === 'setup' && ctl) { openMenu(a, Ink.setupItems(Ink.data(inkB(ctl.id)), v => { change('background', [ctl.id], () => { Ink.data(inkB(ctl.id)).bg = v; }); lsSet('nb.inkbg', v); ctl.repaint(); ctl.save(); })); return; }
       if (withSel && (k === 'fsm' || k === 'fsp')) { const before = snap([ctl.id]); for (const it of ctl.sel) if (it.id) it.fs = Math.max(10, Math.min(60, (it.fs || 22) + (k === 'fsp' ? 3 : -3))); ctl.repaint(); ctl.save('text size', before); }
       if (withSel && k === 'style') { const before = snap([ctl.id]); for (const it of ctl.sel) if (it.id && LINEY.has(it.t)) { if (!it.style) { it.style = 'curve'; const L = Math.hypot((it.x2 || 0) - (it.x1 || 0), (it.y2 || 0) - (it.y1 || 0)); it.bend = it.bend || -Math.max(30, 0.22 * L); } else if (it.style === 'curve') it.style = 'elbow'; else { delete it.style; delete it.bend; } } ctl.repaint(); ctl.save('line style', before); }
       if (withSel && k === 'del') Ink.delSel(ctl);
@@ -6317,15 +6334,16 @@ function inkDocBar() {
   const z = Math.round((typeof PZ !== 'undefined' ? PZ.z : 1) * 100);
   const typed = m.typed && state.docs.get(m.typed) && !state.docs.get(m.typed).trashed;
   // one slim row: drawing tools + full page + "⋯" (everything you set once per page lives in the menu)
-  bar.innerHTML = '<div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="page"><span class="fsonly"><button class="btn ib" data-pa="undo" title="Undo (⌘Z)" aria-label="Undo">↶</button><button class="btn ib" data-pa="redo" title="Redo (⇧⌘Z)" aria-label="Redo">↷</button><button class="btn ib" data-pa="cmts" aria-pressed="' + !document.body.classList.contains('nocmts') + '" title="Show or hide comments" aria-label="Show or hide comments">💬</button><span class="vsep"></span></span>' + Ink.toolsHtml() + '<span class="vsep"></span>' +
-    '<button class="btn ib' + (PZ.full ? ' on' : '') + '" data-pa="full" title="' + (PZ.full ? 'Leave full screen (Esc)' : 'Full screen — the pages fill the window (Esc to leave)') + '">⛶</button>' +
-    '<span class="imwrap"><button class="btn ib" data-pa="more" title="Paper, pages, zoom, PDF, convert to typed notes" aria-haspopup="true">⋯</button><div class="inkmore" hidden>' +
+  const pb = (k, ic, t, x) => '<button class="btn ib' + (x && x.on ? ' on' : '') + '" data-pa="' + k + '" title="' + t + '" aria-label="' + t.replace(/ \(.*$/, '') + '"' + (x && x.a || '') + '>' + ic + '</button>', I = Panel.IC;
+  bar.innerHTML = '<div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="page"><span class="fsonly">' + pb('undo', I.undo, 'Undo (⌘Z)') + pb('redo', I.redo, 'Redo (⇧⌘Z)') + '<span class="vsep"></span></span>' + Ink.toolsHtml() + '<span class="vsep"></span>' + Ink.toolBtn('cbox', 'Comment on an area: drag a box around it') +
+    pb('full', I.big, PZ.full ? 'Leave full screen (Esc)' : 'Full screen (Esc to leave)', { on: PZ.full }) +
+    '<span class="imwrap"><button class="btn ib" data-pa="more" title="Paper, pages, zoom and more" aria-label="Paper, pages, zoom and more" aria-haspopup="true">⋯</button><div class="inkmore" hidden>' +
       '<div class="imrow"><span class="iml">Zoom</span><span class="zgrp"><button class="btn ib" data-pa="zo" title="Zoom out (⌘−, pinch, or ⌘/Ctrl + scroll)">−</button><button class="btn zl" data-pa="zfit" title="Reset zoom (⌘0)">' + z + '%</button><button class="btn ib" data-pa="zi" title="Zoom in (⌘+, pinch, or ⌘/Ctrl + scroll)">+</button></span></div>' +
       '<div class="imrow"><span class="iml">Paper</span><select data-pa="bg" aria-label="Paper">' + [['lines', 'lined'], ['grid', 'grid'], ['plain', 'blank']].map(x => '<option value="' + x[0] + '"' + ((m.bg || 'lines') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div>' +
       '<label class="imrow hint" title="A finger or palm never draws: one finger scrolls, two fingers zoom. Only the stylus (or mouse) writes."><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '> Stylus only (finger scrolls)</label>' +
       '<label class="imrow hint" title="Hold the pen still at the end of a stroke to turn it into a straight line, box or circle"><input type="checkbox" data-ia="snap"' + (Ink.snapPages ? ' checked' : '') + '> Hold pen still to snap shapes</label>' +
-      '<button class="imi" data-pa="add">＋ Add a page</button><button class="imi" data-pa="delpg" title="Delete this page or a range of pages (you can undo)">🗑 Delete pages…</button><button class="imi" data-pa="pdf" title="Insert a PDF as pages you can write on">📄 Insert PDF printout</button><button class="imi" data-pa="export" title="Save the pages as a PDF (choose the page size) — e.g. to hand in homework">⤓ Save as PDF</button>' +
-      (typed ? '<button class="imi" data-pa="typed">Open typed version</button>' : '') + '<button class="imi go" data-pa="convert" title="Claude types up every page into a new, linked typed note. Your handwriting stays as it is.">✦ Convert to typed notes</button>' +
+      '<button class="imi fsonly" data-pa="cmts">' + (document.body.classList.contains('nocmts') ? 'Show comments' : 'Hide comments') + '</button><button class="imi" data-pa="add">Add a page</button><button class="imi" data-pa="delpg" title="Delete this page or a range of pages (you can undo)">Delete pages…</button><button class="imi" data-pa="pdf" title="Insert a PDF as pages you can write on">Write on a PDF…</button><button class="imi" data-pa="export" title="Save the pages as a PDF (choose the page size) — e.g. to hand in homework">Save as PDF…</button>' +
+      (typed ? '<button class="imi" data-pa="typed">Open the typed version</button>' : '') + '<button class="imi go" data-pa="convert" title="Claude types up every page into a new, linked typed note. Your handwriting stays as it is.">Convert to typed notes</button>' +
     '</div></span></div>';
   placeInkBar();
 }
@@ -6354,7 +6372,7 @@ $('inkdocbar').addEventListener('click', e => {
   if (pa && pa.dataset.pa === 'zo') { PZ.zoomAt(PZ.z / 1.2); return; }
   if (pa && pa.dataset.pa === 'zfit') { PZ.zoomAt(1); return; }
   if (pa && pa.dataset.pa === 'full') { PZ.setFull(!PZ.full); return; }
-  if (pa && pa.dataset.pa === 'cmts') { const hide = !document.body.classList.contains('nocmts'); if (hide && Ink.tool === 'cbox') Ink.setTool(Ink.lastInk || 'pen'); setCmtsHidden(hide); return; }
+  if (pa && pa.dataset.pa === 'cmts') { const hide = !document.body.classList.contains('nocmts'); if (hide && Ink.tool === 'cbox') Ink.setTool(Ink.lastInk || 'pen'); setCmtsHidden(hide); inkDocBar(); return; }
   if (pa && pa.dataset.pa === 'undo') { undo(); return; }
   if (pa && pa.dataset.pa === 'redo') { redo(); return; }
   if (pa && pa.dataset.pa === 'export') { exportInkPdf(); return; }
@@ -9193,7 +9211,7 @@ const Panel = {
   },
   close() { this.tab = null; this.sync(); },
   openScr() { this.scr = true; this.sync(); Scratch.render($('rbody2')); },
-  closeScr() { Scratch.flush(); this.scr = false; document.body.classList.remove('scrfull'); const fb = $('scrFull'); if (fb) fb.textContent = '⛶ Full screen'; this.sync(); },
+  closeScr() { Scratch.flush(); this.scr = false; document.body.classList.remove('scrfull'); const fb = $('scrFull'); if (fb) fb.innerHTML = this.IC.big; this.sync(); },
   toggle(tab) { if (tab === 'scratch') return this.scr ? this.closeScr() : this.openScr(); if (this.tab === tab) this.close(); else this.open(tab); },
   curCourse() { const m = state.docs.get(state.docId); return this.course != null ? this.course : (m && m.course) || ''; },
   onDocChange() {
@@ -10054,10 +10072,9 @@ const Panel = {
   async areaToNotes(R, a) {
     try { const blob = await this.epCrop(a.p, a.r); const img = await storeImage(blob); this.toNotes(R, 'image', { img: Object.assign({ w: Math.max(35, Math.min(100, Math.round(a.r[2] * 100))), cap: plainSrc(this.src(R, a.p)) }, img) }, a.p); } catch (e) { console.warn(e); toast('Couldn’t copy that part of the page.'); }
   },
-  // Ask about some words, a part of a page, or the page
-  async ask(o) {
-    const R = this.reader; if (!R) return; const a = o.area; let image = null, quote = o.quote || ''; if (a) { try { image = await this.epCrop(a.p, a.r); } catch (e) {} quote = await Ann.boxText(a.p, a.r); }
-    if (window.Ask && window.Ask.open) { window.Ask.open({ quote, readingId: R.r.id, page: o.page, image }); return; }
+  // Ask about some words, a part of a page, or the page: it goes with your next message in the Ask tab
+  ask(o) {
+    const R = this.reader; if (!R) return; const a = o.area;
     if (a) this.ctx.area = { p: a.p, r: a.r, rid: R.r.id }; else if (o.quote) this.ctx.sel = { t: o.quote.slice(0, 4000), p: o.page, p2: o.p2 || 0, rid: R.r.id };
     this.cview = 'chat'; this.open('chat'); const t = $('chatIn'); if (t) { if (!a && !o.quote && !t.value) t.value = 'Explain the key idea on this page.'; t.focus(); }
   },
@@ -10278,10 +10295,10 @@ function scrFull(on) {
   const pad = document.querySelector('#rbody2 .scrpad'); const inner = (el) => { const cs = getComputedStyle(el); return el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0); };
   if (on && pad) Scratch.baseW = inner(pad);
   document.body.classList.toggle('scrfull', on); const b = $('scrFull');
-  const bx = pad && pad.querySelector('.drawbox'); if (bx) bx.style.width = Scratch.boxW(); if (b) { b.textContent = on ? '↙ Back to panel' : '⛶ Full screen'; b.title = on ? 'Back to the side panel (Esc)' : 'Fill the whole window (Esc to go back)'; }
+  const bx = pad && pad.querySelector('.drawbox'); if (bx) bx.style.width = Scratch.boxW(); if (b) { b.innerHTML = on ? Panel.IC.side : Panel.IC.big; b.title = on ? 'Back to the side panel (Esc)' : 'Fill the window (Esc to go back)'; b.setAttribute('aria-label', b.title.replace(/ \(.*/, '')); }
   requestAnimationFrame(() => { const c = Scratch.b && Ink.ctl[Scratch.b.id]; if (c) c.repaint(); });
 }
-$('scrFull').onclick = () => scrFull();
+$('scrFull').innerHTML = Panel.IC.big; $('scrFull').onclick = () => scrFull();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('scrfull') && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('.dlabel-wrap,.modal,.menu'))) { e.preventDefault(); e.stopPropagation(); scrFull(false); } }, true);
 // drag the bar between the two parts of the panel (remembered); double-click splits it evenly
 (function () {
@@ -10464,14 +10481,11 @@ const Scratch = {
     if (!state.docId) { host.innerHTML = '<p class="hint" style="padding:12px">Open a note first.</p>'; return; }
     if (this.docId !== state.docId || !this.b) { host.innerHTML = '<p class="hint" style="padding:12px">Loading…</p>'; this.flush(); this.load().then(() => { if (Panel.scr) this.render($('rbody2')); }); return; }
     const ink = this.b.ink; if (Ink.tool === 'cbox') { try { Ink.setTool('pen'); } catch (e) {} }
-    host.innerHTML = '<div class="scr"><div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="block">' + Ink.toolsHtml().replace(/<button[^>]*data-it="cbox"[\s\S]*?<\/button>/, '') + '<span class="vsep"></span><button class="btn" data-sp="page" title="Add a page of room below (it also grows by itself as you write near the edge)">＋ Page</button>' +
-      '<select data-ia="bg" aria-label="Background">' + [['plain', 'blank'], ['lines', 'lines'], ['grid', 'grid']].map(x => '<option value="' + x[0] + '"' + ((ink.bg || 'plain') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>' +
-      '<label class="hint" title="With a stylus: your palm/finger can’t draw, one finger scrolls"><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '> stylus only</label>' +
-      '<span class="scrzoom"><button class="btn" data-sz="-" title="Zoom out (Ctrl/⌘ + scroll, or pinch)">−</button><button class="btn" data-sz="0" title="Back to 100%">' + Math.round(this.z * 100) + '%</button><button class="btn" data-sz="+" title="Zoom in">+</button></span></div>' +
+    const b = (k, ic, t) => '<button class="btn ib" data-sc="' + k + '" title="' + t + '" aria-label="' + t + '">' + ic + '</button>', I = Panel.IC;
+    host.innerHTML = '<div class="scr"><div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="block">' + Ink.toolsHtml() + '</div>' +
       '<div class="scrpad">' + Ink.boxHtml(this.b, 'edit') + '</div>' +
-      '<div class="scrrow"><button class="btn" data-sc="undo" title="Undo (drawing)">↶</button><button class="btn" data-sc="redo" title="Redo (drawing)">↷</button><button class="btn" data-sc="clear">Clear</button><button class="btn" data-sc="conv" title="Claude: type out your handwriting, or tidy the sketch into a clean diagram">✦ Convert ▾</button><span class="grow"></span>' +
-      '<label class="hint"><input type="checkbox" data-sc="aside"> as aside</label><button class="btn go" data-sc="ins" title="Copy the drawing into your notes, after the selected block">Insert into notes</button></div>' +
-      '<p class="hint scrnote">Kept with this lecture — it’s still here next time. Insert copies it into the notes after the block you have selected.</p></div>';
+      '<div class="scrrow">' + b('undo', I.undo, 'Undo') + b('redo', I.redo, 'Redo') + '<span class="vsep"></span><span class="scrzoom"><button class="btn ib" data-sz="-" title="Zoom out (Ctrl + scroll, or pinch)" aria-label="Zoom out">−</button><button class="btn ib" data-sz="0" title="Back to 100%">' + Math.round(this.z * 100) + '%</button><button class="btn ib" data-sz="+" title="Zoom in" aria-label="Zoom in">+</button></span>' +
+      '<button class="btn ib" data-sc="more" title="More" aria-label="More" aria-haspopup="true">⋯</button><span class="grow"></span><button class="btn go" data-sc="ins" title="Copy the drawing into your notes, after the block you’re in">Put in notes</button></div></div>';
     const wrap = host.querySelector('.scr'); Ink.wire(wrap, this.b.id, 'block');
     this.applyZoom(wrap);
     wrap.querySelector('.scrzoom').addEventListener('click', e => { const k = e.target.closest('[data-sz]'); if (!k) return; const v = k.dataset.sz; this.zoomTo(wrap, v === '0' ? 1 : this.z * (v === '+' ? 1.25 : 0.8)); });
@@ -10487,16 +10501,17 @@ const Scratch = {
     pad.addEventListener('touchmove', e => { if (!pin || e.touches.length !== 2) return; e.preventDefault(); const t = e.touches; this.zoomLive(wrap, pin.z * dist(t) / pin.d, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2); }, { passive: false });
     pad.addEventListener('touchend', e => { if (e.touches.length < 2) { if (pin) this.zoomCommit(wrap); pin = null; } if (!e.touches.length) { const bx = pad.querySelector('.drawbox'); if (bx) bx._pinch = false; } });
     pad.addEventListener('touchcancel', () => { if (pin) this.zoomCommit(wrap); pin = null; const bx = pad.querySelector('.drawbox'); if (bx) bx._pinch = false; });
-    wrap.querySelector('[data-sp="page"]').addEventListener('click', () => { this.b.ink.h = (this.b.ink.h || 1300) + SCR_PAGE; this.changed(); this.resized(); const pad2 = wrap.querySelector('.scrpad'); pad2.scrollTo({ top: pad2.scrollHeight, behavior: 'smooth' }); });
-    wrap.querySelector('.scrrow').addEventListener('click', e => {
-      const k = e.target.closest('[data-sc]'); if (!k || k.tagName === 'INPUT') return; const a = k.dataset.sc;
-      if (a === 'undo') this.undo(-1); if (a === 'redo') this.undo(1);
-      if (a === 'clear') { if (this.empty()) return; const old = { ink: this.clean(this.b.ink), text: this.text };
-        this.b.ink = { w: 1000, h: 1300, bg: this.b.ink.bg || 'grid', strokes: [], shapes: [] }; this.changed(); this.render($('rbody2'));
-        toast('Scratch paper cleared', 'Undo', () => { this.b.ink = old.ink; this.text = old.text; this.changed(); if (Panel.scr) this.render($('rbody2')); }); }
-      if (a === 'ins') this.insert(wrap.querySelector('[data-sc="aside"]').checked);
-      if (a === 'conv') openMenu(k, [...INK_MODES.map(([v, l, h]) => ({ html: '✦ ' + l + (inkMode() === v ? ' ✓' : '') + '<small>' + h + '</small>', fn: () => { setInkMode(v); this.convert('type'); } })), { html: '✦ Tidy into a diagram<small>replaces the sketch; Undo brings it back</small>', fn: () => this.convert('diagram') }]);
+    wrap.addEventListener('click', e => {
+      const k = e.target.closest('[data-sc]'); if (!k) return; const a = k.dataset.sc;
+      if (a === 'undo') this.undo(-1); if (a === 'redo') this.undo(1); if (a === 'ins') this.insert();
+      if (a === 'more') openMenu(k, [{ html: 'Put in notes as an aside', fn: () => this.insert(true) }, ...INK_MODES.map(([v, l, h]) => ({ html: l + '<small>' + h + '</small>', fn: () => { setInkMode(v); this.convert('type'); } })), { html: 'Tidy into a diagram<small>replaces the sketch</small>', fn: () => this.convert('diagram') }, { sep: true },
+        { html: 'More room below', fn: () => { this.b.ink.h = (this.b.ink.h || 1300) + SCR_PAGE; this.changed(); this.resized(); pad.scrollTo({ top: pad.scrollHeight, behavior: 'smooth' }); } }, ...Ink.setupItems(this.b.ink, v => { this.b.ink.bg = v; lsSet('nb.inkbg', v); this.changed(); this.resized(); }), { sep: true }, { html: '<span style="color:var(--k-warn)">Clear</span>', fn: () => this.clear() }]);
     });
+  },
+  clear() {
+    if (this.empty()) return; const old = { ink: this.clean(this.b.ink), text: this.text };
+    this.b.ink = { w: 1000, h: 1300, bg: this.b.ink.bg || 'grid', strokes: [], shapes: [] }; this.changed(); this.render($('rbody2'));
+    toast('Scratch paper cleared', 'Undo', () => { this.b.ink = old.ink; this.text = old.text; this.changed(); if (Panel.scr) this.render($('rbody2')); });
   },
   z: Math.max(0.5, Math.min(4, +(lsGet('nb.scrz') || 1) || 1)),
   // board width: fits the side panel at 100%; full screen keeps the same scale (more of the board visible, not bigger)
@@ -10554,8 +10569,8 @@ const Scratch = {
     if (this.empty()) { toast('Draw something first'); return; }
     if (this._busy) { toast('Claude is still reading the last one…'); return; } // a double trigger used to insert the text twice
     const sample = await getSample(); if (!sample) { toast('Asking Claude isn’t available in this view.'); return; }
-    const btn = document.querySelector('#rbody2 [data-sc="conv"]'), lab = btn && btn.textContent; this._busy = true; if (btn) { btn.disabled = true; btn.textContent = mode === 'type' ? 'Reading…' : 'Redrawing…'; }
-    try { await this._convert(sample, mode); } finally { this._busy = false; const b2 = document.querySelector('#rbody2 [data-sc="conv"]'); if (b2) { b2.disabled = false; b2.textContent = lab || '✦ Convert ▾'; } }
+    this._busy = true; const ttl = document.querySelector('.rscr .rhead b'); if (ttl) ttl.textContent = mode === 'type' ? 'Reading your handwriting…' : 'Redrawing…';
+    try { await this._convert(sample, mode); } finally { this._busy = false; if (ttl) ttl.textContent = 'Scratch paper'; }
   },
   async _convert(sample, mode) {
     const ink = this.clean(this.b.ink); let maxY = 0;
@@ -10740,11 +10755,9 @@ const Books = {
     return s;
   }
 };
-$('rpanel').addEventListener('keydown', e => {
+$('rpanel').addEventListener('keydown', e => { if (e.target.id === 'chatIn' && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && (ChatPrefs.get('enter') ? !e.shiftKey && !e.altKey : e.metaKey || e.ctrlKey)) { e.preventDefault(); Panel.send(e.target.value); }
   if (e.key === 'Escape' && Panel.cview !== 'chat' && e.target.closest && e.target.closest('.chat')) { e.stopPropagation(); Panel.cview = 'chat'; Panel.render(); } }); // Enter sends, Shift+Enter is a new line (⌘/Ctrl+Enter still sends); Chat settings: Enter adds a line, ⌘/Ctrl+Enter sends
-$('rpanel').addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('.hsearch')) { Panel.histQ = t.value; const h = t.closest('.rbody, .rchat'); if (h) Panel.fillHist(h); return; } if (t.id !== 'chatIn') return; Panel.draft = t.value; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, Math.max(120, innerHeight * 0.4)) + 'px'; }); // the Ask box grows with what you type
-$('rpanel').addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.quotebtn')) e.preventDefault(); });
-$('rpanel').addEventListener('mouseup', e => { if (e.target.closest && e.target.closest('.quotebtn')) return; setTimeout(() => { const qb = $('rbody').querySelector('.quotebtn'); if (!qb) return; const s = window.getSelection(); qb.hidden = !(s && !s.isCollapsed && $('rbody').querySelector('.rview').contains(s.anchorNode)); }, 0); });
+$('rpanel').addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('.hsearch')) { Panel.histQ = t.value; const h = t.closest('.rbody'); if (h) Panel.fillHist(h); return; } if (t.id !== 'chatIn') return; Panel.draft = t.value; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, Math.max(120, innerHeight * 0.4)) + 'px'; }); // the Ask box grows with what you type
 
 
 // ---------------------------------------------------------------- LaTeX export
