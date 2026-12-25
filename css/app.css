@@ -296,7 +296,6 @@ mark.findhit.cur{background:#FF9F43}
 .selbub{position:fixed;z-index:75;display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:3px}
 .selbub button{border:0;background:transparent;border-radius:6px;padding:4px 9px;font-size:12.5px;cursor:pointer;color:var(--ink);white-space:nowrap}
 .selbub button:hover{background:var(--panel-2)}
-.selbub button[data-sb=explain]{color:var(--note)}
 .pal .psearch{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:5px 8px;font-size:13px;margin-bottom:6px}
 .mlist .mi{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:var(--panel)}
 .mlist .mi.done{opacity:.6}
@@ -353,10 +352,9 @@ mark.findhit.cur{background:#FF9F43}
 /* handwriting */
 .inked{display:flex;flex-direction:column;gap:6px}
 .inkbar{position:sticky;top:0;z-index:6;display:flex;gap:4px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 6px}
-.inkbar .sw{width:20px;height:20px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
-.inkbar .sw.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--panel) inset}
-.inkbar .sw:not(.on){box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 35%,transparent)}
-.inkbar select{border:1px solid var(--line);border-radius:6px;background:var(--panel-2);font-size:12px;padding:3px 4px}
+:is(.inkbar,.inkpop) .sw{width:20px;height:20px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+:is(.inkbar,.inkpop) .sw.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--panel) inset}
+:is(.inkbar,.inkpop) .sw:not(.on){box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 35%,transparent)}
 .inkwrap{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#fff}
 canvas.inkedit{display:block;touch-action:none;cursor:crosshair}
 canvas.inkview{display:block;border:1px solid var(--line-2);border-radius:6px;max-width:100%}
@@ -404,11 +402,12 @@ canvas.inkview{display:block;border:1px solid var(--line-2);border-radius:6px;ma
 .shpgrid .sgg button:hover,.shpgrid .sgg button.on{background:color-mix(in srgb,var(--accent) 10%,transparent);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
 .inkph{position:absolute;left:0;right:0;top:40%;text-align:center;pointer-events:none}
 .inkfig{position:relative}
-.inkbar .ib{min-width:30px;padding:3px 6px;font-size:15px;line-height:1}
-.ed .inkbar select,.inkdocbar .inkbar select{width:auto;font:12px var(--f-ui);padding:3px 4px}
+:is(.inkbar,.inkpop,.scrrow) .ib{min-width:30px;height:30px;padding:3px 6px;font-size:14px;line-height:1;border-color:transparent;background:none;display:inline-flex;align-items:center;justify-content:center}:is(.inkbar,.inkpop,.scrrow) .ib[hidden]{display:none}
+:is(.inkbar,.inkpop,.scrrow) .ib:hover{background:var(--panel-2)}:is(.inkbar,.inkpop) .ib.on{background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:transparent;color:var(--accent)}
+.inkdot{display:inline-block;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 25%,transparent)}.inkpop{padding:8px}.inkpop .iprow{display:flex;align-items:center;gap:6px}.inkpop .iprow+.iprow{margin-top:8px;gap:2px}.inkpop .sw{width:24px;height:24px}
+.inkmore select{width:auto;font:12px var(--f-ui);padding:3px 4px}
 .inked input[data-field="cap"]{font:14px var(--f-body)}
-.inkbar label.hint{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
-.inkbar .dotw{display:inline-block;border-radius:50%;background:currentColor;vertical-align:middle}
+:is(.inkbar,.inkpop) .dotw{display:inline-block;border-radius:50%;background:currentColor;vertical-align:middle}
 .inkfloat{position:absolute;z-index:6;display:flex;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow)}
 .inkfloat button{border:0;background:none;color:var(--ink);font:13px var(--f-ui);padding:3px 7px;border-radius:5px;cursor:pointer;min-width:28px}.inkfloat button:hover{background:var(--panel-2)}
 .drawbox.prev{border:1px solid var(--line-2)}
@@ -425,7 +424,7 @@ body.inkdoc .blk-page .gut,body.inkdoc .blk-page .tools{display:none}
 body.inkdoc #blocks{height:var(--pvh,70vh);overflow:auto;overscroll-behavior:contain;margin:0 -6px;padding:0 6px;border-radius:4px}
 body.inkdoc .blk-page{width:calc(var(--pz,1) * 100%);margin:0 auto 18px}
 body.inkdoc .cmts{overflow:hidden;overflow:clip;overflow-clip-margin:10px}
-.inkdocbar .fsonly{display:none}body.inkfull .inkdocbar .fsonly{display:contents}
+.inkdocbar .fsonly{display:none}body.inkfull .inkdocbar span.fsonly{display:contents}body:not(.inkfull) .inkmore .imi.fsonly{display:none}
 /* the browser's real full screen: the system shows its own bar when the pointer / pen nears the top edge (macOS menu bar,
    "exit full screen", iPad's ✕) and it takes the clicks meant for the tools — keep the tools below that strip */
 body.inkfull.fsapi .sheet{padding-top:max(44px,calc(env(safe-area-inset-top,0px) + 30px))}
@@ -434,8 +433,8 @@ body.inkfull .body{grid-template-columns:minmax(0,1fr)!important}body.inkfull .s
 body.inkfull header.bar{display:none!important}body.inkfull .dtitle{display:none}
 body.inkfull .sheet{padding:8px 12px 16px;gap:0 16px;grid-template-columns:minmax(0,1fr) 250px!important}body.inkfull .cmts{display:block!important}body.inkfull.nocmts .sheet{grid-template-columns:minmax(0,1fr)!important}body.inkfull.nocmts .cmts{display:none!important}.inkdocbar [data-pa="cmts"][aria-pressed="true"]{color:var(--note);background:var(--note-soft)}body.inkfull .paper{padding:8px 12px 40px;border-radius:6px}body.inkfull .dmeta{display:none}body.inkfull .dtitle{font-size:18px;margin-bottom:6px}
 .zgrp{display:inline-flex;align-items:center;gap:0}.zgrp .zl{min-width:52px;padding:0 4px;font-variant-numeric:tabular-nums}
-.inkbar:not([data-tool="hl"]) .sw.hlc{display:none}.inkbar[data-tool="hl"] .sw.inkc{display:none}
-.inkbar .sw.hlc:not(.on){border-color:color-mix(in srgb,var(--ink) 18%,transparent)}
+:is(.inkbar,.inkpop):not([data-tool="hl"]) .sw.hlc{display:none}:is(.inkbar,.inkpop)[data-tool="hl"] .sw.inkc{display:none}
+:is(.inkbar,.inkpop) .sw.hlc:not(.on){border-color:color-mix(in srgb,var(--ink) 18%,transparent)}
 .pdfx{width:min(440px,calc(100vw - 48px))}.pdfx .pxr{display:grid;grid-template-columns:96px 1fr auto;gap:8px;align-items:center;margin:6px 0;font-size:13px}.pdfx .pxr select,.pdfx .pxr input{width:100%}.pdfx .pxc{display:block;margin:6px 0 0 104px}.pdfx .pxst{min-height:18px;margin-top:8px}
 @media (max-width:520px){.pdfx .pxr{grid-template-columns:1fr}.pdfx .pxc{margin-left:0}}
 .blk-page .drawbox.page{border:1px solid var(--line);border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
@@ -465,49 +464,7 @@ body.inkfull .sheet{padding:8px 12px 16px;gap:0 16px;grid-template-columns:minma
 .rt .msrc{font-family:var(--f-mono);font-size:.86em;background:color-mix(in srgb,var(--accent) 8%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent);border-radius:3px;padding:0 2px;color:var(--ink);white-space:pre-wrap}
 .rt .msrc.disp{display:block;width:fit-content;max-width:100%;margin:.35em auto;text-align:left}
 .sss{display:inline-flex;flex-direction:column;align-items:flex-start;vertical-align:.42em;font-size:.72em;line-height:1;margin:0 .04em 0 .02em}.sss>sub,.sss>sup{font-size:1em;line-height:1;vertical-align:baseline;position:static}.sss>sup{order:-1}
-/* reading a PDF: annotation tools, marks, full screen with the chat beside it (Nov 10) */
-.rann .at svg{width:14px;height:14px;vertical-align:-2px}
-.rann .rb{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;font:inherit;font-size:12px;padding:3px 8px;margin-left:3px;cursor:pointer;white-space:nowrap}
-.rann .rb:hover:not(:disabled){background:var(--panel-2)}.rann .rb:disabled{opacity:.45;cursor:default}
-.rann .tfs{display:none;gap:1px}.reader.t-text .tfs,.reader.tx-on .tfs{display:inline-flex}.rann .tfs .ib{height:26px;min-width:26px;padding:0 4px;font-size:12px}
-.hlpop{display:flex;gap:5px;align-items:center;padding:6px 9px!important;border-radius:999px!important;width:auto!important}
-.hlpop .hlb{border-radius:50%}.hlpop .hlb.on,.hcols .hlb[aria-pressed="true"]{box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px var(--ink)}
-.hcols .hlb{width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.2)}
-.hlpop .hdel{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:2px 3px;border-radius:5px;display:inline-flex}.hlpop .hdel:hover{background:var(--panel-2);color:var(--ink)}
-.rpage .atxl{position:absolute;inset:0;z-index:4;pointer-events:none}
-.rpage .atx{position:absolute;pointer-events:auto;line-height:1.25;font-family:var(--f-ui);min-width:1.6em}
-.atx .atxt{white-space:pre-wrap;overflow-wrap:anywhere;outline:none;padding:1px 3px;border:1px dashed transparent;border-radius:3px;cursor:text;min-height:1.25em}
-.atx:hover .atxt{border-color:rgba(0,0,0,.28)}.atx:focus-within .atxt{border-color:currentColor;background:rgba(255,255,255,.92)}
-.atx .agrip,.atx .adel{position:absolute;top:0;font:12px/18px var(--f-ui);width:18px;height:18px;text-align:center;border-radius:4px;background:#fff;color:#555;box-shadow:0 0 0 1px rgba(0,0,0,.2);opacity:0;transition:opacity .12s;user-select:none}
-.atx .agrip{left:-21px;cursor:grab;touch-action:none}.atx .adel{right:-21px;cursor:pointer}
-.atx:hover :is(.agrip,.adel),.atx:focus-within :is(.agrip,.adel){opacity:1}
-.reader:is(.t-pen,.t-box) .atx{pointer-events:none}.reader.t-erase .atx{cursor:cell}.reader.t-erase .atx .atxt{cursor:cell}
-.reader.t-text .rpage{cursor:text}
-.reader.t-hl .rpage .textLayer,.reader.t-hl .rpage .textLayer span{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cpath d='M13 3l6 6-8 8H5v-6z' fill='%23fff' stroke='%23333' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M2 20h8' stroke='%23e0a800' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") 3 19,text}
-.annl .ahl.on{stroke:rgba(47,93,138,.9);stroke-width:1.5;vector-effect:non-scaling-stroke}
-.rann{display:flex;align-items:center;gap:2px;padding:3px 6px;border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:12.5px}
-.rann .at{font-size:12.5px;padding:3px 8px;width:auto}.rann .at[aria-pressed="true"]{background:var(--accent-soft,#e2f0ec);color:var(--accent);font-weight:600}
-.pcols,.hcols{display:none;gap:3px;margin:0 4px;align-items:center}.reader:is(.t-text,.t-draw) .pcols{display:inline-flex}.reader:is(.t-select,.t-hl) .hcols{display:inline-flex}.pcol{width:16px;height:16px;border-radius:50%;border:2px solid transparent;background:var(--c);padding:0;cursor:pointer}.pcol[aria-pressed="true"]{border-color:var(--panel);box-shadow:0 0 0 2px var(--c)}
-.quotebtn .hlcs{display:inline-flex;gap:4px;margin-right:6px;align-items:center}.hlb{width:20px;height:20px;border-radius:5px;border:1px solid rgba(0,0,0,.18);background:var(--c);cursor:pointer;padding:0}
-.rpage svg.annl{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:visible}
-.annl .ahl{mix-blend-mode:multiply}.annl .ahit{pointer-events:none}.annl .aink{vector-effect:non-scaling-stroke}
-.annl .abox rect{fill:rgba(124,58,237,.05);stroke:#7c3aed;stroke-width:1.6;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}.annl .abox.note rect{fill:rgba(217,140,0,.06);stroke:#c27c00}
-.annl .abadge{pointer-events:auto;cursor:pointer}.annl .abadge circle{fill:#7c3aed}.annl .abox.note .abadge circle{fill:#c27c00}.annl .abadge text{fill:#fff;font-size:15px;font-family:var(--f-ui,system-ui)}
-.annl .abox-live{fill:rgba(124,58,237,.06);stroke:#7c3aed;stroke-width:1.6;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
-.reader.t-pen .rpage,.reader.t-box .rpage{cursor:crosshair;touch-action:none}.reader.t-erase .rpage{cursor:cell;touch-action:none}
-.reader:is(.t-pen,.t-box,.t-erase,.t-text) .textLayer{pointer-events:none}
-.reader.t-erase .annl :is(.ahl,.ahit,.abox rect){pointer-events:auto}.reader.t-erase .annl .ahit{pointer-events:stroke}
-.annpop{position:fixed;z-index:990;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:10px;width:min(360px,calc(100vw - 16px));display:grid;gap:8px;font-size:13.5px}
-.annpop.choose{width:auto}.annpop .aph{font-weight:600;font-size:12.5px;color:var(--muted)}.annpop .apt{width:100%;border:1px solid var(--line);border-radius:7px;background:var(--panel-2);color:var(--ink);font:inherit;padding:6px 8px;resize:vertical}
-.annpop .apans{max-height:46vh;overflow:auto;font-size:14px}.annpop .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .boxlink{display:block;margin-top:4px;font-size:12px}.msg.user .boxlink{color:inherit;opacity:.85;text-decoration:underline}
-.rchat{display:none}
-body.readfull .rpanel{position:fixed;inset:0;z-index:940;display:flex!important;flex-direction:row;border:0;width:auto!important;max-width:none}
-body.readfull .rpanel .rgrip,body.readfull .rpanel .rsplit,body.readfull .rpanel .rscr{display:none!important}
-body.readfull .rpanel .rmain{display:flex!important;flex:1 1 auto;min-width:0}
-body.readfull .rpanel .rchat{display:flex;flex-direction:column;flex:0 0 min(400px,36vw);border-left:1px solid var(--line);min-height:0;background:var(--panel)}
-body.readfull .rpanel .rchat > .chat{flex:1;min-height:0}
-@media (max-width:760px){body.readfull .rpanel{flex-direction:column}body.readfull .rpanel .rchat{flex:0 0 42vh;border-left:0;border-top:1px solid var(--line)}}
 /* a formula being typed: what is still missing, said quietly; a formula that can't be drawn: its source */
 .pverr{font:12px/1.4 var(--f-ui);color:var(--muted)}.msrcprev .pverr:not(:only-child){margin-top:4px}.eqerr{min-height:17px;margin-top:2px}
 .katex.fbad{font:.88em/1.4 var(--f-mono);color:var(--muted);white-space:pre-wrap;border-bottom:1px dotted var(--muted)}.katex.fbad .katex-html{white-space:inherit}
@@ -517,17 +474,18 @@ body.readfull .rpanel .rchat > .chat{flex:1;min-height:0}
 .pop.pal .amath{display:flex;gap:7px;align-items:flex-start;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font:13px/1.35 var(--f-ui);cursor:pointer}.pop.pal .amath small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
 .msrcprev{position:fixed;z-index:120;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:6px 10px;max-width:min(640px,92vw);overflow-x:auto;pointer-events:none;color:var(--ink)}.msrcprev .katex-display{margin:0}
 .hlbub .hlkeep{width:auto!important;padding:0 8px!important;font-size:12px;white-space:nowrap}
-.scr{display:flex;flex-direction:column;min-height:0;flex:1}.scr .inkbar{flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 8px;position:sticky;top:0;z-index:3;background:var(--panel)}
+.scr{display:flex;flex-direction:column;min-height:0;flex:1}.scr .inkbar{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:5px 8px;position:sticky;top:0;z-index:3}
 .scrpad{flex:1;overflow:auto;padding:8px 10px;min-height:0;overscroll-behavior:contain;touch-action:pan-x pan-y}
 .scr{touch-action:pan-x pan-y}.scrpad .drawbox{margin:0 auto}.scrpad .drawbox{background:#fff;border:1px solid var(--line);border-radius:6px}
-.rbody:has(> .scr){overflow:hidden}.scrtype{padding:6px 10px 0;border-top:1px solid var(--line);flex:0 0 auto}.scrtype .scrrt{max-height:22vh;overflow:auto;min-height:60px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:6px 8px;margin-top:4px}
-.scrrow{display:flex;gap:6px;align-items:center;padding:8px 10px;flex:0 0 auto}.scrnote{margin:0 10px 8px;font-size:11.5px;flex:0 0 auto}
-.scr.tight .inkbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;padding:3px 6px}.scr.tight .inkbar>*{flex:0 0 auto}.scr.tight .scrnote{display:none}.scr.tight .scrrow{padding:4px 8px}
+.rbody:has(> .scr){overflow:hidden}
+.scrrow{display:flex;gap:6px;align-items:center;padding:8px 10px;flex:0 0 auto}
+.scr.tight .inkbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;padding:3px 6px}.scr.tight .inkbar>*{flex:0 0 auto}.scr.tight .scrrow{padding:4px 8px}
 .rmain,.rscr{display:flex;flex-direction:column;min-height:0;flex:1 1 0}.rscr{display:none}.rpanel.hasscr .rscr{display:flex}.rpanel:not(.hasmain) .rmain{display:none}
 .rsplit{display:none;flex:0 0 7px;cursor:ns-resize;background:var(--panel-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);position:relative;touch-action:none}.rsplit::after{content:"";position:absolute;left:50%;top:2px;width:40px;height:2px;margin-left:-20px;border-radius:1px;background:var(--line)}.rsplit:hover::after,.rsplit.on::after{background:var(--muted)}
 .rpanel.hasmain.hasscr .rsplit{display:block}.rpanel.hasmain.hasscr .rmain{flex:0 0 var(--rsh,50%)}.rpanel.hasmain.hasscr .rscr{flex:1 1 0}
 body.rsdrag,body.rsdrag *{cursor:ns-resize!important;user-select:none!important}body.rsdrag iframe,body.rsdrag canvas{pointer-events:none}
-.scrzoom{display:inline-flex;gap:2px;margin-left:auto}.scrzoom .btn{padding:2px 7px;min-width:0}.scrpad .drawbox{max-width:none;box-sizing:border-box}
+.scrzoom{display:inline-flex;align-items:center;color:var(--muted)}.scrpad .drawbox{max-width:none;box-sizing:border-box}
+.bx.k-outline ol>li{overflow-wrap:anywhere;min-width:0}.bx.k-outline ol>li a.ref{white-space:normal;overflow-wrap:anywhere}
 .drawbox .dl-b{overflow-wrap:break-word}
 .snbar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex:0 0 auto}.snpick{flex:1;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--ink);padding:4px 6px;font:13px var(--f-ui)}
 .snpage{flex:1;overflow:auto;min-height:0;padding:10px;background:var(--bg,var(--panel))}.paper.sn{padding:18px 20px 40px;box-shadow:none}.sntitle{font:700 20px/1.25 var(--f-body);margin:0 0 12px;color:var(--ink)}
@@ -541,132 +499,15 @@ body.nocmts .cmta{text-decoration:none;background:none!important}body.nocmts .cm
 body.rpdrag,body.rpdrag *{cursor:ew-resize!important;user-select:none!important}body.rpdrag iframe,body.rpdrag canvas{pointer-events:none}
 @media (max-width:760px){.rgrip{display:none}}
 .rpanel{position:relative;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}
-.rhead{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
 .rbody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
 .rpad{padding:10px}
-.ritem{display:flex;align-items:center;border-radius:7px}
-.ritem:hover{background:var(--panel-2)}
-.ritem .docitem{flex:1;min-width:0}
 .cvdlg .cvrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;font:13px var(--f-ui)}.cvdlg .cvrow>span:first-child{width:52px;color:var(--muted);flex:none}.cvdlg .cvrow input[type=number]{width:64px;margin:0}.cvdlg .cvrow label{display:inline-flex;align-items:center;gap:4px}
 .cvcard{position:fixed;right:16px;bottom:16px;z-index:70;width:min(320px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;font:13px var(--f-ui)}.cvcard .cvst{margin:4px 0 0}
-.ritem .more{border:0;background:transparent;color:var(--muted);cursor:pointer;width:26px;height:26px;border-radius:5px}
-.reader{display:flex;flex-direction:column;min-height:0;flex:1;position:relative}
-.rtool{display:flex;align-items:center;gap:2px;padding:4px 6px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.rtool .rname{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
-.rtool .pg{width:42px;border:1px solid var(--line);border-radius:5px;background:var(--panel-2);text-align:center;font-size:12.5px;padding:2px}
-.rview{flex:1;overflow:auto;background:var(--desk);padding:10px;position:relative;touch-action:pan-x pan-y;overscroll-behavior:contain}
-.rpages{width:max-content;min-width:100%}
-.rpage{position:relative;margin:0 auto 10px;background:#fff;box-shadow:var(--shadow)}
-.rpage canvas{position:absolute;inset:0;width:100%;height:100%}
-.rpage .rpn{position:absolute;top:50%;left:0;right:0;text-align:center;color:#bbb;font-size:13px}
-.rpage.stale .textLayer{display:none}
-.rpage .textLayer mark{background:rgba(255,196,0,.45);color:transparent;border-radius:2px;padding:0;margin:0}
-.rpage .textLayer mark.cur{background:rgba(255,110,0,.6);box-shadow:0 0 0 2px rgba(255,110,0,.45)}
-.rsep{width:1px;height:16px;background:var(--line);margin:0 3px}
-.rzl{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;min-width:40px;cursor:pointer;border-radius:5px;padding:3px 2px}
-.rzl:hover{background:var(--panel-2);color:var(--ink)}
-.rfind{display:flex;align-items:center;gap:2px;padding:4px 6px;border-bottom:1px solid var(--line)}
-.rfind .rq{flex:1;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--ink);font:inherit;font-size:13px;padding:4px 8px}
-.rfind .rfc{font-size:12px;white-space:nowrap;padding:0 4px}
-.rhits{max-height:26%;overflow:auto;border-bottom:1px solid var(--line);flex:none}
-.rhits button{display:flex;gap:8px;width:100%;text-align:left;border:0;background:transparent;color:var(--ink);font:inherit;font-size:12.5px;padding:4px 10px;cursor:pointer;line-height:1.35}
-.rhits button b{flex:none;font-weight:500;color:var(--muted);min-width:38px}
-.rhits button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rhits button:hover,.rhits button.on{background:var(--panel-2)}
-.rhits mark{background:rgba(255,196,0,.45);color:inherit;border-radius:2px}
-.rpage .textLayer{position:absolute;text-align:initial;inset:0;overflow:hidden;line-height:1;transform-origin:0 0;z-index:2}
-.rpage .textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0% 0%}
-.rpage .textLayer ::selection{background:rgba(47,93,138,.3)}
-.reader .rvwrap{position:relative;flex:1;min-height:0}
-.reader .rview.pv{position:absolute;inset:0;padding:0;overflow:auto;background:var(--desk)}
-.reader .pdfViewer{padding:10px 0}.reader .pdfViewer .page{box-shadow:var(--shadow);background:#fff}
-.reader .pdfViewer.removePageBorders .page{margin:0 auto 10px}
-/* normal pointers (user: "just use the normal cursor") */
-.reader{--editorFreeText-editing-cursor:text;--editorInk-editing-cursor:crosshair;--editorHighlight-editing-cursor:text;--editorFreeHighlight-editing-cursor:default}
-.reader.t-box .page{cursor:crosshair;touch-action:none}.reader.t-box .page .textLayer{pointer-events:none}
-.reader .page svg.annl{position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none;overflow:visible}
-/* colours side by side, not stacked */
-.annotationEditorLayer .highlightEditor .editToolbar .buttons .colorPicker .dropdown{flex-direction:row!important;width:auto!important;padding:6px 8px!important;gap:8px!important;inset-inline-start:auto!important;inset-inline-end:0!important}
-/* text boxes: no PDF.js trash-can toolbar on them (Delete / Backspace still removes a selected box); a corner handle resizes */
-.reader .freeTextEditor .editToolbar{display:none!important}
-.reader .freeTextEditor .ftgrip{display:none;position:absolute;right:-7px;bottom:-7px;width:11px;height:11px;border-radius:2px;background:#fff;border:1.5px solid #2f5d8a;cursor:nwse-resize;z-index:3;touch-action:none}
-.reader .freeTextEditor.selectedEditor .ftgrip{display:block}
-.epbar{gap:2px;padding:2px 6px}.epbar .et{height:28px;min-width:30px;padding:0 5px}.epbar .et svg{width:18px;height:18px}
-.epbar .efs{display:inline-flex;align-items:center;gap:1px;margin-left:2px}.epbar .efs[hidden]{display:none}.epbar .efsv{font:600 12px var(--f-ui);min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
-.epmeas{position:fixed;left:-9999px;top:0;visibility:hidden;pointer-events:none}
-.epbar .ecols{display:inline-flex;gap:4px;align-items:center;margin:0 4px}
-.boxlive{position:fixed;z-index:995;border:1.5px dashed #7c3aed;background:rgba(124,58,237,.06);pointer-events:none;border-radius:2px}
-.annpop .apck{display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0 8px;cursor:pointer;user-select:none}.annpop .apck input{width:15px;height:15px;accent-color:var(--accent)}
 /* PDF readings in the left list, and comments on a PDF (cards like the notes' comments) — Nov 12 */
-.reader.ep{container-type:inline-size}
-.reader .rvrow{display:flex;flex:1;min-height:0;min-width:0}.reader .rvrow>.rview{flex:1 1 auto;min-width:0}
-.reader .rcmts{flex:0 0 min(250px,45%);min-width:0;overflow-y:auto;overscroll-behavior:contain;border-left:1px solid var(--line);background:var(--desk);padding:8px;display:flex;flex-direction:column;gap:8px}
-.reader .rcmts[hidden]{display:none}
-@container (max-width:560px){.reader .rvrow{flex-direction:column}.reader .rcmts{flex:0 0 auto;max-height:42%;border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(auto-fill,250px);align-content:start;align-items:start}.reader .rcmts>:not(.pcmt){grid-column:1/-1}}
-.rcmts .pchd{display:flex;align-items:center;gap:6px;font:600 11.5px var(--f-ui);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}.rcmts .pchd .grow{flex:1}
-.cmt.pcmt{position:relative;top:auto!important;left:auto;right:auto;transform:none!important;flex:none}
-.cmt.pcmt.ai-p{border-left-color:var(--accent)}
-.cmt.pcmt .pch{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--muted);margin-bottom:3px}.cmt.pcmt .pch .grow{flex:1}.cmt.pcmt .pch .lnk{font-size:11.5px;padding:0}
-.cmt.pcmt .cq{-webkit-line-clamp:3}
-.cmt.pcmt.hot{box-shadow:0 0 0 2px var(--note),var(--shadow)}
-.annpop.pcpop{padding:0;border:0;background:transparent;box-shadow:none;width:min(380px,calc(100vw - 16px));display:block}.annpop.pcpop>.cmt{margin:0;box-shadow:var(--shadow)}
-.rtool .pcnt{font:600 10.5px var(--f-ui);color:var(--muted);margin-left:2px}
-.eplayer{position:fixed;z-index:56;overflow:hidden;background:var(--desk)}.eplayer .epbox{position:absolute;inset:0}.eplayer.pgm{z-index:20}body.readfull .eplayer{z-index:945}
-.reader.ep .rview{padding:0;overflow:hidden}.reader.ep .rtool{flex-wrap:wrap;gap:3px}
-/* a PDF reading opened from the left list: a page in the main area, laid out like a typed note (Nov 13, user: "the pdf viewer and annotator
-   [should be] the same format as [the typed notes page] with only the doc being replaced by a pdf") — the PDF in the paper's column,
-   its comments in the margin beside their marks, its tools in the top bar */
-.pgread{position:absolute;inset:0;container:pgr/inline-size}.pgread[hidden]{display:none}
-body.pdfpage #scroll{overflow:hidden}
-body.pdfpage #sheet,body.pdfpage #findbar{display:none!important}
-.pgbar{display:none}body.pdfpage .pgbar:not([hidden]){display:flex;align-items:center;flex-wrap:nowrap;min-width:0;overflow:hidden;padding:0}
-.pgbar .et{height:30px;min-width:30px;padding:0 5px}.pgbar .ib{flex:none}.pgbar .vsep{flex:none}
-.pgbar .pgbx{font-size:13px;padding:0 8px;width:auto}.pgbar .pgbx[aria-pressed="true"],.pgbar .et[aria-pressed="true"]{background:var(--note-soft);color:var(--note)}
-.pgbar .pcnt{font:600 10.5px var(--f-ui);color:var(--muted);margin-left:2px}
-.reader.pg{display:grid;grid-template-columns:minmax(0,860px) 250px;column-gap:22px;justify-content:center;height:100%;padding:0 16px;box-sizing:border-box;container-type:normal}
-.reader.pg.nocm{grid-template-columns:minmax(0,860px)}
-.reader.pg .pgcol{display:flex;flex-direction:column;min-height:0;min-width:0}
-.reader.pg .pghead{padding:16px 10px 10px;display:flex;align-items:baseline;gap:10px;min-width:0}
-.reader.pg .pghead .rname{font:700 24px/1.25 var(--f-body);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;letter-spacing:-.01em}
-.reader.pg .pghead .pgmeta{font:13px var(--f-ui);color:var(--muted);white-space:nowrap;flex:none}
-
-.reader.pg .rview{flex:1;min-height:0;padding:0;background:transparent;border-radius:10px}
-.reader.pg .rcmts{display:block;position:relative;overflow:visible;border:0;padding:0;background:transparent;min-width:0;flex:none;gap:0}
-.reader.pg .rcmts[hidden]{display:none}
-.reader.pg .rcmts .mh{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:22px 0 6px;display:flex;align-items:center}
-.reader.pg .rcmts .mh .mhide{margin-left:auto;text-transform:none;letter-spacing:0;font-size:12px;padding:0}
-.reader.pg .pclist{position:absolute;left:-20px;right:-8px;top:var(--pclt,48px);bottom:0;overflow:clip;overflow-clip-margin:0}
-.reader.pg .pclist .cmt.pcmt{position:absolute;left:20px;right:8px;top:var(--y,-9999px)!important;transition:top .12s ease,transform .18s ease}
-.reader.pg .pclist .cmt.pcmt.sel{transform:translateX(-14px)!important;z-index:4;box-shadow:0 2px 6px rgba(20,30,40,.12),0 10px 28px rgba(20,30,40,.14)}
-.reader.pg .pclist.noanim .cmt.pcmt{transition:none}
-.reader.pg .pgnone{position:absolute;left:0;right:0;top:var(--pclt,48px);font:12.5px/1.45 var(--f-ui);color:var(--muted)}
-.reader.pg .pgshow{position:absolute;right:16px;top:14px;z-index:3;display:inline-flex;align-items:center;gap:5px;font:12.5px var(--f-ui);color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:4px 10px;box-shadow:var(--shadow);cursor:pointer}
-.reader.pg .pgshow:hover{color:var(--ink)}
-@container pgr (max-width:1000px){.reader.pg{grid-template-columns:minmax(0,860px) 250px;column-gap:16px}.reader.pg.nocm{grid-template-columns:minmax(0,860px)}}
-@container pgr (max-width:1000px){.reader.pg .pch>span:nth-child(2){display:none}}
-.reader.pg .pch{white-space:nowrap;min-width:0}
-@container pgr (max-width:740px){.reader.pg{grid-template-columns:minmax(0,1fr)!important;padding:0 10px}.reader.pg .rcmts{display:none!important}.reader.pg .pgshow{display:none}}
-.pdfbub{z-index:991}.pdfbub button{white-space:nowrap}
-/* ⛶ on a PDF page: the page fills the window under the top bar, Claude on the right */
-/* (the right panel is the usual one: Ask / readings / scratch paper open and close with the top-bar buttons, and the page makes room for it) */
-body.readfull.pdfpage .pgread{position:fixed;left:0;top:var(--barh,48px);bottom:0;right:0;z-index:941;background:var(--desk)}
-body.readfull.pdfpage:has(#rpanel:not([hidden])) .pgread{right:var(--rpw,min(460px,40vw))}
-body.readfull.pdfpage .rpanel{top:var(--barh,48px);left:auto;right:0;bottom:0;width:var(--rpw,min(460px,40vw))!important;flex-direction:column;border-left:1px solid var(--line)}
-body.readfull.pdfpage .rpanel[hidden]{display:none!important}
-body.readfull.pdfpage .rpanel:not(.hasmain) .rmain,body.readfull.pdfpage .rpanel .rchat{display:none!important}
-body.readfull.pdfpage .rpanel.hasscr .rscr{display:flex!important}body.readfull.pdfpage .rpanel.hasmain.hasscr .rsplit{display:block!important}
-@media (max-width:760px){body.readfull.pdfpage:has(#rpanel:not([hidden])) .pgread{right:0;bottom:42vh}body.readfull.pdfpage .rpanel{width:auto!important;left:0;top:auto;height:42vh}}
-/* menus and popups stay above the full-screen reader and the full-screen scratch paper */
-:is(body.readfull,body.scrfull) :is(.menu,.inkmore){z-index:985}:is(body.readfull,body.scrfull) :is(.pop,.preview,.cvcard,.selbub,.msrcprev){z-index:986}
-:is(body.readfull,body.scrfull) :is(.help,.cflbar,.fullbanner){z-index:984}:is(body.readfull,body.scrfull) .modal{z-index:996}:is(body.readfull,body.scrfull) .toast{z-index:997}
-/* the comment cards are never under the viewer (it sits over the paper column only) */
-.reader.pg .rcmts{z-index:21}
-.rtool .rb{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;font:inherit;font-size:12px;padding:3px 8px;cursor:pointer;white-space:nowrap}.rtool .rb:hover{background:var(--panel-2)}
-.hlpop{position:fixed;z-index:990;display:flex;flex-direction:row;gap:7px;align-items:center;padding:6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow);user-select:none}
-.hlpop .hlb{width:20px;height:20px;border-radius:50%;border:1px solid rgba(0,0,0,.2);background:var(--c);padding:0;cursor:pointer}
-.hcols .hlb,.pcols .pcol{width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.2);background:var(--c);padding:0;cursor:pointer}
-.hcols .hlb[aria-pressed="true"],.pcols .pcol[aria-pressed="true"],.hlpop .hlb.on{box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px var(--ink)}
-.quotebtn{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:30;user-select:none;display:flex;gap:6px;box-shadow:var(--shadow);border-radius:8px}
+.docrow.rdrow .docitem b{font-weight:400}.pdftag{display:inline-block;font:700 9px/1.5 var(--f-ui);letter-spacing:.04em;padding:0 4px;border-radius:3px;background:color-mix(in srgb,#c8322b 13%,transparent);color:#b3261e;margin-right:5px;vertical-align:1px}
+.docrow.rdrow[aria-current="true"] .docitem{background:var(--note-soft)}
+body.scrfull :is(.menu,.inkmore){z-index:985}body.scrfull :is(.pop,.preview,.cvcard,.selbub,.msrcprev){z-index:986}
+body.scrfull :is(.help,.cflbar,.fullbanner){z-index:984}body.scrfull .modal{z-index:996}body.scrfull .toast{z-index:997}
 .chat{display:flex;flex-direction:column;flex:1;min-height:0}
 .msgs{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px;position:relative;overscroll-behavior:contain}
 .rpad,.snpage{position:relative}html{overflow:clip}
@@ -739,9 +580,7 @@ body.hasSelbar .toast{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 @media (max-width:1100px){.body.withpanel .side{z-index:57}.body.withpanel .side.open+.sidedim{display:block;position:fixed;inset:0;z-index:56;background:rgba(10,14,18,.42);touch-action:none}}
 @media (max-width:760px){
   .rpanel{padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box}
-  body.readfull .rpanel{height:auto}
 }
-body.readfull .rpanel{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 @media (max-width:560px){
   .sheet{padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
 }
@@ -769,8 +608,6 @@ body.inkdoc header.bar{flex-wrap:nowrap}
 body.inkdoc .toast,body.inkdoc.hasSelbar .toast{top:calc(56px + env(safe-area-inset-top,0px));bottom:auto;-webkit-user-select:none;user-select:none}
 body.inkdoc #blocks{box-sizing:border-box}
 body.inkdoc .sheet{padding-bottom:12px}body.inkdoc .paper{padding-bottom:14px}
-.inkbar .fingr{white-space:nowrap}.inkbar .fingr.on{color:var(--accent)}
-@media (max-width:900px){.inkbar .fingr .fgl{display:none}}
 /* full screen on a phone: no room for the comments column (or the ▭ comment tool that needs it) */
 @media (max-width:600px){body.inkfull .sheet{grid-template-columns:minmax(0,1fr)!important}body.inkfull .cmts{display:none!important}body.inkfull .inkdocbar [data-it="cbox"],body.inkfull .inkdocbar [data-pa="cmts"]{display:none}}
 /* full screen on a phone: one row of tools that scrolls sideways (not three rows covering the page) */
@@ -785,7 +622,6 @@ body.inkdoc .sheet{padding-bottom:12px}body.inkdoc .paper{padding-bottom:14px}
 /* scratch paper filling the window */
 body.scrfull .rpanel .rscr{position:fixed;inset:0;z-index:950;background:var(--panel);display:flex!important;flex:none;height:auto;max-height:none}
 body.scrfull .rpanel .rscr .rhead{padding-left:14px}
-body.scrfull .rpanel .rscr .scrnote{display:none}
 #scrFull{font-size:12.5px;white-space:nowrap}
 
 /* coloured / resized text and nested lists */

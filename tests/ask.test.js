@@ -18,12 +18,22 @@ function stub() {
     } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
   };
 }
+// the note the questions are about
+const NOTE = [['h2', 'Typing math'], ['box:def', "A random vector $X$ is *Multivariate Normal* if $t'X$ is Normal for every constant vector $t$.", 'Multivariate Normal'],
+  ['box:thm', "The distribution of a random vector $X$ is determined by the distributions of all the linear combinations $t'X$.", 'Cramér–Wold'], ['math', "\\mathrm{Var}(t'X) = t'\\Sigma t \\ge 0"],
+  ['p', 'Select some text and press the button to comment, or ask about it.'], ['p', 'Optional extras: AI help and Google Drive backup.']];
+async function seedNote(NOTE) {
+  const db = await window.claude.use('db'), t = new Date().toISOString(); await db.doc('docs/asktest').set({ id: 'asktest', title: 'Ask test', course: '', created: t, updated: t });
+  let n = 0; for (const [type, text, title] of NOTE) { const id = 'q' + ++n, b = { id, type: type.split(':')[0], text, pos: n * 1024, created: t, mv: 2 }; if (title) { b.kind = type.split(':')[1]; b.title = title; }
+    if (n === 5) b.comments = [{ id: 'c1', quote: 'comment', text: 'Comments sit in the margin.', who: 'me', created: t }]; await db.doc('docs/asktest/blocks/' + id).set(b); }
+  localStorage.setItem('nb.last', 'asktest');
+}
 const LONG = Array.from({ length: 6 }, (_, i) => 'Part ' + (i + 1) + ' says that every combination $a_1X_1+a_2X_2$ of the coordinates has a Normal law, which fixes the whole joint law at once. That is the step the proof needs and nothing else is used here.').join('\n\n');
 
 const errs = []; let G; // the page in use (SHOT=file.png saves it when a check fails)
 (async () => {
   await new Promise(r => srv.listen(0, r)); const url = 'http://localhost:' + srv.address().port + '/?nowelcome'; const b = await chromium.launch();
-  const fresh = async (vp, init) => { const c = await b.newContext({ viewport: vp || { width: 1360, height: 850 } }); if (init) await c.addInitScript(init); await c.addInitScript(stub); const g = await c.newPage(); g.setDefaultTimeout(6000); g.on('pageerror', e => errs.push(String(e.stack || e))); await g.goto(url); await g.waitForSelector('#blocks .blk .bx'); await g.waitForTimeout(700); return g; };
+  const fresh = async (vp, init) => { const c = await b.newContext({ viewport: vp || { width: 1360, height: 850 } }); if (init) await c.addInitScript(init); await c.addInitScript(stub); const g = await c.newPage(); g.setDefaultTimeout(6000); g.on('pageerror', e => errs.push(String(e.stack || e))); await g.goto(url); await g.waitForSelector('#blocks .blk .bx'); await g.evaluate(seedNote, NOTE); await g.reload(); await g.waitForSelector('#blocks .blk:has-text("Optional extras")'); await g.waitForTimeout(700); return g; };
   const ok = m => console.log('ok   ' + m); const calls = g => g.evaluate(() => ai.calls.length); const last = (g, i = -1) => g.evaluate(i => { const c = ai.calls.at(i); return c && c.body.messages.map(m => ({ role: m.role, t: typeof m.content === 'string' ? m.content : m.content.map(x => x.text || '').join('') })); }, i);
   // select words in a rendered block, as a drag would
   const pick = (g, box, from, to) => g.evaluate(([box, from, to]) => { const v = [...document.querySelectorAll('#blocks .blk')].find(x => x.textContent.includes(box)).querySelector('.bb') || document.querySelector('.view'); const w = document.createTreeWalker(v, 4); let n, a, z; while ((n = w.nextNode())) { if (n.parentElement.closest('.katex')) continue; const i = n.data.indexOf(from); if (!a && i >= 0) a = [n, i]; const j = n.data.indexOf(to); if (a && j >= 0) { z = [n, j + to.length]; break; } } const r = document.createRange(); r.setStart(...a); r.setEnd(...z); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }, [box, from, to]);
@@ -86,7 +96,7 @@ const errs = []; let G; // the page in use (SHOT=file.png saves it when a check 
 
   // ---- comments without any AI
   G = g = await fresh(null, () => { localStorage.setItem('t.nokey', '1'); }); const P = '#cmtList .cmt:has-text("plain note")';
-  await pick(g, 'Cramér', 'random', 'vector'); await g.keyboard.press('Control+Shift+m').catch(() => {}); if (!await g.locator('.cmt.active').count()) await g.click('.selbub [data-sb="comment"]'); await g.waitForSelector('.cmt.active textarea'); await g.keyboard.type('plain note with $x^2$'); await g.keyboard.press('Control+Enter'); await g.waitForSelector(P + ' .cb .katex'); assert.equal(await g.locator(P + '.ai-c').count(), 0);
+  await pick(g, 'Cramér', 'random', 'vector'); await g.keyboard.press('Control+Shift+m').catch(() => {}); if (!await g.locator('.cmt.active').count()) await g.click('#fmtbar [data-f="comment"]'); await g.waitForSelector('.cmt.active textarea'); await g.keyboard.type('plain note with $x^2$'); await g.keyboard.press('Control+Enter'); await g.waitForSelector(P + ' .cb .katex'); assert.equal(await g.locator(P + '.ai-c').count(), 0);
   await g.click(P + ' [data-creply]'); await g.keyboard.type('a reply'); await g.keyboard.press('Enter'); await g.waitForSelector(P + ' .rep:has-text("a reply")'); assert.equal(await calls(g), 0);
   await g.click(P + ' [data-c="tools"]'); await g.click(P + ' [data-c="redit"]'); await g.keyboard.press('Control+a'); await g.keyboard.type('changed reply'); await g.keyboard.press('Enter'); await g.waitForSelector(P + ' .rep:has-text("changed reply")');
   // the comment follows its words when the text before them changes, and when its block is joined to the one above

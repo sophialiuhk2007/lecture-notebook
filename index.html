@@ -11,11 +11,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap">
 <link rel="stylesheet" href="css/katex.css">
-<link rel="stylesheet" href="css/pdf_viewer.css">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/shell.css">
 <link rel="stylesheet" href="css/recall.css">
 <link rel="stylesheet" href="css/ask.css">
+<link rel="stylesheet" href="css/reader.css">
 </head>
 <body>
 <script src="config.js"></script>
@@ -28,7 +28,6 @@
     <div class="seg" id="viewSeg" role="group" aria-label="View">
       <button data-nv="notes" aria-pressed="true">Notes</button><button data-nv="recall" aria-pressed="false" title="A condensed sheet of this note, in your own words">Recall</button>
     </div>
-    <div class="pgbar epbar" id="pgbar" hidden aria-label="PDF tools"></div>
     <span class="grow"></span>
     <button class="ib drive" id="driveBtn" hidden aria-label="Google Drive backup"></button>
     <button class="ib askbtn" id="chatBtn" aria-pressed="false" title="Ask about the selected words, this block or the whole note (⌘J)">Ask</button>
@@ -78,7 +77,19 @@
       </div>
       <div class="pgread" id="pgread" hidden></div>
     </main>
-    <aside class="rpanel" id="rpanel" hidden aria-label="Readings and chat"><div class="rgrip" id="rgrip" title="Drag to resize · double-click to reset"></div><div class="rmain"><div class="rhead"><b id="rtitle">Readings</b><span class="grow"></span><button class="ib" id="rclose" aria-label="Close panel">✕</button></div><div class="rbody" id="rbody"></div></div><div class="rsplit" id="rsplit" title="Drag to resize · double-click to split evenly"></div><div class="rscr"><div class="rhead"><b>✎ Scratch paper</b><span class="grow"></span><button class="ib" id="scrFull" title="Fill the whole window (Esc to go back)">⛶ Full screen</button><button class="ib" id="rclose2" aria-label="Close scratch paper">✕</button></div><div class="rbody" id="rbody2"></div></div><div class="rchat" id="rchat"></div></aside><div class="eplayer" id="epLayer" hidden></div>
+    <aside class="rpanel" id="rpanel" hidden aria-label="Ask and reading">
+      <div class="rgrip" id="rgrip" title="Drag to resize · double-click to reset"></div>
+      <div class="rmain">
+        <div class="rhead"><div class="seg" id="rtabs" role="tablist" aria-label="Panel"><button role="tab" data-ptab="chat" aria-controls="rbody">Ask</button><button role="tab" data-ptab="read" aria-controls="rbody">Reading</button></div><b id="rtitle"></b><span class="grow"></span><button class="ib" id="rclose" title="Close" aria-label="Close panel">✕</button></div>
+        <div class="rbody" id="rbody" role="tabpanel"></div>
+      </div>
+      <div class="rsplit" id="rsplit" title="Drag to resize · double-click to split evenly"></div>
+      <div class="rscr">
+        <div class="rhead"><b>Scratch paper</b><span class="grow"></span><button class="ib" id="scrFull" title="Fill the window (Esc to go back)" aria-label="Fill the window"></button><button class="ib" id="rclose2" title="Close" aria-label="Close scratch paper">✕</button></div>
+        <div class="rbody" id="rbody2"></div>
+      </div>
+    </aside>
+    <div class="eplayer" id="epLayer" hidden></div>
     <div class="help" id="help" hidden></div>
   </div>
 </div>
@@ -87,12 +98,6 @@
 <input type="file" id="fileIn" accept="image/*" hidden>
 
 <script src="vendor/katex.min.js"></script>
-<script type="module">
-// PDF.js 4.10.38 (pdfjs-dist), served with this page: the library (sets window.pdfjsLib) and its viewer component (window.pdfjsViewer)
-try { const L = await import('./pdfjs/pdf.min.mjs'); L.GlobalWorkerOptions.workerSrc = 'pdfjs/pdf.worker.min.mjs'; window.pdfjsViewer = await import('./pdfjs/pdf_viewer.mjs'); }
-catch (e) { window.pdfjsFailed = String((e && e.message) || e); console.error('pdf.js', e); }
-window.dispatchEvent(new Event('pdfjsready'));
-</script>
 <script src="vendor/highlight.min.js"></script>
 <script src="vendor/jszip.min.js"></script>
 <script src="js/typst.js"></script>
