@@ -36,7 +36,7 @@ body.inkfull .cmts{position:relative;top:auto;bottom:auto;width:auto}
 .aopen{color:var(--accent);margin-top:6px}
 
 /* the commented words: a hint at rest, a tint while their thread is open or pointed at */
-.cmta,.cmta.cai,.cmta.res{text-decoration:underline dotted 1px color-mix(in srgb,var(--muted) 45%,transparent);text-underline-offset:4px;text-decoration-skip-ink:auto}
+.cmta,.cmta.cai,.cmta.res{text-decoration:underline dotted 1px color-mix(in srgb,var(--muted) 38%,transparent);text-underline-offset:4px;text-decoration-skip-ink:auto}
 .cmta .katex,.cmta.cai .katex,.cmta.lost .katex{border-bottom:0;padding-bottom:0}
 .cmta.lost{text-decoration:underline dotted 1px color-mix(in srgb,var(--ask) 70%,transparent)}
 .cmta:not(.cbox):is(.on,.sel),.cmta.cai:not(.cbox):is(.on,.sel){background:color-mix(in srgb,var(--accent) 13%,transparent);text-decoration-color:transparent}
@@ -63,7 +63,7 @@ mark.hl.hl-blue,mark.hl.hl-b,mark.chl.hl-blue{background:color-mix(in srgb,var(-
 .blk:is(:hover,:focus-within)>.slot>.backl{visibility:visible;opacity:1;transition-delay:.5s,.5s}
 
 @media (max-width:900px){.cmk,.has-marks>.tools{right:-24px}}
-@media (max-width:560px){.cmk{right:-19px;min-width:20px;padding:0 1px}.cmk b{position:absolute;right:-1px;top:-5px;font-size:10px}.has-marks>.tools{right:-18px}.cmtinline>.cmt,.cmtinline>.cmt.sel{padding:8px 14px 12px}}
+@media (max-width:560px){.cmk{right:-17px;min-width:18px;padding:0 1px}.cmk::before{inset:-8px 0 -8px -10px}.cmk svg{width:14px;height:14px}.cmk b{position:absolute;right:0;top:15px;font-size:10px;line-height:1}.has-marks>.tools{right:-18px}.cmtinline>.cmt,.cmtinline>.cmt.sel{padding:8px 14px 12px}}
 @media (hover:none){.cmk{opacity:1}.cnav button{min-width:36px;height:36px}}
 @media (prefers-reduced-motion:reduce){.cmk,.sheet>.paper,.backl{transition:none!important}.cmk.busy svg{animation:none}}
 @media print{.cmk,.backl,.cmts,.cmtinline{display:none!important}}

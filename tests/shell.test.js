@@ -50,7 +50,7 @@ T('formatting: the bar on selected words, comment, undo', async g => {
   await g.note('The mean converges to the truth.'); await g.select(0, 4, 8); await g.inside('#fmtbar'); await g.click('#fmtbar [data-f=bold]'); await g.wait(); await g.keys('Escape', 'Escape');
   assert.equal(await g.innerText('#blocks .view b, #blocks .view strong'), 'mean'); await g.keys('Control+z'); assert.equal(await g.locator('#blocks .view b, #blocks .view strong').count(), 0);
   await g.select(0, 4, 8); await g.click('#fmtbar [data-f=comment]'); await g.wait(); await g.keyboard.type('of what?'); await g.keys('Control+Enter'); assert.equal(await g.locator('.cmts .cmt').count(), 1);
-  await g.click('#barMore'); await g.menu('Show', /^Comments$/); assert.equal(await g.innerText('#showCmts'), 'Show 1 comment'); assert(!await g.locator('.cmts').isVisible()); await g.click('#showCmts'); assert(await g.locator('.cmts .cmt').isVisible());
+  await g.click('#barMore'); await g.menu('Show', /^Comments$/); assert.equal(await g.innerText('#showCmts'), 'Show 1 comment'); assert(!await g.locator('.cmts').isVisible()); assert(!await g.locator('.cmk').isVisible()); await g.click('#showCmts'); await g.click('.cmk'); assert(await g.locator('.cmts .cmt').isVisible());
 });
 T('several blocks: select, drag, move, duplicate, delete, undo', async g => {
   await g.note('A', 'B', 'C', 'D'); await g.locator('#blocks .blk').nth(0).hover(); await g.drag('#blocks .blk:nth-child(1) [title^="Click for the block menu"]', '#blocks .blk:nth-child(3)', 14);
