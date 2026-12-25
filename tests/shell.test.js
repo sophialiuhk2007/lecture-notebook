@@ -1,0 +1,101 @@
+// The page around the notes, in a real browser: run with `node tests/shell.test.js [name]` (needs Playwright; NB_URL tests a copy that is already served).
+const { chromium, devices } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const ROOT = path.join(__dirname, '..'), only = process.argv[2], tests = [], T = (name, fn, opts) => tests.push({ name, fn, opts });
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
+const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { let f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith(path.sep)) f += 'index.html';
+  fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); r.end(e ? '' : d); }); }).listen(0, () => ok(s)); });
+
+// ---- helpers put on the page object
+function kit(g) {
+  g.wait = (ms = 250) => g.waitForTimeout(ms);
+  g.blocks = () => g.$$eval('#blocks .blk', L => L.map(x => (x.className.match(/blk-(\w+)/) || [])[1] + ':' + (x.querySelector('.view') || x).innerText.replace(/[\u200b\s]+/g, ' ').trim()));
+  g.keys = async (...ks) => { for (const k of ks) { await g.keyboard.press(k); await g.wait(120); } };
+  g.note = async (...lines) => { await g.click('#newNoteBtn'); await g.wait(400); for (let i = 0; i < lines.length; i++) { if (i) await g.keyboard.press('Control+Enter'); await g.keyboard.type(lines[i]); } await g.keys('Escape', 'Escape'); };
+  g.menu = async (...labels) => { for (const l of labels) { await g.locator('.menu button').filter({ hasText: l }).first().click(); await g.wait(120); } };
+  g.course = async name => { await g.click('#newMoreBtn'); await g.menu(/^Course$/); await g.keyboard.type(name); await g.keys('Enter'); await g.click(`[data-first="${name}"]`); await g.wait(400); };
+  g.side = () => g.$$eval('#sideBody .folder', L => Object.fromEntries(L.map(f => [f.dataset.course, [...f.querySelectorAll('.docrow b')].map(x => x.textContent)])));
+  g.select = async (i, from, to) => { const p = await g.evaluate(([i, from, to]) => { const v = document.querySelectorAll('#blocks .blk')[i].querySelector('.view'), t = document.createTreeWalker(v, 4).nextNode(), r = document.createRange(); r.setStart(t, from); r.setEnd(t, to); const b = r.getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2]; }, [i, from, to]);
+    await g.mouse.move(p[0] + 1, p[2]); await g.mouse.down(); await g.mouse.move(p[1], p[2], { steps: 5 }); await g.mouse.up(); await g.wait(350); };
+  g.inside = async sel => { const bad = await g.$$eval(sel, L => L.filter(x => x.offsetWidth).map(x => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }).filter(r => r[0] < 0 || r[1] < 0 || r[2] > innerWidth || r[3] > innerHeight)); assert.deepEqual(bad, [], sel + ' leaves the window'); assert(await g.locator(sel).count(), sel + ' is not open'); };
+  g.drag = async (a, b, dy = 0) => { const x = await g.locator(a).first().boundingBox(), y = await g.locator(b).first().boundingBox(); const gx = x.x + Math.min(30, x.width / 2); await g.mouse.move(gx, x.y + x.height / 2); await g.mouse.down(); await g.mouse.move(gx + 8, x.y + x.height / 2 + 8, { steps: 3 }); await g.mouse.move(y.x + 60, y.y + y.height / 2 + dy, { steps: 8 }); await g.wait(100); await g.mouse.up(); await g.wait(); };
+  return g;
+}
+
+T('first visit: one starter note, no dialog', async g => {
+  assert.equal(await g.locator('.modal').count(), 0); assert.equal(await g.inputValue('#dtitle'), 'Start here'); assert(await g.locator('#starter').isVisible());
+  await g.locator('#starter button').last().click(); await g.wait(); assert(!await g.locator('#starter').isVisible());
+  await g.reload(); await g.wait(1200); assert(!await g.locator('#starter').isVisible(), 'stays dismissed');
+});
+T('notes and courses: create, move, rename, reorder, trash', async g => {
+  await g.course('Stat 210'); await g.keyboard.type('one'); await g.course('Math 55'); await g.keyboard.type('two'); await g.click('#newNoteBtn'); await g.wait(400); await g.keyboard.type('three');
+  let s = await g.side(); assert.deepEqual(s['Math 55'], ['Lecture 2', 'Lecture 1']); assert.deepEqual(s['Stat 210'], ['Lecture 1']);
+  await g.drag('#sideBody .docrow:has-text("Lecture 2")', '#sideBody .fhead[data-course="Stat 210"]'); // (while the text just typed is still being saved)
+  s = await g.side(); assert.deepEqual(s['Math 55'], ['Lecture 1']); assert(s['Stat 210'].includes('Lecture 2')); assert.equal(await g.inputValue('#dcourse'), 'Stat 210');
+  await g.drag('#sideBody .fhead[data-course="Stat 210"]', '#sideBody .fhead[data-course="Math 55"]', -8); assert.deepEqual(Object.keys(await g.side()).slice(0, 2), ['Stat 210', 'Math 55']);
+  await g.dblclick('#sideBody .fhead[data-course="Math 55"] b'); await g.wait(); await g.keys('Control+a'); await g.keyboard.type('Math 56'); await g.keys('Enter'); await g.wait(); assert.deepEqual((await g.side())['Math 56'], ['Lecture 1']);
+  await g.locator('#sideBody .docrow:has-text("Lecture 2")').click({ button: 'right' }); await g.menu('Move to Trash'); assert(!(await g.side())['Stat 210'].includes('Lecture 2'));
+  await g.locator('.toast button').click(); await g.wait(); assert((await g.side())['Stat 210'].includes('Lecture 2'), 'Undo brings it back');
+  await g.fill('#docSearch', 'three'); await g.waitForSelector('.fts-hit'); assert.match(await g.innerText('.fts-hit'), /Stat 210 · Lecture 2/);
+});
+T('blocks: insert by /, by + and by prefix; turn into; undo and redo', async g => {
+  await g.note('Alpha', 'Beta'); await g.click('#addEnd'); await g.keyboard.type('/theo'); await g.wait(); await g.keys('Enter'); await g.keyboard.type('Big one'); await g.keys('Enter'); await g.keyboard.type('All is well.'); await g.keys('Escape', 'Escape');
+  assert.deepEqual(await g.blocks(), ['p:Alpha', 'p:Beta', 'box:Theorem 1 Big one All is well.']);
+  await g.keys('Control+z'); await g.keys('Control+z'); await g.keys('Control+z'); assert.deepEqual(await g.blocks(), ['p:Alpha', 'p:Beta']); await g.keys('Control+Shift+z', 'Control+Shift+z', 'Control+Shift+z'); assert.equal((await g.blocks())[2], 'box:Theorem 1 Big one All is well.');
+  await g.locator('#blocks .blk').nth(1).hover(); await g.locator('#blocks .blk').nth(1).locator('[title="Insert a block"]').click(); await g.wait(); await g.inside('.pop.ins');
+  const first = await g.$$eval('.pop.ins button', L => L.slice(0, 6).map(x => x.innerText.split('\n')[0])); assert.deepEqual(first, ['Text', 'Heading', 'Equation', 'Definition', 'Theorem', 'Example']);
+  await g.keyboard.type('exam'); await g.keys('Enter'); await g.keys('Enter'); await g.keyboard.type('Like this.'); await g.keys('Escape', 'Escape'); assert.match((await g.blocks())[2], /^box:Example.*Like this/);
+  await g.locator('#blocks .blk').nth(0).click({ button: 'right' }); await g.menu('Turn into', /^Definition/); await g.keys('Escape', 'Escape'); assert.match((await g.blocks())[0], /^box:Definition 1.*Alpha/); await g.keys('Control+z'); assert.equal((await g.blocks())[0], 'p:Alpha');
+});
+T('formatting: the bar on selected words, comment, undo', async g => {
+  await g.note('The mean converges to the truth.'); await g.select(0, 4, 8); await g.inside('#fmtbar'); await g.click('#fmtbar [data-f=bold]'); await g.wait(); await g.keys('Escape', 'Escape');
+  assert.equal(await g.innerText('#blocks .view b, #blocks .view strong'), 'mean'); await g.keys('Control+z'); assert.equal(await g.locator('#blocks .view b, #blocks .view strong').count(), 0);
+  await g.select(0, 4, 8); await g.click('#fmtbar [data-f=comment]'); await g.wait(); await g.keyboard.type('of what?'); await g.keys('Control+Enter'); assert.equal(await g.locator('.cmts .cmt').count(), 1);
+  await g.click('#barMore'); await g.menu('Show', /^Comments$/); assert.equal(await g.innerText('#showCmts'), 'Show 1 comment'); assert(!await g.locator('.cmts').isVisible()); await g.click('#showCmts'); assert(await g.locator('.cmts .cmt').isVisible());
+});
+T('several blocks: select, drag, move, duplicate, delete, undo', async g => {
+  await g.note('A', 'B', 'C', 'D'); await g.locator('#blocks .blk').nth(0).hover(); await g.drag('#blocks .blk:nth-child(1) [title^="Click for the block menu"]', '#blocks .blk:nth-child(3)', 14);
+  assert.deepEqual(await g.blocks(), ['p:B', 'p:C', 'p:A', 'p:D']); await g.keys('Control+z'); assert.deepEqual(await g.blocks(), ['p:A', 'p:B', 'p:C', 'p:D']);
+  await g.keys('Control+a'); await g.inside('#selbar'); assert.equal(await g.locator('#blocks .blk.sel').count(), 4); await g.keys('Delete'); assert.equal((await g.blocks()).filter(x => /[A-D]$/.test(x)).length, 0); await g.keys('Control+z'); assert.equal((await g.blocks()).length, 4);
+  await g.locator('#blocks .blk').nth(1).click({ button: 'right' }); await g.menu('Duplicate'); assert.deepEqual(await g.blocks(), ['p:A', 'p:B', 'p:B', 'p:C', 'p:D']); await g.keys('Alt+ArrowDown'); assert.deepEqual(await g.blocks(), ['p:A', 'p:B', 'p:C', 'p:B', 'p:D']);
+});
+T('paste: headings become headings, one undo takes it all back', async g => {
+  await g.note('A'); await g.click('#addEnd'); await g.wait(); const was = await g.blocks();
+  await g.evaluate(() => { const d = new DataTransfer(); d.setData('text/plain', '# Limits\n\nOne.\n\nTwo.\n\n## Rules\n\nThree.'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }); await g.wait();
+  assert.deepEqual((await g.blocks()).map(x => x.split(':')[0]), ['p', 'h1', 'p', 'h2', 'p']); await g.keys('Escape', 'Control+z'); assert.equal((await g.blocks()).length, was.length);
+});
+T('a note is stored as written, and comes back the same after a reload', async g => {
+  await g.note('First', 'Second', 'Third'); await g.wait(1200); await g.reload(); await g.wait(1500); assert.deepEqual(await g.blocks(), ['p:First', 'p:Second', 'p:Third'], 'separate blocks stay separate'); assert.equal(await g.inputValue('#dtitle'), 'Lecture 1');
+});
+T('Notes | Recall', async g => {
+  await g.evaluate(() => { const R = window.RecallView = window.RecallView || { show() {}, hide() {} }; window.calls = []; for (const k of ['show', 'hide']) { const f = R[k]; R[k] = function (...a) { calls.push(k); return f.apply(this, a); }; } });
+  await g.note('Some words'); await g.evaluate(() => { calls.length = 0; }); await g.click('#viewSeg [data-nv=recall]'); await g.wait();
+  assert(!await g.locator('#blocks').isVisible()); assert.equal(await g.getAttribute('#viewSeg [data-nv=recall]', 'aria-pressed'), 'true');
+  await g.click('#viewSeg [data-nv=notes]'); await g.wait(); assert(await g.locator('#blocks').isVisible()); assert.deepEqual(await g.evaluate(() => [calls[0], calls[calls.length - 1]]), ['show', 'hide']);
+  await g.click('#newMoreBtn'); await g.menu('Handwritten'); await g.wait(500); assert(!await g.locator('#viewSeg').isVisible(), 'handwritten notes have no Recall');
+});
+T('menus stay in a small window, Esc closes one thing at a time', async g => {
+  await g.note('A', 'B', 'C', 'D', 'E', 'F'); await g.setViewportSize({ width: 900, height: 460 }); await g.wait();
+  await g.click('#barMore'); await g.wait(100); await g.inside('.menu'); await g.menu('Export'); await g.inside('.menu'); await g.keys('Escape'); assert.equal(await g.locator('.menu').count(), 1, 'back first'); await g.keys('Escape'); assert.equal(await g.locator('.menu').count(), 0);
+  await g.locator('#blocks .blk').nth(5).click({ button: 'right' }); await g.wait(100); await g.inside('.menu'); await g.menu('Turn into'); await g.inside('.menu'); await g.keys('Escape', 'Escape');
+  await g.click('#addEnd'); await g.keyboard.type('/'); await g.wait(); await g.inside('.pop.ac'); await g.keys('Escape'); assert.equal(await g.locator('.pop').count(), 0); assert.equal(await g.locator('.blk.editing').count(), 1, 'still typing');
+});
+T('Settings: a dialog that opens, keeps the theme and closes', async g => {
+  await g.click('#barMore'); await g.menu(/^Settings/); await g.inside('.wdlg'); await g.locator('.wdlg label, .wdlg button', { hasText: /^Dark$/ }).click(); assert.equal(await g.getAttribute('html', 'data-theme'), 'dark');
+  await g.keys('Escape'); assert.equal(await g.locator('.wdlg').count(), 0); await g.reload(); await g.wait(1000); assert.equal(await g.getAttribute('html', 'data-theme'), 'dark');
+});
+T('phone: drawer, docked format bar, menus', async g => {
+  await g.tap('#sideBtn'); await g.wait(400); await g.tap('#newNoteBtn'); await g.wait(600); await g.keyboard.type('Hello there'); await g.wait(400); await g.inside('#fmtbar'); assert.equal(await g.evaluate(() => document.documentElement.scrollWidth), 390);
+  await g.tap('#fmtbar [data-f=insert]'); await g.wait(300); await g.inside('.pop.ins'); await g.locator('.pop.ins button', { hasText: 'Definition' }).tap(); await g.wait(); await g.keyboard.type('Limit'); await g.wait(); assert.match((await g.blocks()).join(), /box:/);
+  await g.keys('Escape', 'Escape'); await g.tap('#barMore'); await g.wait(200); await g.inside('.menu');
+}, { phone: 1 });
+
+(async () => {
+  const srv = process.env.NB_URL ? null : await serve(), url = process.env.NB_URL || 'http://localhost:' + srv.address().port + '/', b = await chromium.launch(); let bad = 0;
+  for (const t of tests) { if (only && !t.name.includes(only)) continue;
+    const c = await b.newContext(t.opts && t.opts.phone ? { ...devices['iPhone 13'], defaultBrowserType: undefined, viewport: { width: 390, height: 760 } } : { viewport: { width: 1360, height: 850 } }), g = kit(await c.newPage()), errs = []; g.setDefaultTimeout(6000);
+    await c.route(u => !u.href.startsWith(url), r => r.abort()); g.on('pageerror', e => errs.push(String(e.stack || e).slice(0, 400)));
+    try { await g.goto(url); await g.waitForSelector('#blocks .blk'); await g.wait(600); await t.fn(g); assert.deepEqual(errs, [], 'page errors'); console.log('ok   ' + t.name); }
+    catch (e) { bad++; console.log('FAIL ' + t.name + '\n     ' + String(e.message).split('\n').slice(0, 12).join('\n     ') + (errs.length ? '\n     page errors: ' + errs : '')); }
+    await c.close(); }
+  await b.close(); if (srv) srv.close(); console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
+})();

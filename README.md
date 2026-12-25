@@ -4,32 +4,34 @@ A notebook for math and statistics lectures that runs in your browser. Nothing t
 
 ### **[Open the notebook →](https://sophialiuhk2007.github.io/lecture-notebook/)**  ·  **[User guide](https://sophialiuhk2007.github.io/lecture-notebook/guide.html)**
 
-The first time you open it, a one-minute tour shows you around (replay it any time from **Export → ✦ Take the tour**).
+A short “Start here” note shows you around; open it again any time from **⋯ → Help**.
 
 ## What it does
 
-- **Math without the pain.** Type `mk` and a space, then `sum_(i=1)^n x_i` or `bar(X)_n -> mu`, and see real math as you type. LaTeX (`$...$`) works too.
-- **Tidy structure.** Start a line with `def:`, `thm:`, `pf:`, `ex:` for coloured boxes; `$$` for numbered equations; write “by Theorem 3” and it becomes a live link.
+Three jobs, in the order you need them: **write** during the lecture, **ask** about what you missed, **recall** it later.
+
+- **Math without the pain.** Type `$`, then LaTeX or short forms such as `sum_(i=1)^n x_i`, mixed as you like, and see real math as you type. Your ordinary words are never rewritten.
+- **Tidy structure.** Start a line with `def:`, `thm:`, `pf:`, `ex:` for coloured boxes; `$$` and a space for numbered equations; write “by Theorem 3” and it becomes a live link.
 - **Handwriting.** Pages for Apple Pencil, Windows pens or a mouse, plus scratch paper beside your typed notes.
 - **Course readings.** Keep PDFs next to your notes: highlight, draw, box a formula and comment on it.
-- **Comments and marks** in the margin; a Marks tab collects your to-dos and questions for the teacher.
-- **Study tools.** Study mode hides definitions and theorems to test yourself; Review makes flashcards; Results shows a cheat sheet.
+- **Comments and marks.** Comment in the margin; Marks in the sidebar collects your to-dos and questions for the teacher.
+- **Recall.** A short sheet per lecture: cues, one line each in your own words, a key formula. Test yourself on it, search or print a whole course.
 - **Export** to PDF or Overleaf-ready LaTeX (including a clean “for handing in” version).
 - **Optional AI help** (Claude, OpenAI, or Harvard’s free OpenAI access): explain a passage, check a proof, build an interactive demo, turn handwriting or PDFs into typed notes.
 - **Optional Google Drive backup** to use your notes on several devices.
 
 ## Setting up the optional extras
 
-Both live in **⚙ Settings** (top right) and take under a minute.
+Both live in **⋯ → Settings** and take about a minute.
 
 - **Google Drive:** press **Connect Google Drive** and sign in. Your notes back up to a *Lecture Notebook backups* folder in your own Drive; on another device, connect the same account and **Load from Drive**. The app can see only the files it creates.
-- **AI:** pick Claude, OpenAI or Harvard OpenAI, paste a key, press **Connect**. Settings has step-by-step “How do I get a key?” instructions for each. Harvard affiliates can use the free *OpenAI for Community Developers* allowance from the [HUIT API Portal](https://portal.apis.huit.harvard.edu/) (paste the app’s **Key**, not the Secret). A claude.ai or ChatGPT subscription can’t be used by other websites; their APIs are billed separately.
+- **AI:** pick Claude, OpenAI or Harvard OpenAI, paste a key, press **Connect**. Settings lists the steps for getting a key from each. Harvard affiliates can use the free *OpenAI for Community Developers* allowance from the [HUIT API Portal](https://portal.apis.huit.harvard.edu/) (paste the app’s **Key**, not the Secret). A claude.ai or ChatGPT subscription can’t be used by other websites; their APIs are billed separately.
 
 Everything else works without either.
 
 ## Where your notes are kept
 
-In your browser, on your device. There’s no server storing them. Clearing the site’s data deletes them, so keep Drive backup on or use **Export → Back up whole notebook** now and then. It saves a .zip (several parts for a big notebook); **Export → Restore from a backup file** brings it into any browser (pick all the parts at once), including one made in the claude.ai version of the notebook.
+In your browser, on your device. There’s no server storing them. Clearing the site’s data deletes them, so keep Drive backup on or use **⋯ → Settings → Save to a file** now and then. It saves a .zip (several parts for a big notebook); **Restore from a file**, in the same place, brings it into any browser (pick all the parts at once), including one made in the claude.ai version of the notebook.
 
 On iPad: Share → **Add to Home Screen** opens it full screen like an app.
 
@@ -55,7 +57,7 @@ Google sign-in needs an OAuth client ID that belongs to the website. Create it o
    window.NB_CONFIG = { googleClientId: '1234-abc.apps.googleusercontent.com', harvardRelay: '' };
    ```
 
-Until then, people can still paste their own client ID under **⚙ Settings → Google Drive → Advanced**.
+Until then, people can still paste their own client ID under **⋯ → Settings → Backup → Advanced**.
 
 Google can take from 5 minutes to a few hours to apply changes to these settings.
 
@@ -80,10 +82,10 @@ Harvard's gateway works from code but doesn't send the CORS headers browsers req
 1. Make a free account at <https://dash.cloudflare.com/sign-up>.
 2. **Workers & Pages → Create → Create Worker**, give it a name (e.g. `huit-relay`), **Deploy**.
 3. **Edit code**: replace the code with [`relay/huit-relay.js`](relay/huit-relay.js), then **Deploy**. If your copy of the notebook lives somewhere other than `https://sophialiuhk2007.github.io`, add its address to `ALLOWED_ORIGINS` at the top first.
-4. Put its address in [`config.js`](config.js) as `harvardRelay: 'https://huit-relay.<your-subdomain>.workers.dev/comdev'` (or `/direct` for pay-as-you-go). Visitors then only paste their Key. (Without it, each visitor can set a relay under **⚙ Settings → AI → Harvard OpenAI → Advanced: gateway address**.)
+4. Put its address in [`config.js`](config.js) as `harvardRelay: 'https://huit-relay.<your-subdomain>.workers.dev/comdev'` (or `/direct` for pay-as-you-go). Visitors then only paste their Key. (Without it, each visitor can set a relay under **⋯ → Settings → AI → Harvard OpenAI → Advanced**.)
 
 The relay only forwards chat and model-list requests to Harvard's two OpenAI products, and only for pages from the allowed sites.
 
 ## Credits
 
-Built with [KaTeX](https://katex.org) (MIT), [MathLive](https://cortexjs.io/mathlive/) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [EmbedPDF](https://www.embedpdf.com) / [PDFium](https://pdfium.googlesource.com/pdfium/) (MIT / BSD-3-Clause), [highlight.js](https://highlightjs.org) (BSD-3-Clause) and [JSZip](https://stuk.github.io/jszip/) (MIT or GPLv3). KaTeX's math fonts are included under their own open-source license (see the KaTeX repository). Text fonts (IBM Plex, Source Serif) are loaded from Google Fonts under the SIL Open Font License.
+Built with [KaTeX](https://katex.org) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [EmbedPDF](https://www.embedpdf.com) / [PDFium](https://pdfium.googlesource.com/pdfium/) (MIT / BSD-3-Clause), [highlight.js](https://highlightjs.org) (BSD-3-Clause) and [JSZip](https://stuk.github.io/jszip/) (MIT or GPLv3). KaTeX's math fonts are included under their own open-source license (see the KaTeX repository). Text fonts (IBM Plex, Source Serif) are loaded from Google Fonts under the SIL Open Font License.
