@@ -70,7 +70,10 @@ window.NBPdfTools = function (H) {
 
   function close() { const S = cur; if (!S) return; cur = null; if (S.answer) S.answer(null); S.box.remove(); document.body.classList.remove('pdftools'); if (S.focus && S.focus.isConnected) S.focus.focus(); }
 
-  function pressSave(S, how) {
+  async function pressSave(S, how) {
+    const busy = () => { const e = S.frame.contentDocument && S.frame.contentDocument.getElementById('busy'); return e && !e.hidden; };
+    for (let i = 0; i < 1200 && cur === S && busy(); i++) await new Promise(r => setTimeout(r, 100)); // (a change still being made is waited for, not left out)
+    if (cur !== S) return;
     const b = S.frame.contentDocument && S.frame.contentDocument.getElementById('save');
     if (!b || b.disabled) { toast('PDF-OS has no PDF open to save.'); return; }
     S.copy = how === 'copy'; S.leave = how === 'leave'; b.click();
