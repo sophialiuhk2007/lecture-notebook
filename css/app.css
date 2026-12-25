@@ -688,16 +688,6 @@ body.scrfull .rpanel .rscr .rhead{padding-left:14px}
 .vlarr{color:var(--ask)}
 .widget .vlslot{padding:0 8px 8px}
 .widget .vlslot .vlhead{margin:6px 0 0}
-/* extras folded out of the reading flow */
-.blk.xf-shut:not(.xf-first){display:none!important}
-.blk.xf-shut.xf-first>.slot,.blk.xf-shut.xf-first>.cmtinline,.blk.xf-shut.xf-first>.xfolds,.blk.xf-shut.xf-first>.aislot{display:none!important}
-.blk.xf-shut.xf-first>.gut,.blk.xf-shut.xf-first>.tools{visibility:hidden}
-.blk.xf-open{border-left:2px dashed var(--line);padding-left:10px;margin-left:-12px}
-.xfbar{margin:1px 0}
-.xfbtn{display:flex;gap:6px;align-items:baseline;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:3px 6px;font:13px/1.4 var(--f-ui);color:var(--muted);cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.xfbtn:hover{background:var(--panel-2);color:var(--ink)}
-.xfch{flex:none;width:10px}
-.xfk{flex:none;font:600 10.5px var(--f-ui);text-transform:uppercase;letter-spacing:.06em;color:var(--k-motiv);background:var(--k-motiv-soft);border-radius:4px;padding:1px 6px}
 /* Claude's answers to comments, folded under the block */
 .xfolds:empty{display:none}
 .cfold{margin:4px 0 2px;border-color:color-mix(in srgb,var(--accent) 30%,var(--line-2))}
