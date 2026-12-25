@@ -87,14 +87,14 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <section id="start">
 <h2>Getting started</h2>
 <ol class="steps">
-<li><b>Open the notebook.</b> The first time, a welcome card offers a one-minute tour. You can replay it any time from <b>Export → ✦ Take the tour</b> or the <b>?</b> help panel.</li>
-<li><b>Make a course and a note.</b> In the left sidebar, <b>Course</b> creates a class (e.g. “Stats 101”), <b>+ Lecture</b> starts typed notes titled with today’s date, and <b>Handwritten</b> starts pages for a stylus.</li>
-<li><b>Type.</b> Click anywhere in the note and write. Everything saves in your browser as you go; the pill in the top bar says when it’s saved.</li>
-<li><b>Optional extras.</b> <b>⚙ Settings</b> (top right) connects an AI for the ✦ tools and Google Drive to back up and use your notes on other devices. You can skip both.</li>
+<li><b>Open the notebook.</b> A short note called “Start here” is waiting: it shows writing, asking and recalling by having you do each once. Dismiss it when you’re done; <b>⋯ → Help</b> opens it again.</li>
+<li><b>Make a course and a note.</b> <b>New note</b> in the sidebar starts one in the course you’re in. The arrow beside it makes a handwritten note or a course, or imports a file. Drag a note onto another course to move it, drag a course to reorder it, and double-click a course to rename it.</li>
+<li><b>Type.</b> Click anywhere in the note and write. Everything saves in your browser as you go; the top bar says when it’s saved.</li>
+<li><b>Optional extras.</b> <b>⋯ → Settings</b> connects an AI for Ask, and Google Drive to back up your notes and use them on other devices. You can skip both.</li>
 </ol>
 <div class="cards">
 <div class="card"><b>On iPad</b><p>Share → <b>Add to Home Screen</b> opens it full screen like an app. Apple Pencil works in Safari.</p></div>
-<div class="card"><b>Demo notes</b><p>Your first visit includes two demo notes. Play with them, then delete them from the sidebar when you’re done.</p></div>
+<div class="card"><b>The top bar</b><p><b>Notes</b> and <b>Recall</b> switch between your notes and what you want to remember. <b>Ask</b> and <b>Reading</b> open beside them. Everything else is in <b>⋯</b>.</p></div>
 <div class="card"><b>Help in the app</b><p>Press <kbd>?</kbd> (or <kbd>⌘/</kbd>) for the full list of shortcuts and block prefixes.</p></div>
 </div>
 </section>
@@ -131,32 +131,32 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <tr><td><code>pf:</code></td><td>Proof</td></tr>
 <tr><td><code>ex:</code> <code>rmk:</code> <code>intu:</code> <code>motiv:</code> <code>warn:</code> <code>exercise:</code></td><td>Example, Remark, Intuition, Motivation, Watch out, Exercise</td></tr>
 <tr><td><code>fix:</code> / <code>ask:</code></td><td>A correction / a question for your teacher</td></tr>
-<tr><td><code>#</code> <code>##</code> <code>###</code></td><td>Headings (they build the Outline tab)</td></tr>
+<tr><td><code>#</code> <code>##</code> <code>###</code></td><td>Headings (they build the Outline in the sidebar)</td></tr>
 <tr><td><code>$$</code></td><td>Numbered equation</td></tr>
 <tr><td><code>|</code></td><td>Table</td></tr>
 <tr><td><code>draw:</code></td><td>Drawing with pen, shapes, arrows and text boxes</td></tr>
 <tr><td><code>```python</code></td><td>Code</td></tr>
 <tr><td><code>---</code></td><td>Divider</td></tr>
-<tr><td><code>/</code></td><td>Menu of every block type (same as <b>＋ Insert</b>)</td></tr>
+<tr><td><code>/</code></td><td>Menu of every block type (same as the <b>+</b> beside a line)</td></tr>
 </table></div>
-<p>Inside text: <code>*bold*</code>, <code>_italic_</code>, <code>__underline__</code>, <code>==highlight==</code>, <code>`code`</code>, <code>- item</code> and <code>1. item</code> for lists, <code>[]</code> for a check-off list. Paste or drop a picture to add it.</p>
+<p>Select text for a small bar with bold, italic, highlight, formula, comment and Ask; on a phone or tablet it sits above the keyboard while you type. Or type it: <code>*bold*</code>, <code>_italic_</code>, <code>__underline__</code>, <code>==highlight==</code>, <code>`code`</code>, <code>- item</code> and <code>1. item</code> for lists, <code>[]</code> for a check-off list. Paste or drop a picture to add it.</p>
 </section>
 
 <section id="move">
 <h2>Moving, selecting and copying blocks</h2>
 <ul>
-<li>Each block has a <b>⠿ handle</b> on its left when you point at it. <b>Drag</b> it to move the block; <b>click</b> it to select the block.</li>
+<li>Point at a block for the handle on its left. <b>Drag</b> it to move the block; <b>click</b> it for the block menu.</li>
 <li><b>Shift-click</b> selects a range, <kbd>⌘</kbd>-click adds one block, <kbd>⌘A</kbd> selects all.</li>
 <li>With blocks selected: <kbd>⌫</kbd> delete, <kbd>⌘C</kbd> copy, <kbd>⌘X</kbd> cut, <kbd>⌘V</kbd> paste, <kbd>⌘D</kbd> duplicate, <kbd>⌥↑</kbd>/<kbd>⌥↓</kbd> move.</li>
 <li>Copied blocks paste back as the same blocks, with their types, even in another note, another tab or after a reload.</li>
-<li><b>Right-click</b> a block (or its ⋯) for its menu: change type, turn into a comment, mark it, ask the AI about it.</li>
+<li><b>Right-click</b> works too. The menu asks about the block, comments on it, marks it, turns it into another type, copies or moves it.</li>
 </ul>
 </section>
 
 <section id="refs">
 <h2>References and marks</h2>
 <p>Write “by Theorem 3”, “Def 2”, “eq (1)” or “§2”. When you leave the block it becomes a live link that follows renumbering. Or type <code>@</code> and pick. Hover a link to see an arrow to what it points at.</p>
-<p><b>⚑ Mark</b> (<kbd>⌘⇧K</kbd>) tags a block as to-do, double-check, ask teacher, try it, important or possible error. The <b>Marks</b> tab in the sidebar collects them across your notes, so nothing gets forgotten before an exam.</p>
+<p><b>Mark</b> in the block menu (<kbd>⌘⇧K</kbd>) tags a block as to-do, double-check, ask teacher, try it, important or possible error. <b>Marks</b> in the sidebar lists the ones in the open note, so nothing gets forgotten before an exam.</p>
 </section>
 
 <section id="comments">
@@ -164,19 +164,19 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <ul>
 <li>Select text and press <b>💬</b> (<kbd>⌘⇧M</kbd>) to comment in the margin. Reply, resolve, or ask the AI from a comment.</li>
 <li>Right-click a block → <b>💬 Turn into a comment</b> moves a side thought into the margin. It keeps the colour of its block type; <b>↩ Block</b> puts it back.</li>
-<li>The speech-bubble button in the top bar hides or shows all comments. PDFs have their own comment sidebar.</li>
+<li><b>⋯ → Show → Comments</b> hides or shows them all. PDFs have their own comment sidebar.</li>
 </ul>
 </section>
 
 <section id="ink">
 <h2>Handwriting</h2>
 <ul>
-<li><b>Handwritten</b> in the sidebar makes a note of paper pages (lined, grid or plain) for a stylus or mouse: pen, highlighter, shapes, lasso, text and palm rejection. A new page appears as you reach the bottom.</li>
+<li>The arrow beside <b>New note</b> → <b>Handwritten</b> makes a note of paper pages (lined, grid or plain) for a stylus or mouse: pen, highlighter, shapes, lasso, text and palm rejection. A new page appears as you reach the bottom.</li>
 <li>Point at a page number for <b>＋</b> (add a page after) and the bin (delete it; undo brings it back).</li>
 <li><b>⛶ Full screen</b> gives the pages the whole window; comments work there too.</li>
-<li><b>✎</b> in the top bar opens scratch paper beside typed notes. Insert it into the note when it’s worth keeping.</li>
-<li><b>✦ Convert to typed notes</b> (needs AI) makes a linked typed copy with math and boxes; your handwriting stays untouched.</li>
-<li><b>⤓ Save as PDF</b> exports the pages.</li>
+<li><b>⋯ → Scratch paper</b> opens paper beside typed notes. Insert it into the note when it’s worth keeping.</li>
+<li><b>Convert to typed notes</b> (needs AI) makes a linked typed copy with math and boxes; your handwriting stays untouched.</li>
+<li><b>Save as PDF</b> exports the pages.</li>
 </ul>
 </section>
 
@@ -195,7 +195,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <h2>AI help (optional)</h2>
 <p>The ✦ tools explain a passage, give intuition, build interactive demos, check a proof, clean up rough notes (your raw copy stays in Version history), read handwriting and whiteboard photos, and turn PDFs into notes. <b>Ask</b> opens a chat that sees the current note, the block you’re on, your open reading page and the course’s readings.</p>
 <h3>Connecting an AI</h3>
-<p>Open <b>⚙ Settings → AI</b>, pick a provider, paste a key and press <b>Connect</b>. Each provider has a “How do I get a key?” guide right there.</p>
+<p>Open <b>⋯ → Settings</b>, pick a provider, paste a key and press <b>Connect</b>. The steps for getting a key are right there.</p>
 <div class="tbl"><table>
 <tr><th>Provider</th><th>Where to get a key</th><th>Cost</th></tr>
 <tr><td><b>Claude</b></td><td><a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a> → API keys (starts with <code>sk-ant-</code>)</td><td>Pay as you go, billed by Anthropic</td></tr>
@@ -220,9 +220,9 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <section id="export">
 <h2>Export</h2>
 <ul>
-<li><b>⤓ Download PDF</b>: sharp text and math, your choice of page size. <b>📄 PDF printout</b> gives pages you can draw on.</li>
-<li><b>LaTeX (.zip)</b>: <code>notes.tex</code> plus images, ready for Overleaf. <b>LaTeX for handing in</b> uses plain amsthm style with no colours, asides or comments, ideal for problem sets.</li>
-<li><b>⤒ LaTeX file / snippet</b> goes the other way: a <code>.tex</code> file (e.g. a problem set) becomes blocks.</li>
+<li>Everything is under <b>⋯ → Export</b>. <b>PDF</b>: sharp text and math, your choice of page size.</li>
+<li><b>LaTeX files</b>: <code>notes.tex</code> plus images, ready for Overleaf. <b>Plain LaTeX files</b> uses plain amsthm style with no colours, asides or comments, ideal for problem sets.</li>
+<li><b>Import LaTeX</b>, under the arrow beside <b>New note</b>, goes the other way: a <code>.tex</code> file (e.g. a problem set) becomes blocks.</li>
 </ul>
 </section>
 
@@ -230,10 +230,10 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <h2>Backups and using several devices</h2>
 <p>Notes live in this browser on this device. To keep them safe and use them elsewhere:</p>
 <h3>Google Drive (recommended)</h3>
-<p><b>⚙ Settings → Google Drive → Connect Google Drive</b> and sign in. Every note backs up to a <b>Lecture Notebook backups</b> folder in your Drive a few minutes after you stop typing. On another device, connect the same Google account and use <b>☁ → Load from Drive…</b>. Loaded notes stay linked: edits on either device reach the other. <b>Load as a copy</b> makes an unlinked copy instead. The app can see only the files it creates, not the rest of your Drive.</p>
-<p>Google sign-in lasts about an hour. If backups pause, click the ☁ Drive button → <b>Back up now</b>.</p>
+<p><b>⋯ → Settings → Connect Google Drive</b> and sign in. Every note backs up to a <b>Lecture Notebook backups</b> folder in your Drive a few minutes after you stop typing. On another device, connect the same Google account and use <b>⋯ → Settings → Load from Drive</b>. Loaded notes stay linked: edits on either device reach the other. <b>Load as a copy</b> makes an unlinked copy instead. The app can see only the files it creates, not the rest of your Drive.</p>
+<p>Google sign-in lasts about an hour. If backups pause, press <b>Back up now</b> in Settings.</p>
 <h3>A backup file</h3>
-<p><b>Export → ⤓ Back up whole notebook</b> saves a <code>.zip</code> with every note, drawing, picture and PDF (or, if you choose, everything but the PDFs). A big notebook comes out as several parts of about 250 MB. <b>Export → ⤒ Restore from a backup file</b> adds them to any browser: pick all the parts at once. This also moves notes from the claude.ai version of the notebook to the website.</p>
+<p><b>⋯ → Settings → Save to a file</b> saves a <code>.zip</code> with every note, drawing, picture and PDF (or, if you choose, everything but the PDFs). A big notebook comes out as several parts of about 250 MB. <b>Restore from a file</b> adds them to any browser: pick all the parts at once. This also moves notes from the claude.ai version of the notebook to the website.</p>
 <div class="tip" style="border-color:var(--warn)">Clearing this site’s data in your browser deletes the notes stored here. Keep Drive backup on, or save a backup file now and then.</div>
 </section>
 
@@ -253,6 +253,8 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <div class="tbl"><table>
 <tr><th>Keys</th><th>Does</th></tr>
 <tr><td><kbd>?</kbd> · <kbd>⌘/</kbd></td><td>Help and every shortcut</td></tr>
+<tr><td><kbd>⌘J</kbd></td><td>Ask about the selected words, or the block you’re in</td></tr>
+<tr><td><kbd>⌘\</kbd></td><td>Show or hide the sidebar</td></tr>
 <tr><td><kbd>⌘Z</kbd> / <kbd>⌘⇧Z</kbd></td><td>Undo / redo</td></tr>
 <tr><td><kbd>⌘F</kbd></td><td>Find &amp; replace (<kbd>⌘G</kbd> next)</td></tr>
 <tr><td><kbd>⌘↵</kbd></td><td>New block below</td></tr>

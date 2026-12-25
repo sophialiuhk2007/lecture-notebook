@@ -612,8 +612,7 @@ function boxHead(b) {
     return '<div class="bh"><span>' + t + '.</span></div>';
   }
   const lab = K.num && n.num != null ? K.label + ' ' + n.num : K.label;
-  const icon = { pencil: '✎ ', warn: '⚠ ', fix: '✗ ', sum: '≡ ' }[b.kind] || '';
-  return '<div class="bh"><span>' + icon + esc(lab) + (b.title ? '' : '.') + '</span>' + (b.title ? '<span class="bt">' + inlineHtml(b.title) + '</span>' : '') + '</div>';
+    return '<div class="bh"><span>' + esc(lab) + (b.title ? '' : '.') + '</span>' + (b.title ? '<span class="bt">' + inlineHtml(b.title) + '</span>' : '') + '</div>';
 }
 function parseTable(src) { return String(src || '').split('\n').map(l => l.trim()).filter(l => l && !/^\|?\s*:?-{2,}/.test(l)).map(l => l.replace(/^\||\|$/g, '').split('|').map(c => c.trim())); }
 function rowsOf(b) { if (b.rows && b.rows.length) return b.rows; const r = parseTable(b.text); return r.length ? r : [['', ''], ['', '']]; }
@@ -664,7 +663,7 @@ function backlinksHtml(b) {
 }
 function marksHtml(b) {
   const m = b.marks || {}; const keys = Object.keys(MARKS).filter(k => m[k]);
-  return keys.map(k => '<button class="mk m-' + k + (m[k].done ? ' done' : '') + '" data-mk="' + k + '" title="' + esc(MARKS[k].label + (m[k].note ? ': ' + m[k].note : '') + ' — click for options') + '">' + MARKS[k].icon + ' ' + esc(MARKS[k].label) + '</button>').join('');
+  return keys.map(k => '<button class="mk m-' + k + (m[k].done ? ' done' : '') + '" data-mk="' + k + '" title="' + esc(MARKS[k].label + (m[k].note ? ': ' + m[k].note : '') + ' — click for options') + '">' + esc(MARKS[k].label) + '</button>').join('');
 }
 function sigOf(b) {
   const refs = refsIn(b).map(r => (state.nums[r] || {}).label).join('|');
@@ -775,8 +774,7 @@ function editorHtml(b) {
     case 'box': {
       const K = KINDS[b.kind] || KINDS.rmk;
       const lab = b.kind === 'proof' ? 'Proof' : (K.num ? K.label + ' ' + (n.num || '') : K.label);
-      const icon = { pencil: '✎ ', warn: '⚠ ', fix: '✗ ', sum: '≡ ', read: '❝ ' }[b.kind] || '';
-      return '<div class="ed ip"><div class="bx k-' + esc(b.kind) + '"><div class="bh"><span>' + icon + esc(lab) + '</span>' + rt(b.kind === 'proof' ? 'of Theorem 3 (optional)' : b.kind === 'read' ? 'Source, page' : 'name (optional)', 'ip-title', 'title') + '</div>' +
+            return '<div class="ed ip"><div class="bx k-' + esc(b.kind) + '"><div class="bh"><span>' + esc(lab) + '</span>' + rt(b.kind === 'proof' ? 'of Theorem 3 (optional)' : b.kind === 'read' ? 'Source, page' : 'name (optional)', 'ip-title', 'title') + '</div>' +
         '<div class="bb">' + rt(b.kind === 'ask' ? 'What do you want to ask?' : b.kind === 'proof' ? 'Proof steps… write “by Lemma 2” or use @ to refer back' : b.kind === 'fix' ? 'What was wrong, and the correct version…' : 'Statement… math in words works') + (b.kind === 'proof' ? '<span class="qed" contenteditable="false">∎</span>' : '') + '</div></div></div>';
     }
     case 'code': {
@@ -799,7 +797,7 @@ function editorHtml(b) {
     case 'ink': return Ink.editorHtml(b);
     case 'widget': return '<div class="ed"><div class="row"><input type="text" data-field="ask" value="' + esc(b.ask || '') + '" placeholder="What should the interactive show?" style="flex:1"><button class="btn go" data-wg="regen">Rebuild</button>' + [320, 420, 560].map(h => '<button class="btn" data-wg="h" data-h="' + h + '">' + h + '</button>').join('') + '</div>' + viewHtml(b) + '</div>';
     case 'divider': return '<div class="ed"><hr class="div"></div>';
-    default: return '<div class="ed ip">' + rt(state.asideMode && b.aside && !b.text ? 'Aside — ' + (isMac ? '⌘' : 'Ctrl+') + '↵ for a new aside block' : '') + '</div>';
+    default: return '<div class="ed ip">' + rt(state.asideMode && b.aside && !b.text ? 'Aside — ' + (isMac ? '⌘' : 'Ctrl+') + '↵ for a new aside block' : COARSE.matches ? 'Write here' : 'Write here, or type / for a heading, box or equation') + '</div>';
   }
 }
 // floating preview of the paragraph you're typing in — only when it has math, links or formatting
@@ -2440,7 +2438,7 @@ blocksEl.addEventListener('mouseout', e => {
   const a = e.target.closest('a.ref'); if (a && !a.contains(e.relatedTarget)) { if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.preview')) clearTimeout(prevHideT); else hidePreviewSoon(); if (!state.editing) clearArrows(); }
   const blk = e.target.closest('.blk'); if (blk && !blk.contains(e.relatedTarget) && !state.editing) clearArrows();
 });
-$('scroll').addEventListener('scroll', () => { hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows(); closePops(true); }, { passive: true });
+$('scroll').addEventListener('scroll', () => { hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows(); if (state.ac && state.ac.place) state.ac.place(); else closePops(true); }, { passive: true });
 blocksEl.addEventListener('contextmenu', e => {
   const blk = e.target.closest('.blk'); if (!blk || e.target.closest('textarea,input,canvas.inkedit')) return;
   if (e.target.closest('.cmt,.ai')) return; // right-click in a comment or a Claude answer: the browser's own menu (Copy)
@@ -3541,14 +3539,14 @@ function openBlockMenu(id, anchor) {
   openMenu(anchor, [
     { html: 'Ask<small class="key">' + KEY + 'J</small>', fn: askHere },
     { html: 'Comment<small class="key">' + KEY + SHIFT + 'M</small>', fn: () => addComment(id, '', '', 'me') },
-    { html: 'Mark<small class="key">' + KEY + SHIFT + 'K</small>', sub: () => markItems(ids) }, { sep: 1 },
+    { html: 'Mark<small class="key">' + KEY + SHIFT + 'K</small>', sub: () => markItems(ids) }].concat(window.RecallView && window.RecallView.addBlocks ? [{ html: 'Add to Recall', fn: () => window.RecallView.addBlocks(ids) }] : [], [{ sep: 1 },
     { html: 'Turn into', sub: () => turnItems(ids) },
     { html: 'Copy', sub: () => [{ html: ids.length > 1 ? 'Blocks' : 'Block', fn: () => copyBlocks(ids) }, { html: 'LaTeX', fn: () => copyText(ids.map(x => blockLatex(state.blocks.get(x), {})).join('\n\n'), 'LaTeX copied') }].concat(ids.length > 1 ? [] : [{ html: 'A link to this block<small>paste it in your notes</small>', fn: () => copyText('@[' + id + ']', 'Link copied. Paste it in another block.') }]) },
     { html: 'Duplicate<small class="key">' + KEY + 'D</small>', fn: () => duplicateBlocks(ids) },
     { html: 'Move up<small class="key">' + ALT + '↑</small>', fn: () => moveBlocks(ids, -1) }, { html: 'Move down<small class="key">' + ALT + '↓</small>', fn: () => moveBlocks(ids, 1) }, { sep: 1 },
     { html: 'Claude tools', sub: () => claudeItems(id, ids) },
     { html: 'Set aside', sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Make it an aside<small>added after lecture</small>', fn: () => makeAside(ids) }, Extras.menuItem(ids), { html: 'Whiteboard photo as an aside', fn: () => photoAside({ ids, quote: '' }) }] }, { sep: 1 },
-    { html: 'Delete<small class="key">⌫</small>', danger: 1, fn: () => deleteBlocks(ids) }]);
+    { html: 'Delete<small class="key">⌫</small>', danger: 1, fn: () => deleteBlocks(ids) }]));
 }
 function claudeItems(id, ids) {
   const b = state.blocks.get(id); const items = [];
@@ -3610,11 +3608,12 @@ function showAc(f, items, kind) {
   const p = document.createElement('div'); p.className = 'pop ac';
   p.innerHTML = items.map((it, k) => '<button data-k="' + k + '"' + (k === 0 ? ' class="on"' : '') + '><span>' + esc(it.label) + '</span><em>' + esc(it.meta) + '</em></button>').join('');
   document.body.appendChild(p);
-  const r = f.getBoundingClientRect(), c = RT.is(f) && getSelection().rangeCount ? getSelection().getRangeAt(0).getClientRects()[0] : null; // at the caret: a long block's own bottom can be far away
-  placePop(p, c ? { left: r.left, right: r.right, top: c.top, bottom: c.bottom } : r);
+  // at the caret: a long block's own bottom can be far away. It follows the caret as the page scrolls under it, and closes once that is out of sight
+  const place = () => { const r = f.getBoundingClientRect(), c = RT.is(f) && getSelection().rangeCount ? getSelection().getRangeAt(0).getClientRects()[0] : null, at = c ? { left: r.left, right: r.right, top: c.top, bottom: c.bottom } : r;
+    if (at.bottom < 44 || at.top > innerHeight) { p.remove(); state.ac = null; } else placePop(p, at); };
   p.addEventListener('mousedown', e => e.preventDefault());
   p.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; p.remove(); state.ac = null; items[+b.dataset.k].fn(); });
-  state.ac = { el: p, items, idx: 0, kind };
+  state.ac = { el: p, items, idx: 0, kind, place }; place();
 }
 function popKey(e) {
   const ac = state.ac; if (!ac || !document.body.contains(ac.el)) return false;
