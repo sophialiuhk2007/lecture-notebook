@@ -6,6 +6,7 @@
    Pure functions, no DOM: window.Formula (browser) or module.exports (node). */
 (function (root) {
 'use strict';
+const W = root.MathWords || (typeof require === 'function' ? require('./mathwords.js') : null);
 const G = {};
 for (const g of 'alpha beta gamma delta zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega'.split(' ')) G[g] = '\\' + g;
 G.epsilon = G.eps = '\\varepsilon'; G.phi = '\\varphi'; G.varepsilon = '\\varepsilon'; G.varphi = '\\varphi'; G.vartheta = '\\vartheta';
@@ -27,6 +28,15 @@ const WORD = Object.assign({}, G, {
   'subset.eq': '\\subseteq', 'supset.eq': '\\supseteq', 'in.not': '\\notin', 'lt.eq': '\\le', 'gt.eq': '\\ge', 'eq.not': '\\ne', 'plus.minus': '\\pm', 'dots.h': '\\ldots', 'dots.c': '\\cdots', 'dots.v': '\\vdots', 'arrow.r': '\\to', 'arrow.l': '\\leftarrow', 'arrow.r.double': '\\Rightarrow', 'arrow.r.long': '\\longrightarrow',
   'union.big': '\\bigcup', 'sect.big': '\\bigcap', sect: '\\cap', 'times.circle': '\\otimes', 'plus.circle': '\\oplus', tilde: '\\sim', 'phi.alt': '\\phi', 'epsilon.alt': '\\epsilon',
 });
+// the rest of Typst's names for symbols, as pairs: name, LaTeX. (and, or and not stay words, unlike in Typst)
+const TYP = `parallel \\parallel | parallel.not \\nparallel | divides \\mid | divides.not \\nmid | aleph \\aleph | beth \\beth | angle \\angle | angle.arc \\measuredangle | without \\setminus | diameter \\varnothing | checkmark \\checkmark | planck \\hbar | complement \\complement
+prec \\prec | prec.eq \\preceq | succ \\succ | succ.eq \\succeq | models \\models | tack.r \\vdash | tack.l \\dashv | tack.t \\bot | tack.b \\top | asymp \\asymp | tilde.eq \\simeq | tilde.equiv \\cong | tilde.not \\nsim | tilde.op \\sim | approx.eq \\approxeq | equiv.not \\not\\equiv | eq.def \\coloneqq | eq.triple \\equiv | lt.double \\ll | gt.double \\gg | lt.not \\nless | gt.not \\ngtr
+subset.not \\not\\subset | supset.not \\not\\supset | subset.neq \\subsetneq | supset.neq \\supsetneq | subset.eq.not \\nsubseteq | in.rev \\ni | exists.not \\nexists | union.sq \\sqcup | union.plus \\uplus | union.dot \\cupdot | inter.big \\bigcap | inter.sq \\sqcap | product.co \\coprod
+plus.o \\oplus | minus.o \\ominus | times.o \\otimes | dot.o \\odot | slash.o \\oslash | plus.o.big \\bigoplus | times.o.big \\bigotimes | minus.plus \\mp | dot.op \\cdot | star.op \\star | ast \\ast | ast.op \\ast | or.big \\bigvee | and.big \\bigwedge | and.op \\land | or.op \\lor | not.op \\neg
+arrow.b \\downarrow | arrow.t \\uparrow | arrow.t.b \\updownarrow | arrow.l.r \\leftrightarrow | arrow.r.bar \\mapsto | arrow.r.long.bar \\longmapsto | arrow.r.not \\nrightarrow | arrow.r.double.not \\nRightarrow | arrow.r.double.long \\Longrightarrow | arrow.l.double \\Leftarrow | arrow.l.long \\longleftarrow | arrow.l.r.double \\Leftrightarrow | arrow.l.r.double.long \\iff | arrow.r.hook \\hookrightarrow | arrow.r.twohead \\twoheadrightarrow | arrow.r.squiggly \\rightsquigarrow | arrow.squiggly \\rightsquigarrow | arrow.b.double \\Downarrow | arrow.tr \\nearrow | arrow.br \\searrow | harpoon.tr \\upharpoonright | harpoon.rt \\rightharpoonup
+integral.double \\iint | integral.triple \\iiint | integral.cont \\oint | dots.h.c \\cdots | dots.down \\ddots | chevron.l \\langle | chevron.r \\rangle | angle.l \\langle | angle.r \\rangle | paren.l ( | paren.r ) | bracket.l [ | bracket.r ] | bar.v | | bar.v.double \\| | floor.l \\lfloor | floor.r \\rfloor | ceil.l \\lceil | ceil.r \\rceil
+wide \\qquad | thick \\; | med \\: | omicron o | Upsilon \\Upsilon | theta.alt \\vartheta | pi.alt \\varpi | rho.alt \\varrho | sigma.alt \\varsigma | kappa.alt \\varkappa | dotless.i \\imath | dotless.j \\jmath | prime.double '' | prime.triple ''' | Re \\operatorname{Re} | Im \\operatorname{Im} | therefore \\therefore | because \\because`;
+for (const x of TYP.split(/ \| (?=[A-Za-z])|\n/)) { const i = x.indexOf(' '); WORD[x.slice(0, i)] = x.slice(i + 1); }
 // words that keep a space around them: P(A) = 1 if A is certain
 const GLUE = new Set('and or if for on then when where with is are as otherwise since hence so all else not such that the of an at by from we let has have exists be any every each some only it its this than between while but unless whenever'.split(' '));
 const ACRO = new Set('MVN SVD MLE MAP PDF PMF CDF MGF IID CLT LLN SLLN WLLN MSE OLS GLS ANOVA MCMC LHS RHS RMS SNR PCA ICA SSE SST SSR RSS TSS AIC BIC ROC AUC FDR FWER GLM EM KL TV SE SD CI LRT UMP UMVUE'.split(' '));
@@ -41,7 +51,7 @@ for (const k in GCH) SYM[k] = '\\' + GCH[k];
 const SUPD = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ', SUPN = '0123456789+-ni', SUBD = '₀₁₂₃₄₅₆₇₈₉₊₋ᵢⱼₖₙₘ', SUBN = '0123456789+-ijknm';
 const SYMS = Object.keys(SYM).sort((a, b) => b.length - a.length);
 const SYM1 = {}; for (const k of SYMS) (SYM1[k[0]] = SYM1[k[0]] || []).push(k);
-const REL = new Set(['\\iff', '\\implies', '\\longrightarrow', '\\leftrightarrow', '\\mapsto', '\\to', '\\leftarrow', '\\Rightarrow', '\\le', '\\ge', '\\ne', '\\approx', '\\sim', '\\ll', '\\gg', '\\coloneqq', '\\in', '\\notin', '\\subset', '\\subseteq', '\\supset', '\\supseteq', '\\equiv', '\\propto', '\\mid', '=', '<', '>']);
+const REL = new Set(['\\iff', '\\implies', '\\longrightarrow', '\\leftrightarrow', '\\mapsto', '\\to', '\\leftarrow', '\\Rightarrow', '\\le', '\\ge', '\\ne', '\\approx', '\\sim', '\\ll', '\\gg', '\\coloneqq', '\\in', '\\notin', '\\subset', '\\subseteq', '\\supset', '\\supseteq', '\\equiv', '\\propto', '\\mid', '\\nmid', '\\parallel', '\\nparallel', '\\prec', '\\preceq', '\\succ', '\\succeq', '\\models', '\\vdash', '\\dashv', '\\asymp', '\\simeq', '\\cong', '\\approxeq', '\\subsetneq', '\\supsetneq', '\\nsubseteq', '\\ni', '\\longmapsto', '\\Leftrightarrow', '\\leftrightarrow', '\\Longrightarrow', '\\hookrightarrow', '\\therefore', '\\because', '=', '<', '>']);
 const ACCENT = new Set(['hat', 'bar', 'tilde', 'vec', 'dot', 'ddot']);
 const ACCW = new RegExp('^([A-Za-z]|' + Object.keys(G).join('|') + ')(hat|bar|tilde)$'), NOACC = /^(what|that|chat|ghat|khat|shat|hhat)$/i;
 // name(…): how each one is written in LaTeX (a = its arguments)
@@ -50,7 +60,7 @@ const CALL = {
   sqrt: a => '\\sqrt{' + a[0] + '}', root: a => a.length > 1 ? '\\sqrt[' + a[0] + ']{' + a[1] + '}' : '\\sqrt{' + a[0] + '}', frac: a => '\\frac{' + a[0] + '}{' + (a[1] || '\\square') + '}', binom: a => '\\binom{' + a[0] + '}{' + (a[1] || '\\square') + '}',
   hat: a => '\\hat{' + a[0] + '}', bar: a => '\\bar{' + a[0] + '}', tilde: a => '\\tilde{' + a[0] + '}', dot: a => '\\dot{' + a[0] + '}', ddot: a => '\\ddot{' + a[0] + '}', vec: a => a.length > 1 ? '\\begin{pmatrix}' + a.join(' \\\\ ') + '\\end{pmatrix}' : '\\vec{' + a[0] + '}', arrow: a => '\\vec{' + a[0] + '}', macron: a => '\\bar{' + a[0] + '}',
   overline: a => '\\overline{' + a[0] + '}', underline: a => '\\underline{' + a[0] + '}', abs: a => '\\left|' + a[0] + '\\right|', norm: a => '\\left\\|' + a[0] + '\\right\\|', floor: a => br('\\lfloor', a[0], '\\rfloor'), ceil: a => br('\\lceil', a[0], '\\rceil'), round: a => br('\\lfloor', a[0], '\\rceil'),
-  cal: a => '\\mathcal{' + a[0] + '}', bb: a => '\\mathbb{' + a[0] + '}', bold: a => '\\boldsymbol{' + a[0] + '}', upright: a => '\\mathrm{' + a[0] + '}', italic: a => '\\mathit{' + a[0] + '}', frak: a => '\\mathfrak{' + a[0] + '}', sans: a => '\\mathsf{' + a[0] + '}', mono: a => '\\mathtt{' + a[0] + '}',
+  scr: a => '\\mathscr{' + a[0] + '}', diaer: a => '\\ddot{' + a[0] + '}', grave: a => '\\grave{' + a[0] + '}', acute: a => '\\acute{' + a[0] + '}', breve: a => '\\breve{' + a[0] + '}', caron: a => '\\check{' + a[0] + '}', overbracket: a => '\\overbracket{' + a[0] + '}', cal: a => '\\mathcal{' + a[0] + '}', bb: a => '\\mathbb{' + a[0] + '}', bold: a => '\\boldsymbol{' + a[0] + '}', upright: a => '\\mathrm{' + a[0] + '}', italic: a => '\\mathit{' + a[0] + '}', frak: a => '\\mathfrak{' + a[0] + '}', sans: a => '\\mathsf{' + a[0] + '}', mono: a => '\\mathtt{' + a[0] + '}',
   pmod: a => '\\pmod{' + a[0] + '}', ind: a => 'I(' + a[0] + ')', indicator: a => 'I(' + a[0] + ')', cancel: a => '\\cancel{' + a[0] + '}', lr: a => a.join(', '), display: a => '\\displaystyle ' + a[0], limits: a => a[0], scripts: a => a[0], stretch: a => a[0],
   underbrace: a => '\\underbrace{' + a[0] + '}' + (a[1] ? '_{' + a[1] + '}' : ''), overbrace: a => '\\overbrace{' + a[0] + '}' + (a[1] ? '^{' + a[1] + '}' : ''),
   cases: a => '\\begin{cases}' + a.join(' \\\\ ') + '\\end{cases}',
@@ -62,7 +72,11 @@ const DECL = /^\s*\\(?:bf|rm|it|sf|tt|cal|displaystyle|textstyle|scriptstyle|scr
 
 // ---------------------------------------------------------------- reader
 function braceEnd(s, i) { let d = 0; for (let k = i; k < s.length; k++) { if (s[k] === '\\') { k++; continue; } if (s[k] === '{') d++; else if (s[k] === '}' && --d === 0) return k; } return -1; }
-function toTex(src) {
+function toTex(src) { // a formula said in English ("x squared plus 1") is read as what it says; the note keeps your words
+  if (W && !/^\s*\\begin/.test(String(src || ''))) { const e = W.read(String(src || '').replace(/[\u200b\uFEFF]/g, '').replace(/\u00a0/g, ' ').trim(), { known }); if (e) { const r = shortToTex(e); if (!r.err) return r; } }
+  return shortToTex(src);
+}
+function shortToTex(src) {
   const s = String(src == null ? '' : src).replace(/[\u200b\uFEFF]/g, '').replace(/\u00a0/g, ' ').trim();
   let p = 0, err = '', script = 0; const n = s.length;
   const latex = /\\[A-Za-z]/.test(s), fail = (m) => { if (!err) err = m; };
@@ -196,10 +210,12 @@ function toTex(src) {
     if (own(CALL, w) && /^(sqrt|hat|bar|vec|cal|bb|bold|abs|norm)$/.test(w) && nx === ' ') { // sqrt n, hat theta, cal F
       const q = p; p += w.length; ws(); if (/[A-Za-z0-9\\(]/.test(s[p] || '')) { const a = atom(); return { t: CALL[w]([a.inner != null ? a.inner : a.t]), k: 'atom' }; } p = q; }
     if (w === 'Prob' && nx === '(') { p += 4; return { t: 'P', k: 'atom', base: 'P' }; }
+    if (/^degrees?$/.test(w) && /\d\s*$/.test(s.slice(0, p))) { p += w.length; return { t: '^{\\circ}', k: 'post' }; } // 45 degrees
+    if ((w === 'EE' || w === 'AA') && /^ [a-z](?:_\w)?(?: in\b|$|[,:)])/.test(s.slice(p + 2))) { p += 2; return { t: w === 'EE' ? '\\exists' : '\\forall', k: 'atom', name: 'forall', wd: 'forall' }; } // EE x in A, as in AsciiMath
     if (w === 'var' && nx === '(') { p += 3; return { t: '\\Var', k: 'atom', base: 'Var' }; }
     if ((w === 'cup' || w === 'union' || w === 'cap' || w === 'inter') && nx === '_') { p += w.length; return { t: /^(cup|union)$/.test(w) ? '\\bigcup' : '\\bigcap', k: 'atom', name: 'sum' }; }
     if ((m = w.match(ACCW)) && !NOACC.test(w)) { p += w.length; return { t: '\\' + m[2] + '{' + (m[1].length > 1 ? G[m[1]] : m[1]) + '}', k: 'atom' }; }
-    if (own(WORD, w)) { p += w.length; const t = WORD[w]; if (w === 'dot' || w === 'tilde') { /* postfix accents are read in seq() */ } return { t, k: REL.has(t) || /^\\(cup|cap|setminus|cdot|times|div|circ|otimes|oplus|bmod|pm|mp|perp|indep|iid|eqd|mapsto)$/.test(t) ? 'op' : 'atom', name: w, wd: w }; }
+    if (own(WORD, w)) { p += w.length; const t = WORD[w]; if (w === 'dot' || w === 'tilde') { /* postfix accents are read in seq() */ } return { t, k: REL.has(t) || /^\\(cup|cap|setminus|cdot|times|div|circ|otimes|oplus|ominus|odot|oslash|sqcup|sqcap|uplus|ast|star|land|lor|bmod|pm|mp|perp|indep|iid|eqd|mapsto)$/.test(t) ? 'op' : 'atom', name: w, wd: w }; }
     p += w.length;
     if (DIST.has(w) || ACRO.has(w)) return { t: '\\mathrm{' + w + '}', k: 'atom', base: w };
     if (/^d[A-Za-z]$/.test(w)) return { t: w, k: 'atom', dx: 1 };
@@ -422,6 +438,8 @@ function suggest(line) {
   if ((m = t.match(/(^|[\s(["“])(\S+)$/))) { const w = m[2], f = readMath(w); // one word: theta, infinity, xbar, n-1, x_train; an arrow between words
     if (own(G, w) || w === 'infinity' || (f && ACCWP.test(w) && !NOACC.test(w)) || (/^(->|=>|<=>|<->|<=|>=|!=|~~|\+-)$/.test(w) && m0[3] && !m0[2] && !anyM((t.slice(0, m.index).match(/\S+$/) || [''])[0])) || (f && f.maybe && /^[B-HJ-Zb-z]_[A-Za-z]+$/.test(w))
       || (f && !f.ev && f.ops && f.letter && !f.prod && /[a-zα-ω]/.test(w) && w.length <= 12 && !/^k?[mg]\/|^cm\//.test(w) && !/^[aI][-/]|[-/][aI]$/.test(w))) put(w, 1); }
+  // the longest end of the line that reads as math in English: "x squared plus y squared", "expected value of X given Y"
+  if (W) { const e = W.tail(t, { atom: anyM, letter: sure }); if (e && (!best || e.from < best.a) && !shortToTex(S(e.src)).err) best = { a: e.from, src: S(e.src) }; }
   return best && { from: q.map[best.a], to: q.map[t.length], src: best.src };
 }
 const known = (w) => own(WORD, w) || own(CALL, w) || DIST.has(w) || ACRO.has(w); // a name that means something inside a formula
