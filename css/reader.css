@@ -81,3 +81,5 @@ body.pdfpage :is(#sheet,#findbar,#tzoom,#outlineFab,#fmt,#cmtTog,#asideBtn,#revi
   .rpanel.hasmain:not(.hasscr):has(.reader){height:72vh}
 }
 @media (pointer:coarse){.rdbar .ib,.rdtool .ib,.rdfind .ib{height:36px;min-width:34px}.pdfbub>button{min-height:36px}.pcol{width:22px;height:22px}}
+.rdbar.nodoc>:not([data-rd=back]):not(.rname):not(.grow):not([data-rd=side]):not([data-rd=close]){visibility:hidden}
+.rdfind input::-webkit-search-cancel-button{display:none}

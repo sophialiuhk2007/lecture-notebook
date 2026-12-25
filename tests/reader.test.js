@@ -1,0 +1,136 @@
+// Reading beside the notes: run with `node tests/reader.test.js` (needs Playwright; everything else is made here).
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const ROOT = path.join(__dirname, '..'), SHOTS = process.env.SHOTS || '';
+
+// ---- a small PDF writer: pages of { lines: [text], box: [x, y, w, h], rot, img: true (a picture and no words) }
+function pdf(pages, W = 720, H = 405) {
+  const o = []; const add = s => o.push(s); const n = pages.length, kid = i => 4 + i * 2;
+  add('<< /Type /Catalog /Pages 2 0 R >>'); add('<< /Type /Pages /Count ' + n + ' /Kids [' + pages.map((_, i) => kid(i) + ' 0 R').join(' ') + '] >>'); add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  const img = 4 + n * 2; const esc = t => t.replace(/([()\\])/g, '\\$1');
+  pages.forEach((p, i) => {
+    let c = (p.lines || []).map((t, k) => 'BT /F1 ' + (k ? 18 : 28) + ' Tf 60 ' + (H - 60 - k * 40) + ' Td (' + esc(t) + ') Tj ET').join('\n'); if (p.box) c += '\n0.2 0.4 0.7 rg ' + p.box.join(' ') + ' re f'; if (p.img) c += '\nq ' + W + ' 0 0 ' + H + ' 0 0 cm /I Do Q';
+    add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + ']' + (p.rot ? ' /Rotate ' + p.rot : '') + ' /Resources << /Font << /F1 3 0 R >>' + (p.img ? ' /XObject << /I ' + img + ' 0 R >>' : '') + ' >> /Contents ' + (kid(i) + 1) + ' 0 R >>');
+    add('<< /Length ' + c.length + ' >>\nstream\n' + c + '\nendstream');
+  });
+  if (pages.some(p => p.img)) { const w = 64, h = 36; let d = ''; for (let i = 0; i < w * h; i++) d += (((i % w) >> 3) + ((i / w) >> 3)) % 2 ? 'e0' : '40'; add('<< /Type /XObject /Subtype /Image /Width ' + w + ' /Height ' + h + ' /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length ' + (d.length + 1) + ' >>\nstream\n' + d + '>\nendstream'); }
+  let s = '%PDF-1.4\n'; const at = o.map((x, i) => { const a = s.length; s += (i + 1) + ' 0 obj\n' + x + '\nendobj\n'; return a; }); const xr = s.length;
+  s += 'xref\n0 ' + (o.length + 1) + '\n0000000000 65535 f \n' + at.map(a => String(a).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer << /Size ' + (o.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF'; return Buffer.from(s, 'latin1');
+}
+const slide = i => ({ lines: ['Slide ' + i + ': Delta method', 'Slutsky lets us replace sigma by a consistent estimate.', 'It costs $5 for x_i * y_i on page ' + i + '.'], box: [440, 60, 200, 120] });
+const F = {
+  slides: { name: 'Week 3 slides.pdf', mimeType: 'application/pdf', buffer: pdf(Array.from({ length: 24 }, (_, i) => slide(i + 1))) },
+  book: { name: 'Textbook.pdf', mimeType: 'application/pdf', buffer: pdf(Array.from({ length: 280 }, (_, i) => ({ lines: ['Chapter ' + (i + 1)].concat(Array.from({ length: 12 }, (_, k) => 'Line ' + (k + 1) + ' of page ' + (i + 1) + (i === 199 && k === 4 ? ' has the word heteroskedastic' : ''))) })), 612, 792) },
+  rot: { name: 'Rotated.pdf', mimeType: 'application/pdf', buffer: pdf([Object.assign(slide(1), { rot: 90 }), slide(2)]) },
+  scan: { name: 'Scan.pdf', mimeType: 'application/pdf', buffer: pdf([{ img: true }, { img: true }]) },
+  bad: { name: 'Broken.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\nnot really a pdf') },
+  pic: { name: 'Board.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAL0lEQVR42u3NMQEAMAgAIF3/OIYwiTkWwdMHCpDVExdeHBGLxWKxWCwWi8Vi8e4DfkUCnid/NlgAAAAASUVORK5CYII=', 'base64') }
+};
+
+const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2', json: 'application/json' };
+const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { let p = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (p.endsWith(path.sep)) p += 'index.html'; if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': TYPES[path.extname(p).slice(1)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(r); }).listen(0, () => ok(s)); });
+
+(async () => {
+  const srv = await serve(), url = 'http://localhost:' + srv.address().port + '/', br = await chromium.launch(); let failed = 0; const only = process.argv[2];
+  const open = async (o = {}) => {
+    const c = await br.newContext(Object.assign({ viewport: { width: 1360, height: 850 }, acceptDownloads: true }, o)); await c.addInitScript(() => { localStorage['nb.web.welcomed'] = '1'; });
+    const g = await c.newPage(); g.setDefaultTimeout(8000); g.errs = []; g.on('pageerror', e => g.errs.push(String(e.stack || e).slice(0, 500))); await g.goto(url); await g.waitForFunction(() => window.__nb && __nb.state.docId && document.querySelector('#blocks .blk')); return g;
+  };
+  // the note to write in: a new typed one
+  const note = async (g, course) => { await g.evaluate(c => __nb.newDoc(c), course === undefined ? 'Stats' : course); await g.waitForFunction(() => __nb.state.loadedDoc && __nb.state.order.length > 0); await g.waitForTimeout(200); return g.evaluate(() => __nb.state.docId); };
+  const ready = g => g.waitForFunction(() => { const R = __nb.Panel.reader; return R && R.docId && R.pgOk && R.pdf; }, null, { timeout: 20000 });
+  const reading = async g => { if (await g.evaluate(() => document.getElementById('rpanel').hidden || __nb.Panel.tab !== 'read')) await g.click('#readBtn'); };
+  const add = async (g, ...f) => { await reading(g); if (await g.evaluate(() => !!__nb.Panel.reader)) await g.click('.rdbar [data-rd=back]'); const [ch] = await Promise.all([g.waitForEvent('filechooser'), g.click('#addPdf')]); await ch.setFiles(f); };
+  const at = (g, i, x, y) => g.evaluate(([i, x, y]) => { const r = __nb.Panel.epScreenRect(__nb.Panel.reader, i, { origin: { x, y }, size: { width: 1, height: 1 } }); return [r.left, r.top]; }, [i, x, y]);
+  const drag = async (g, i, a, b) => { const p = await at(g, i, ...a), q = await at(g, i, ...b); await g.mouse.move(...p); await g.mouse.down(); for (let k = 1; k <= 8; k++) await g.mouse.move(p[0] + (q[0] - p[0]) * k / 8, p[1] + (q[1] - p[1]) * k / 8); await g.mouse.up(); await g.waitForTimeout(350); };
+  const words = g => drag(g, 0, [62, 97], [400, 97]);
+  const marks = (g, t) => g.evaluate(t => { const S = __nb.Panel.epAnn(__nb.Panel.reader); let n = 0; for (let i = 0; i < __nb.Panel.reader.pdf.numPages; i++) n += S.getAnnotations({ pageIndex: i }).filter(a => (a.object || a).type === t).length; return n; }, t);
+  const blocks = g => g.evaluate(() => __nb.state.order.map(i => __nb.state.blocks.get(i)));
+  const page = g => g.evaluate(() => __nb.Panel.reader && __nb.Panel.reader.page);
+  const shot = (g, n) => SHOTS && g.screenshot({ path: path.join(SHOTS, n + '.png') });
+  const saved = g => g.waitForFunction(() => { const R = __nb.Panel.reader; return R && !R.dirty && !R.saving && R.r.ann; }, null, { timeout: 15000 });
+  const HL = 9, INK = 15, BOX = 5;
+  const test = async (name, f, o) => { if (only && !name.includes(only)) return; const g = await open(o); try { await f(g); assert.deepStrictEqual(g.errs, [], 'page errors'); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.stack || e).split('\n').slice(0, 6).join('\n     ')); await shot(g, 'fail-' + name.replace(/\W+/g, '-')); } await g.context().close(); };
+
+  await test('add a PDF: goes to the course, opens, select, quote with a link back', async g => {
+    await note(g); await add(g, F.slides); await ready(g); await shot(g, 'open');
+    assert.strictEqual(await g.locator('.rdbar .rpn').innerText(), '/ 24'); await words(g); await shot(g, 'select');
+    assert.match(await g.locator('.pdfbub').innerText(), /Highlight\s+Quote in notes\s+Ask/);
+    await g.click('.pdfbub [data-pb=quote]'); await g.waitForTimeout(300); const b = (await blocks(g)).find(b => b.kind === 'read'); assert(b, 'quote box'); assert.match(b.text, /^Slutsky lets us replace/); assert.strictEqual(b.pg.p, 1);
+    await g.evaluate(() => __nb.Panel.goPage(20)); await g.waitForFunction(() => __nb.Panel.reader.page === 20); await g.click('#rclose'); await g.click('#b-' + b.id + ' .pgmk'); await g.waitForFunction(() => __nb.Panel.reader && __nb.Panel.reader.page === 1 && !document.getElementById('epLayer').hidden);
+  });
+  await test('quoted words keep their dollar signs', async g => {
+    await note(g); await add(g, F.slides); await ready(g); await drag(g, 0, [62, 137], [420, 137]); await g.click('.pdfbub [data-pb=quote]'); await g.waitForTimeout(400);
+    const id = (await blocks(g)).find(b => b.kind === 'read').id, t = await g.locator('#b-' + id + ' .view').innerText(); assert.match(t, /It costs \$5 for x_i \* y_i on page 1/); assert.strictEqual(await g.locator('#b-' + id + ' .katex').count(), 0);
+  });
+  await test('highlight, colour, undo, redo, delete; kept after closing and after a reload', async g => {
+    await note(g); await add(g, F.slides); await ready(g); await words(g); await g.click('.pdfbub [data-pb=hl]'); await g.waitForTimeout(300); assert.strictEqual(await marks(g, HL), 1);
+    await g.keyboard.press('Control+z'); await g.waitForTimeout(300); assert.strictEqual(await marks(g, HL), 0); await g.keyboard.press('Control+Shift+z'); await g.waitForTimeout(300); assert.strictEqual(await marks(g, HL), 1);
+    const p = await at(g, 0, 150, 97); await g.mouse.click(...p); await g.waitForTimeout(300); await g.click('.pdfbub [data-ec=green]'); await g.waitForTimeout(200); await saved(g);
+    await g.click('.rdbar [data-rd=back]'); await g.click('#rbody [data-r]'); await ready(g); assert.strictEqual(await marks(g, HL), 1);
+    await g.reload(); await g.waitForFunction(() => window.__nb && __nb.state.docId); await reading(g); await ready(g); assert.strictEqual(await marks(g, HL), 1);
+    const c = await g.evaluate(() => { const a = __nb.Panel.epAnn(__nb.Panel.reader).getAnnotations({ pageIndex: 0 })[0]; return (a.object || a).strokeColor.toUpperCase(); }); assert.strictEqual(c, '#7EE08A');
+    const q = await at(g, 0, 150, 97); await g.mouse.click(...q); await g.waitForTimeout(300); await g.click('.pdfbub [data-pb=del]'); await g.waitForTimeout(300); assert.strictEqual(await marks(g, HL), 0);
+  });
+  await test('pen, eraser, undo', async g => {
+    await note(g); await add(g, F.slides); await ready(g); await g.click('.rdbar [data-rd=ink]'); await drag(g, 0, [100, 250], [300, 300]); await g.waitForTimeout(900); await drag(g, 0, [100, 320], [300, 360]); await g.waitForTimeout(900); assert.strictEqual(await marks(g, INK), 2); await shot(g, 'pen');
+    await g.click('.rdtool [data-rd=erase]'); await drag(g, 0, [200, 250], [200, 300]); assert.strictEqual(await marks(g, INK), 1); await g.click('.rdtool [data-rd=undo]'); await g.waitForTimeout(200); assert.strictEqual(await marks(g, INK), 2); await g.click('.rdtool [data-rd=done]'); assert(await g.locator('.rdtool').isHidden());
+  });
+  await test('part of a scanned page: put in notes, comment; find says it is scanned', async g => {
+    await note(g); await add(g, F.scan); await ready(g); await drag(g, 0, [100, 100], [400, 250]); await shot(g, 'area'); assert.match(await g.locator('.pdfbub').innerText(), /Ask\s+Put in notes/); await g.click('.pdfbub [data-pb=quote],.pdfbub [data-pb=notes]'); await g.waitForFunction(() => __nb.state.order.some(i => __nb.state.blocks.get(i).type === 'image'));
+    const b = (await blocks(g)).find(b => b.type === 'image'); assert(b.pg && b.pg.p === 1); assert.match(b.img.cap, /Scan, p\. 1/);
+    await drag(g, 0, [100, 100], [400, 250]); await g.click('.pdfbub [data-pb=cmt]'); await g.waitForTimeout(300); await g.keyboard.type('What is this board?'); await shot(g, 'comment'); await g.keyboard.press('Control+Enter'); await g.waitForTimeout(400); assert.strictEqual(await marks(g, BOX), 1);
+    assert.strictEqual(await g.evaluate(() => __nb.Ann.data.box.filter(x => x.text === 'What is this board?').length), 1); await g.keyboard.press('Escape');
+    await g.click('.rdbar [data-rd=find]'); await g.keyboard.type('anything'); await g.waitForFunction(() => /scanned/i.test(document.querySelector('.rdfind .fcount').textContent));
+  });
+  await test('a 280-page book: opens fast, finds, remembers page and zoom', async g => {
+    await note(g); await add(g, F.book); const t = Date.now(); await ready(g); const ms = Date.now() - t; await g.click('.rdbar [data-rd=find]'); await g.keyboard.type('heteroskedastic'); await g.waitForFunction(() => __nb.Panel.reader.page === 200); await shot(g, 'find'); await g.keyboard.press('Escape');
+    await g.click('.rdbar [data-rd=zi]'); await g.waitForTimeout(700); const z = await g.locator('.rdbar [data-rd=fit]').innerText(); await g.locator('.rdbar .rpg').fill('151'); await g.keyboard.press('Enter'); await g.waitForFunction(() => __nb.Panel.reader.page === 151); await g.waitForTimeout(700);
+    await g.reload(); await g.waitForFunction(() => window.__nb && __nb.state.docId); await reading(g); await ready(g); assert.strictEqual(await page(g), 151); assert.strictEqual(await g.locator('.rdbar [data-rd=fit]').innerText(), z); assert(ms < 6000, 'opened in ' + ms + ' ms');
+    assert(await g.evaluate(() => document.querySelector('embedpdf-container').shadowRoot.querySelectorAll('img,canvas').length) < 40, 'only the pages near the screen are drawn');
+  });
+  await test('rotated pages and pictures; a broken file says so', async g => {
+    await note(g); await add(g, F.rot); await ready(g); await shot(g, 'rot'); await g.evaluate(() => __nb.Panel.epAnn(__nb.Panel.reader)); await add(g, F.pic); await ready(g); assert.strictEqual(await g.locator('.rdbar .rpn').innerText(), '/ 1');
+    await add(g, F.bad); await g.waitForSelector('.epsay'); await shot(g, 'bad'); assert.match(await g.locator('.epsay').innerText(), /couldn’t be opened/); g.errs = g.errs.filter(e => !/reader|PDF|unreadable/i.test(e));
+  });
+  await test('a note without a course keeps its reading, and takes it along to a course', async g => {
+    const id = await note(g, ''); await add(g, F.slides); await ready(g); await g.click('.rdbar [data-rd=back]'); assert.strictEqual(await g.locator('#rbody [data-r]').count(), 1);
+    await note(g, ''); await reading(g); await g.waitForTimeout(400); assert.strictEqual(await g.locator('#rbody [data-r]').count(), 0, 'another note without a course does not show it');
+    await g.evaluate(i => __nb.openDoc(i), id); await g.waitForTimeout(500); await g.fill('#dcourse', 'Econ'); await g.keyboard.press('Enter'); await g.keyboard.press('Tab'); await g.waitForFunction(() => (__nb.Panel.readings || []).some(r => /Week 3/.test(r.title) && !r.note)); await reading(g); await shot(g, 'adopt');
+  });
+  await test('two notes in one course share readings; each comes back to its own', async g => {
+    const a = await note(g); await add(g, F.slides); await ready(g); const b = await note(g); await g.waitForTimeout(500); await add(g, F.rot); await ready(g);
+    await g.evaluate(i => __nb.openDoc(i), a); await g.waitForFunction(() => __nb.Panel.reader && /Week 3/.test(__nb.Panel.reader.title)); await ready(g); await g.evaluate(i => __nb.openDoc(i), b); await g.waitForFunction(() => __nb.Panel.reader && /Rotated/.test(__nb.Panel.reader.title)); await ready(g); await g.click('.rdbar [data-rd=back]'); assert.strictEqual(await g.locator('#rbody [data-r]').count(), 2);
+  });
+  await test('delete a reading, and undo', async g => {
+    await note(g); await add(g, F.slides); await ready(g); await g.click('.rdbar [data-rd=back]'); await g.hover('#rbody [data-r]'); await g.click('#rbody [data-srm]'); await shot(g, 'list'); await g.click('.menu >> text=/^(Delete|Remove)/'); await g.waitForTimeout(300); assert.strictEqual(await g.locator('#rbody [data-r]').count(), 0); await g.click('.toast >> text=Undo'); await g.waitForTimeout(300); assert.strictEqual(await g.locator('#rbody [data-r]').count(), 1);
+  });
+  await test('drop a PDF on the note', async g => {
+    await note(g); const dt = await g.evaluateHandle(b64 => { const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'Dropped.pdf', { type: 'application/pdf' })); return d; }, F.slides.buffer.toString('base64'));
+    await g.dispatchEvent('#blocks', 'dragenter', { dataTransfer: dt }); await g.waitForSelector('#dropTip'); await g.dispatchEvent('#blocks', 'drop', { dataTransfer: dt }); await ready(g); assert.strictEqual(await g.evaluate(() => __nb.Panel.reader.title), 'Dropped'); assert.strictEqual(await g.locator('#dropTip').count(), 0);
+  });
+  await test('what you write remembers the page; the mark leads back; it can be turned off', async g => {
+    await note(g); await add(g, F.slides); await ready(g); await g.evaluate(() => __nb.Panel.goPage(12)); await g.waitForFunction(() => __nb.Panel.reader.page === 12); await g.click('#blocks .blk:last-child'); await g.keyboard.type('First idea'); await g.keyboard.press('Control+Enter'); await g.keyboard.type('Second idea'); await g.waitForTimeout(300);
+    const L = (await blocks(g)).filter(b => /idea/.test(b.text)); assert.deepStrictEqual(L.map(b => b.pg.p), [12, 12]); assert.deepStrictEqual(await g.locator('.pgmk').allInnerTexts(), ['p. 12'], 'only where the page changes'); await shot(g, 'follow');
+    await g.evaluate(() => __nb.Panel.goPage(3)); await g.waitForFunction(() => __nb.Panel.reader.page === 3); await g.click('.pgmk'); await g.waitForFunction(() => __nb.Panel.reader.page === 12); await g.waitForTimeout(700);
+    await g.click('.rdbar [data-rd=more]'); await shot(g, 'more'); await g.click('.menu >> text=Note the page'); assert.strictEqual(await g.locator('.pgmk').count(), 0); await g.click('#blocks .blk:last-child'); await g.keyboard.press('Control+Enter'); await g.keyboard.type('Third'); await g.waitForTimeout(200); assert(!(await blocks(g)).find(b => b.text === 'Third').pg);
+  });
+  await test('Ask gets the words, the page and the picture', async g => {
+    await note(g); await add(g, F.slides); await ready(g); await g.evaluate(() => { window.__q = []; window.Ask = { open: o => window.__q.push({ quote: o.quote, page: o.page, rid: o.readingId, img: o.image instanceof Blob && o.image.size }) }; });
+    await words(g); await g.click('.pdfbub [data-pb=ask]'); await g.waitForFunction(() => window.__q.length === 1); await drag(g, 0, [430, 215], [660, 355]); await g.click('.pdfbub [data-pb=ask]'); await g.waitForFunction(() => window.__q.length === 2);
+    const q = await g.evaluate(() => window.__q), rid = await g.evaluate(() => __nb.Panel.reader.r.id); assert.match(q[0].quote, /^Slutsky lets/); assert.strictEqual(q[0].page, 1); assert.strictEqual(q[0].rid, rid); assert(q[1].img > 200);
+  });
+  await test('the main area: same reading and marks, comments beside them, and back', async g => {
+    await note(g); await add(g, F.slides); await ready(g); await words(g); await g.click('.pdfbub [data-pb=hl]'); await g.waitForTimeout(300); await g.click('.rdbar [data-rd=big]'); await ready(g); await g.waitForTimeout(500); await shot(g, 'main'); assert.strictEqual(await marks(g, HL), 1);
+    await drag(g, 0, [430, 215], [660, 355]); await g.click('.pdfbub [data-pb=cmt]'); await g.waitForTimeout(300); await g.keyboard.type('Look at this'); await g.keyboard.press('Control+Enter'); await g.waitForTimeout(500); await shot(g, 'main-comment'); await g.click('.rdbar [data-rd=side]'); await ready(g); assert(await g.locator('#pgread').isHidden()); assert.strictEqual(await marks(g, BOX), 1);
+  });
+  await test('typing is not slowed by an open reading', async g => {
+    await note(g); await add(g, F.book); await ready(g); await g.click('#blocks .blk:last-child'); const lag = await g.evaluate(() => new Promise(ok => { const L = []; let n = 0; const o = new PerformanceObserver(l => L.push(...l.getEntries().map(e => e.duration))); try { o.observe({ type: 'longtask' }); } catch (e) {} setTimeout(() => ok(L), 2500); window.__lag = L; })).catch(() => []);
+    const t = Date.now(); await g.keyboard.type('The estimator is consistent when the errors have mean zero given the regressors.'); const per = (Date.now() - t) / 80; assert(per < 60, per.toFixed(0) + ' ms a key');
+  });
+  await test('phone: the reading fills a sheet and works by touch', async g => {
+    await note(g); await g.evaluate(() => __nb.Panel.open('read')); const [ch] = await Promise.all([g.waitForEvent('filechooser'), g.click('#addPdf')]); await ch.setFiles(F.slides); await ready(g); await g.waitForTimeout(400); await shot(g, 'phone'); const w = await g.evaluate(() => { const b = document.querySelector('.rdbar'); return [b.scrollWidth, b.clientWidth, document.getElementById('rpanel').getBoundingClientRect().width]; }); assert(w[0] <= w[1] + 1, 'toolbar fits'); assert(w[2] >= 380);
+    await g.click('.rdbar [data-rd=highlight]'); await shot(g, 'phone-tool'); await g.click('.rdtool [data-rd=done]'); await g.click('#rclose'); assert(await g.locator('#rpanel').isHidden());
+  }, { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+
+  await br.close(); srv.close(); console.log(failed ? failed + ' failed' : 'all passed'); process.exit(failed ? 1 : 0);
+})();

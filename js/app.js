@@ -9628,22 +9628,27 @@ const Panel = {
   // zoom as you left it (panel and main area each have their own), and back to the same spot on the same page
   placeView(R) {
     const v = this.view(R.r.id), z = (this.page ? v.zm : v.z) || 'fit-width', p = R.page || 1, y = R.y || 0; R.pgOk = false; clearInterval(R.tk);
-    const go = () => { try { this.epScroll(R).scrollToPage({ pageNumber: p, pageCoordinates: { x: 0, y }, alignX: 0, alignY: 0, behavior: 'instant' }); } catch (e) {} };
-    try { this.epZ(R).requestZoom(z); } catch (e) {}
-    // (the pages are laid out a little later and that scrolls back to the top: ask until it lands)
-    let ok = 0, n = 0; R.tk = setInterval(() => { let cur = 0; try { cur = this.epScroll(R).getCurrentPage(); } catch (e) {}
+    const go = () => { try { const Z = this.epZ(R); if (Z.getState().zoomLevel !== z) Z.requestZoom(z); this.epScroll(R).scrollToPage({ pageNumber: p, pageCoordinates: { x: 0, y }, alignX: 0, alignY: 0, behavior: 'instant' }); } catch (e) {} };
+    // (the pages are laid out a little later, and that fits the width and scrolls back to the top: ask until it lands)
+    R.asked = p; let ok = 0, n = 0; R.tk = setInterval(() => { let cur = 0; try { if (this.epZ(R).getState().zoomLevel === z) cur = this.curPage(R); } catch (e) {}
       if (this.reader !== R || ++n > 30 || (R.lay && ok >= 2)) { clearInterval(R.tk); if (this.reader === R) { R.pgOk = true; this.rdBar(); } return; }
       if (cur === p && ok) ok++; else { ok = cur === p ? 1 : 0; go(); } }, 120); go();
+  },
+  // the page you're on: the one you asked for while it's in view, else the first that shows for the most part
+  curPage(R) {
+    const m = this.epScroll(R).getMetrics().pageVisibilityMetrics, f = x => { const s = this.epPageSize(R, x.pageNumber - 1); return x.original.visibleHeight / ((s && s.height) || 1); }; if (!m.length) return R.page;
+    const a = m.find(x => x.pageNumber === R.asked); if (a && (a.original.pageY < 40 || f(a) > 0.6)) return R.asked;
+    return (m.find(x => f(x) > 0.6) || m.reduce((p, x) => x.original.visibleHeight > p.original.visibleHeight ? x : p)).pageNumber;
   },
   // what follows the viewer: the page number, the comment cards, the little bar over a selection
   pgHook(R) {
     const on = (f) => { if (typeof f === 'function') (R.off = R.off || []).push(f); };
     const moved = () => { if (this.reader !== R) return; cancelAnimationFrame(this._pgRaf); this._pgRaf = requestAnimationFrame(() => { if (this.reader !== R) return; if (this.page) Ann.layoutPg(); PdfBub.follow(R); });
       if (!R.pgOk) return; clearTimeout(R.vt); R.vt = setTimeout(() => { try { const m = this.epScroll(R).getMetrics().pageVisibilityMetrics.find(x => x.pageNumber === R.page); if (m) { R.y = Math.round(m.original.pageY); this.setView(R, { y: R.y }); } } catch (e) {} }, 350); };
-    const paged = p => { if (!p || this.reader !== R || !R.pgOk || p === R.page) return; R.page = p; lsSet('nb.rp.' + R.r.id, p); this.rdBar(); };
+    const paged = () => { let p = 0; try { p = this.curPage(R); } catch (e) {} if (!p || this.reader !== R || !R.pgOk || p === R.page) return; R.page = p; lsSet('nb.rp.' + R.r.id, p); this.rdBar(); };
     const S0 = R.reg.getPlugin('scroll').provides(), S = this.epScroll(R), Z = this.epZ(R);
-    on(S.onScroll && S.onScroll(m => { if (m && m.currentPage) paged(m.currentPage); moved(); })); on(S.onLayoutChange && S.onLayoutChange(moved));
-    on(S0.onPageChange && S0.onPageChange(ev => paged(ev && ev.pageNumber)));
+    on(S.onScroll && S.onScroll(() => { paged(); moved(); })); on(S.onLayoutChange && S.onLayoutChange(moved));
+    on(S0.onPageChange && S0.onPageChange(paged));
     on(Z.onStateChange && Z.onStateChange(() => { this.rdBar(); moved(); }));
     try { const P = R.reg.getPlugin('selection').provides(); const Q = P.forDocument ? P.forDocument(R.docId) : P;
       on(Q.onEndSelection && Q.onEndSelection(() => setTimeout(() => { PdfBub.sel(R); this.noteSel(R); }, 0)));
@@ -9695,7 +9700,7 @@ const Panel = {
   rdBar() {
     const R = this.reader, bar = this.rq('.rdbar'); if (!bar || !R) return; const t = this.toolId(R), n = (R.pdf && R.pdf.numPages) || R.r.pages || 0;
     const inp = bar.querySelector('.rpg'); if (document.activeElement !== inp) inp.value = R.page || 1; inp.style.width = (String(n || 1).length + 1.6) + 'ch'; bar.querySelector('.rpn').textContent = n ? '/ ' + n : '';
-    let z = ''; try { z = Math.round(this.epZ(R).getState().currentZoomLevel * 100) + '%'; } catch (e) {} bar.querySelector('[data-rd="fit"]').textContent = z || '100%';
+    let z = ''; try { z = Math.round(this.epZ(R).getState().currentZoomLevel * 100) + '%'; } catch (e) {} bar.querySelector('[data-rd="fit"]').textContent = z || '100%'; bar.classList.toggle('nodoc', !R.docId);
     for (const k of ['highlight', 'ink', 'area']) bar.querySelector('[data-rd="' + k + '"]').setAttribute('aria-pressed', String(t === k || (k === 'ink' && t === 'erase')));
     bar.style.setProperty('--ehl', this.EPC.hl[this.epColor('hl')]); bar.style.setProperty('--eink', this.EPC.ink[this.epColor('ink')]);
     const st = document.querySelector('#epLayer .rdtool'); if (!st) return; const say = { highlight: 'Highlight', underline: 'Underline', inkHighlighter: 'Marker', ink: 'Pen', erase: 'Eraser', freeText: 'Text', area: 'Drag around part of the page' }[t]; st.hidden = !say; if (!say) { this.epCursor(R); return; }
@@ -9750,7 +9755,7 @@ const Panel = {
     await Promise.race([err, new Promise((res, rej) => { const t = dm.openDocumentBuffer({ buffer: buf, name: (R.title || 'reading') + '.pdf' }); if (!t || !t.wait) return res(); t.wait(o => { const k = o && o.task; k && k.wait ? k.wait(res, rej) : res(); }, rej); })]);
     if (this.reader !== R) return;
     R.docId = dm.getActiveDocumentId();
-    try { const A = reg.getPlugin('annotation').provides(); for (const t of A.getTools()) A.addTool({ ...t, interaction: { ...(t.interaction || {}), isRotatable: false, ...(t.id === 'square' ? { isDraggable: false, isResizable: false } : {}) } }); } catch (e) {} // no rotating marks; boxes with a comment stay where you drew them (a drag inside one selects text)
+    try { const A = reg.getPlugin('annotation').provides(); for (const t of A.getTools()) A.addTool({ ...t, behavior: { ...(t.behavior || {}), ...(t.id === 'freeText' ? {} : { selectAfterCreate: false }) }, interaction: { ...(t.interaction || {}), isRotatable: false, ...(t.id === 'square' ? { isDraggable: false, isResizable: false } : {}) } }); } catch (e) {} // a new mark isn't selected (its handles got in the way of the next stroke); no rotating marks; boxes with a comment stay where you drew them (a drag inside one selects text)
     on(improveMarks(host, reg));
     try { reg.getPlugin('commands').provides().execute('mode:annotate'); } catch (e) {}
     const A = reg.getPlugin('annotation').provides();
@@ -9945,6 +9950,7 @@ const Panel = {
   epLayerSetup(L) {
     if (L._nbSet) return; L._nbSet = true;
     L.addEventListener('pointerenter', () => { this._overReader = true; });
+    for (const t of ['wheel', 'touchmove', 'pointerdown', 'keydown']) L.addEventListener(t, () => { if (this.reader) this.reader.asked = 0; }, { capture: true, passive: true }); // (you're moving through it yourself)
     L.addEventListener('pointerleave', () => { this._overReader = false; const R = this.reader; if (R && R.dirty) this.saveMarks(R); });
     L.addEventListener('wheel', e => {
       if (!(e.ctrlKey || e.metaKey) || !e.isTrusted) return;
@@ -10001,11 +10007,14 @@ const Panel = {
     this.clearSelText(R);
   },
   goPage(p) { const R = this.reader; if (!R) return; const n = (R.pdf && R.pdf.numPages) || 1e6; p = Math.max(1, Math.min(n, p | 0)); if (!R.pgOk) { R.page = p; R.y = 0; if (R.docId) this.placeView(R); return; }
-    try { this.epScroll(R).scrollToPage({ pageNumber: p, behavior: Math.abs(p - R.page) > 3 ? 'instant' : 'smooth' }); } catch (e) {} },
+    R.asked = p; try { this.epScroll(R).scrollToPage({ pageNumber: p, pageCoordinates: { x: 0, y: 0 }, alignX: 0, alignY: 0, behavior: Math.abs(p - R.page) > 3 ? 'instant' : 'smooth' }); } catch (e) {} },
+  // (asked for the text of a page that has none, PDFium's wrapper gives back whatever was in memory)
+  hasText(R, i) { return new Promise(res => { try { const d = this.epDoc(R); R.reg.getEngine().getPageGeometry(d, d.pages[i]).wait(g => res(!!(g && g.runs && g.runs.some(r => r.glyphs && r.glyphs.length))), () => res(true)); } catch (e) { res(true); } }); },
   // the words of a page (PDFium reads them; nothing else needs to hold the PDF)
   async pageText(i) {
     const R = this.reader; if (!R || !R.reg) return { i, raw: '' }; if (R.txt[i]) return R.txt[i];
     const raw = await new Promise(res => { try { R.reg.getEngine().extractText(this.epDoc(R), [i]).wait(t => res(String(t || '')), () => res('')); } catch (e) { res(''); } });
+    if (raw && raw.length < 80 && !(await this.hasText(R, i))) return (R.txt[i] = { i, raw: '' });
     return (R.txt[i] = { i, raw: raw.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ') });
   },
   // ---- find
@@ -10025,7 +10034,7 @@ const Panel = {
   },
   stepHit(d) { const n = this.reader && this.reader.hits && this.reader.hits.length; if (n) this.goHit((this.reader.hit + d + n) % n); },
   goHit(k) {
-    const R = this.reader, h = R.hits[k]; R.hit = k; document.querySelector('#epLayer .rdfind .fcount').textContent = (k + 1) + ' of ' + R.hits.length; try { this.srch(R).goToResult(k); } catch (e) {}
+    const R = this.reader, h = R.hits[k]; R.hit = k; R.asked = h.pageIndex + 1; document.querySelector('#epLayer .rdfind .fcount').textContent = (k + 1) + ' of ' + R.hits.length; try { this.srch(R).goToResult(k); } catch (e) {}
     const o = h.rects[0].origin; try { this.epScroll(R).scrollToPage({ pageNumber: h.pageIndex + 1, pageCoordinates: { x: o.x, y: o.y }, alignX: 50, alignY: 35, behavior: 'instant' }); } catch (e) {}
   },
   // ---- from the page to the notes, and to Claude
@@ -12006,6 +12015,6 @@ async function boot() {
     }
   });
 }
-window.__nbScratch = () => Scratch;
+window.__nbScratch = () => Scratch; Object.assign(window.__nb, { newDoc, openDoc });
 boot();
 })();
