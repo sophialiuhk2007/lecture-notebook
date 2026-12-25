@@ -89,3 +89,5 @@ The relay only forwards chat and model-list requests to Harvard's two OpenAI pro
 ## Credits
 
 Built with [KaTeX](https://katex.org) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [EmbedPDF](https://www.embedpdf.com) / [PDFium](https://pdfium.googlesource.com/pdfium/) (MIT / BSD-3-Clause), [highlight.js](https://highlightjs.org) (BSD-3-Clause) and [JSZip](https://stuk.github.io/jszip/) (MIT or GPLv3). KaTeX's math fonts are included under their own open-source license (see the KaTeX repository). Text fonts (IBM Plex, Source Serif) are loaded from Google Fonts under the SIL Open Font License.
+
+The reader can open a PDF in PDF-OS by [@nebhron](https://x.com/nebhron) (made with Claude) when its files are in a `pdfos/` folder beside `index.html`. They are not part of this repository; see `js/pdf-tools.js`.

@@ -6864,8 +6864,9 @@ const { Ann, pdfjsReady, Panel, pageMarks, Books } = window.NBPdf({
   textHtml, inlineHtml, viewHtml, markMath, normClaude, richSelText,
   cmtDrafts, pendingReps, cmtCard, keepFocus, cmtInlineSync, repOf, keepHighlights, fitCmtUI, layoutCmts, paintCmtHl,
   Ask, getSample, blockPlain, docContextNear, ctxClean, chatBlocks,
-  Ink, INK_CUR, Scratch, SideNote
+  Ink, INK_CUR, Scratch, SideNote, get pdfTools() { return pdfTools; }
 });
+const pdfTools = window.NBPdfTools({ Panel, Ann, pdfjsReady, toast, esc });
 const { convertReading } = window.NBPdfToNotes({
   esc, now, uid, lsGet, lsSet, cap1,
   Store, BLOB,
