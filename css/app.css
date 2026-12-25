@@ -710,3 +710,4 @@ body.scrfull .rpanel .rscr .rhead{padding-left:14px}
 
 /* a long formula goes on in the next line between two terms (the <wbr>s of eqBreaks, js/app.js), instead of being cut off at the edge */
 .katex-display:has(wbr) .katex-html{white-space:nowrap}.katex-display:has(wbr) .base{margin-block:.06em}
+#recall .katex-display wbr{display:none} /* (a recall card shrinks its formula to one line instead) */
