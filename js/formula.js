@@ -35,7 +35,7 @@ subset.not \\not\\subset | supset.not \\not\\supset | subset.neq \\subsetneq | s
 plus.o \\oplus | minus.o \\ominus | times.o \\otimes | dot.o \\odot | slash.o \\oslash | plus.o.big \\bigoplus | times.o.big \\bigotimes | minus.plus \\mp | dot.op \\cdot | star.op \\star | ast \\ast | ast.op \\ast | or.big \\bigvee | and.big \\bigwedge | and.op \\land | or.op \\lor | not.op \\neg
 arrow.b \\downarrow | arrow.t \\uparrow | arrow.t.b \\updownarrow | arrow.l.r \\leftrightarrow | arrow.r.bar \\mapsto | arrow.r.long.bar \\longmapsto | arrow.r.not \\nrightarrow | arrow.r.double.not \\nRightarrow | arrow.r.double.long \\Longrightarrow | arrow.l.double \\Leftarrow | arrow.l.long \\longleftarrow | arrow.l.r.double \\Leftrightarrow | arrow.l.r.double.long \\iff | arrow.r.hook \\hookrightarrow | arrow.r.twohead \\twoheadrightarrow | arrow.r.squiggly \\rightsquigarrow | arrow.squiggly \\rightsquigarrow | arrow.b.double \\Downarrow | arrow.tr \\nearrow | arrow.br \\searrow | harpoon.tr \\upharpoonright | harpoon.rt \\rightharpoonup
 integral.double \\iint | integral.triple \\iiint | integral.cont \\oint | dots.h.c \\cdots | dots.down \\ddots | chevron.l \\langle | chevron.r \\rangle | angle.l \\langle | angle.r \\rangle | paren.l ( | paren.r ) | bracket.l [ | bracket.r ] | bar.v | | bar.v.double \\| | floor.l \\lfloor | floor.r \\rfloor | ceil.l \\lceil | ceil.r \\rceil
-wide \\qquad | thick \\; | med \\: | omicron o | Upsilon \\Upsilon | theta.alt \\vartheta | pi.alt \\varpi | rho.alt \\varrho | sigma.alt \\varsigma | kappa.alt \\varkappa | dotless.i \\imath | dotless.j \\jmath | prime.double '' | prime.triple ''' | Re \\operatorname{Re} | Im \\operatorname{Im} | therefore \\therefore | because \\because`;
+wide \\qquad | thick \\; | med \\: | omicron o | Upsilon \\Upsilon | theta.alt \\vartheta | pi.alt \\varpi | rho.alt \\varrho | sigma.alt \\varsigma | kappa.alt \\varkappa | slash / | tilde.nequiv \\ncong | eq.dot \\doteq | dotless.i \\imath | dotless.j \\jmath | prime.double '' | prime.triple ''' | Re \\operatorname{Re} | Im \\operatorname{Im} | therefore \\therefore | because \\because`;
 for (const x of TYP.split(/ \| (?=[A-Za-z])|\n/)) { const i = x.indexOf(' '); WORD[x.slice(0, i)] = x.slice(i + 1); }
 // words that keep a space around them: P(A) = 1 if A is certain
 const GLUE = new Set('and or if for on then when where with is are as otherwise since hence so all else not such that the of an at by from we let has have exists be any every each some only it its this than between while but unless whenever'.split(' '));
@@ -134,6 +134,7 @@ function shortToTex(src) {
       if (/[0-9]/.test(s[p])) { const m = s.slice(p).match(/^\d+(?:\.\d+)?/)[0]; p += m.length; let x = neg + m; if ((kind === '_' || base === 'e' || neg) && /^[A-Za-z](?![A-Za-z(])/.test(s.slice(p))) { x += s[p++]; } return x; }
       if (/[A-Za-z]/.test(s[p])) {
         const w = word();
+        if (w === 'inf' && kind === '^') { p += 3; return neg + '\\infty'; }
         if (own(WORD, w) || w.length === 1) { p += w.length; let x = w.length === 1 ? w : WORD[w]; if (base === 'e' && s[p] === '(') { const a = seqParen(); x += a; } while (s[p] === "'") { x += "'"; p++; } return neg + x; }
         { const a = w.match(ACCW); if (a && !NOACC.test(w)) { p += w.length; return neg + '\\' + a[2] + '{' + (a[1].length > 1 ? G[a[1]] : a[1]) + '}'; } }
         if (kind === '^' && /^T[A-Za-z]/.test(w) && base !== 'e') { p++; return neg + 'T'; } // x^TAx
@@ -205,11 +206,12 @@ function shortToTex(src) {
       const at = p, a = splitFlat(args());
       if (w === 'mat') return { t: '\\begin{pmatrix}' + a.map(r => r.join(' & ')).join(' \\\\ ') + '\\end{pmatrix}', k: 'atom' };
       if (w === 'accent') return { t: '\\' + (ACCENT.has(s.slice(at).match(/,\s*(\w+)\s*\)/) ? RegExp.$1 : '') ? RegExp.$1 : 'hat') + '{' + a[0][0] + '}', k: 'atom' };
-      if (w === 'attach') { const kv = {}; for (const x of a[0].slice(1)) { const q = x.match(/^(t|b|tr|br)\s*:\s*([\s\S]*)$/) || x.match(/^\\?(t|b|tr|br|text\{t\}|text\{b\})\s*:\s*([\s\S]*)$/); if (q) kv[q[1]] = q[2]; } let t = a[0][0]; if (kv.t) t = '\\overset{' + kv.t + '}{' + t + '}'; if (kv.b) t = '\\underset{' + kv.b + '}{' + t + '}'; if (kv.br) t += '_{' + kv.br + '}'; if (kv.tr) t += '^{' + kv.tr + '}'; return { t, k: 'atom' }; }
+      if (w === 'attach') { const kv = {}; for (const x of a[0].slice(1)) { const q = x.match(/^(t|b|tr|br|tl|bl)\s*:\s*([\s\S]*)$/) || x.match(/^\\?(t|b|tr|br|tl|bl|text\{t\}|text\{b\})\s*:\s*([\s\S]*)$/); if (q) kv[q[1]] = q[2]; } let t = a[0][0]; if (kv.t) t = '\\overset{' + kv.t + '}{' + t + '}'; if (kv.b) t = '\\underset{' + kv.b + '}{' + t + '}'; if (kv.bl || kv.tl) t = '{}' + (kv.bl ? '_{' + kv.bl + '}' : '') + (kv.tl ? '^{' + kv.tl + '}' : '') + t; if (kv.br) t += '_{' + kv.br + '}'; if (kv.tr) t += '^{' + kv.tr + '}'; return { t, k: 'atom' }; }
       return { t: CALL[w](a[0].map(x => x || '\\square')), k: 'atom', arrow: w === 'stretch' }; }
     if (own(CALL, w) && /^(sqrt|hat|bar|vec|cal|bb|bold|abs|norm)$/.test(w) && nx === ' ') { // sqrt n, hat theta, cal F
       const q = p; p += w.length; ws(); if (/[A-Za-z0-9\\(]/.test(s[p] || '')) { const a = atom(); return { t: CALL[w]([a.inner != null ? a.inner : a.t]), k: 'atom' }; } p = q; }
     if (w === 'Prob' && nx === '(') { p += 4; return { t: 'P', k: 'atom', base: 'P' }; }
+    if (w === 'inf' && /(?:[-+=>^,(→]|\bto)\s*$/.test(s.slice(0, p)) && /^\s*(?:$|[)\]},])/.test(s.slice(p + 3))) { p += 3; return { t: '\\infty', k: 'atom' }; } // [0, inf), n -> inf; inf S stays the infimum
     if (/^degrees?$/.test(w) && /\d\s*$/.test(s.slice(0, p))) { p += w.length; return { t: '^{\\circ}', k: 'post' }; } // 45 degrees
     if ((w === 'EE' || w === 'AA') && /^ [a-z](?:_\w)?(?: in\b|$|[,:)])/.test(s.slice(p + 2))) { p += 2; return { t: w === 'EE' ? '\\exists' : '\\forall', k: 'atom', name: 'forall', wd: 'forall' }; } // EE x in A, as in AsciiMath
     if (w === 'var' && nx === '(') { p += 3; return { t: '\\Var', k: 'atom', base: 'Var' }; }

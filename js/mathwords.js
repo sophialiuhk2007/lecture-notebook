@@ -29,7 +29,7 @@ const table = (rows) => rows.flatMap(([out, says]) => says.split('|').map(s => [
 const T = { rel: table(REL), op: table(OP), mul: table(MUL), post: table(POST), call: table(CALL), big: table(BIG) };
 const SREL = /^(?:<=>|<->|->|=>|<=|>=|!=|:=|~~|[=<>~≤≥≠≈∼→⇒∈⊂⊆]|->\^\S+)$/, SOP = /^(?:\+-|[-+−±])$/, SMUL = /^[*·×/∪∩]$/;
 // a word that only makes sense as English: without one there is nothing to translate
-const SAID = new Set((Object.values(T).flat().flatMap(r => r[0]).join(' ') + ' of from given that over by sub the respect derivative fraction limit probability expected expectation covariance correlation gradient matrix power there half for all every exists').split(' '));
+const SAID = new Set((Object.values(T).flat().flatMap(r => r[0]).join(' ') + ' of from given that over by sub the respect derivative fraction limit probability expected expectation covariance correlation gradient matrix power there half for all every exists maps').split(' '));
 for (const w of 'a an in union inter dot times max min sup inf sum prod iff log ln exp sin cos tan det rank star prime choose equiv hat bar tilde integral'.split(' ')) SAID.delete(w); // (these are short forms too)
 
 // ---- text → tokens: split at spaces outside brackets and quotes; a comma, and an operator stuck to a word, stand alone
@@ -59,12 +59,13 @@ function parse(tk, o) {
   const inside = (t) => { const m = t.match(/^([A-Za-z\\]*)([([])([\s\S]*)([)\]])$/); if (!m || !(wrapped('(' + m[3] + ')'))) return null; let d = 0, x = '', any = 0; const out = [], put = () => { const e = said(x) ? read(x.trim(), Object.assign({}, o, { sentence: false })) : null; if (e) any = 1; out.push(e || x.trim()); x = ''; }; for (const c of m[3]) { if (!d && /[,|;]/.test(c)) { put(); out.push(c === '|' ? ' | ' : c + ' '); continue; } if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; x += c; } put(); return any ? m[1] + m[2] + out.join('') + m[4] : null; };
   const atom = () => { if (p >= n || !isAtom(tk[p].t)) return null; const t = tk[p].t; p++;
     if (/^infinity$/i.test(t)) return 'oo'; if (own(NUM, t.toLowerCase())) return NUM[t.toLowerCase()];
+    if (/^\{.*\}$/.test(t) && (low[p] === 'over' || low[p - 2] === 'over')) return '(' + (read(t.slice(1, -1), o) || t.slice(1, -1)) + ')'; // {a + b} over {c + d}: the braces only group
     if (/ /.test(t)) { const e = inside(t); if (e) return e; }
     return t; };
   // the words after "of": one part, or several joined by + - / written as signs
   const arg = () => { let x = tryit(term1); if (x == null) return null; for (;;) { const r = tryit(() => { const s = p < n && (SOP.test(tk[p].t) || SMUL.test(tk[p].t) || SREL.test(tk[p].t)) ? tk[p++].t : null; if (!s) return null; const y = tryit(term1); return y == null ? null : ' ' + s + ' ' + y; }); if (!r) return x; x += r; } };
   const term1 = () => { let x = factor(); if (x == null) return null; if (!sent || /^\d+$/.test(x)) for (;;) { if (sent && !/^[A-Za-z]$/.test((tk[p] || {}).t || '')) break; const y = tryit(() => /^d[a-z]$/.test((tk[p] || {}).t || '') ? null : factor()); if (y == null) break; x += ' ' + y; } return x; };
-  const script = () => { const neg = eat('minus') || eat('negative') || sym(/^[-−]$/); const x = atom(); return x == null ? null : (neg ? '-' : '') + x; };
+  const script = () => { const neg = eat('minus') || eat('negative') || sym(/^[-−]$/); const x = eat('inf') ? 'oo' : atom(); return x == null ? null : (neg ? '-' : '') + x; };
   const upto = () => eat('to') || eat('up', 'to') || eat('until') || eat('through');
   const small = (x) => /^[\w]$/.test(x) || x === 'oo' ? x : '(' + bare(x) + ')';
   const dx = () => tryit(() => { if (eat('with', 'respect', 'to')) { const v = atom(); return v && 'd' + v; } if (p < n && /^d[a-zα-ω]$/.test(tk[p].t)) return tk[p++].t; return !sent && at('d') && /^[a-z]$/.test(low[p + 1] || '') ? (p += 2, 'd' + low[p - 1]) : null; });
@@ -128,6 +129,7 @@ function parse(tk, o) {
     for (;;) { r = tryit(() => { const op = any(T.rel) || sym(SREL); if (!op) return null; if (op === 'in' && sent && !o.letter(x)) return null; const y = sum(); return y == null ? null : x + ' ' + op + ' ' + y; }); if (r == null) return x; x = r; }
   }
   function statement() {
+    const map = tryit(() => { const f = atom(); if (f == null) return null; const from = eat('maps', 'from') || eat('maps') || eat('is', 'a', 'function', 'from') || eat('is', 'a', 'map', 'from'); if (!from) return null; const a = sum(); if (a == null || !(eat('to') || eat('into') || eat('onto'))) return null; const b = sum(); return b == null ? null : f + ' : ' + a + ' -> ' + b; }); if (map != null) return map;
     const q = tryit(() => { const f = eat('for', 'all') || eat('for', 'every') || eat('for', 'each') ? 'forall ' : eat('there', 'exists') || eat('there', 'exist') || eat('there', 'is') ? 'exists ' : null; if (!f) return null; if (f === 'exists ') eat('an') || (low[p + 1] && /^[a-z]$/.test(low[p + 1]) && low[p] === 'a' && p++); const x = rel(); return x == null ? null : f + x; });
     if (q != null) { if (p >= n) return q; const s = tryit(() => { const st = eat('such', 'that') ? ' : ' : eat(',') ? ', ' : sent ? null : ' '; if (!st) return null; const y = statement(); return y == null ? null : st + y; }); return s == null ? q : q + s; }
     const x = rel(); if (x == null) return null; const g = tryit(() => eat('given') ? cond() : null); return g == null ? x : x + ' | ' + g;
