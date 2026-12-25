@@ -68,6 +68,7 @@
     // like claude.ai's listing: every stored file with its size and type
     async list() { await init(); const out = []; for (const [id, b] of blobs) out.push({ id, url: '/_blob/' + id, contentType: b.type || '', sizeBytes: b.size, createdAt: '' }); return { assets: out, usage: { files: out.length, bytes: out.reduce((x, a) => x + a.sizeBytes, 0) } }; },
     async upload(blob, o) { await init(); const id = hexId(); const b = (o && o.type && blob.type !== o.type) ? new Blob([blob], { type: o.type }) : blob; blobs.set(id, b); await put('blobs', id, b); if (bc) bc.postMessage({ blob: id, data: b }); return { id, url: window.__blobURL(id), sizeBytes: b.size, contentType: b.type }; },
+    async delete(id) { await init(); if (!blobs.has(id)) return; blobs.delete(id); const u = urls.get(id); if (u) { urls.delete(id); URL.revokeObjectURL(u); } await put('blobs', id, undefined); },
   };
 
   // ---------------------------------------------------------------- downloads

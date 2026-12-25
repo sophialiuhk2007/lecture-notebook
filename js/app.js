@@ -721,7 +721,7 @@ function renderAll() {
   }
   if (state.view !== 'all' && !list.some(b => !viewHidden(b))) { if (!$('viewEmpty')) { const d = document.createElement('div'); d.id = 'viewEmpty'; d.className = 'empty'; host.appendChild(d); } $('viewEmpty').textContent = state.view === 'results' ? 'No definitions, theorems or equations yet.' : 'Nothing marked yet — use ⚑ Mark on a block.'; }
   else if ($('viewEmpty')) $('viewEmpty').remove();
-  renderSelbar(); renderCmts(); renderSide(); updateDocStat();
+  pageMarks(); renderSelbar(); renderCmts(); renderSide(); updateDocStat();
   if (state.find.q && !$('findbar').hidden) runFind(true);
   cvWarm();
 }
@@ -1276,9 +1276,9 @@ function editConflict(theirs) {
 function textRuns(list) {
   const refd = new Set(); for (const b of list) for (const m of String((b.text || '') + ' ' + (b.title || '')).matchAll(/@\[([^\]]+)\]/g)) refd.add(m[1]);
   const ok = b => b.type === 'p' && !b.aside && !refd.has(b.id) && !(b.marks && Object.keys(b.marks).some(k => MARKS[k])) && !b.rev;
-  const runs = []; let cur = [];
+  const runs = []; let cur = []; const src = b => b.pg ? b.pg.r + b.pg.p : ''; // (written beside another page of the reading: kept apart, so its "p. 12" stays with it)
   for (const b of list) {
-    if (ok(b) && !(cur.length && b.texPre)) { cur.push(b); continue; }
+    if (ok(b) && !(cur.length && (b.texPre || (b.pg && src(b) !== src(cur.findLast(x => x.pg) || {}))))) { cur.push(b); continue; }
     if (cur.length > 1) runs.push(cur); cur = ok(b) ? [b] : [];
   }
   if (cur.length > 1) runs.push(cur);
@@ -1579,17 +1579,13 @@ async function changeSideReadings(g, change) {
   if (live) Panel.render();
   return true;
 }
-function sideReadingMenu(btn) {
-  const g = btn.dataset.scourse, id = btn.dataset.srm, r = SideReads.get(g).find(x => x.id === id); if (!r) return;
-  const title = r.title || 'Reading', row = btn.closest('.docrow'), item = row && row.querySelector('.docitem');
-  const isOpen = () => Panel.reader && Panel.reader.r && Panel.reader.r.id === id;
+function sideReadingMenu(btn) { // (the ⋯ of a reading, in the left list and in the Reading tab)
+  const g = btn.dataset.scourse, id = btn.dataset.srm, r = SideReads.get(g).find(x => x.id === id); if (!r) return; const pdf = r.kind !== 'link' && !r.missing;
+  const row = btn.closest('.docrow,.ritem'), item = row && row.querySelector('.docitem'), open = Panel.reader && Panel.reader.r.id === id;
   openMenu(btn, [
-    { html: '◫ Open beside my notes', fn: () => Panel.openReading(g, id, true) },
-    { html: 'Rename', fn: () => item && inlineInput(item, title, v => { changeSideReadings(g, rs => rs.map(x => x.id === id ? Object.assign({}, x, { title: v }) : x)); if (isOpen()) Panel.reader.r.title = v; }) },
-    { sep: 1 },
-    { html: '<span style="color:var(--k-warn)">Remove from this course</span><small>its comments and marks go with it</small>', fn: () => toast('Remove “' + title + '” from ' + (g === 'No course' ? 'your readings' : g) + '?', 'Remove', async () => {
-      if (isOpen()) Panel.closeReader();
-      if (await changeSideReadings(g, rs => rs.filter(x => x.id !== id))) toast('Removed “' + title + '”'); }) }
+    ...(pdf ? [{ html: 'Open beside my notes', fn: () => Panel.openReading(g, id, true) }, { html: 'Open in the main area', fn: () => Panel.openReading(g, id) }, { html: 'Make typed notes from it…', fn: () => convertReading(r) }] : []),
+    { html: 'Rename', fn: () => item && inlineInput(item, r.title || '', v => { changeSideReadings(g, rs => rs.map(x => x.id === id ? Object.assign({}, x, { title: v, file: x.file || x.title }) : x)); if (open) { Panel.reader.r.title = Panel.reader.title = v; Panel.renderReader(); Panel.head(); } }) },
+    { sep: 1 }, { html: '<span style="color:var(--k-warn)">Remove</span>', fn: () => Panel.removeReading(g, id) }
   ]);
 }
 $('sideBody').addEventListener('click', e => { const sm = e.target.closest && e.target.closest('[data-srm]'); if (sm) { e.preventDefault(); e.stopImmediatePropagation(); sideReadingMenu(sm); return; }
@@ -2798,7 +2794,7 @@ document.addEventListener('keydown', e => {
   const mod = MOD(e); const k = e.key.toLowerCase();
   const inField = e.target.closest && e.target.closest('textarea,input,select,[contenteditable],math-field,.drawbox');
   if (e.target.closest && e.target.closest('embedpdf-container')) return; // the PDF reader handles its own keys
-  if (mod && k === 'f') { e.preventDefault(); if (typeof Panel !== 'undefined' && Panel.reader && Panel.reader.pdf && !$('rpanel').hidden && (Panel._overReader || (e.target.closest && e.target.closest('#rpanel')))) Panel.openFind(); else openFind(); return; }
+  if (mod && k === 'f') { e.preventDefault(); if (Panel.reader && Panel.tab === 'read' && (Panel._overReader || (e.target.closest && e.target.closest('#rpanel')))) Panel.openFind(); else openFind(); return; }
   if (mod && k === 'g' && !e.altKey && !(e.target.closest && e.target.closest('#rpanel'))) { e.preventDefault(); if ($('findbar').hidden || !state.find.q) openFind(); else stepFind(e.shiftKey ? -1 : 1); return; } // next / previous match
   if (mod && (k === '/' || e.code === 'Slash') && !e.altKey) { if (e.defaultPrevented) return; e.preventDefault(); if (!inField && !document.querySelector('.modal') && commentCodeOutside()) return; toggleHelp(); return; }
   if (e.key === 'Escape') { closePops(); hidePreview(); $('help').hidden = true; if (!document.querySelector('.modal') && !inField) clearSel(); }
@@ -6580,10 +6576,9 @@ function pickPrintout(afterId) {
 }
 async function insertPrintout(file, afterId) {
   if (!state.docId) return;
-  if (!window.pdfjsLib) { toast('The PDF reader didn’t load — try again in a moment.'); return; }
+  try { await pdfjsReady(); } catch (e) { toast('The PDF reader didn’t load. Try again in a moment.'); return; }
   if (!Store.assets) { toast('Saving pictures isn’t available here.'); return; }
   if (state.editing) stopEdit();
-  pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdfjs/pdf.worker.min.mjs';
   let pdf; try { pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise; } catch (e) { toast('Couldn’t open that PDF.'); return; }
   const n = pdf.numPages; const MAX = 60;
   if (n > MAX) toast('That PDF has ' + n + ' pages — inserting the first ' + MAX + '.');
@@ -8656,189 +8651,54 @@ document.addEventListener('keydown', e => {
 
 (function () { let w = 0, raf = 0; const sc = $('scroll'); if (!sc || typeof ResizeObserver === 'undefined') return;
   new ResizeObserver(() => { if (Math.abs(sc.clientWidth - w) < 2) return; w = sc.clientWidth; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => TZ.refit()); }).observe(sc); })();
-// ---------------------------------------------------------------- reading a PDF: annotations + full screen with Claude beside it (Nov 10)
-// user: "annotate on the pdfs of the readings, or have the reading go full screen like a pdf reader, with a side chat with Claude, and
-// select an area to comment on or ask Claude about". Tools in the reader's toolbar:
-//   Select (text: highlight / quote / explain) · Pen (write on the page) · Box (drag a box → your comment, or ask Claude about it —
-//   Claude gets a picture of the box, so formulas drawn as images are readable) · Eraser (click or drag over a mark to remove it).
-// Marks are kept per reading (all notes of that course see them): courses/<course>/ann/<reading> (+ one doc per page of ink).
-// Positions are fractions of the page width (x and y), so they stay put at any zoom.
-const ANN_HL = { yellow: 'rgba(255,214,0,.38)', green: 'rgba(80,200,120,.32)', pink: 'rgba(255,105,180,.28)', blue: 'rgba(80,160,255,.28)' };
-const ANN_PEN = { ink: '#1d2430', blue: '#2563c9', red: '#c8322b', green: '#1f8a4c' };
-const ANN_SW = { yellow: '#FFD60A', green: '#5BC85A', pink: '#FF6FAE', blue: '#4F9BFF' }; // the swatches (the marks themselves are see-through)
-// Nov 10 (user): "a highlighter at the top where the color bar is also at top … like Apple's PDF viewer: if highlighter selected then
-// automatically highlight if select, otherwise if just select then popup for what color. Also allow adding text boxes. Move quote into notes
-// and explain up into the bar." → Highlight tool + colour bar in the toolbar; Select shows a small colour popup over the selection;
-// clicking a highlight recolours / removes it; T Text puts a text box on the page (drag ⠿ to move, A−/A+ size); Quote / Explain in the bar.
+// ---------------------------------------------------------------- comments on a PDF reading
+// Highlights, pen strokes and text boxes live in the PDF's own copy (see Panel.saveMarks). Comments are kept per reading, for all notes of
+// its course: courses/<course>/ann/<reading> { box: […] }. Positions are fractions of the page width (x and y), so they hold at any zoom.
 const Ann = {
-  rid: null, data: null, tool: 'select', hl: (lsGet('nb.ahl') in ANN_HL) ? lsGet('nb.ahl') : 'yellow', pen: 'ink', hist: [], inkDirty: new Set(), saveT: 0, sel: null, last: null, box: null,
+  rid: null, data: null, saveT: 0,
   ckey() { return (Panel.reader && Panel.reader.ckey) || Panel.slug(Panel.curCourse()); }, // (the reading's own course, while one is open)
-  path(rid, p) { return 'courses/' + this.ckey() + '/ann/' + rid + (p ? '~p' + p : ''); },
-  empty() { return { hl: [], ink: [], box: [], tx: [] }; },
   async load(rid) {
-    this.rid = rid; this.data = this.empty(); this.hist = []; this.inkDirty.clear();
-    try {
-      if (Store.mode === 'db') {
-        const d = await Store.db.doc(this.path(rid)).get(); const x = d.exists ? plainData(d) : null;
-        if (x) { this.data.hl = x.hl || []; this.data.box = x.box || []; this.data.tx = x.tx || []; for (const p of x.inkPages || []) { const pd = await Store.db.doc(this.path(rid, p)).get(); if (pd.exists) this.data.ink = this.data.ink.concat(plainData(pd).ink || []); } }
-      } else { const x = JSON.parse(lsGet('nb.ann.' + this.ckey() + '.' + rid) || 'null'); if (x) this.data = Object.assign(this.empty(), x); }
-    } catch (e) {}
-    if (this.rid === rid) { this.data.box.forEach(b => this.norm(b)); this.paintAll(); this.renderCmts(); }
+    this.rid = rid; this.data = { box: [] }; const ck = this.ckey(); let x = null;
+    try { if (Store.mode === 'db') { const d = await Store.db.doc('courses/' + ck + '/ann/' + rid).get(); x = d.exists ? plainData(d) : null; } else x = JSON.parse(lsGet('nb.ann.' + ck + '.' + rid) || 'null'); } catch (e) {}
+    if (this.rid !== rid) return; const made = this.data.box; // (a comment made while it loaded)
+    this.data = Object.assign({}, x, { box: ((x && x.box) || []).concat(made) }); this.data.box.forEach(b => this.norm(b)); this.renderCmts();
   },
-  snap() { this.hist.push(JSON.stringify(this.data)); if (this.hist.length > 60) this.hist.shift(); },
-  undo() { const s = this.hist.pop(); if (!s) return false; const old = this.data; this.data = Object.assign(this.empty(), JSON.parse(s)); this.sel = this.last = null; this.closePop(); new Set([...old.ink, ...this.data.ink].map(k => k.p)).forEach(p => this.inkDirty.add(p)); this.save(); this.paintAll(); this.renderCmts(); return true; },
-  // saving: what to write (the reading, its marks, its course) is taken when save() is called, so a write still happens when the reading
-  // is closed or another one is opened within the half second (Nov 13: marks and Claude's answers were lost on a quick close)
+  // saving: what to write (the reading, its comments, its course) is taken when save() is called, so a write still happens when the reading
+  // is closed or another one is opened within the half second
   save(rid, D, ck) {
     rid = rid || this.rid; D = D || (rid === this.rid ? this.data : null); if (!rid || !D) return; ck = ck || this.ckey();
-    const P = this._pend || (this._pend = new Map()); const k = ck + '|' + rid; const prev = P.get(k);
-    const ink = new Set(prev ? prev.ink : []); if (D === this.data) { this.inkDirty.forEach(p => ink.add(p)); this.inkDirty.clear(); }
-    P.set(k, { rid, D, ck, ink }); clearTimeout(this.saveT); this.saveT = setTimeout(() => this.flush(), 500);
+    (this._pend || (this._pend = new Map())).set(ck + '|' + rid, { rid, D, ck }); clearTimeout(this.saveT); this.saveT = setTimeout(() => this.flush(), 500);
   },
   flush() {
     clearTimeout(this.saveT); const P = this._pend; if (!P || !P.size) return; const all = [...P.values()]; P.clear();
-    for (const { rid, D, ck, ink } of all) {
-      const path = p => 'courses/' + ck + '/ann/' + rid + (p ? '~p' + p : '');
-      if (Store.mode === 'db') {
-        const pages = [...new Set(D.ink.map(k => k.p))].sort((a, b) => a - b);
-        Store.write('ann:' + rid, () => Store.db.doc(path()).set({ hl: D.hl, box: D.box, tx: D.tx || [], inkPages: pages, updated: now() }));
-        for (const p of ink) { const kk = D.ink.filter(k => k.p === p); Store.write('ann:' + rid + ':' + p, () => Store.db.doc(path(p)).set({ ink: kk, updated: now() })); }
-      } else { lsSet('nb.ann.' + ck + '.' + rid, JSON.stringify(D)); setSave('ok'); }
-    }
+    for (const { rid, D, ck } of all) { const o = JSON.parse(JSON.stringify(Object.assign({}, D, { updated: now() })));
+      if (Store.mode === 'db') Store.write('ann:' + rid, () => Store.db.doc('courses/' + ck + '/ann/' + rid).set(o)); else { lsSet('nb.ann.' + ck + '.' + rid, JSON.stringify(o)); setSave('ok'); } }
   },
-  // ---- drawing the marks on a page (an SVG over the page; the text layer stays usable underneath for selecting)
-  size(i) { const R = Panel.reader; const z = (R && (R.sizes[i] || R.base)) || { w: 1, h: 1.3 }; return z.h / z.w; },
-  svg(el) { let s = el.querySelector(':scope > svg.annl'); if (!s) { s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'annl'); s.setAttribute('preserveAspectRatio', 'none'); el.appendChild(s); } return s; },
-  paintAll() { const R = Panel.reader; if (!R || !R.els || R.ep) return; R.els.forEach((el, i) => this.paint(el, i)); },
-  paint(el, i) {
-    if (Panel.reader && Panel.reader.ep) return;
-    if (!this.data || !el) return; const p = i + 1; const H = 1000 * this.size(i); const s = this.svg(el); s.setAttribute('viewBox', '0 0 1000 ' + H.toFixed(1));
-    const D = this.data; let h = '';
-    for (const x of D.hl) if (x.p === p) for (const r of x.rects) h += '<rect class="ahl' + (x.id === this.sel ? ' on' : '') + '" data-ak="hl:' + x.id + '" x="' + (r[0] * 1000).toFixed(1) + '" y="' + (r[1] * 1000).toFixed(1) + '" width="' + (r[2] * 1000).toFixed(1) + '" height="' + (r[3] * 1000).toFixed(1) + '" rx="2" fill="' + (ANN_HL[x.c] || ANN_HL.yellow) + '"/>';
-    for (const k of D.ink) if (k.p === p) h += '<path class="ahit" data-ak="ink:' + k.id + '" d="' + this.pathD(k.pts) + '" stroke="transparent" stroke-width="16" fill="none"/><path class="aink" data-ak="ink:' + k.id + '" d="' + this.pathD(k.pts) + '" stroke="' + (ANN_PEN[k.c] || ANN_PEN.ink) + '" stroke-width="' + (k.w || 2.2) + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
-    for (const b of D.box) if (b.p === p) { const [x, y, w, hh] = b.r.map(v => v * 1000); const ask = b.kind === 'ask';
-      h += '<g class="abox ' + (ask ? 'ask' : 'note') + '" data-ak="box:' + b.id + '"><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="3"/>' +
-        '<g class="abadge" data-abox="' + b.id + '" transform="translate(' + (x + w).toFixed(1) + ',' + y.toFixed(1) + ')"><circle r="13"/><text text-anchor="middle" dy="5">' + (ask ? '✦' : '✎') + '</text></g></g>'; }
-    s.innerHTML = h; this.paintTx(el, i);
+  // a comment goes, and its mark with it (unless you had highlighted it before commenting: b.mk). Undo or ⌘Z on the PDF brings both back
+  remove(key, quiet) {
+    const id = String(key).replace(/^box:/, ''), D = this.data, i = D ? D.box.findIndex(x => x.id === id) : -1; if (i < 0) return; const [b] = D.box.splice(i, 1);
+    const g = this.gone(b); if (b.aid && !b.mk) Panel.boxDelete(b); if (!quiet && (b.text || (b.replies || []).length)) toast('Comment deleted', 'Undo', () => this.restoreGone(g));
+    this.save(); this.closePop(); this.renderCmts();
   },
-  pathD(pts) { if (!pts.length) return ''; let d = 'M' + (pts[0][0] * 1000).toFixed(1) + ' ' + (pts[0][1] * 1000).toFixed(1); for (let k = 1; k < pts.length; k++) d += 'L' + (pts[k][0] * 1000).toFixed(1) + ' ' + (pts[k][1] * 1000).toFixed(1); if (pts.length === 1) d += 'l0.1 0'; return d; },
-  // a point on page element el → page-width fractions
-  at(el, e) { const b = el.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.width]; },
-  setTool(t) { this.tool = t; },
-  // ---- highlight the selected text (rectangles from the selected characters themselves, one per line; formulas between words included)
-  merge(rs, gap) {
-    rs = rs.filter(r => r[2] > 0.5 && r[3] > 1).sort((a, b) => (a[1] + a[3] / 2) - (b[1] + b[3] / 2) || a[0] - b[0]); const out = [];
-    for (const r of rs) {
-      const m = out.find(o => { const ov = Math.min(o[1] + o[3], r[1] + r[3]) - Math.max(o[1], r[1]); const h = Math.min(o[3], r[3]); const g = gap != null ? gap : h * 0.8; return ov > h * 0.5 && r[0] <= o[0] + o[2] + g && r[0] + r[2] >= o[0] - g; });
-      if (m) { const x0 = Math.min(m[0], r[0]), y0 = Math.min(m[1], r[1]), x1 = Math.max(m[0] + m[2], r[0] + r[2]), y1 = Math.max(m[1] + m[3], r[1] + r[3]); m[0] = x0; m[1] = y0; m[2] = x1 - x0; m[3] = y1 - y0; } else out.push(r.slice());
-    }
-    return out;
-  },
-  selRects(range) { // page → { px: rectangles in page pixels, W, text }
-    const R = Panel.reader; const out = new Map(); const root = range.commonAncestorContainer; const nodes = [];
-    if (root.nodeType === 3) nodes.push(root); else { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (range.intersectsNode(n)) nodes.push(n); }
-    for (const t of nodes) {
-      const pa = t.parentElement; if (!pa || !pa.closest('.textLayer')) continue; const pe = pa.closest('.page'); if (!pe || R.els.indexOf(pe) < 0) continue; const p = +pe.dataset.p;
-      const r = document.createRange(); r.selectNodeContents(t); if (t === range.startContainer) r.setStart(t, range.startOffset); if (t === range.endContainer) r.setEnd(t, range.endOffset);
-      const pb = pe.getBoundingClientRect(); if (!out.has(p)) out.set(p, { px: [], W: pb.width, text: '' }); const o = out.get(p);
-      if (!r.toString().trim()) { o.text += ' '; continue; }
-      for (const q of r.getClientRects()) o.px.push([q.left - pb.left, q.top - pb.top, q.width, q.height]);
-      o.text += r.toString() + (pa.nextSibling && pa.nextSibling.nodeName === 'BR' ? ' ' : '');
-    }
-    out.forEach((o, p) => { const hs = o.px.map(r => r[3]).sort((a, b) => a - b); const med = hs[hs.length >> 1] || 0; o.px = this.merge(o.px.filter(r => r[3] <= med * 2.6 + 1), o.W * 0.25); o.text = o.text.replace(/\s+/g, ' ').trim(); if (!o.px.length) out.delete(p); });
-    return out;
-  },
-  // a new highlight over an old one replaces it (recolours / extends it); px in page pixels, W = page width in pixels
-  addHl(p, px, W, text, c) {
-    const D = this.data; let all = px.slice(), q = text || '';
-    const inter = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
-    const area = rs => rs.reduce((s, r) => s + r[2] * r[3], 0);
-    D.hl = D.hl.filter(x => { if (x.p !== p) return true; const ar = x.rects.map(r => r.map(v => v * W)); const ov = ar.reduce((s, r) => s + px.reduce((t, y) => t + inter(r, y), 0), 0);
-      if (ov > 0.3 * Math.min(area(ar), area(px))) { all = all.concat(ar); if ((x.text || '').length > q.length) q = x.text; return false; } return true; });
-    const h = { id: uid('h'), p, rects: this.merge(all).map(r => r.map(v => +(v / W).toFixed(5))), c: c || this.hl, text: q.slice(0, 500), t: now() }; D.hl.push(h); return h;
-  },
-  highlight(c) {
-    const sel = getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return false; const R = Panel.reader; if (!R || !R.els || !this.data) return false;
-    const range = sel.getRangeAt(0); const v = document.querySelector('.reader .rview'); if (!v || !v.contains(range.commonAncestorContainer)) return false;
-    const per = this.selRects(range); if (!per.size) return false;
-    this.snap(); let last = null; for (const [p, o] of per) last = this.addHl(p, o.px, o.W, o.text, c);
-    if (c) { this.hl = c; lsSet('nb.ahl', c); }
-    sel.removeAllRanges(); this.sel = null; this.last = last && last.id; this.closePop(); this.save(); this.paintAll(); this.syncBar(); return true;
-  },
-  hitHl(x, y) {
-    const R = Panel.reader; if (!R || !R.els || !this.data) return null; const pe = document.elementsFromPoint(x, y).map(n => n.closest && n.closest('.page')).find(Boolean); if (!pe) return null;
-    const b = pe.getBoundingClientRect(); const fx = (x - b.left) / b.width, fy = (y - b.top) / b.width; const p = +pe.dataset.p;
-    const hs = this.data.hl.filter(h => h.p === p && h.rects.some(r => fx >= r[0] && fx <= r[0] + r[2] && fy >= r[1] && fy <= r[1] + r[3])); return hs[hs.length - 1] || null;
-  },
-  curHl() { const D = this.data; return D && (D.hl.find(h => h.id === this.sel) || D.hl.find(h => h.id === this.last)) || null; },
-  // the little colour popup: over a selection (pick a colour → highlight it) or over a highlight you clicked (recolour / remove)
-  hlPop(rect, id) {
-    this.closePop(); const h = id && this.data.hl.find(x => x.id === id);
-    const pop = document.createElement('div'); pop.className = 'annpop hlpop'; if (h) pop.dataset.hl = h.id;
-    pop.innerHTML = Object.keys(ANN_HL).map(c => '<button class="hlb' + (h && h.c === c ? ' on' : '') + '" data-hpc="' + c + '" title="Highlight ' + c + '" style="--c:' + ANN_SW[c] + '"></button>').join('') +
-      (h ? '<button class="hdel" data-hpdel="1" title="Remove highlight (Delete)"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg></button>' : '');
-    document.body.appendChild(pop); if (h) { this.sel = h.id; this.last = null; this.paintAll(); }
-    const w = pop.offsetWidth, hh = pop.offsetHeight; let left = rect.left + rect.width / 2 - w / 2, top = rect.top - hh - 8; if (top < 8) top = rect.bottom + 8;
-    pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, left)) + 'px'; pop.style.top = Math.max(8, Math.min(innerHeight - hh - 8, top)) + 'px'; this.syncBar();
-  },
-  hlPick(c, pop) {
-    const id = pop && pop.dataset.hl; this.hl = c; lsSet('nb.ahl', c);
-    if (id) { const h = this.data.hl.find(x => x.id === id); if (h) { this.snap(); h.c = c; this.save(); } this.closePop(); this.paintAll(); }
-    else this.highlight(c);
-    this.syncBar();
-  },
-  syncBar() { Panel.syncBar(); },
-  // ---- text boxes (HTML over the page, so you type right on it); x, y, size are fractions of the page width
-  paintTx(el, i) {
-    if (!this.data || !el) return; const p = i + 1; let L = el.querySelector(':scope > .atxl'); if (!L) { L = document.createElement('div'); L.className = 'atxl'; el.appendChild(L); }
-    const keep = document.activeElement && document.activeElement.closest && document.activeElement.closest('.atx');
-    [...L.children].forEach(n => { if (n !== keep) n.remove(); });
-    const CE = this.CE || (this.CE = (() => { try { const d = document.createElement('div'); d.contentEditable = 'plaintext-only'; return d.contentEditable === 'plaintext-only' ? 'plaintext-only' : 'true'; } catch (e) { return 'true'; } })());
-    for (const x of this.data.tx || []) { if (x.p !== p) continue;
-      let n = keep && keep.dataset.ak === 'tx:' + x.id && L.contains(keep) ? keep : null;
-      if (!n) { n = document.createElement('div'); n.className = 'atx'; n.dataset.ak = 'tx:' + x.id; n.innerHTML = '<span class="agrip" title="Drag to move">⠿</span><span class="adel" title="Delete text box">✕</span><div class="atxt" spellcheck="false"></div>'; const t = n.querySelector('.atxt'); t.contentEditable = CE; t.textContent = x.s || ''; L.appendChild(n); }
-      n.style.left = (x.x * 100) + '%'; n.style.top = 'calc(var(--pw, 600px) * ' + x.y + ')'; n.style.maxWidth = (Math.max(0.08, 1 - x.x) * 100) + '%';
-      n.style.color = ANN_PEN[x.c] || ANN_PEN.ink; n.style.fontSize = 'calc(var(--pw, 600px) * ' + ((x.fs || 18) / 1000) + ')';
-    }
-  },
-  addTx(el, e) {
-    const a = this.at(el, e); const fs = 18; const p = +el.dataset.p;
-    const x = { id: uid('t'), p, x: +Math.max(0, Math.min(0.92, a[0])).toFixed(4), y: +Math.max(0, a[1] - fs / 1000 * 0.65).toFixed(4), s: '', c: this.pen, fs, t: now() };
-    this.snap(); this.data.tx.push(x); this.paintTx(el, p - 1); this.setTool('select');
-    const n = el.querySelector('.atx[data-ak="tx:' + x.id + '"] .atxt'); if (n) setTimeout(() => n.focus(), 0);
-  },
-  txFont(d) { const x = this.box && this.data.tx.find(t => t.id === this.box); if (!x) return; this.snap(); x.fs = Math.max(8, Math.min(80, (x.fs || 18) + d * 3)); this.save(); this.paintAll(); },
-  remove(key, quiet) { const [k, id] = String(key).split(':'); const D = this.data; const arr = k === 'hl' ? D.hl : k === 'ink' ? D.ink : k === 'tx' ? (D.tx || (D.tx = [])) : D.box; const i = arr.findIndex(x => x.id === id); if (i < 0) return; this.snap(); if (k === 'ink') this.inkDirty.add(arr[i].p); const [bx] = arr.splice(i, 1); if (this.sel === id) this.sel = null; if (this.last === id) this.last = null; if (this.box === id) this.box = null;
-    // a PDF comment: its mark goes too (the comment is kept aside, so ⌘Z on the PDF or Undo brings both back)
-    if (k === 'box' && bx) { const g = this.gone(bx); if (bx.aid) Panel.boxDelete(bx); if (!quiet && (bx.text || (bx.replies || []).length)) toast('Comment deleted', 'Undo', () => this.restoreGone(g)); }
-    this.save(); this.paintAll(); this.closePop(); this.syncBar(); this.renderCmts(); },
   // deleted PDF comments, kept aside by their mark's id (the mark itself is kept too, from EmbedPDF's delete event)
   gone(b) { const G = this._gone || (this._gone = new Map()); const g = { rid: this.rid, b: JSON.parse(JSON.stringify(b)), obj: null, t: Date.now() }; G.set(b.aid || b.id, g); if (G.size > 40) G.delete(G.keys().next().value); return g; },
   // Undo: the comment and its mark come back
   restoreGone(g) {
     if (!g || this.rid !== g.rid || !this.data) return; const R = Panel.reader; const G = this._gone; if (G) G.delete(g.b.aid || g.b.id);
-    if (!this.data.box.some(x => x.id === g.b.id)) { this.snap(); this.data.box.push(g.b); this.save(); }
+    if (!this.data.box.some(x => x.id === g.b.id)) { this.data.box.push(g.b); this.save(); }
     if (g.b.aid && R && R.reg) { let has = false; try { has = !!(Panel.epAnn(R).getState().byUid || {})[g.b.aid]; } catch (e) {} if (!has && g.obj) try { Panel.epAnn(R).createAnnotation(g.obj.pageIndex, g.obj); } catch (e) { console.warn('restore mark', e); } }
     this.renderCmts();
   },
-  // ---- the picture of a boxed area (for Claude)
-  async crop(p, r) {
-    const R = Panel.reader; if (R && R.ep) return Panel.epCrop(p, r); const el = R.els[p - 1]; let cv = el && el.querySelector('.canvasWrapper canvas');
-    if (!cv || !cv.width) { const page = await R.pdf.getPage(p); const vp = page.getViewport({ scale: 2 }); cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height; await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise; }
-    const W = cv.width; const sx = Math.max(0, r[0] * W), sy = Math.max(0, r[1] * W), sw = Math.min(cv.width - sx, r[2] * W), sh = Math.min(cv.height - sy, r[3] * W);
-    const k = Math.min(2, Math.max(1, 900 / Math.max(1, sw))); const o = document.createElement('canvas'); o.width = Math.max(1, Math.round(sw * k)); o.height = Math.max(1, Math.round(sh * k));
-    const g = o.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); g.drawImage(cv, sx, sy, sw, sh, 0, 0, o.width, o.height);
-    return await new Promise(res => o.toBlob(res, 'image/png'));
-  },
-  // the page's words inside the box (and the page's text, for context)
+  crop(p, r) { return Panel.epCrop(p, r); },
+  // the words inside a box
   async boxText(p, r) {
-    const R = Panel.reader; try { const page = await R.pdf.getPage(p); const vp = page.getViewport({ scale: 1 }); const tc = R.tc[p - 1] || (R.tc[p - 1] = await page.getTextContent());
-      const inside = []; for (const it of tc.items) { if (!it.str) continue; const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]); const fx = x / vp.width, fy = y / vp.width; if (fx >= r[0] - 0.01 && fx <= r[0] + r[2] + 0.01 && fy >= r[1] - 0.005 && fy <= r[1] + r[3] + 0.03) inside.push(it.str); }
-      return inside.join(' ').replace(/\s+/g, ' ').trim(); } catch (e) { return ''; }
+    const R = Panel.reader; try { const doc = Panel.epDoc(R), pg = doc.pages[p - 1], W = pg.size.width; const rs = await new Promise((res, rej) => R.reg.getEngine().getPageTextRects(doc, pg).wait(res, rej));
+      const x0 = r[0] * W, y0 = r[1] * W, x1 = x0 + r[2] * W, y1 = y0 + r[3] * W; let last = null, out = '';
+      for (const t of rs) { const o = t.rect.origin, s = t.rect.size, cx = o.x + s.width / 2, cy = o.y + s.height / 2; if (cx < x0 || cx > x1 || cy < y0 || cy > y1) continue; if (last != null && Math.abs(cy - last) > s.height * 0.6) out += '\n'; last = cy; out += t.content; }
+      return pdfWords(out); } catch (e) { return ''; }
   },
-  // ---- comments on the PDF (a ▭ box, or text you selected and pressed 💬 Comment). user, Nov 12: "PDF comments should look and behave
-  // like comments on typed notes". Each one is a thread like a note comment — your text, replies (yours and Claude's), highlights
-  // (c.hl) — so the notes' comment card, its highlighting and ✂ Keep work on it unchanged. Older boxes (q / ans) are turned into threads.
+  // each comment is a thread like a note comment (text, replies, highlights), so the notes' comment card works on it unchanged. Older
+  // boxes (q / ans) are turned into threads.
   owner() { const rid = this.rid; return { id: 'pdf:' + rid, pdf: true, get comments() { return (Ann.data && Ann.rid === rid && Ann.data.box) || []; } }; },
   cmtOf(id) { const b = this.data && this.data.box.find(x => x.id === id); return [b ? this.owner() : null, b || null]; },
   norm(b) {
@@ -8850,25 +8710,23 @@ const Ann = {
   cmtList() { return this.data ? this.data.box.map(b => this.norm(b)).filter(b => !b.resolved || state.showResolved || this.showRes || b.id === this._peek).sort((a, c) => a.p - c.p || a.r[1] - c.r[1] || a.r[0] - c.r[0]) : []; },
   pcCard(b) {
     this.norm(b); const o = this.owner();
-    const head = '<div class="pch"><button class="lnk" data-pcgo="' + esc(b.id) + '" title="Show it on the page">p. ' + b.p + '</button><span>' + (b.sel ? '❝ selected text' : '▭ boxed area') + '</span><span class="grow"></span>' +
-      (b.kind !== 'new' ? '<button class="lnk muted" data-c="tonotes" title="Put this comment (and Claude’s answers) in your notes">→ notes</button>' : '') + '<button class="lnk muted" data-c="del" title="Delete the comment and its mark">Delete</button></div>';
+    const head = '<div class="pch"><button class="lnk" data-pcgo="' + esc(b.id) + '" title="Show it on the page">p. ' + b.p + '</button><span class="grow"></span>' +
+      (b.kind !== 'new' ? '<button class="lnk muted" data-c="tonotes" title="Put this comment and its answers in your notes">Put in notes</button>' : '') + '<button class="lnk muted" data-c="del" title="Delete the comment and its mark">Delete</button></div>';
     const asked = (b.replies || []).some(r => r.who === 'claude') || !!pendingReps[b.id];
     return cmtCard(o, b).replace('<div class="cmt', '<div class="cmt pcmt' + (asked ? ' ai-p' : '')).replace(/^(<div class="cmt[^>]*>)/, '$1' + head);
   },
   cmtsShown() { const c = Panel.rq('.reader .rcmts'); return !!(c && !c.hidden && c.offsetParent); },
   // the column of comment cards beside the reading (and the card in the popup, if one is open)
   renderCmts() {
-    const host = Panel.rq('.reader .rcmts'); const list = this.cmtList(); const n = list.filter(b => b.kind !== 'new' && !b.resolved).length;
-    const pcn = Panel.rq('.pcnt'); const btn = pcn && pcn.closest('[data-pcb="toggle"]'); if (btn) { pcn.textContent = n ? String(n) : ''; btn.setAttribute('aria-pressed', String(Panel.page ? lsGet('nb.pcmts') !== '0' : !!(host && !host.hidden))); }
+    const host = Panel.rq('.reader .rcmts'); const list = this.cmtList();
     updCmtPill();
     if (host && Panel.page) this.renderPg(host, list);
     else if (host) {
-      const want = lsGet('nb.pcmts') !== '0' && (list.length > 0 || !!(this.data && this.data.box.some(b => b.resolved))); if (host.hidden === want) host.hidden = !want;
+      const want = lsGet('nb.pcmtsP') === '1' && list.length > 0; if (host.hidden === want) host.hidden = !want;
       if (want) {
         const ae = document.activeElement; const foc = ae && ae.matches && ae.matches('.pcmt textarea') && host.contains(ae) ? { cid: ae.closest('.cmt').dataset.cid, sel: ae.matches('[data-creply]') ? '[data-creply]' : ae.matches('[data-repedit]') ? '[data-repedit]' : '[data-ctext]', a: ae.selectionStart, b: ae.selectionEnd } : null;
         const st = host.scrollTop;
-        const nr = this.data ? this.data.box.filter(b => b.resolved).length : 0;
-        host.innerHTML = '<div class="pchd"><span>Comments on this reading</span></div>' + list.map(b => this.pcCard(b)).join('');
+        host.innerHTML = list.map(b => this.pcCard(b)).join('');
         host.scrollTop = st;
         if (foc) { const ta = host.querySelector('.cmt[data-cid="' + foc.cid + '"] textarea' + foc.sel); if (ta) { ta.focus(); try { ta.setSelectionRange(foc.a, foc.b); } catch (e) {} } }
         fitCmtUI(host); paintCmtHl(host); markLongCmts(host);
@@ -8880,13 +8738,10 @@ const Ann = {
   // ---- the margin of a PDF page (like a typed note's): a card for each comment, next to its mark, following it as the PDF scrolls / zooms
   renderPg(host, list) {
     const want = lsGet('nb.pcmts') !== '0'; const rd = host.closest('.reader'); host.hidden = !want; if (rd.classList.contains('nocm') === want) { rd.classList.toggle('nocm', !want); Panel.syncEp(); } // (the paper column moves: the viewer follows it)
-    { const old = rd.querySelector('.pgshow'); if (old) old.remove(); } // (the 💬 pill at the top right shows them again)
     if (!want) return;
     const ae = document.activeElement; const foc = ae && ae.matches && ae.matches('.pcmt textarea') && host.contains(ae) ? { cid: ae.closest('.cmt').dataset.cid, sel: ae.matches('[data-creply]') ? '[data-creply]' : ae.matches('[data-repedit]') ? '[data-repedit]' : '[data-ctext]', a: ae.selectionStart, b: ae.selectionEnd } : null;
     const old = {}; host.querySelectorAll('.pclist .cmt[data-cid]').forEach(c => { old[c.dataset.cid] = c.style.getPropertyValue('--y'); });
-    const nr = this.data ? this.data.box.filter(b => b.resolved).length : 0;
-    host.innerHTML = '<div class="mh">Comments</div>' +
-      (list.length ? '' : '<div class="pgnone">Select text in the PDF and press 💬 Comment, or drag a ▭ Box.</div>') + '<div class="pclist noanim">' + list.map(b => this.pcCard(b)).join('') + '</div>';
+    host.innerHTML = '<div class="pclist noanim">' + list.map(b => this.pcCard(b)).join('') + '</div>';
     host.querySelectorAll('.pclist .cmt[data-cid]').forEach(c => { if (old[c.dataset.cid]) c.style.setProperty('--y', old[c.dataset.cid]); });
     if (foc) { const ta = host.querySelector('.cmt[data-cid="' + foc.cid + '"] textarea' + foc.sel); if (ta) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(foc.a, foc.b); } catch (e) {} } }
     fitCmtUI(host); paintCmtHl(host); markLongCmts(host); this.layoutPg(true);
@@ -8894,8 +8749,7 @@ const Ann = {
   // Google-Docs style, as in the notes: each card as close to its mark as it can be, the selected one right next to it, the others make room
   layoutPg(noanim) {
     const R = Panel.reader; const host = Panel.page && Panel.rq('.reader .rcmts'); if (!R || !R.reg || !host || host.hidden || !host.offsetParent || !this.data) return;
-    const list = host.querySelector('.pclist'); if (!list) return; const mh = host.querySelector('.mh'); host.style.setProperty('--pclt', (mh ? mh.offsetTop + mh.offsetHeight : 40) + 'px');
-    const base = list.getBoundingClientRect().top; const cards = [...list.querySelectorAll('.cmt.pcmt')]; if (!cards.length) return;
+    const list = host.querySelector('.pclist'); if (!list) return; const base = list.getBoundingClientRect().top; const cards = [...list.querySelectorAll('.cmt.pcmt')]; if (!cards.length) return;
     const it = cards.map(c => { const b = this.data.box.find(x => x.id === c.dataset.cid); const y = b ? Panel.epScreenY(R, b.p - 1, b.r[1]) : null; c.classList.toggle('sel', c.dataset.cid === this.pgAct); return { c, want: y == null ? 1e6 : y - base - 6, h: c.offsetHeight }; }).sort((a, b) => a.want - b.want);
     const k = it.findIndex(x => x.c.dataset.cid === this.pgAct);
     if (k < 0) { let y = -1e9; it.forEach(x => { x.top = Math.max(x.want, y); y = x.top + x.h + 8; }); }
@@ -8911,22 +8765,15 @@ const Ann = {
     const sz = Panel.epPageSize(R, b.p - 1); const W = sz ? sz.width : 612;
     try { Panel.epScroll(R).scrollToPage({ pageNumber: b.p, pageCoordinates: { x: b.r[0] * W, y: b.r[1] * W }, alignY: 30, behavior: 'smooth' }); } catch (e) { Panel.goPage(b.p); }
   },
-  toggleCmts(on) { const host = Panel.rq('.reader .rcmts'); const cur = !!(host && !host.hidden); on = on == null ? !cur : on; lsSet('nb.pcmts', on ? '1' : '0'); if (on && !this.cmtList().length && !Panel.page) toast('No comments on this reading yet — select text and press 💬 Comment, or drag a ▭ Box'); this.closePop(); this.renderCmts(); },
+  toggleCmts(on) { lsSet(Panel.page ? 'nb.pcmts' : 'nb.pcmtsP', on ? '1' : '0'); if (on && !this.cmtList().length) toast('No comments on this reading yet. Select words or part of a page to add one.'); this.closePop(); this.renderCmts(); },
   // a card was clicked: go to its mark on the page
   goMark(id) { const b = this.data && this.data.box.find(x => x.id === id); const R = Panel.reader; if (!b || !R) return; if (Panel.page) { this.pgAct = id; this.pgShow(b); this.layoutPg(); } else Panel.goPage(b.p);
     document.querySelectorAll('.pcmt[data-cid="' + id + '"]').forEach(c => { c.classList.add('hot'); setTimeout(() => c.classList.remove('hot'), 1200); });
     if (b.aid && R.reg) setTimeout(() => { try { R._boxSel = b.aid; Panel.epAnn(R).selectAnnotation(b.p - 1, b.aid); } catch (e) {} }, 350); },
-  // the whole reading's text, for Claude: every page (pdf.js reads it once per reading); over ~150k characters, the pages nearest p
+  // the reading's text around page p, for Claude (up to cap characters: the pages nearest it)
   async docText(R, p, cap) {
-    cap = cap || 150000; for (let k = 0; k < 100 && !R.pdf && Panel.reader === R; k++) await new Promise(r => setTimeout(r, 150));
-    if (!R.pdf) return { text: '', n: 0 };
-    const C = this._dt || (this._dt = new Map()); const key = R.r.id + ':' + (R.r.asset || '');
-    let pages = C.get(key);
-    if (!pages) { pages = [];
-      for (let i = 0; i < R.pdf.numPages; i++) { let t = '';
-        try { const tc = R.tc[i] || (R.tc[i] = await (await R.pdf.getPage(i + 1)).getTextContent()); for (const it of tc.items) if (it.str !== undefined) t += it.str + (it.hasEOL ? '\n' : ''); } catch (e) {}
-        pages.push(t.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()); }
-      C.set(key, pages); if (C.size > 6) C.delete(C.keys().next().value); }
+    cap = cap || 40000; if (!R.pdf || Panel.reader !== R) return { text: '', n: 0 }; const N = R.pdf.numPages, pages = new Array(N).fill(''), c = Math.max(0, Math.min(N - 1, (p || 1) - 1)); let got = 0;
+    for (let d = 0; d < N && got < cap; d++) for (const i of d ? [c + d, c - d] : [c]) if (i >= 0 && i < N) { pages[i] = (await Panel.pageText(i)).raw.replace(/\n{3,}/g, '\n\n').trim(); got += pages[i].length + 16; }
     const n = pages.length; const cost = i => pages[i].length + 16; let total = 0; for (let i = 0; i < n; i++) total += cost(i);
     let keep = new Set(pages.map((_, i) => i));
     if (total > cap) { keep = new Set(); let used = 0; const c0 = Math.max(0, Math.min(n - 1, (p || 1) - 1));
@@ -8954,10 +8801,10 @@ const Ann = {
     let out;
     try {
       live('Reading the document…');
-      const [blob, inside, page, whole] = await Promise.all([this.crop(b.p, b.r).catch(() => null), b.sel ? Promise.resolve('') : this.boxText(b.p, b.r), (async () => { for (let k = 0; k < 100 && !R.pdf && Panel.reader === R; k++) await new Promise(r => setTimeout(r, 150)); return R.pdf ? (await Panel.pageText(b.p - 1)).raw : ''; })().catch(() => ''), this.docText(R, b.p).catch(() => ({ text: '' }))]);
+      const [blob, inside, page, whole] = await Promise.all([this.crop(b.p, b.r).catch(() => null), b.sel ? Promise.resolve('') : this.boxText(b.p, b.r), Panel.pageText(b.p - 1).then(t => t.raw, () => ''), this.docText(R, b.p).catch(() => ({ text: '' }))]);
       live('');
       const what = b.sel ? 'selected a passage on page ' + b.p : 'drew a box around part of page ' + b.p;
-      const sys = 'A student taking ' + (course || 'a course') + ' is reading "' + R.title + '"' + (whole.n ? ' (' + whole.n + ' pages)' : '') + '. They ' + what + ' and wrote a comment on it' + (blob ? ' (the picture attached shows exactly that part of the page)' : '') + '. Answer their latest question about THAT part: explain it clearly and concretely, with intuition. Use the rest of the page and the whole document for context — definitions, notation and results from earlier pages, where it leads later — and say which page you use when you refer elsewhere. Keep it focused (under ~250 words unless they ask for more). ' + FMT +
+      const sys = 'A student taking ' + (course || 'a course') + ' is reading "' + R.title + '"' + (whole.n ? ' (' + whole.n + ' pages)' : '') + '. They ' + what + ' and wrote a comment on it' + (blob ? ' (the picture attached shows exactly that part of the page)' : '') + '. Answer their latest question about THAT part. The other pages are there for definitions and notation; name the page when you use one. ' + CHAT_STYLE + ' ' + FMT +
         (b.sel && b.quote ? '\n\nThe selected text:\n' + b.quote.slice(0, 4000) : '') +
         (inside ? '\n\nThe text inside the box (formulas drawn as images are not in this text — read them from the picture):\n' + inside.slice(0, 3000) : '') +
         (page ? '\n\nThe whole text of page ' + b.p + ':\n' + page.slice(0, 8000) : '') +
@@ -8973,7 +8820,7 @@ const Ann = {
     this.renderCmts();
   },
   // ---- the comment card for one mark: in the column beside the reading when it's open, otherwise in a popup next to the mark
-  closePop() { document.querySelectorAll('.annpop').forEach(x => x.remove()); if (this.sel) { this.last = this.sel; this.sel = null; this.paintAll(); } }, // (the highlight stays the one Quote / Explain use)
+  closePop() { document.querySelectorAll('.annpop').forEach(x => x.remove()); },
   dismissPop() { const p = document.querySelector('.annpop.pcpop'); const b = p && this.data && this.data.box.find(x => x.id === p.dataset.abox); this.closePop(); if (b && b.kind === 'new' && !b.text && !(b.replies || []).length && !pendingReps[b.id] && !(cmtDrafts['e:' + b.id] || '').trim()) { if (state.editingCmt === b.id) state.editingCmt = null; this.remove('box:' + b.id); } },
   showPop(id, edit) {
     this.closePop(); const b = this.data && this.data.box.find(x => x.id === id); const R = Panel.reader; if (!b || !R) return; this.norm(b); this._peek = b.resolved ? b.id : null;
@@ -8993,102 +8840,29 @@ const Ann = {
     const after = () => { this.save(); Panel.boxLabel(b); this.renderCmts(); };
     if (k === 'keephl') { keepHighlights(o, b); return; }
     if (k === 'del') { if (state.editingCmt === id) state.editingCmt = null; this.remove('box:' + id); return; }
-    if (k === 'tonotes') { const R = Panel.reader; const body = [b.quote ? '> ' + b.quote : '', b.text || ''].concat((b.replies || []).map(r => (r.who === 'claude' ? '✦ ' : '') + r.text)).filter(Boolean).join('\n\n');
-      const aft = state.editing || selIds().pop() || state.order[state.order.length - 1]; if (state.editing) stopEdit();
-      insertAfter(aft, 'box:read', Object.assign({ title: R.title + ', p. ' + b.p, text: body }, state.asideMode ? { aside: { t: now() } } : {}), false); toast('Put in your notes'); return; }
+    if (k === 'tonotes') { const R = Panel.reader; const body = [b.quote ? plainSrc(b.quote) : '', b.text || ''].concat((b.replies || []).map(r => r.text)).filter(Boolean).join('\n\n'); Panel.toNotes(R, 'box', { kind: 'read', title: plainSrc(Panel.src(R, b.p)), text: body }, b.p); return; }
     if (k === 'edit') { state.editingCmt = id; state.editingRep = null; delete cmtDrafts['e:' + id]; this.renderCmts(); const ta = card.isConnected ? card.querySelector('textarea[data-ctext]') : document.querySelector('.pcmt[data-cid="' + id + '"] textarea[data-ctext]'); if (ta) ta.focus(); return; }
     if (k === 'redit' || k === 'rsave' || k === 'rcancel' || k === 'rdel') {
       const rk = act.dataset.rk; const r = repOf(b, rk); if (!r) return;
       if (k === 'redit') { state.editingRep = { cid: id, rk }; state.editingCmt = null; }
-      if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const v = ta ? ta.value.trim() : r.text; this.snap();
+      if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const v = ta ? ta.value.trim() : r.text;
         if (v) { if (v !== r.text) { r.text = v; r.edited = now(); } } else b.replies = b.replies.filter(x => x !== r); state.editingRep = null; delete cmtDrafts['r:' + id + ':' + rk]; }
       if (k === 'rcancel') { state.editingRep = null; delete cmtDrafts['r:' + id + ':' + rk]; }
-      if (k === 'rdel') { this.snap(); b.replies = b.replies.filter(x => x !== r); if (state.editingRep && state.editingRep.cid === id) state.editingRep = null; }
+      if (k === 'rdel') { b.replies = b.replies.filter(x => x !== r); if (state.editingRep && state.editingRep.cid === id) state.editingRep = null; }
       after(); if (k === 'redit') { const ta = document.querySelector('.pcmt[data-cid="' + id + '"] textarea[data-repedit]'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } } return;
     }
     if (k === 'save') { const ta = card.querySelector('textarea[data-ctext]'); const v = ta ? ta.value.trim() : ''; delete cmtDrafts['e:' + id]; state.editingCmt = null;
       if (!v && !toClaude && !(b.replies || []).length) { this.remove('box:' + id); this.renderCmts(); return; }
-      this.snap(); b.text = v; if (b.kind === 'new') b.kind = toClaude ? 'ask' : 'note'; after();
+      b.text = v; if (b.kind === 'new') b.kind = toClaude ? 'ask' : 'note'; after();
       if (toClaude) this.ask(b, v || (b.quote ? 'Explain this: "' + b.quote.slice(0, 600) + '"' : 'Explain this part.')); return; }
     if (k === 'cancel') { delete cmtDrafts['e:' + id]; state.editingCmt = null; if (b.kind === 'new' && !b.text) { this.remove('box:' + id); this.renderCmts(); return; } this.renderCmts(); return; }
-    if (k === 'resolve') { this.snap(); b.resolved = !b.resolved; after(); return; }
+    if (k === 'resolve') { b.resolved = !b.resolved; after(); return; }
     if (k === 'reply') { const inp = card.querySelector('[data-creply]'); const v = inp ? inp.value.trim() : '';
       if (!v && !toClaude) { if (inp) inp.focus(); return; } delete cmtDrafts[id];
-      if (v) { this.snap(); b.replies = (b.replies || []).concat([{ id: uid('r'), who: 'me', text: v, t: now() }]); }
+      if (v) { b.replies = (b.replies || []).concat([{ id: uid('r'), who: 'me', text: v, t: now() }]); }
       after(); if (toClaude) this.ask(b, v || b.text || (b.quote ? 'Explain this: "' + b.quote.slice(0, 600) + '"' : 'Explain this part.')); return; }
   },
-  // 💬 Comment on the text selected in the PDF: a purple highlight on it, and a comment card (tick ✦ Send to Claude to ask about it)
-  async fromSelection() {
-    const R = Panel.reader; if (!R || !R.reg || !this.data) return; const s = await Panel.epSelection(R); if (!s) { toast('Select some text in the PDF first (or drag a ▭ Box)'); return; }
-    let f = null; try { const P = R.reg.getPlugin('selection').provides(); const S = P.forDocument ? P.forDocument(R.docId) : P; const all = S.getFormattedSelection ? S.getFormattedSelection() : null; f = all && all.find(x => x && x.rect) || null; try { S.clear && S.clear(); } catch (e) {} } catch (e) {}
-    const pi = f ? f.pageIndex : (s.p || R.page) - 1; const sz = Panel.epPageSize(R, pi); const W = sz ? sz.width : 612;
-    const rc = f ? f.rect : { origin: { x: W * 0.1, y: W * 0.1 }, size: { width: W * 0.8, height: 14 } };
-    const aid = crypto.randomUUID ? crypto.randomUUID() : uid('a');
-    if (f) try { Panel.epAnn(R).createAnnotation(pi, { type: R.EP.PdfAnnotationSubtype.HIGHLIGHT, id: aid, pageIndex: pi, rect: rc, segmentRects: f.segmentRects || [rc], strokeColor: '#C6A2FF', color: '#C6A2FF', opacity: 0.5, contents: '', flags: ['print'], created: new Date() }); } catch (e) { console.warn('comment mark', e); }
-    const b = { id: uid('b'), p: pi + 1, r: [rc.origin.x / W, rc.origin.y / W, rc.size.width / W, rc.size.height / W].map(v => +v.toFixed(5)), kind: 'new', sel: true, quote: s.t.slice(0, 4000), t: now(), created: now(), aid: f ? aid : null };
-    this.snap(); this.data.box.push(b); this.save(); this.showPop(b.id);
-  },
-  popAction(k, pop) {
-    const id = pop.dataset.abox; const b = this.data.box.find(x => x.id === id); if (!b) return this.closePop();
-    if (k === 'del') { this.remove('box:' + id); return; }
-    if (k === 'savenote') { this.snap(); b.text = pop.querySelector('.apt').value.trim(); b.kind = 'note'; if (!b.text) { this.remove('box:' + id); return; } Panel.boxLabel(b); this.save(); this.paintAll(); this.closePop(); return; }
-    if (k === 'ask') { const q = pop.querySelector('.apt').value.trim() || 'Explain this.'; b.kind = 'ask'; b.q = q; Panel.boxLabel(b); this.ask(b, q); return; }
-    if (k === 'again') { this.showPop(id, 'ask'); return; }
-    if (k === 'boxsave') { const txt = pop.querySelector('.apt').value.trim(); const ask = pop.querySelector('.apask').checked; lsSet('nb.boxask', ask ? '1' : '0');
-      if (!txt && !ask) { if (b.kind === 'new') { this.remove('box:' + id); } else this.closePop(); return; }
-      this.snap(); if (ask) { b.kind = 'ask'; b.q = txt || 'Explain this.'; Panel.boxLabel(b); this.ask(b, b.q); return; }
-      b.kind = 'note'; b.text = txt; Panel.boxLabel(b); this.save(); this.closePop(); return; }
-    if (k === 'tonotes') { const R = Panel.reader; const body = b.kind === 'note' ? b.text : '**' + (b.q || '') + '**\n\n' + (b.ans || ''); const after = state.editing || selIds().pop() || state.order[state.order.length - 1]; if (state.editing) stopEdit();
-      insertAfter(after, 'box:read', Object.assign({ title: R.title + ', p. ' + b.p, text: body }, state.asideMode ? { aside: { t: now() } } : {}), false); toast('Put in your notes'); this.closePop(); }
-  },
   // ---- pointer on a page: pen strokes, boxes, erasing
-  down(e) {
-    const t = this.tool; const el = e.target.closest('.page'); if (!el || !Panel.reader || !this.data) return;
-    const tb = e.target.closest('.atx'); if (tb) { if (t === 'erase') { e.preventDefault(); this.remove(tb.dataset.ak); } return; }
-    if (t === 'select') return;
-    if (t === 'text') { e.preventDefault(); this.closePop(); this.addTx(el, e); return; }
-    if (t === 'hl') { // text you drag over is highlighted (on release); a drag that selects no text (a picture, blank space) makes a box
-      const b0 = el.getBoundingClientRect(); const sx = e.clientX - b0.left, sy = e.clientY - b0.top; let g = null, r = null;
-      const noText = () => { const sl = getSelection(); return !sl || sl.isCollapsed || !sl.toString().trim(); };
-      const mv = (ev) => { const b = el.getBoundingClientRect(); const x = Math.max(0, Math.min(b.width, ev.clientX - b.left)), y = Math.max(0, Math.min(b.height, ev.clientY - b.top)); r = [Math.min(sx, x), Math.min(sy, y), Math.abs(x - sx), Math.abs(y - sy)];
-        if (!noText() || r[2] < 6 || r[3] < 6) { if (g) g.style.display = 'none'; return; }
-        if (!g) { g = document.createElement('div'); g.style.cssText = 'position:absolute;z-index:3;pointer-events:none;mix-blend-mode:multiply;border-radius:2px;background:' + ANN_HL[this.hl]; el.appendChild(g); }
-        g.style.display = ''; Object.assign(g.style, { left: r[0] + 'px', top: r[1] + 'px', width: r[2] + 'px', height: r[3] + 'px' }); };
-      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); if (g) g.remove();
-        if (r && r[2] > 6 && r[3] > 6 && noText()) { this._dragged = true; this.snap(); const h = this.addHl(+el.dataset.p, [r], el.getBoundingClientRect().width, '', this.hl); this.last = h.id; this.save(); this.paintAll(); this.syncBar(); } };
-      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); return;
-    }
-    if (e.pointerType === 'touch' && t !== 'erase' && !e.isPrimary) return;
-    if (e.pointerType === 'touch' && (t === 'pen') && (window.__penSeen || Ink.penSeen)) return; // a finger scrolls when you have a pen
-    if (e.pointerType === 'pen') window.__penSeen = true;
-    e.preventDefault(); this.closePop(); const p = +el.dataset.p; const s = this.svg(el);
-    try { el.setPointerCapture(e.pointerId); } catch (x) {}
-    if (t === 'erase') { const hitAt = (ev) => { const n = document.elementFromPoint(ev.clientX, ev.clientY); const g = n && n.closest && n.closest('[data-ak]'); if (g && el.contains(g)) this.remove(g.dataset.ak); }; hitAt(e);
-      const mv = (ev) => hitAt(ev); const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
-      el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); return; }
-    if (t === 'pen') {
-      const pts = [this.at(el, e)]; const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('class', 'aink live'); path.setAttribute('stroke', ANN_PEN[this.pen]); path.setAttribute('stroke-width', '2.2'); path.setAttribute('fill', 'none'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round'); s.appendChild(path);
-      const mv = (ev) => { const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [ev]; for (const c of (evs.length ? evs : [ev])) { const q = this.at(el, c); const l = pts[pts.length - 1]; if (Math.hypot(q[0] - l[0], q[1] - l[1]) > 0.0012) pts.push(q); } path.setAttribute('d', this.pathD(pts)); };
-      const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
-        this.snap(); this.data.ink.push({ id: uid('k'), p, pts: pts.map(q => [+q[0].toFixed(4), +q[1].toFixed(4)]), c: this.pen, w: 2.2 }); this.inkDirty.add(p); this.save(); this.paint(el, p - 1); };
-      el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); return;
-    }
-    if (t === 'box') {
-      const a = this.at(el, e); const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); rect.setAttribute('class', 'abox-live'); s.appendChild(rect); let r = [a[0], a[1], 0, 0];
-      const mv = (ev) => { const q = this.at(el, ev); r = [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.abs(q[0] - a[0]), Math.abs(q[1] - a[1])]; rect.setAttribute('x', r[0] * 1000); rect.setAttribute('y', r[1] * 1000); rect.setAttribute('width', r[2] * 1000); rect.setAttribute('height', r[3] * 1000); };
-      const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); rect.remove();
-        if (r[2] < 0.012 || r[3] < 0.008) return; this.snap(); const b = { id: uid('b'), p, r: r.map(v => +v.toFixed(4)), kind: 'new', t: now() }; this.data.box.push(b); this.save(); this.paint(el, p - 1); this.choose(b); };
-      el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-    }
-  },
-  // a box just drawn: comment on it, or ask Claude
-  choose(b) {
-    if (Panel.reader && Panel.reader.ep) { this.showPop(b.id); return; } // with EmbedPDF: straight to the comment box (tick Ask Claude to ask)
-    this.closePop(); const R = Panel.reader; const el = R.els[b.p - 1]; const pop = document.createElement('div'); pop.className = 'annpop choose'; pop.dataset.abox = b.id;
-    pop.innerHTML = '<div class="row"><button class="btn go" data-ap="pickask">✦ Ask Claude</button><button class="btn" data-ap="picknote">✎ Comment</button><button class="lnk muted" data-ap="del">Cancel</button></div>';
-    document.body.appendChild(pop); if (R.ep) { this.place(pop); return; } const rb = el.getBoundingClientRect(); let left = rb.left + (b.r[0] + b.r[2]) * rb.width + 8; if (left + pop.offsetWidth > innerWidth - 8) left = Math.max(8, rb.left + b.r[0] * rb.width - pop.offsetWidth - 8);
-    pop.style.left = left + 'px'; pop.style.top = Math.min(innerHeight - pop.offsetHeight - 8, Math.max(8, rb.top + b.r[1] * rb.width)) + 'px';
-  },
   // a popup next to where the pointer last let go over the PDF (EmbedPDF draws the pages itself, so that's the box's corner)
   place(pop) {
     const L = $('epLayer'); const lb = L && !L.hidden ? L.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
@@ -9096,62 +8870,28 @@ const Ann = {
     let left = p.x + 12; if (left + w > innerWidth - 8) left = Math.max(8, p.x - w - 12); const top = Math.min(innerHeight - h - 8, Math.max(8, p.y - 10));
     pop.style.left = left + 'px'; pop.style.top = top + 'px';
   },
+  // a comment on a highlight you made before
+  onMark(R, o) {
+    const W = (Panel.epPageSize(R, o.pageIndex) || { width: 612 }).width, r = o.rect;
+    const b = { id: uid('b'), p: o.pageIndex + 1, r: [r.origin.x / W, r.origin.y / W, r.size.width / W, r.size.height / W].map(v => +v.toFixed(5)), kind: 'new', sel: true, mk: 1, quote: pdfWords(o.custom && o.custom.text).slice(0, 4000), t: now(), created: now(), aid: o.id };
+    this.data.box.push(b); this.save(); this.showPop(b.id);
+  },
   // the box a chat message came from: scroll to it and open it
   goBox(id) { const b = this.data && this.data.box.find(x => x.id === id); if (!b) return; Panel.goPage(b.p, true); setTimeout(() => this.showPop(id), 450); },
   // ---- full screen: the reading fills the window, Claude chat on the right
-  full(on) {
-    const want = on == null ? !document.body.classList.contains('readfull') : on; document.body.classList.toggle('readfull', want);
-    if (want) document.body.style.setProperty('--barh', (document.querySelector('header.bar') || {}).offsetHeight + 'px');
-    const b = document.querySelector('.reader [data-rd="full"], #pgbar [data-rd="full"]'); if (b) { b.setAttribute('aria-pressed', String(want)); b.title = want ? 'Leave full screen (Esc)' : 'Full screen with Claude beside the reading'; }
-    if (want && Panel.page) { if (!Panel.tab) Panel.open('chat'); } // (a PDF page: Claude opens in the usual right panel, which you can close or swap for the scratch paper)
-    else if (want) { Panel.loadChat(); Panel.renderChat($('rchat')); } else $('rchat').innerHTML = '';
-    if (Panel.page) Panel.syncEp();
-    setTimeout(() => Panel.layoutPages && Panel.reader && Panel.layoutPages(), 60);
-  }
 };
-// pointer + clicks on the reading's pages
-document.addEventListener('pointerdown', e => { if (!e.target.closest || !e.target.closest('.reader .rview .page')) return; if (e.button && e.pointerType === 'mouse') return; Ann.down(e); }, true);
 document.addEventListener('click', e => {
-  const bd = e.target.closest && e.target.closest('[data-abox]'); if (bd && bd.closest('svg.annl')) { e.preventDefault(); e.stopPropagation(); if (Ann.tool === 'erase') { Ann.remove('box:' + bd.dataset.abox); return; } const b = Ann.data.box.find(x => x.id === bd.dataset.abox); if (b && b.kind === 'new') Ann.choose(b); else Ann.showPop(bd.dataset.abox); return; }
-  const ap = e.target.closest && e.target.closest('[data-ap]'); if (ap) { const pop = ap.closest('.annpop'); const k = ap.dataset.ap;
-    if (k === 'pickask') { Ann.showPop(pop.dataset.abox, 'ask'); return; } if (k === 'picknote') { Ann.showPop(pop.dataset.abox, 'note'); return; } Ann.popAction(k, pop); return; }
-  const at = e.target.closest && e.target.closest('[data-at]'); if (at) { Ann.setTool(at.dataset.at); return; }
-  const ac = e.target.closest && e.target.closest('[data-acol]'); if (ac) { if (Ann.tool === 'pen' || Ann.tool === 'text' || Ann.box) Ann.pen = ac.dataset.acol.replace('p:', ''); document.querySelectorAll('[data-acol^="p:"]').forEach(x => x.setAttribute('aria-pressed', String(x === ac))); return; }
-  const ah = e.target.closest && e.target.closest('[data-ahl]'); if (ah) { Ann.hl = ah.dataset.ahl; Ann.highlight(ah.dataset.ahl); const qb = document.querySelector('.reader .quotebtn'); if (qb) qb.hidden = true; return; }
   const gb = e.target.closest && e.target.closest('[data-gobox]'); if (gb) { Ann.goBox(gb.dataset.gobox); return; }
-  if (!e.target.closest('.annpop,.selbub') && !(e.target.closest && e.target.closest('.reader .rview'))) Ann.dismissPop();
+  if (!e.target.closest('.annpop,.selbub') && !e.target.closest('#epLayer')) Ann.dismissPop();
 }, true);
+// Esc, one step at a time: the comment, the bar over a selection, the tool in use
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && document.querySelector('.annpop')) { e.preventDefault(); e.stopPropagation(); Ann.dismissPop(); return; }
-  if (e.key === 'Escape' && document.body.classList.contains('readfull') && !(e.target.closest && e.target.closest('.rfind'))) { e.preventDefault(); e.stopPropagation(); Ann.full(false); return; }
-  const inField = e.target.closest && e.target.closest('textarea,input,[contenteditable]');
-  if (!inField && Panel.reader && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && (document.body.classList.contains('readfull') || Panel._overReader)) { if (Ann.undo()) { e.preventDefault(); e.stopPropagation(); } return; }
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.target.closest && e.target.closest('.annpop .apt')) { e.preventDefault(); const pop = e.target.closest('.annpop'); const b = pop.querySelector('[data-ap="boxsave"],[data-ap="ask"],[data-ap="savenote"]'); if (b) b.click(); }
+  if (e.key !== 'Escape' || !Panel.reader || document.querySelector('.menu,.modal')) return; const R = Panel.reader;
+  if (document.querySelector('.annpop')) Ann.dismissPop(); else if (PdfBub.kind) { PdfBub.hide(); Panel.clearSelText(R); } else if (Panel.toolId(R) && !Panel.epTyping(R) && (Panel._inPdf || Panel.page)) Panel.epTool(null); else return;
+  e.preventDefault(); e.stopPropagation();
 }, true);
-// the PDF reader: the row of colours over a selection; ⌘Z / ⌘⇧Z undo / redo your marks and Delete removes the selected one (pointer over the PDF)
-document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.hlpop')) e.preventDefault(); }, true);
-document.addEventListener('click', e => { const hp = e.target.closest && e.target.closest('[data-hpc]'); if (hp && hp.closest('.hlpop')) { e.preventDefault(); e.stopPropagation(); Panel.hlc = hp.dataset.hpc; lsSet('nb.hlc', Panel.hlc); Panel.highlightSel(hp.dataset.hpc); Panel.syncBar(); } }, true);
-document.addEventListener('pointerdown', e => { if (document.querySelector('.hlpop') && !(e.target.closest && e.target.closest('.hlpop'))) Panel.closeHlPop(); }, true);
-window.addEventListener('keydown', e => {
-  const R = Panel.reader; if (!R || !R.bus || $('rpanel').hidden || !(Panel._overReader || document.body.classList.contains('readfull'))) return;
-  if (e.key === 'Escape' && document.querySelector('.hlpop')) { e.preventDefault(); e.stopPropagation(); Panel.closeHlPop(); return; }
-  const t = e.target; if (t && t.closest && t.closest('textarea,input,select,[contenteditable],math-field')) return;
-  const mod = e.metaKey || e.ctrlKey, k = (e.key || '').toLowerCase();
-  if (mod && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); e.stopPropagation(); R.bus.dispatch('editingaction', { source: Panel, name: k === 'y' || e.shiftKey ? 'redo' : 'undo' }); return; }
-  if ((e.key === 'Backspace' || e.key === 'Delete') && ['hl', 'text', 'draw'].includes(Panel.rtool)) { e.preventDefault(); e.stopPropagation(); R.bus.dispatch('editingaction', { source: Panel, name: 'delete' }); }
-}, true);
-// PDF.js listens for copy / cut / paste on the whole page while Highlight / Text / Draw is on, and swallows them (Nov 10, user: "copying
-// from Ask and pasting gets pasted in the pdf, not the Ask"). Keep it to the PDF: anywhere else — Ask, the notes — the page behaves as usual;
-// and copying text you selected in the PDF copies the text (PDF.js only copies its marks).
-const pvClipGuard = e => { const t = e.target; if (t && t.closest && t.closest('embedpdf-container')) return; const inPdf = t && t.closest && t.closest('.reader .pdfViewer');
-  if (!inPdf) { e.stopImmediatePropagation(); return; }
-  if (e.type !== 'paste') { const s = getSelection(); if (s && !s.isCollapsed && s.toString().trim()) e.stopImmediatePropagation(); } };
-['copy', 'cut', 'paste'].forEach(t => document.addEventListener(t, pvClipGuard));
-// …and its keyboard shortcuts (Backspace / Delete remove a mark, arrows move it) listen on the whole window: typing in Ask or the notes
-// must never reach them (user: "backspace in the ask does not work")
-document.addEventListener('keydown', e => { const t = e.target; if (t && t.closest && t.closest('textarea,input,select,[contenteditable],math-field') && !t.closest('.reader .pdfViewer')) e.stopPropagation(); });
 // Where you're working: your last press was on the PDF (its viewer or its bars) or somewhere else (the notes, Ask …)
-addEventListener('pointerdown', e => { const p = e.composedPath ? e.composedPath() : []; Panel._inPdf = p.some(n => n && n.nodeType === 1 && (n.id === 'epLayer' || n.tagName === 'EMBEDPDF-CONTAINER' || (n.classList && (n.classList.contains('epbar') || n.classList.contains('rtool'))))); }, true);
+addEventListener('pointerdown', e => { const p = e.composedPath ? e.composedPath() : []; Panel._inPdf = p.some(n => n && n.nodeType === 1 && (n.id === 'epLayer' || n.tagName === 'EMBEDPDF-CONTAINER' || (n.classList && (n.classList.contains('rdbar') || n.classList.contains('pdfbub'))))); }, true);
 // EmbedPDF's keyboard shortcuts listen on the whole page once a PDF is open: ⌘C copies the PDF's selection, ⌘Z / ⌘Y, ⌘F, ⌘= ⌘− ⌘0 ⌘1,
 // h, p, arrows … (Nov 13: ⌘C in the notes copied an old PDF selection, arrows turned PDF pages). They now get a key only when it's meant
 // for the PDF: typing in the viewer (a text box), or the pointer over it / your last click on it with no text selected elsewhere. Only
@@ -9159,7 +8899,7 @@ addEventListener('pointerdown', e => { const p = e.composedPath ? e.composedPath
 const epKeyForPdf = e => {
   const path = e.composedPath ? e.composedPath() : []; if (path.some(n => n && n.tagName === 'EMBEDPDF-CONTAINER')) return true;
   const t = e.target; if (t && t.closest && t.closest('textarea,input,select,[contenteditable],math-field')) return false;
-  if (!Panel.reader || !(Panel._inPdf || ((e.metaKey || e.ctrlKey) && (Panel._overReader || document.body.classList.contains('readfull'))))) return false; // (arrows, h, p: only after a click on the PDF)
+  if (!Panel.reader || !(Panel._inPdf || ((e.metaKey || e.ctrlKey) && Panel._overReader))) return false; // (arrows, h, p: only after a click on the PDF)
   const s = getSelection(); if (s && !s.isCollapsed && String(s).trim()) return false; // (text selected in the notes: ⌘C copies that)
   return true;
 };
@@ -9177,23 +8917,20 @@ new MutationObserver(() => Panel.epTheme()).observe(document.documentElement, { 
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => Panel.epTheme()); } catch (e) {}
 // with the pointer over the PDF (keyboard focus elsewhere): ⌘Z / ⌘⇧Z undo / redo your marks, ⌘F searches the PDF; Backspace never reaches the notes
 window.addEventListener('keydown', e => {
-  const R = Panel.reader; if (!R || !R.ep || !R.reg || $('rpanel').hidden || !(Panel._overReader || document.body.classList.contains('readfull'))) return;
+  const R = Panel.reader; if (!R || !R.reg || Panel.page || $('rpanel').hidden || !Panel._overReader) return;
   const t = e.target; if (t && t.closest && (t.closest('embedpdf-container') || t.closest('textarea,input,select,[contenteditable],math-field'))) return;
   const mod = e.metaKey || e.ctrlKey, k = (e.key || '').toLowerCase();
-  if (mod && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); e.stopPropagation(); try { R.reg.getPlugin('commands').provides().execute(k === 'y' || e.shiftKey ? 'history:redo' : 'history:undo'); } catch (x) {} return; }
+  if (mod && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); e.stopPropagation(); Panel.hist(k === 'y' || e.shiftKey ? 'redo' : 'undo'); return; }
   if (mod && k === 'f') { e.preventDefault(); e.stopPropagation(); Panel.openFind(); return; }
   if ((e.key === 'Backspace' || e.key === 'Delete') && Panel._inPdf) { e.stopPropagation(); }
 }, true);
-document.addEventListener('selectionchange', () => { if (Panel.reader) { clearTimeout(Panel._sc); Panel._sc = setTimeout(() => Panel.syncBar(), 60); } });
 // the PDF comment cards (in the column beside the reading, or the popup): their buttons, and a click on a card shows its mark
 document.addEventListener('click', e => {
-  const pb = e.target.closest && e.target.closest('[data-pcb]'); if (pb && Panel.reader) { e.preventDefault(); if (pb.dataset.pcb === 'toggle') Ann.toggleCmts(); else if (pb.dataset.pcb === 'res') Ann.toggleResolved(); else if (pb.dataset.pcb === 'sel') Ann.fromSelection(); return; }
   const card = e.target.closest && e.target.closest('.cmt.pcmt'); if (!card || !Ann.data) return;
   const go = e.target.closest('[data-pcgo]'); if (go) { Ann.goMark(go.dataset.pcgo); return; }
   const act = e.target.closest('[data-c]'); if (act) { Ann.cardAction(act.dataset.c, card, act); return; }
   const sl = getSelection(); if (!e.target.closest('button,input,textarea,label,a,select') && (!sl || sl.isCollapsed) && card.closest('.rcmts')) Ann.goMark(card.dataset.cid);
 });
-document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('[data-pcb="sel"]')) e.preventDefault(); }, true); // (keeps the PDF's selection)
 Object.defineProperty(window.__nb, 'Ann', { get: () => Ann });
 
 // ---------------------------------------------------------------- review (flashcards)
@@ -9285,15 +9022,9 @@ document.addEventListener('keydown', e => {
 }, true);
 
 // ---------------------------------------------------------------- right panel: readings + chat
-// the PDF reader (PDF.js's viewer): colours, and a quiet stand-in for its translations (the buttons are icons)
-const PV_HL = { yellow: '#FFE45C', green: '#8FE38F', blue: '#8CC8FF', pink: '#FFA3CF', purple: '#C9A7FF' };
-const PV_INK = { black: '#1d2430', blue: '#2563c9', red: '#c8322b', green: '#1f8a4c', purple: '#7c3aed' };
-const PV_L10N = { getLanguage: () => 'en-us', getDirection: () => 'ltr', async get(ids, args, fb) { return fb || (Array.isArray(ids) ? ids.map(() => '') : ''); }, async translate() {}, async translateOnce() {}, async destroy() {}, pause() {}, resume() {} };
-function pdfjsReady() {
-  if (window.pdfjsViewer && window.pdfjsLib && window.pdfjsLib.AnnotationEditorType) return Promise.resolve();
-  if (window.pdfjsFailed) return Promise.reject(new Error(window.pdfjsFailed));
-  return new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('pdf.js didn’t load')), 20000); addEventListener('pdfjsready', () => { clearTimeout(t); window.pdfjsViewer ? res() : rej(new Error(window.pdfjsFailed || 'nopdfjs')); }, { once: true }); });
-}
+// PDF.js reads the text of readings that aren't open and turns PDFs into pictures; it's fetched the first time it's needed
+let pdfjsP = null;
+function pdfjsReady() { return pdfjsP || (pdfjsP = import(new URL('pdfjs/pdf.min.mjs', document.baseURI).href).then(m => { const l = window.pdfjsLib || m; l.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.mjs', document.baseURI).href; window.pdfjsLib = l; }).catch(e => { pdfjsP = null; throw e; })); }
 // EmbedPDF (the PDF reader): what's switched off, and the page's light / dark look
 const EP_OFF = ['mode-view', 'mode-shapes', 'mode-redact', 'mode-insert', 'mode-form', 'annotation-shape', 'redaction', 'insert', 'form', 'annotation-comment', 'annotation-comment-tool', 'panel-comment',
   'annotation-link', 'annotation-widget-edit', 'annotation-style', 'stamp', 'annotation-redaction', 'annotation-delete', 'document', 'page-settings', 'capture'];
@@ -9445,21 +9176,31 @@ const Panel = {
   sync() {
     const any = !!(this.tab || this.scr), rp = $('rpanel'); rp.hidden = !any; document.querySelector('.body').classList.toggle('withpanel', any);
     rp.classList.toggle('hasmain', !!this.tab); rp.classList.toggle('hasscr', !!this.scr);
-    $('readBtn').setAttribute('aria-pressed', this.tab === 'read'); $('chatBtn').setAttribute('aria-pressed', this.tab === 'chat'); $('scrBtn').setAttribute('aria-pressed', !!this.scr); $('splitBtn').setAttribute('aria-pressed', this.tab === 'note'); if (this.tab !== 'note') SideNote.stop();
-    setTimeout(layoutCmts, 50); setTimeout(outlineBtn, 0);
-    if (this.tab) $('rtitle').textContent = this.tab === 'read' ? 'Readings' + (this.curCourse() ? ' · ' + this.curCourse() : '') : this.tab === 'outline' ? 'Outline' : this.tab === 'note' ? 'Side by side' : 'Ask Claude';
+    const press = (id, on) => { const b = $(id); if (b) b.setAttribute('aria-pressed', String(!!on)); };
+    press('readBtn', this.tab === 'read'); press('chatBtn', this.tab === 'chat'); press('scrBtn', this.scr); press('splitBtn', this.tab === 'note'); if (this.tab !== 'note') SideNote.stop();
+    this.head(); setTimeout(layoutCmts, 50); setTimeout(outlineBtn, 0);
+  },
+  // the panel's head: Ask | Reading, and what is open when it's neither (or the name of the reading)
+  head() {
+    document.querySelectorAll('#rtabs [data-ptab]').forEach(b => { b.setAttribute('aria-selected', String(b.dataset.ptab === this.tab)); b.tabIndex = b.dataset.ptab === this.tab || (b.dataset.ptab === 'chat' && !['chat', 'read'].includes(this.tab)) ? 0 : -1; });
+    const t = this.tab === 'read' ? (this.reader && !this.page ? this.reader.title : this.curCourse()) : { outline: 'Outline', note: 'Side by side' }[this.tab] || ''; $('rtitle').textContent = t; $('rtitle').title = t;
   },
   open(tab, course) {
     if (tab === 'scratch') return this.openScr();
     this.tab = tab; if (course !== undefined) this.course = course === 'No course' ? '' : course;
-    this.sync(); this.loadCourse(); this.render();
+    if (tab === 'read' && this.page) this.setPage(false); // (the reading that fills the main area comes over, beside the note)
+    this.sync(); this.loadCourse(); this.render(); if (tab === 'read' && course === undefined) this.resume();
   },
   close() { this.tab = null; this.sync(); },
   openScr() { this.scr = true; this.sync(); Scratch.render($('rbody2')); },
   closeScr() { Scratch.flush(); this.scr = false; document.body.classList.remove('scrfull'); const fb = $('scrFull'); if (fb) fb.textContent = '⛶ Full screen'; this.sync(); },
   toggle(tab) { if (tab === 'scratch') return this.scr ? this.closeScr() : this.openScr(); if (this.tab === tab) this.close(); else this.open(tab); },
   curCourse() { const m = state.docs.get(state.docId); return this.course != null ? this.course : (m && m.course) || ''; },
-  onDocChange() { if (this.page) this.closeReader(); Scratch.flush(); const R0 = this.reader; this.course = null; if (R0 && R0.ckey && R0.ckey !== this.slug(this.curCourse())) this.course = R0.course; /* a reading stays on its course while it's open */ this.chat = null; if (this.tab) { this.loadCourse(); this.render(); } if (this.scr) Scratch.render($('rbody2')); setTimeout(outlineBtn, 300); },
+  onDocChange() {
+    if (this.page) this.closeReader(); Scratch.flush(); this.course = null; this.chat = null; const R = this.reader, id = state.docId;
+    // a reading stays open while you stay in its course, unless this note was last read beside another one
+    if (R) { const last = lsGet('nb.lastR.' + id); if (R.ckey !== this.slug(this.curCourse()) ? R.r.note !== id : last && last !== R.r.id) this.closeReader(); else lsSet('nb.lastR.' + id, R.r.id); }
+    this.adopt(id); if (this.tab) { this.loadCourse(); this.render(); if (this.tab === 'read') this.resume(); } if (this.scr) Scratch.render($('rbody2')); setTimeout(outlineBtn, 300); },
   async loadCourse() {
     const c = this.curCourse(); const key = this.slug(c);
     if (this._loaded === key) return this._loadP; this._loaded = key; this.readings = []; this._readsOk = false;
@@ -9471,11 +9212,7 @@ const Panel = {
     if (this._loaded === key) { this._readsOk = true; SideReads.set(key, this.readings); }
     done(); this.render();
   },
-  saveReadings() {
-    const c = this.curCourse(); const key = this.slug(c); SideReads.set(key, this.readings);
-    if (Store.mode === 'db') Store.write('course:' + key, () => Store.db.doc('courses/' + key).set({ name: c, readings: this.readings, updated: now() }));
-    else { lsSet('nb.read.' + key, JSON.stringify(this.readings)); setSave('ok'); }
-  },
+  saveReadings() { const c = this.curCourse(); this.writeList(this.slug(c), c, this.readings); },
   loadChat() {
     const id = state.docId; if (this.chat && this.chatDoc === id) return this._chatP || Promise.resolve();
     // an answer still streaming for this note (you switched away and back): show that same conversation, it keeps filling in
@@ -9502,9 +9239,8 @@ const Panel = {
     } catch (e) {}
   },
   render(keep) {
-    if (document.body.classList.contains('readfull') && (this.tab === 'read' || this.page)) this.renderChat($('rchat'), keep); // full-screen reading: Claude beside it
     const host = $('rbody'); if (!this.tab || !host) return;
-    $('rtitle').textContent = this.tab === 'read' ? 'Readings' + (this.curCourse() ? ' · ' + this.curCourse() : '') : this.tab === 'outline' ? 'Outline' : 'Ask Claude';
+    this.head();
     if (this.tab === 'outline') { // the note's outline next to the note, so you can keep your place
       const obs = ordered().filter(b => b.kind === 'outline'); const maps = ordered().filter(b => b.type === 'ink' && b.ink && /^Outline map/.test(b.ink.cap || ''));
       host.innerHTML = '<div class="rpad routline">' + (obs.length ? obs.map(b => { const k = state.order.indexOf(b.id); const nx = state.blocks.get(state.order[k + 1]); const map = nx && maps.includes(nx) ? nx : null;
@@ -9513,12 +9249,10 @@ const Panel = {
       host.querySelectorAll('[data-omap]').forEach(bx => { const m = state.blocks.get(bx.dataset.omap); if (m) Ink.paint(bx, m.ink); });
       return;
     }
-    if (this.tab === 'note') { $('rtitle').textContent = 'Side by side'; return SideNote.render(host); }
+    if (this.tab === 'note') return SideNote.render(host);
     if (this.tab === 'read') {
       if (this.reader && !this.page) return this.renderReader();
-      host.innerHTML = '<div class="rpad">' + (this.readings.length ? this.readings.map(r => '<div class="ritem"><button class="docitem" data-r="' + esc(r.id) + '"><b>' + (r.kind === 'link' ? '🔗 ' : '📄 ') + esc(r.title) + '</b><span>' + (r.missing ? '<span style="color:var(--k-warn,#b3261e)">PDF not here — upload it again</span>' : esc(r.kind === 'link' ? r.url : (r.pages ? r.pages + ' pages · ' : '') + 'PDF')) + '</span></button>' + (r.missing ? '<button class="btn" data-rup="' + esc(r.id) + '" title="Choose this reading’s PDF on your computer">⤒ Upload</button>' : '') + (r.kind === 'link' || r.missing ? '' : '<button class="more" data-rconv="' + esc(r.id) + '" title="Convert to typed notes (Claude)" aria-label="Convert to typed notes">⇢</button>') + '<button class="more" data-rdel="' + esc(r.id) + '" aria-label="Remove reading">✕</button></div>').join('') : '<p class="hint">No readings for this course yet. Add the course’s PDFs (the book, lecture notes) to read them next to your notes, or save links to course websites.</p>') +
-        '<div class="row" style="margin-top:10px"><button class="btn go" id="addPdf">+ Add PDF</button><button class="btn" id="addLink">+ Add link</button></div><input type="file" id="pdfIn" accept="application/pdf" hidden>' +
-        '<p class="hint" style="margin-top:12px">Websites can’t be shown inside this page, so links open in a new tab. Tip: to read a website here, save it as PDF from your browser and add the PDF.</p></div>';
+      host.innerHTML = this.listHtml();
       return;
     }
     this.renderChat(host, keep);
@@ -9720,7 +9454,7 @@ const Panel = {
       try { this.epAnn(R).createAnnotation(p, { type: R.EP.PdfAnnotationSubtype.HIGHLIGHT, id: aid, pageIndex: p, rect: rc, segmentRects: rects, strokeColor: this.EPC.hl.green, color: this.EPC.hl.green, opacity: 0.5, contents: m.note ? '✦ ' + m.note : '', author: 'Claude', flags: ['print'], created: new Date() }); } catch (e) { console.warn('Claude highlight', e); miss++; continue; }
       const sz = this.epPageSize(R, p); const W = sz ? sz.width : 612;
       const b = { id: uid('b'), p: p + 1, r: [x0 / W, y0 / W, (x1 - x0) / W, (y1 - y0) / W].map(v => +v.toFixed(5)), kind: 'note', who: 'claude', sel: true, quote: m.q, text: m.note || 'Highlighted from the chat', t: now(), created: now(), aid };
-      Ann.snap(); Ann.data.box.push(b); out.push({ p: p + 1, bid: b.id });
+      Ann.data.box.push(b); out.push({ p: p + 1, bid: b.id });
     }
     if (out.length) { Ann.save(); Ann.renderCmts(); }
     return { out, miss };
@@ -9737,36 +9471,102 @@ const Panel = {
     for (const kw of tries.slice(0, 2)) { const all = (await run(doc, kw)).filter(ok).sort((a, b) => Math.abs(a.pageIndex - pi) - Math.abs(b.pageIndex - pi)); if (all.length) return all[0]; }
     return null;
   },
-  async addPdf(file) {
-    if (!file) return;
-    if (!Store.assets) { toast('Adding PDFs needs the saved version of this page (open it from your artifacts).'); return; }
-    if (file.size > 20 * 1024 * 1024) { toast('That PDF is over 20 MB — split it, or add the chapters separately'); return; }
-    toast('Uploading “' + file.name + '”…');
-    try {
-      const up = await Store.assets.upload(file, { type: 'application/pdf' });
-      const r = { id: uid('r'), kind: 'pdf', title: file.name.replace(/\.pdf$/i, ''), asset: up.id, added: now() };
-      this.readings.push(r); this.saveReadings(); this.render(); toast('Added “' + r.title + '”');
-    } catch (e) { toast('Couldn’t upload the PDF (' + ((e && e.code) || 'error') + ')'); }
+  // ---- the reader. EmbedPDF draws the pages (it runs PDFium, the engine in Chrome's PDF viewer, as WebAssembly); its own toolbars are
+  // hidden and the notebook's one small toolbar works it. Marks are saved INTO a copy of the PDF (r.ann); the file you added is kept.
+  // ---- the readings of a course: courses/<course> { readings }. Notes without a course share "c-none"; a PDF added from such a note
+  // belongs to that note (r.note) and moves along when the note is given a course.
+  async readList(key) {
+    if (this._loaded === key && this._readsOk) return this.readings;
+    try { if (Store.mode === 'db') { const d = await Store.db.doc('courses/' + key).get(); return (d.exists && plainData(d).readings) || []; } return JSON.parse(lsGet('nb.read.' + key) || '[]'); } catch (e) { return []; }
   },
-  // ---- the PDF reader is PDF.js's own viewer (the one in Firefox) — Nov 10, user: "zooming in and out is so slow … just use an existing
-  // one". Fast zoom (pages are stretched at once and sharpened right after), search, and its markup tools: Highlight (select text → it's
-  // highlighted), Text, Draw. In Select, selecting text shows a row of colours. Marks are saved INTO a copy of the PDF (the original stays),
-  // so they're also there when you download it or open it in Preview. ▭ Box (comment / ask Claude about an area) and full screen stay.
-  // ---- the PDF reader is EmbedPDF (Nov 10). user tried it next to PDF.js and preferred it. It runs PDFium, the engine in Chrome's
-  // PDF viewer, as WebAssembly. Its own toolbar does zoom, pages, search and the markup tools. Only View / Annotate are kept: shapes,
-  // insert, forms, redaction, its comments, rotating marks and the menu under a selected mark are switched off. The notebook adds
-  // Quote / Explain, ▭ Box (comment on an area, or ask Claude about it; the box is drawn on the page) and full screen. Marks are saved
-  // INTO a copy of the PDF (r.ann); the original upload is kept. PDF.js stays loaded only to read the pages' text for Claude.
-  // a reading picked in the left list: the panel shows that course's readings and opens it in the reader
-  // (from the left list it opens as a page in the main area, in place of the note — Nov 13; `panel`: in the right panel, beside the note)
-  async openReading(course, rid, panel) {
-    const c = course === 'No course' ? '' : (course || '');
-    if (this.reader && this.reader.r && this.reader.r.id === rid) { if (panel) { this.setPage(false); if (this.tab !== 'read') this.open('read'); } else this.setPage(true); return; }
-    if (this.slug(this.curCourse()) !== this.slug(c)) this.course = c;
+  async writeList(key, name, list) {
+    if (this._loaded === key) this.readings = list; SideReads.set(key, list);
+    if (Store.mode !== 'db') { lsSet('nb.read.' + key, JSON.stringify(list)); setSave('ok'); return; }
+    let old = {}; try { const d = await Store.db.doc('courses/' + key).get(); if (d.exists) old = plainData(d); } catch (e) {}
+    Store.write('course:' + key, () => Store.db.doc('courses/' + key).set(Object.assign({}, old, { name: old.name || name, readings: list, updated: now() })));
+  },
+  // the readings to list beside this note
+  shown() { return this.curCourse() ? this.readings : this.readings.filter(r => !r.note || r.note === state.docId || !state.docs.has(r.note)); },
+  async adopt(docId) { // the note has a course now: the PDFs added to it before come along, with their comments
+    const m = state.docs.get(docId), c = m && m.course; if (!c) return; const from = this.slug(''), to = this.slug(c);
+    const list = await this.readList(from), mine = list.filter(r => r.note === docId); if (!mine.length || this._adopting) return;
+    this._adopting = true;
+    try {
+      Ann.flush(); const dst = (await this.readList(to)).slice();
+      for (const r of mine) {
+        if (Store.mode === 'db') { await (Store.chains['ann:' + r.id] || 0); const d = await Store.db.doc('courses/' + from + '/ann/' + r.id).get(); if (d.exists) await Store.db.doc('courses/' + to + '/ann/' + r.id).set(plainData(d)); }
+        else { const v = lsGet('nb.ann.' + from + '.' + r.id); if (v) lsSet('nb.ann.' + to + '.' + r.id, v); }
+        const x = Object.assign({}, r); delete x.note; dst.push(x);
+        const R = this.reader; if (R && R.r.id === r.id) { R.r = x; R.course = c; R.ckey = to; this.course = null; }
+      }
+      await this.writeList(to, c, dst); await this.writeList(from, '', list.filter(r => r.note !== docId));
+      this.render(true);
+    } catch (e) { console.warn('readings', e); } finally { this._adopting = false; }
+  },
+  // which course a reading is in (this one first), or null when it's gone
+  async courseOf(rid) { for (const c of new Set([this.curCourse(), ...courseNames(), ''])) if ((await this.readList(this.slug(c))).some(r => r.id === rid)) return c; return null; },
+  // ---- adding PDFs (and pictures, which become a PDF of their own): the button, or dropped anywhere on the page
+  async addPdf(files) {
+    files = [].concat(files || []).filter(Boolean); if (!files.length) return;
+    if (!Store.assets) { toast('This browser isn’t letting the notebook store files (a private window, perhaps).'); return; }
+    const pics = files.filter(f => /^image\//.test(f.type)), pdfs = files.filter(f => !pics.includes(f)); let first = null;
+    if (!this.reader || this.reader.ckey !== this.slug(this.curCourse())) this.course = null;
+    if (this.tab !== 'read' && !this.page) this.open('read'); await this.loadCourse(); const key = this.slug(this.curCourse()), docId = state.docId;
+    if (pics.length) { try { toast('Adding…'); const pg = await Promise.all(pics.map(picPage)); pdfs.push(new File([makePdf(pg)], pics[0].name.replace(/\.\w+$/, '') + (pics.length > 1 ? ' + ' + (pics.length - 1) : '') + '.pdf', { type: 'application/pdf' })); } catch (e) { toast('Couldn’t read ' + (pics.length > 1 ? 'those pictures' : 'that picture') + '.'); } }
+    for (const file of pdfs) {
+      const title = file.name.replace(/\.pdf$/i, ''); const had = this.readings.find(r => r.kind !== 'link' && r.size === file.size && (r.file || r.title) === title && !r.missing);
+      if (had) { first = first || had; continue; } // the same file again: open the one you have
+      if (file.size > 150 * 1024 * 1024) { toast('“' + title + '” is over 150 MB. Split it, or add the chapters separately.'); continue; }
+      if (!/^%PDF-/.test((await file.slice(0, 1024).text()).replace(/^[^%]*/, ''))) { toast('“' + file.name + '” isn’t a PDF or a picture.'); continue; }
+      try {
+        const up = await Store.assets.upload(file, { type: 'application/pdf' });
+        const r = { id: uid('r'), kind: 'pdf', title, asset: up.id, size: file.size, added: now() }; if (!this.curCourse() && docId) r.note = docId;
+        const list = (await this.readList(key)).concat([r]); await this.writeList(key, this.curCourse(), list); first = first || r;
+      } catch (e) { toast('Couldn’t store the PDF' + (e && (e.name === 'QuotaExceededError' || e.code === 'quota_exceeded') ? ': this browser’s storage is full.' : '.')); }
+    }
+    if (first && this.slug(this.curCourse()) === key) await this.openReader(this.readings.find(r => r.id === first.id) || first, this.page); else this.render();
+  },
+  pickPdf() { const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf,.pdf,image/*'; i.multiple = true; i.id = 'pdfIn'; i.hidden = true; document.body.appendChild(i); i.onchange = () => { this.addPdf([...i.files]); i.remove(); }; i.oncancel = () => i.remove(); i.click(); },
+  // put a reading's PDF back (after a backup without the PDFs): same reading, new file
+  reuploadPdf(r) {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf,.pdf';
+    i.onchange = async () => {
+      const file = i.files && i.files[0]; if (!file || !Store.assets) return;
+      try {
+        const up = await Store.assets.upload(file, { type: 'application/pdf' });
+        const x = this.readings.find(y => y.id === r.id) || r; x.asset = up.id; x.size = file.size; for (const k of ['ann', 'annAt', 'missing', 'pages']) delete x[k];
+        this.saveReadings(); if (this.reader && this.reader.r.id === x.id) await this.openReader(x, this.page); else this.render();
+      } catch (e) { toast('Couldn’t store the PDF.'); }
+    };
+    i.click();
+  },
+  // taken off the list at once, with Undo; its files go once Undo is no longer offered
+  async removeReading(g, id) {
+    const c = g === 'No course' ? '' : g, key = this.slug(c), list = await this.readList(key), k = list.findIndex(x => x.id === id); if (k < 0) return; const r = list[k];
+    if (this.reader && this.reader.r.id === id) this.closeReader();
+    await this.writeList(key, c, list.filter(x => x.id !== id)); this.render(); let undone = false;
+    toast('Removed “' + r.title + '”', 'Undo', async () => { undone = true; const l = (await this.readList(key)).slice(); l.splice(Math.min(k, l.length), 0, r); await this.writeList(key, c, l); this.render(); });
+    setTimeout(async () => { if (undone) return; const used = new Set(); for (const n of [...courseNames(), '']) for (const x of await this.readList(this.slug(n))) { used.add(x.asset); used.add(x.ann); }
+      for (const a of [r.asset, r.ann]) if (a && !used.has(a)) this.dropAsset(a); }, 30000);
+  },
+  listHtml() {
+    const g = this.curCourse(), L = this.shown();
+    return '<div class="rpad rdlist">' + L.map(r => { const link = r.kind === 'link'; const pg = +lsGet('nb.rp.' + r.id) || 0;
+      return '<div class="ritem"><button class="docitem" data-r="' + esc(r.id) + '"><b>' + esc(r.title) + '</b><span>' + (r.missing ? 'PDF not here' : esc(link ? r.url.replace(/^https?:\/\//, '') : [pg > 1 ? 'p. ' + pg : '', r.pages ? (pg > 1 ? 'of ' : '') + r.pages + (pg > 1 ? '' : ' pages') : ''].join(' ').trim())) + '</span></button>' +
+        (r.missing ? '<button class="btn" data-rup="' + esc(r.id) + '">Add the PDF again</button>' : '') + '<button class="more" data-srm="' + esc(r.id) + '" data-scourse="' + esc(g || 'No course') + '" aria-label="Options for ' + esc(r.title) + '">⋯</button></div>'; }).join('') +
+      '<div class="rdadd' + (L.length ? '' : ' big') + '">' + (L.length ? '' : '<p>Read the slides or a textbook chapter beside your notes.</p>') + '<button class="btn' + (L.length ? '' : ' go') + '" id="addPdf">Add a PDF</button><span class="hint">or drop one anywhere on the page</span><button class="lnk muted" id="addLink">Add a web link</button></div></div>';
+  },
+  // a reading picked in the left list opens in the main area, in place of the note; `panel`: in the right panel, beside the note
+  async openReading(course, rid, panel, page) {
+    const c = course === 'No course' ? '' : (course || ''); const R = this.reader;
+    if (R && R.r.id === rid) { if (panel && this.page) this.setPage(false); else if (!panel) this.setPage(true); if (panel && this.tab !== 'read') this.open('read'); if (page) this.goPage(page); return; }
+    this.course = this.slug(this.curCourse()) !== this.slug(c) ? c : this.course;
     if (panel) { this.tab = 'read'; this.sync(); } await this.loadCourse();
     const r = this.readings.find(x => x.id === rid); if (!r) { this.render(); toast('Couldn’t find that reading'); return; }
-    await this.openReader(r, !panel);
+    await this.openReader(r, !panel, page);
   },
+  // a "p. 12" in the notes (b.pg: { r: reading, p: page }): the slide it was written beside
+  async openSource(s) { const c = await this.courseOf(s.r); if (c == null) { toast('That reading is no longer in this notebook'); return; } await this.openReading(c, s.r, true, s.p); },
   // the reading that was open as a page when the notebook was last closed
   async restorePage() {
     let v = null; try { v = JSON.parse(lsGet('nb.lastRead') || 'null'); } catch (e) {} if (!v || !v.r) return;
@@ -9774,109 +9574,85 @@ const Panel = {
     const r = this.readings.find(x => x.id === v.r && x.kind !== 'link'); if (!r) { lsSet('nb.lastRead', ''); return; }
     if (!this.reader) await this.openReader(r, true);
   },
-  async openReader(r, page) {
+  // the reading last open beside this note: the Reading tab goes straight back to it
+  async resume() {
+    const id = lsGet('nb.lastR.' + state.docId), doc = state.docId; if (!id || this.reader) return; await this.loadCourse();
+    const r = this.shown().find(x => x.id === id && x.kind !== 'link' && !x.missing); if (r && !this.reader && this.tab === 'read' && state.docId === doc) this.openReader(r);
+  },
+  view(id) { try { return JSON.parse(lsGet('nb.rv.' + id) || '{}') || {}; } catch (e) { return {}; } }, // where you were in it: { y: how far down the page (points), z / zm: zoom in the panel / main area }
+  setView(R, o) { lsSet('nb.rv.' + R.r.id, JSON.stringify(Object.assign(this.view(R.r.id), o))); },
+  async openReader(r, page, at) {
     if (r.kind === 'link') { window.open(r.url, '_blank', 'noopener'); return; }
-    this.closeReader();
-    this.reader = { r, title: r.title, page: +(lsGet('nb.rp.' + r.id) || 1), pdf: null, tc: [], txt: [], els: [], sizes: [], q: '', ep: true, course: this.curCourse(), ckey: this.slug(this.curCourse()) };
-    const R = this.reader; this.page = !!page; this.pgMode(); this.renderReader(); Ann.load(r.id); renderSide();
+    this.closeReader(); const v = this.view(r.id);
+    this.reader = { r, title: r.title, page: at || +(lsGet('nb.rp.' + r.id) || 1), y: at ? 0 : v.y || 0, pdf: null, txt: [], ep: true, course: this.curCourse(), ckey: this.slug(this.curCourse()) };
+    const R = this.reader; this.page = !!page; if (!page) { this.tab = 'read'; lsSet('nb.lastR.' + state.docId, r.id); this.sync(); } this.pgMode(); this.renderReader(); Ann.load(r.id); renderSide();
     try {
       const get = async (id) => { if (!id) return null; try { const res = await fetch(BLOB(id)); return res.ok ? await res.arrayBuffer() : null; } catch (e) { return null; } };
       const buf = r.missing ? null : ((await get(r.ann)) || (await get(r.asset))); if (this.reader !== R) return;
       if (!buf || !buf.byteLength) { this.epMissing(R); return; }
-      await this.mountEP(R, buf.slice(0)); if (this.reader === R && R.reg) this.pgHook(R);
-      pdfjsReady().then(() => pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise).then(pdf => { if (this.reader !== R) { pdf.destroy(); return; } R.pdf = pdf; if (!r.pages) { r.pages = pdf.numPages; this.saveReadings(); } }).catch(() => {});
-    } catch (e) { console.error('reader', e); this.epSay(R, 'Couldn’t open this PDF.'); }
+      R.bytes = buf.byteLength; await this.mountEP(R, buf); if (this.reader !== R || !R.docId) return;
+      this.pgHook(R); const n = this.epDoc(R).pageCount; R.pdf = { numPages: n };
+      if (r.pages !== n) { r.pages = n; this.saveReadings(); } this.rdBar(); if (R.page > n) R.page = n;
+      const t = await this.pageText(R.page - 1); if (this.reader === R) R.scan = !t.raw.trim(); // (a scanned page or a picture: no words to select)
+    } catch (e) { console.error('reader', e); this.epSay(R, e && /password/i.test(String(e.message || e.reason && e.reason.message || '')) ? 'This PDF is locked with a password. Save an unlocked copy and add that.' : 'This PDF couldn’t be opened. The file may be damaged.'); }
   },
   epMissing(R) {
     const L = $('epLayer'); if (!L || this.reader !== R) return;
-    L.innerHTML = '<div style="padding:24px 16px;text-align:center;font:13px var(--f-ui)"><p style="margin:0 0 6px"><b>This reading’s PDF isn’t here.</b></p><p class="hint" style="margin:0 0 12px">' + (R.r.missing ? 'It was left out of the backup this notebook was restored from.' : 'It couldn’t be loaded.') + ' Upload the PDF again to read it; your comments and marks on it stay.</p>' +
-      '<button class="btn go" data-epx="up">⤒ Upload the PDF</button> ' + (R.r.missing ? '' : '<button class="btn" data-epx="retry">Try again</button>') + '</div>';
-    L.querySelector('[data-epx="up"]').onclick = () => this.reuploadPdf(R.r);
-    const t = L.querySelector('[data-epx="retry"]'); if (t) t.onclick = () => this.openReader(R.r, this.page);
+    L.innerHTML = '<div class="epsay"><b>This reading’s PDF isn’t here.</b><p class="hint">' + (R.r.missing ? 'It was left out of the backup this notebook was restored from.' : 'It couldn’t be loaded.') + ' Add the file again to read it; your comments on it stay.</p><button class="btn go" data-epx="up">Add the PDF again</button></div>';
+    L.querySelector('[data-epx="up"]').onclick = () => this.reuploadPdf(R.r); this.syncEp();
   },
-  // put a reading's PDF back (after a backup without the PDFs): same reading, new file
-  reuploadPdf(r) {
-    if (!Store.assets) { toast('Adding PDFs needs the saved version of this page (open it from your artifacts).'); return; }
-    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf';
-    inp.onchange = async () => {
-      const file = inp.files && inp.files[0]; if (!file) return;
-      if (file.size > 20 * 1024 * 1024) { toast('That PDF is over 20 MB — split it, or add the chapters separately'); return; }
-      toast('Uploading “' + file.name + '”…');
-      try {
-        const up = await Store.assets.upload(file, { type: 'application/pdf' });
-        const x = this.readings.find(y => y.id === r.id) || r; x.asset = up.id; delete x.ann; delete x.annAt; delete x.missing; delete x.pages;
-        this.saveReadings(); toast('Uploaded “' + x.title + '”');
-        if (this.reader && this.reader.r && this.reader.r.id === x.id) await this.openReader(x, this.page); else this.render();
-      } catch (e) { toast('Couldn’t upload the PDF (' + ((e && e.code) || 'error') + ')'); }
-    };
-    inp.click();
-  },
-  epSay(R, msg) { const L = $('epLayer'); if (L && this.reader === R) L.innerHTML = '<p class="hint" style="padding:12px">' + esc(msg) + '</p>'; },
+  epSay(R, msg) { const L = $('epLayer'); if (L && this.reader === R) L.innerHTML = '<div class="epsay"><p>' + esc(msg) + '</p></div>'; },
   closeReader() {
-    const R = this.reader; if (!R) return; Ann.closePop(); if (document.body.classList.contains('readfull')) Ann.full(false); Ann.flush(); Ann.rid = null; Ann.data = null;
-    this.reader = null; if (this.page) { this.page = false; this.pgMode(); } this.syncEp(); setTimeout(renderSide, 0); PdfBub.hide();
-    const done = () => { (R.off || []).forEach(f => { try { f(); } catch (e) {} }); try { if (R.host) R.host.remove(); } catch (e) {} try { if (R.pdf) R.pdf.destroy(); } catch (e) {} };
+    const R = this.reader; if (!R) return; Ann.closePop(); Ann.flush(); Ann.rid = null; Ann.data = null; clearTimeout(R.vt); PdfBub.hide();
+    this.reader = null; if (this.page) { this.page = false; this.pgMode(); } this.syncEp(); setTimeout(renderSide, 0);
+    const done = () => { (R.off || []).forEach(f => { try { f(); } catch (e) {} }); try { if (R.host) (R.host.closest('.epbox') || R.host).remove(); } catch (e) {} };
     if (R.dirty || R.saving) Promise.resolve(this.saveMarks(R, true)).catch(() => {}).finally(done); else done();
   },
-  // ---- the reading as a page in the main area (Nov 13, user: "allow opening the pdf without necessarily requiring another doc to be
-  // opened" and "the same format as [the typed notes page] with only the doc being replaced by a pdf"): the PDF in the paper's column,
-  // its comments in the margin next to their marks, the tools in the top bar. The viewer itself never moves (its layer is laid over
-  // whichever spot shows the reading), so going between the page and the panel keeps it — and your unsaved marks — as they are.
+  // ---- the reading in the main area: the PDF in the paper's column, its comments in the margin next to their marks. The viewer itself
+  // never moves in the page (its layer is laid over whichever spot shows the reading), so going between the two keeps your marks as they are
   page: false,
-  rq(sel) { const h = this.page ? $('pgread') : $('rbody'); const b = $('pgbar'); return (h && h.querySelector(sel)) || (this.page ? (b.matches(sel) ? b : b.querySelector(sel)) : null); },
+  rq(sel) { const h = this.page ? $('pgread') : $('rbody'); return (h && h.querySelector(sel)) || null; },
   pgMode() {
     const on = !!(this.page && this.reader); const B = document.body; const was = B.classList.contains('pdfpage');
     if (on && !was) { if (state.editing) stopEdit(); clearSel(); this._nsTop = $('scroll').scrollTop; this._nsDoc = state.docId; } // (the note stays loaded underneath, untouched)
-    B.classList.toggle('pdfpage', on); $('pgread').hidden = !on; $('pgbar').hidden = !on; updCmtPill(); setTimeout(fitCmtPill, 30);
+    B.classList.toggle('pdfpage', on); $('pgread').hidden = !on; updCmtPill(); setTimeout(fitCmtPill, 30);
     if (on) lsSet('nb.lastRead', JSON.stringify({ c: this.reader.course || '', r: this.reader.r.id }));
-    else { $('pgread').innerHTML = ''; $('pgbar').innerHTML = ''; if (was) { lsSet('nb.lastRead', ''); if (this._nsDoc === state.docId) $('scroll').scrollTop = this._nsTop || 0; if (B.classList.contains('readfull')) Ann.full(false); setTimeout(layoutCmts, 30); } }
+    else { $('pgread').innerHTML = ''; if (was) { lsSet('nb.lastRead', ''); if (this._nsDoc === state.docId) $('scroll').scrollTop = this._nsTop || 0; setTimeout(layoutCmts, 30); } }
   },
-  // the open reading goes to the main area (on) or to the right panel, beside the note (off)
   setPage(on) {
-    const R = this.reader; if (!R) return; on = !!on;
-    if (on === this.page) { this.syncEp(); return; }
-    if (document.body.classList.contains('readfull')) Ann.full(false);
-    this.page = on; this.pgMode();
-    if (on) { if (this.tab === 'read') this.close(); this.renderReader(); }
-    else { this.tab = 'read'; this.sync(); this.render(); }
-    this.epBar(); this.syncEp(); this.pgZoom(R); renderSide();
+    const R = this.reader; if (!R || !!on === this.page) return; PdfBub.hide();
+    this.page = !!on; this.pgMode();
+    if (on) { if (this.tab === 'read') this.close(); this.renderReader(); } else { this.tab = 'read'; lsSet('nb.lastR.' + state.docId, R.r.id); this.sync(); this.render(); }
+    this.syncEp(); this.rdBar(); this.placeView(R); renderSide();
   },
-  renderPg() {
-    const R = this.reader; const host = $('pgread');
-    if (!host.querySelector('.reader.pg')) {
-      host.innerHTML = '<div class="reader ep pg"><div class="pgcol"><div class="pghead"><b class="rname"></b><span class="pgmeta"></span></div><div class="rview ep"></div></div><aside class="rcmts" aria-label="Comments"></aside></div>';
-      const rd = host.querySelector('.reader'); rd.addEventListener('pointerenter', () => { this._overReader = true; }); rd.addEventListener('pointerleave', () => { this._overReader = false; });
-    }
-    const bar = $('pgbar');
-    if (!bar.childElementCount) bar.innerHTML = this.epTools() + '<span class="vsep"></span><span class="ecols"></span>' +
-      '<span class="efs" hidden><button class="ib narrowpad" data-efs="-1" title="Smaller text">A−</button><b class="efsv" title="Text size">14</b><button class="ib narrowpad" data-efs="1" title="Bigger text">A+</button></span><span class="vsep"></span>' +
-      '<button class="ib pgbx" data-rd="box" aria-pressed="false" title="Box: drag around a part of the page to comment on it or ask Claude about it">▭ Box</button><span class="vsep"></span>' +
-      '<button class="ib narrowpad" data-rd="zo" title="Zoom out (or pinch / Ctrl + scroll)" aria-label="Zoom out">−</button><button class="ib narrowpad" data-rd="zi" title="Zoom in" aria-label="Zoom in">+</button><span class="vsep"></span>' +
-      '<button class="ib" data-pcb="toggle" aria-pressed="true" title="Comments on this reading (show / hide)" aria-label="Comments"><svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 2.5h13v8.5H8l-3.5 3v-3h-2z"/></svg><span class="pcnt"></span></button>' +
-      '<button class="ib" data-rd="full" aria-pressed="false" title="Full screen with Claude beside the reading">⛶</button><button class="ib" data-pgm="1" title="More: convert to notes, ask Claude about this page, search, open beside your notes" aria-label="More">⋯</button>';
-    host.querySelector('.rname').textContent = R.title; this.pgMeta(); Ann.renderCmts(); this.epBar(); this.syncEp();
+  // zoom as you left it (panel and main area each have their own), and back to the same spot on the same page
+  placeView(R) {
+    const v = this.view(R.r.id), z = (this.page ? v.zm : v.z) || 'fit-width', p = R.page || 1, y = R.y || 0; R.pgOk = false; clearInterval(R.tk);
+    const go = () => { try { this.epScroll(R).scrollToPage({ pageNumber: p, pageCoordinates: { x: 0, y }, alignX: 0, alignY: 0, behavior: 'instant' }); } catch (e) {} };
+    try { this.epZ(R).requestZoom(z); } catch (e) {}
+    // (the pages are laid out a little later and that scrolls back to the top: ask until it lands)
+    let ok = 0, n = 0; R.tk = setInterval(() => { let cur = 0; try { cur = this.epScroll(R).getCurrentPage(); } catch (e) {}
+      if (this.reader !== R || ++n > 30 || (R.lay && ok >= 2)) { clearInterval(R.tk); if (this.reader === R) { R.pgOk = true; this.rdBar(); } return; }
+      if (cur === p && ok) ok++; else { ok = cur === p ? 1 : 0; go(); } }, 120); go();
   },
-  pgMeta() { const R = this.reader; const m = this.page && R && $('pgread').querySelector('.pgmeta'); if (!m) return; const n = R.r.pages || (R.pdf && R.pdf.numPages) || 0;
-    m.textContent = [R.course || '', n ? 'p. ' + (R.page || 1) + ' of ' + n : ''].filter(Boolean).join(' · '); },
-  // fit the page width in the main area (fit the whole page in the panel)
-  pgZoom(R) { R = R || this.reader; if (!R || !R.reg) return; const want = this.page ? 'fit-width' : 'fit-page'; const pg = R.page || 1;
-    const go = () => { try { const Z = R.reg.getPlugin('zoom').provides(); const S = Z.forDocument ? Z.forDocument(R.docId) : Z; if (S.getState().zoomLevel !== want) { S.requestZoom(want); return true; } } catch (e) {} };
-    const again = (n) => setTimeout(() => { if (this.reader !== R || (this.page ? 'fit-width' : 'fit-page') !== want) return; const z = go(); if (z && n) return again(n - 1);
-      try { this.epScroll(R).scrollToPage({ pageNumber: pg, behavior: 'instant' }); } catch (e) {} }, 200); // (zooming keeps the middle of the view; you stay on your page, at its top)
-    go(); again(4); },
-  // what the page mode follows: scrolling and zooming move the comment cards with their marks; a text selection shows Quote / Explain / Comment
+  // what follows the viewer: the page number, the comment cards, the little bar over a selection
   pgHook(R) {
     const on = (f) => { if (typeof f === 'function') (R.off = R.off || []).push(f); };
-    const lay = () => { if (this.reader !== R || !this.page) return; cancelAnimationFrame(this._pgRaf); this._pgRaf = requestAnimationFrame(() => Ann.layoutPg()); };
-    try { const S = this.epScroll(R); on(S.onScroll && S.onScroll(() => { lay(); PdfBub.hide(); })); on(S.onLayoutChange && S.onLayoutChange(lay));
-      on(S.onPageChange && S.onPageChange(ev => { const p = ev && (ev.pageNumber || (ev.pageIndex != null ? ev.pageIndex + 1 : 0)); if (p && this.reader === R) { R.page = p; this.pgMeta(); } })); } catch (e) {}
-    try { const Z = R.reg.getPlugin('zoom').provides(); const S = Z.forDocument ? Z.forDocument(R.docId) : Z; on(S.onStateChange && S.onStateChange(() => { lay(); PdfBub.hide(); })); } catch (e) {}
-    try { const P = R.reg.getPlugin('selection').provides(); const S = P.forDocument ? P.forDocument(R.docId) : P;
-      on(S.onEndSelection && S.onEndSelection(() => setTimeout(() => PdfBub.show(R), 0)));
-      on(S.onSelectionChange && S.onSelectionChange(sel => { if (!sel) PdfBub.hide(); })); } catch (e) {}
-    try { const st = document.createElement('style'); st.textContent = ':host{background:transparent!important}.bg-bg-app,.bg-bg-surface.flex-1.overflow-hidden{background:transparent!important}div[style*="justify-content: center"][style*="gap"]>div[style*="position: relative"]{box-shadow:var(--shadow,0 1px 3px rgba(0,0,0,.12))}'; R.host.shadowRoot.appendChild(st); } catch (e) {} // the pages lie on the desk like the note's paper
-    this.pgZoom(R); this.pgMeta(); lay();
+    const moved = () => { if (this.reader !== R) return; cancelAnimationFrame(this._pgRaf); this._pgRaf = requestAnimationFrame(() => { if (this.reader !== R) return; if (this.page) Ann.layoutPg(); PdfBub.follow(R); });
+      if (!R.pgOk) return; clearTimeout(R.vt); R.vt = setTimeout(() => { try { const m = this.epScroll(R).getMetrics().pageVisibilityMetrics.find(x => x.pageNumber === R.page); if (m) { R.y = Math.round(m.original.pageY); this.setView(R, { y: R.y }); } } catch (e) {} }, 350); };
+    const paged = p => { if (!p || this.reader !== R || !R.pgOk || p === R.page) return; R.page = p; lsSet('nb.rp.' + R.r.id, p); this.rdBar(); };
+    const S0 = R.reg.getPlugin('scroll').provides(), S = this.epScroll(R), Z = this.epZ(R);
+    on(S.onScroll && S.onScroll(m => { if (m && m.currentPage) paged(m.currentPage); moved(); })); on(S.onLayoutChange && S.onLayoutChange(moved));
+    on(S0.onPageChange && S0.onPageChange(ev => paged(ev && ev.pageNumber)));
+    on(Z.onStateChange && Z.onStateChange(() => { this.rdBar(); moved(); }));
+    try { const P = R.reg.getPlugin('selection').provides(); const Q = P.forDocument ? P.forDocument(R.docId) : P;
+      on(Q.onEndSelection && Q.onEndSelection(() => setTimeout(() => { PdfBub.sel(R); this.noteSel(R); }, 0)));
+      on(Q.onSelectionChange && Q.onSelectionChange(sel => { if (!sel && PdfBub.kind === 'sel') PdfBub.hide(); }));
+      on(Q.onMarqueeEnd && Q.onMarqueeEnd(ev => { if (this.reader === R && ev && ev.rect && !(R.boxOn || this.toolId(R))) this.areaMade(R, ev.pageIndex, ev.rect); })); } catch (e) {} // (a drag that starts on no text: that part of the page)
+    this.placeView(R);
   },
+  epDoc(R) { return (R || this.reader).reg.getPlugin('document-manager').provides().getActiveDocument(); },
+  epZ(R) { const Z = R.reg.getPlugin('zoom').provides(); return Z.forDocument ? Z.forDocument(R.docId) : Z; },
   epVp(R) { R = R || this.reader; const V = R.reg.getPlugin('viewport').provides(); return V.forDocument ? V.forDocument(R.docId) : V; },
   // a rectangle on a page (page units) → where it is on screen now
   epScreenRect(R, pi, rc) {
@@ -9888,148 +9664,122 @@ const Panel = {
   // the viewer's scrolling box and the pages' box in it (positions on pages are measured from the latter)
   epContent(R) { const c = R._epC; if (c && c.isConnected) return c; R._epC = null; try { const root = R.host.shadowRoot; const sc = [...root.querySelectorAll('div')].find(e => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.firstElementChild); R._epC = sc ? sc.firstElementChild : null; } catch (e) {} return R._epC; },
   epScreenY(R, pi, fy) { const sz = this.epPageSize(R, pi); if (!sz) return null; const r = this.epScreenRect(R, pi, { origin: { x: 0, y: fy * sz.width }, size: { width: 1, height: 1 } }); return r ? r.top : null; },
-  // ✦ Explain on selected text: a comment on it, with Claude's answer in the thread (as if you had ticked ✦ Send to Claude)
-  async explainSel() {
-    const R = this.reader; if (!R || !R.reg || !Ann.data) return; const n0 = Ann.data.box.length; await Ann.fromSelection();
-    const b = Ann.data && Ann.data.box.length > n0 ? Ann.data.box[Ann.data.box.length - 1] : null; if (!b || !b.sel) return;
-    if (state.editingCmt === b.id) state.editingCmt = null; delete cmtDrafts['e:' + b.id];
-    Ann.ask(b, 'Explain this passage' + (b.quote ? ': "' + b.quote.slice(0, 600) + '"' : '.'));
-  },
-  pgMenu(btn) {
-    const R = this.reader; if (!R) return;
-    openMenu(btn, [
-      { html: '⇢ Convert to typed notes…', fn: () => convertReading(R.r) },
-      { html: '✦ Ask Claude about this page', fn: () => { this.open('chat'); setTimeout(() => { const t = $('chatIn'); if (t) { t.value = 'Explain the key ideas on page ' + R.page + ' of "' + R.title + '".'; t.focus(); } }, 50); } },
-      { html: '⌕ Search in the PDF', fn: () => this.openFind() },
-      { html: '◫ Open beside my notes', fn: () => this.openReading(R.course, R.r.id, true) },
-      { sep: true },
-      { html: '✕ Close the reading', fn: () => this.closeReader() }]);
-  },
-  epTools() {
-    const T = (id, svg, title) => '<button class="ib et" data-et="' + id + '" aria-pressed="false" title="' + title + '">' + svg + '</button>';
-    return T('highlight', '<svg viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="12" rx="2" fill="var(--ehl,#FFE14D)"/><path d="M6 13 9 5l3 8M7.2 10.3h3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>', 'Highlight — select text') +
-        T('underline', '<svg viewBox="0 0 18 18" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v5a3 3 0 0 0 6 0V3" stroke="currentColor" stroke-width="1.5"/><path d="M4 15h10" stroke="var(--eink,#c8322b)" stroke-width="2"/></svg>', 'Underline — select text') +
-        T('ink', '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="m11.5 3 3.5 3.5L7 14.5H3.5V11z"/><path d="M3 16.5c3-1.5 6 1 9-.5" stroke="var(--eink,#c8322b)" stroke-linecap="round"/></svg>', 'Pen — draw') +
-        T('inkHighlighter', '<svg viewBox="0 0 18 18" fill="none" stroke-linejoin="round"><path d="m10.5 2.5 4 4-6 6h-4v-4z" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 16h9" stroke="var(--ehl,#FFE14D)" stroke-width="3.5" stroke-linecap="round"/></svg>', 'Marker — draw a see-through highlight') +
-        T('freeText', '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4.5V3h10v1.5M9 3v12M7 15h4"/></svg>', 'Text box — click on the page and type');
+  // ---- the toolbar: the same one in the panel and in the main area
+  IC: (() => { const s = (d, x) => '<svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; return {
+    back: s('<path d="M11 4 6 9l5 5"/>'), find: s('<circle cx="8" cy="8" r="4.7"/><path d="m11.6 11.6 3.6 3.6"/>'), area: s('<path d="M3 6V4.2C3 3.5 3.5 3 4.2 3H6M12 3h1.8c.7 0 1.2.5 1.2 1.2V6M15 12v1.8c0 .7-.5 1.2-1.2 1.2H12M6 15H4.2c-.7 0-1.2-.5-1.2-1.2V12"/>'),
+    highlight: s('<path d="m10.5 2.8 4 4-6 6h-4v-4z"/><path d="M3 16h10" stroke="var(--ehl,#FFE14D)" stroke-width="3"/>'), ink: s('<path d="m11.5 3 3.5 3.5L7 14.5H3.5V11z"/><path d="M9.5 15.5h5" stroke="var(--eink,#c8322b)" stroke-width="2"/>'),
+    big: s('<path d="M10.5 3H15v4.5M7.5 15H3v-4.5M15 3l-5 5M3 15l5-5"/>'), side: s('<rect x="2.5" y="3.5" width="13" height="11" rx="1.5"/><path d="M10 3.5v11"/>'), del: s('<path d="M3.5 5h11M7 5V3.5h4V5M5 5l.7 9.5h6.6L13 5"/>'), undo: s('<path d="M6 4.5 3 7.5l3 3"/><path d="M3 7.5h7.5a4 4 0 0 1 0 8H8"/>'), redo: s('<path d="m12 4.5 3 3-3 3"/><path d="M15 7.5H7.5a4 4 0 0 0 0 8H10"/>'), erase: s('<path d="m10 3.5 5 5-6 6H6l-3-3z"/><path d="m6.5 7 5 5"/>'), cmt: s('<path d="M3 3.5h12v8.5H8.5l-3 2.7V12H3z"/>')
+  }; })(),
+  barHtml() {
+    const b = (k, ic, t, x) => '<button class="ib" data-rd="' + k + '" title="' + t + '" aria-label="' + t.replace(/ \(.*$/, '') + '"' + (x || '') + '>' + ic + '</button>', I = this.IC;
+    return '<div class="rdbar" role="toolbar" aria-label="Reading">' + b('back', I.back, 'All readings') + '<b class="rname"></b>' +
+      '<label class="rpgs"><input class="rpg" inputmode="numeric" aria-label="Page" autocomplete="off"><span class="rpn"></span></label><span class="grow"></span>' +
+      '<span class="rzs">' + b('zo', '−', 'Zoom out (pinch, or Ctrl + scroll)') + b('fit', '', 'Fit the width') + b('zi', '+', 'Zoom in (pinch, or Ctrl + scroll)') + '</span>' + b('find', I.find, 'Find in this reading (Ctrl F)') + '<span class="vsep"></span>' +
+      b('highlight', I.highlight, 'Highlight', ' aria-pressed="false"') + b('ink', I.ink, 'Pen', ' aria-pressed="false"') + b('area', I.area, 'Select part of the page (or drag from an empty spot)', ' aria-pressed="false"') + '<span class="vsep"></span>' +
+      b('more', '⋯', 'More', ' aria-haspopup="true"') + (this.page ? b('side', I.side, 'Put it beside my notes') : b('big', I.big, 'Open in the main area')) + (this.page ? b('close', '✕', 'Close the reading') : '') + '</div>';
   },
   renderReader() {
-    const R = this.reader; if (this.page) return this.renderPg(); const host = $('rbody');
+    const R = this.reader; if (!R) return; const host = this.page ? $('pgread') : $('rbody');
     if (!host.querySelector('.reader')) {
-      host.innerHTML = '<div class="reader ep"><div class="rtool"><button class="ib" data-rd="back" title="All readings">←</button><b class="rname"></b><span class="grow"></span>' +
-        '<button class="rb" data-rd="quote" title="Quote the text you selected in the PDF into your notes">❝ Quote</button><button class="rb" data-rd="askq" title="Ask Claude to explain the text you selected in the PDF">✦ Explain</button>' +
-        '<button class="rb" data-pcb="sel" title="Comment on the text you selected in the PDF (tick ✦ Send to Claude to ask about it — Claude reads the selection, its page and the whole reading)">💬 Comment</button>' +
-        '<button class="ib at" data-rd="box" aria-pressed="false" title="Box: drag around a part of the page to comment on it (tick “Ask Claude” to ask about it)">▭ Box</button>' +
-        '<button class="ib" data-rd="ask" title="Ask Claude about this page">✦ Page</button>' +
-        '<button class="ib" data-rd="conv" title="Convert this reading into typed notes (a new note in this course, written by Claude)">⇢ Notes</button>' +
-        '<button class="ib" data-rd="full" aria-pressed="false" title="Full screen with Claude beside the reading">⛶</button></div>' +
-        '<div class="rann epbar">' +
-        this.epTools() +
-        '<span class="rsep"></span><span class="ecols"></span>' +
-        '<span class="efs" hidden><button class="ib narrowpad" data-efs="-1" title="Smaller text">A−</button><b class="efsv" title="Text size">14</b><button class="ib narrowpad" data-efs="1" title="Bigger text">A+</button></span><span class="grow"></span>' +
-        '<button class="ib narrowpad" data-rd="zo" title="Zoom out (or pinch / Ctrl + scroll)">−</button><button class="ib narrowpad" data-rd="zi" title="Zoom in">+</button><button class="ib narrowpad" data-pcb="toggle" aria-pressed="false" title="Comments on this reading (show / hide)">🗨<span class="pcnt"></span></button></div>' +
-        '<div class="rvrow"><div class="rview ep"></div><div class="rcmts" hidden></div></div></div>';
+      host.innerHTML = this.page ? '<div class="reader ep pg"><div class="pgcol">' + this.barHtml() + '<div class="rview ep"></div></div><aside class="rcmts" aria-label="Comments"></aside></div>'
+        : '<div class="reader ep">' + this.barHtml() + '<div class="rvrow"><div class="rview ep"></div><div class="rcmts" hidden></div></div></div>';
+      host.querySelector('.rdbar').addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); }); // (keeps the text you selected in the PDF)
+      const inp = host.querySelector('.rpg'); inp.addEventListener('focus', () => inp.select()); inp.addEventListener('change', () => { const n = parseInt(inp.value); if (n) this.goPage(n); this.rdBar(); });
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); e.stopPropagation(); });
       const rd = host.querySelector('.reader'); rd.addEventListener('pointerenter', () => { this._overReader = true; }); rd.addEventListener('pointerleave', () => { this._overReader = false; });
-      rd.addEventListener('mousedown', e => { if (e.target.closest('.epbar')) e.preventDefault(); }); // (keeps the text you selected in the PDF)
-      this.epBar();
     }
-    host.querySelector('.rname').textContent = R.title;
-    Ann.renderCmts(); this.syncEp();
+    host.querySelector('.rname').textContent = R.title; this.rdBar(); Ann.renderCmts(); this.syncEp();
   },
-  // the viewer lives in a layer of the panel laid over the reader's spot (moving it in the page would restart it), shown only while
-  // the reading is on screen
+  toolId(R) { R = R || this.reader; if (!R || !R.reg) return null; if (R.boxOn) return 'area'; if (R.erOn) return 'erase'; try { return (R.reg.getPlugin('annotation').provides().getActiveTool() || {}).id || null; } catch (e) { return null; } },
+  // the toolbar and the strip under it (colours of the tool in use) say what is so
+  rdBar() {
+    const R = this.reader, bar = this.rq('.rdbar'); if (!bar || !R) return; const t = this.toolId(R), n = (R.pdf && R.pdf.numPages) || R.r.pages || 0;
+    const inp = bar.querySelector('.rpg'); if (document.activeElement !== inp) inp.value = R.page || 1; inp.style.width = (String(n || 1).length + 1.6) + 'ch'; bar.querySelector('.rpn').textContent = n ? '/ ' + n : '';
+    let z = ''; try { z = Math.round(this.epZ(R).getState().currentZoomLevel * 100) + '%'; } catch (e) {} bar.querySelector('[data-rd="fit"]').textContent = z || '100%';
+    for (const k of ['highlight', 'ink', 'area']) bar.querySelector('[data-rd="' + k + '"]').setAttribute('aria-pressed', String(t === k || (k === 'ink' && t === 'erase')));
+    bar.style.setProperty('--ehl', this.EPC.hl[this.epColor('hl')]); bar.style.setProperty('--eink', this.EPC.ink[this.epColor('ink')]);
+    const st = document.querySelector('#epLayer .rdtool'); if (!st) return; const say = { highlight: 'Highlight', underline: 'Underline', inkHighlighter: 'Marker', ink: 'Pen', erase: 'Eraser', freeText: 'Text', area: 'Drag around part of the page' }[t]; st.hidden = !say; if (!say) { this.epCursor(R); return; }
+    const b = (k, ic, l, on) => '<button class="ib" data-rd="' + k + '" title="' + l + '" aria-label="' + l + '"' + (on != null ? ' aria-pressed="' + on + '"' : '') + '>' + ic + '</button>', drawn = t !== 'area';
+    const h = '<span class="rdsay">' + say + '</span>' + (drawn && t !== 'erase' ? this.colsHtml(this.epKind(t), this.epColor(this.epKind(t))) : '') + (t === 'freeText' ? this.sizeHtml(this.epFont()) : '') +
+      (t === 'ink' || t === 'erase' ? b('erase', this.IC.erase, 'Eraser: drag over pen strokes', t === 'erase') : '') + (drawn ? b('undo', this.IC.undo, 'Undo') + b('redo', this.IC.redo, 'Redo') : '') + '<button class="lnk" data-rd="done">Done</button>';
+    if (st._h !== h) { st._h = h; st.innerHTML = h; } this.epCursor(R);
+  },
+  colsHtml(kind, cur) { const pal = this.EPC[kind]; return '<span class="ecols" data-ek="' + kind + '">' + Object.keys(pal).map(c => '<button class="pcol" data-ec="' + c + '" aria-pressed="' + (c === cur) + '" title="' + cap1(c) + '" aria-label="' + cap1(c) + '" style="--c:' + pal[c] + '"></button>').join('') + '</span>'; },
+  sizeHtml(v) { return '<span class="efs"><button class="ib" data-efs="-1" title="Smaller text" aria-label="Smaller text">A−</button><b class="efsv">' + Math.round(v) + '</b><button class="ib" data-efs="1" title="Bigger text" aria-label="Bigger text">A+</button></span>'; },
+  rdMenu(btn) {
+    const R = this.reader; if (!R) return; const cm = this.page ? lsGet('nb.pcmts') !== '0' : lsGet('nb.pcmtsP') === '1'; const nc = Ann.data ? Ann.data.box.filter(b => b.kind !== 'new' && !b.resolved).length : 0;
+    openMenu(btn, [
+      { html: 'Ask about this page', fn: () => this.ask({ page: R.page }) }, { sep: true },
+      { html: 'Underline', fn: () => this.epTool('underline') }, { html: 'Marker<small>draw a see-through highlight</small>', fn: () => this.epTool('inkHighlighter') }, { html: 'Text on the page', fn: () => this.epTool('freeText') }, { sep: true },
+      { html: (cm ? 'Hide comments' : 'Show comments') + (nc ? '<small>' + nc + '</small>' : ''), fn: () => Ann.toggleCmts(!cm) },
+      { html: 'Note the page beside what I write<small>' + (this.followOn() ? 'on' : 'off') + '</small>', fn: () => { lsSet('nb.follow', this.followOn() ? '0' : '1'); pageMarks(); toast(this.followOn() ? 'New lines get a quiet page number that leads back here' : 'New lines no longer get a page number'); } }, { sep: true },
+      { html: 'Make typed notes from it…', fn: () => convertReading(R.r) },
+      { html: 'Download with my marks', fn: () => this.download(R) }]);
+  },
+  async download(R) { try { const X = R.reg.getPlugin('export').provides(); const S = X.forDocument ? X.forDocument(R.docId) : X; const by = await new Promise((res, rej) => S.saveAsCopy().wait(res, rej)); const dl = await window.claude.use('downloads'); await dl.save({ filename: (R.title || 'reading') + '.pdf', data: new Blob([by], { type: 'application/pdf' }), type: 'application/pdf' }); } catch (e) { toast('Couldn’t save the PDF.'); } },
+  // the viewer lives in a layer laid over the reader's spot (moving it in the page would restart it), shown only while the reading is on screen
   syncEp() {
     const L = $('epLayer'); if (!L) return; const R = this.reader;
     const v = !R ? null : this.page ? $('pgread').querySelector('.reader .rview') : this.tab === 'read' && !$('rpanel').hidden ? $('rbody').querySelector('.reader .rview') : null;
-    if (!v || !v.isConnected) { L.hidden = true; PdfBub.hide(); return; }
-    const b = v.getBoundingClientRect();
-    if (!b.width || !b.height) { L.hidden = true; PdfBub.hide(); return; }
-    L.classList.toggle('pgm', !!this.page); // (the layer is fixed on the page: over the main area under the menus, over the panel when it's a sheet on a phone)
+    const b = v && v.isConnected ? v.getBoundingClientRect() : null;
+    if (!b || !b.width || !b.height) { L.hidden = true; PdfBub.hide(); return; }
+    L.classList.toggle('pgm', !!this.page); // (over the main area it lies under the menus, over the panel when that's a sheet on a phone)
     L.hidden = false; Object.assign(L.style, { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' });
     this._epAt = b.left + ',' + b.top + ',' + b.width + ',' + b.height;
-    // on a page, the paper column can move without changing size (comments column shown / hidden, notes list, panel, a container query): follow it every frame
+    // in the main area the paper column can move without changing size (comments column, notes list, panel): follow it every frame
     if (this.page && !this._epWatch) { const tick = () => { const R1 = this.reader; const v1 = this.page && R1 && $('pgread').querySelector('.reader .rview'); if (!v1 || L.hidden) { this._epWatch = 0; return; }
       const c = v1.getBoundingClientRect(); if (c.left + ',' + c.top + ',' + c.width + ',' + c.height !== this._epAt) this.syncEp(); this._epWatch = requestAnimationFrame(tick); }; this._epWatch = requestAnimationFrame(tick); }
     if (!this._epRO) { this._epRO = new ResizeObserver(() => this.syncEp()); }
-    if (this._epRO._v !== v) { this._epRO.disconnect(); this._epRO.observe(v); this._epRO.observe(this.page ? $('pgread') : $('rpanel')); const cm = this.page && $('pgread').querySelector('.reader .rcmts'); if (cm) this._epRO.observe(cm); this._epRO._v = v; } // (the comments column showing / hiding moves the paper column without resizing it)
+    if (this._epRO._v !== v) { this._epRO.disconnect(); this._epRO.observe(v); this._epRO.observe(this.page ? $('pgread') : $('rpanel')); this._epRO._v = v; }
     if (this.page) { cancelAnimationFrame(this._pgRaf); this._pgRaf = requestAnimationFrame(() => Ann.layoutPg()); }
-    // the paper column got wider or narrower (window, notes list, panel, comments column): pages you had zoomed out to fit it again
-    if (this.page && R.reg && Math.abs((this._epW || 0) - b.width) > 2) { const w0 = this._epW; this._epW = b.width; if (w0) { clearTimeout(this._epFitT); this._epFitT = setTimeout(() => { if (this.reader !== R || !this.page) return;
-      try { const Z = R.reg.getPlugin('zoom').provides(); const S = Z.forDocument ? Z.forDocument(R.docId) : Z; if (typeof S.getState().zoomLevel !== 'number') return; const pi = (R.page || 1) - 1; const sz = this.epPageSize(R, pi);
-        const r = sz && this.epScreenRect(R, pi, { origin: { x: 0, y: 0 }, size: sz }); const lw = L.getBoundingClientRect().width; if (r && r.width < lw - 40) S.requestZoom('fit-width'); } catch (e) {} }, 150); } }
   },
   async mountEP(R, buf) {
     const L = $('epLayer'); if (!L) return;
     const EP = this.EP || (this.EP = await import(new URL('ep/embedpdf.js', document.baseURI).href)); const mod = EP.default || EP; if (this.reader !== R) return;
-    L.innerHTML = ''; const box = document.createElement('div'); box.className = 'epbox'; L.appendChild(box);
-    const abs = (p) => new URL(p, location.href).href; const theme = isDarkUI() ? 'dark' : 'light';
-    const host = mod.init({ type: 'container', target: box, worker: true, wasmUrl: abs('ep/pdfium.wasm'), theme: { preference: theme }, disabledCategories: EP_OFF, tabBar: 'never', stamp: { manifests: [] } }); // (no stamps: don't fetch their list from a CDN)
-    this.epLayerSetup(L);
-    R.host = host; R.EP = EP;
+    L.innerHTML = '<div class="epbox"></div><div class="rdtool" role="toolbar" aria-label="Tool" hidden></div><div class="rdfind" role="search" hidden><input type="search" placeholder="Find in this reading" aria-label="Find in this reading" autocomplete="off" spellcheck="false"><span class="fcount" role="status"></span><button class="ib" data-rd="fprev" title="Previous (Shift Enter)" aria-label="Previous match">↑</button><button class="ib" data-rd="fnext" title="Next (Enter)" aria-label="Next match">↓</button><button class="ib" data-rd="fclose" title="Close (Esc)" aria-label="Close find">✕</button></div>';
+    const abs = (p) => new URL(p, document.baseURI).href; const theme = isDarkUI() ? 'dark' : 'light';
+    const host = mod.init({ type: 'container', target: L.firstChild, worker: true, wasmUrl: abs('ep/pdfium.wasm'), theme: { preference: theme }, disabledCategories: EP_OFF, tabBar: 'never', zoom: { defaultZoomLevel: 'fit-width' }, stamp: { manifests: [] } }); // (no stamps: don't fetch their list from a CDN)
+    this.epLayerSetup(L); R.host = host; R.EP = EP;
     const reg = R.reg = await host.registry; if (this.reader !== R) return;
+    const on = (f) => { if (typeof f === 'function') (R.off = R.off || []).push(f); };
+    const S0 = reg.getPlugin('scroll').provides(); on(S0.onLayoutReady && S0.onLayoutReady(() => { R.lay = true; }));
+    // our own toolbar has the tools; the pages lie on the desk like the note's paper
+    try { const st = document.createElement('style'); st.textContent = '[data-epdf-i="main-toolbar"],[data-epdf-i="annotation-toolbar"],[data-epdf-i="page-controls"],[data-epdf-i="annotation"]>.bg-bg-elevated,[data-epdf-i="selection"]>.bg-bg-elevated{display:none!important}:host{background:transparent!important}.bg-bg-app,.bg-bg-surface.flex-1.overflow-hidden{background:transparent!important}'; host.shadowRoot.appendChild(st); } catch (e) {}
     const dm = reg.getPlugin('document-manager').provides();
-    await new Promise((res, rej) => { const t = dm.openDocumentBuffer({ buffer: buf, name: (R.title || 'reading') + '.pdf' }); t && t.wait ? t.wait(res, rej) : res(); });
+    const err = new Promise((_, rej) => on(dm.onDocumentError && dm.onDocumentError(e => rej(new Error((e && (e.message || (e.reason && e.reason.message))) || 'unreadable')))));
+    await Promise.race([err, new Promise((res, rej) => { const t = dm.openDocumentBuffer({ buffer: buf, name: (R.title || 'reading') + '.pdf' }); if (!t || !t.wait) return res(); t.wait(o => { const k = o && o.task; k && k.wait ? k.wait(res, rej) : res(); }, rej); })]);
     if (this.reader !== R) return;
     R.docId = dm.getActiveDocumentId();
-    try { const A = reg.getPlugin('annotation').provides(); for (const t of A.getTools()) A.addTool({ ...t, interaction: { ...(t.interaction || {}), isRotatable: false, ...(t.id === 'square' ? { isDraggable: false, isResizable: false } : {}) } }); } catch (e) {} // no rotating marks; ▭ Box marks stay where you drew them (a drag inside one selects text)
-    { const un = improveMarks(host, reg); if (un) (R.off = R.off || []).push(un); }
-    try { reg.getPlugin('commands').provides().execute('mode:annotate'); } catch (e) {} // the markup tools are always there
-    try { const st = document.createElement('style'); st.textContent = '[data-epdf-i="main-toolbar"],[data-epdf-i="annotation-toolbar"],[data-epdf-i="annotation"]>.bg-bg-elevated{display:none!important}'; /* the last one: the empty menu box under a selected mark */ host.shadowRoot.appendChild(st); } catch (e) {} // our bar has the tools
-    try { const A0 = reg.getPlugin('annotation').provides(); A0.setToolDefaults('ink', { strokeWidth: 2 }); A0.setToolDefaults('inkHighlighter', { strokeWidth: 12, opacity: 0.5 });
-      for (const k of ['hl', 'ink']) { const hex = this.EPC[k][this.epColor(k)]; for (const id of (k === 'hl' ? ['highlight', 'inkHighlighter'] : ['underline', 'ink', 'freeText'])) A0.setToolDefaults(id, id === 'freeText' ? { fontColor: hex } : { strokeColor: hex, color: hex }); }
-      if (A0.onActiveToolChange) (R.off = R.off || []).push(A0.onActiveToolChange(() => { if (this.reader === R) { this.epBar(); this.epCursor(R); } })); } catch (e) {}
-    this.boxSetup(R); this.epBar(); this.epCursor(R);
-    try { const fs0 = this.epFont(); reg.getPlugin('annotation').provides().setToolDefaults('freeText', { fontSize: fs0 }); } catch (e) {}
+    try { const A = reg.getPlugin('annotation').provides(); for (const t of A.getTools()) A.addTool({ ...t, interaction: { ...(t.interaction || {}), isRotatable: false, ...(t.id === 'square' ? { isDraggable: false, isResizable: false } : {}) } }); } catch (e) {} // no rotating marks; boxes with a comment stay where you drew them (a drag inside one selects text)
+    on(improveMarks(host, reg));
+    try { reg.getPlugin('commands').provides().execute('mode:annotate'); } catch (e) {}
+    const A = reg.getPlugin('annotation').provides();
+    try { A.setToolDefaults('ink', { strokeWidth: 2 }); A.setToolDefaults('inkHighlighter', { strokeWidth: 12, opacity: 0.5 }); A.setToolDefaults('freeText', { fontSize: this.epFont() });
+      for (const k of ['hl', 'ink']) { const hex = this.EPC[k][this.epColor(k)]; for (const id of (k === 'hl' ? ['highlight', 'inkHighlighter'] : ['underline', 'ink', 'freeText'])) A.setToolDefaults(id, id === 'freeText' ? { fontColor: hex } : { strokeColor: hex, color: hex }); } } catch (e) {}
+    on(A.onActiveToolChange && A.onActiveToolChange(() => { if (this.reader === R) this.rdBar(); }));
+    this.modes(R); this.rdBar();
     host.shadowRoot.addEventListener('input', e => { const el = e.composedPath()[0]; if (!el || !el.isContentEditable) return; clearTimeout(R.fitT); R.fitT = setTimeout(() => this.epFit(R, el), 80); }, true);
-    const A = reg.getPlugin('annotation').provides(); const on = (f) => { if (typeof f === 'function') (R.off = R.off || []).push(f); };
     on(A.onAnnotationEvent && A.onAnnotationEvent(ev => { if (this.reader !== R || !ev || ev.type === 'loaded') return; if (ev.type === 'create') this.noteMark(R, ev.annotation); R.dirty = true; this.scheduleSave(R); if (!ev.committed) try { this.epSyncBox(R, ev); } catch (e) { console.warn('box sync', e); } }));
-    on(A.onStateChange && A.onStateChange(() => { if (this.reader === R) { this.boxSelected(R); clearTimeout(R.barT); R.barT = setTimeout(() => this.epBar(), 30); } }));
-    try { const SP = reg.getPlugin('selection').provides(); const S = SP.forDocument ? SP.forDocument(R.docId) : SP; on(S.onEndSelection && S.onEndSelection(() => setTimeout(() => this.noteSel(R), 0))); } catch (e) {} // (selected text → a chip in the chat)
-    const cap = reg.getPlugin('capture'); if (cap) { const C = cap.provides(); on(C.onCaptureArea && C.onCaptureArea(ev => this.boxCaptured(R, ev))); }
-    // the page you were on: the viewer reports page 1 while it opens, so page changes count only once it's back on that page
-    const want = R.page; R.pgOk = !(want > 1);
-    const sc = reg.getPlugin('scroll'); if (sc) { const S = sc.provides(); on(S.onPageChange && S.onPageChange(ev => { const p = ev && (ev.pageNumber || (ev.pageIndex != null ? ev.pageIndex + 1 : 0)); if (!p || this.reader !== R) return; if (!R.pgOk) return; R.page = p; lsSet('nb.rp.' + R.r.id, p); }));
-      if (!R.pgOk) { const go = () => { if (this.reader === R && !R.pgOk) try { this.epScroll(R).scrollToPage({ pageNumber: want, behavior: 'instant' }); } catch (e) {} }; // (a no-op until the pages are laid out: tried until it lands)
-        let lay = false, ok = 0, n = 0; on(S.onLayoutReady && S.onLayoutReady(() => { lay = true; setTimeout(go, 0); })); // (laying out the pages scrolls back to the top)
-        const tk = setInterval(() => { let cur = 0; try { cur = this.epScroll(R).getCurrentPage(); } catch (e) {}
-          if (++n > 24 || this.reader !== R || (cur === want && lay && ++ok >= 2)) { clearInterval(tk); R.pgOk = true; return; } if (cur !== want) { ok = 0; go(); } }, 250); } }
-    // where the pointer last let go over the viewer (to place the box popups next to it)
+    on(A.onStateChange && A.onStateChange(() => { if (this.reader === R) { clearTimeout(R.barT); R.barT = setTimeout(() => this.markSelected(R), 30); } }));
+    // where the pointer last let go over the viewer (a comment opens next to it)
     host.addEventListener('pointerup', e => { Ann._pt = { x: e.clientX, y: e.clientY }; }, true);
     this.syncEp(); this.paintChips();
   },
-  // the five tools and their colours, in the notebook's bar (EmbedPDF's own toolbars are hidden)
   EPC: { hl: { yellow: '#FFE14D', green: '#7EE08A', blue: '#7CC3FF', pink: '#FF9ECF', purple: '#C6A2FF' }, ink: { black: '#1d2430', red: '#c8322b', blue: '#2563c9', green: '#1f8a4c', purple: '#7c3aed' } },
   epKind(t) { return t === 'highlight' || t === 'inkHighlighter' ? 'hl' : 'ink'; },
   epMarkKind(o) { return o.type === 9 || (o.type === 15 && o.intent === 'InkHighlight') ? 'hl' : 'ink'; }, // highlight / marker vs pen, underline, text
-  epSelMarks(R) { try { return (this.epAnn(R).getSelectedAnnotations() || []).map(a => a.object).filter(o => o.type !== 5); } catch (e) { return []; } }, // (not your ▭ boxes)
-  epBar() {
-    const R = this.reader; const bar = this.rq('.epbar'); if (!bar) return;
-    let tool = null; try { const t = R && R.reg && R.reg.getPlugin('annotation').provides().getActiveTool(); tool = t ? t.id : null; } catch (e) {}
-    bar.querySelectorAll('[data-et]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.et === tool)));
-    const sm = !tool && R && R.reg ? this.epSelMarks(R) : []; // no tool, a mark selected: its colours
-    const kind = tool ? this.epKind(tool) : sm.length ? this.epMarkKind(sm[0]) : (this._epKind || 'hl'); this._epKind = kind; const pal = this.EPC[kind]; const cur = this.epColor(kind);
-    const box = bar.querySelector('.ecols'); box.innerHTML = Object.keys(pal).map(c => '<button class="pcol" data-ec="' + c + '" aria-pressed="' + (c === cur) + '" title="' + c + '" style="--c:' + pal[c] + '"></button>').join('');
-    // text size: shown while the Text tool is on or a text box is selected
-    const ft = sm.find(o => o.type === 3); const fsBox = bar.querySelector('.efs'); fsBox.hidden = !(tool === 'freeText' || ft);
-    bar.querySelector('.efsv').textContent = String(Math.round(ft ? ft.fontSize : this.epFont()));
-    bar.style.setProperty('--ehl', this.EPC.hl[this.epColor('hl')]); bar.style.setProperty('--eink', this.EPC.ink[this.epColor('ink')]);
-    if (R && R.host) this.epCursor(R);
-  },
+  epSelMarks(R) { try { return (this.epAnn(R).getSelectedAnnotations() || []).map(a => a.object).filter(o => o.type !== 5); } catch (e) { return []; } }, // (not the boxes that carry a comment)
   epColor(kind) { const v = lsGet('nb.ec.' + kind); return v && this.EPC[kind][v] ? v : (kind === 'hl' ? 'yellow' : 'red'); },
-  epTool(id) {
-    const R = this.reader; if (!R || !R.reg) return; const A = R.reg.getPlugin('annotation').provides(); this.boxOff(R);
-    let cur = null; try { cur = (A.getActiveTool() || {}).id; } catch (e) {}
-    try { A.setActiveTool(cur === id ? null : id); } catch (e) {} this.epBar();
+  epTool(id) { // (null: back to the pointer)
+    const R = this.reader; if (!R || !R.reg) return; const A = R.reg.getPlugin('annotation').provides(), cur = this.toolId(R); this.modeOff(R); PdfBub.hide();
+    try { A.setActiveTool(cur === id || (id === 'ink' && cur === 'erase') ? null : id); } catch (e) {} this.rdBar();
   },
-  // a colour: for the tool you're using (and the ones like it), and for the marks you have selected
-  epPick(c) {
-    const R = this.reader; if (!R || !R.reg) return; const kind = this._epKind || 'hl'; const hex = this.EPC[kind][c]; if (!hex) return; lsSet('nb.ec.' + kind, c);
-    const A = R.reg.getPlugin('annotation').provides(); const ids = kind === 'hl' ? ['highlight', 'inkHighlighter'] : ['underline', 'ink', 'freeText'];
-    for (const id of ids) try { A.setToolDefaults(id, id === 'freeText' ? { fontColor: hex } : { strokeColor: hex, color: hex }); } catch (e) {}
-    let tool = null; try { tool = (A.getActiveTool() || {}).id || null; } catch (e) {}
-    if (!tool) try { const S = this.epAnn(R); for (const o of this.epSelMarks(R)) { if (this.epMarkKind(o) !== kind) continue; // recolour the selected mark (only when no tool is on)
-      S.updateAnnotation(o.pageIndex, o.id, o.type === 3 ? { fontColor: hex } : { strokeColor: hex, color: hex }); } } catch (e) {}
-    this.epBar();
+  // a colour: for the tool and the ones like it, and for the marks you have selected
+  epPick(kind, c) {
+    const R = this.reader; if (!R || !R.reg) return; const hex = this.EPC[kind][c]; if (!hex) return; lsSet('nb.ec.' + kind, c);
+    const A = R.reg.getPlugin('annotation').provides(); for (const id of kind === 'hl' ? ['highlight', 'inkHighlighter'] : ['underline', 'ink', 'freeText']) try { A.setToolDefaults(id, id === 'freeText' ? { fontColor: hex } : { strokeColor: hex, color: hex }); } catch (e) {}
+    if (!this.toolId(R)) try { const S = this.epAnn(R); for (const o of this.epSelMarks(R)) if (this.epMarkKind(o) === kind) S.updateAnnotation(o.pageIndex, o.id, o.type === 3 ? { fontColor: hex } : { strokeColor: hex, color: hex }); } catch (e) {}
+    this.rdBar();
   },
   epFont() { return +(lsGet('nb.efs') || 14) || 14; },
   // A− / A+: the selected text box (its box grows / shrinks with the text), and the size of the next ones
@@ -10041,7 +9791,7 @@ const Panel = {
     lsSet('nb.efs', nv); try { A.setToolDefaults('freeText', { fontSize: nv }); } catch (e) {}
     for (const o of boxes) { const k = nv / (o.fontSize || nv); const sz = this.epPageSize(R, o.pageIndex) || { width: 1e4 };
       try { S.updateAnnotation(o.pageIndex, o.id, { fontSize: nv, rect: { origin: o.rect.origin, size: { width: Math.min(sz.width - o.rect.origin.x, o.rect.size.width * k), height: o.rect.size.height * k } } }); } catch (e) {} }
-    this.epBar();
+    this.rdBar();
   },
   // a text box grows to fit what you type (wider first, up to the page's edge, then taller) instead of hiding the text
   epFit(R, el) {
@@ -10057,61 +9807,54 @@ const Panel = {
       if (Math.abs(W - o.rect.size.width) > 0.5 || Math.abs(H - o.rect.size.height) > 0.5) this.epAnn(R).updateAnnotation(o.pageIndex, o.id, { rect: { origin: o.rect.origin, size: { width: W, height: H } } });
     } catch (e) {}
   },
-  epZoom(dir) { const R = this.reader; if (!R || !R.reg) return; try { const Z = R.reg.getPlugin('zoom').provides(); const S = Z.forDocument ? Z.forDocument(R.docId) : Z; dir > 0 ? S.zoomIn() : S.zoomOut(); } catch (e) {} },
+  epZoom(dir) {
+    const R = this.reader; if (!R || !R.reg) return; try { const Z = this.epZ(R); if (!dir) Z.requestZoom('fit-width'); else dir > 0 ? Z.zoomIn() : Z.zoomOut(); } catch (e) {} this.keepZoom(R);
+  },
+  keepZoom(R) { clearTimeout(R.zt); R.zt = setTimeout(() => { if (this.reader !== R) return; try { const z = this.epZ(R).getState().zoomLevel; this.setView(R, { [this.page ? 'zm' : 'z']: typeof z === 'number' ? +z.toFixed(3) : 'fit-width' }); } catch (e) {} }, 400); },
   epScroll(R) { R = R || this.reader; const S = R.reg.getPlugin('scroll').provides(); return S.forDocument ? S.forDocument(R.docId) : S; },
   epAnn(R) { R = R || this.reader; return R.reg.getPlugin('annotation').provides().forDocument(R.docId); },
   epPageSize(R, i) { try { const d = R.reg.getPlugin('document-manager').provides().getActiveDocument(); const p = d && d.pages && d.pages[i]; return p ? p.size : null; } catch (e) { return null; } },
-  // ---- ▭ Box: drag a box on the page (EmbedPDF's area capture gives the page, the rectangle and a picture of it)
-  // a mode of EmbedPDF's pointer handling: dragging on a page draws a box (page coordinates come from EmbedPDF; the dashed outline
-  // while dragging is drawn by us on top). No screenshot window.
-  boxSetup(R) {
-    try {
-      const IM = R.reg.getPlugin('interaction-manager').provides(); try { IM.registerMode({ id: 'nbBox', scope: 'page', exclusive: true, cursor: 'crosshair' }); } catch (e) {}
-      R.boxPages = R.boxPages || new Set(); const n = ((R.reg.getPlugin('document-manager').provides().getActiveDocument() || {}).pages || []).length;
-      for (let i = 0; i < n; i++) { if (R.boxPages.has(i)) continue; R.boxPages.add(i); let a = null, r = null; const sz = this.epPageSize(R, i) || { width: 1e4, height: 1e4 };
-        const cl = (v, m) => Math.max(0, Math.min(m, v));
-        IM.registerHandlers({ documentId: R.docId, modeId: 'nbBox', pageIndex: i, handlers: {
-          onPointerDown: (pos, ev) => { a = { x: cl(pos.x, sz.width), y: cl(pos.y, sz.height) }; r = null; try { ev && ev.setPointerCapture && ev.setPointerCapture(); } catch (x) {} },
-          onPointerMove: (pos) => { if (!a) return; const x = cl(pos.x, sz.width), y = cl(pos.y, sz.height); r = { origin: { x: Math.min(a.x, x), y: Math.min(a.y, y) }, size: { width: Math.abs(x - a.x), height: Math.abs(y - a.y) } }; },
-          onPointerUp: (pos, ev) => { try { ev && ev.releasePointerCapture && ev.releasePointerCapture(); } catch (x) {} const rr = r; a = r = null; if (rr && rr.size.width > 6 && rr.size.height > 4) this.boxMade(R, i, rr); },
-          onPointerCancel: () => { a = r = null; } } });
-      }
-      if (R.live) return;
-      // the dashed outline while you drag
-      const live = document.createElement('div'); live.className = 'boxlive'; live.hidden = true; document.body.appendChild(live); R.live = live; let st = null;
-      R.host.addEventListener('pointerdown', e => { if (!R.boxOn || e.button) return; st = { x: e.clientX, y: e.clientY }; }, true);
-      const mv = e => { if (!st || !R.boxOn) return; Object.assign(live.style, { left: Math.min(st.x, e.clientX) + 'px', top: Math.min(st.y, e.clientY) + 'px', width: Math.abs(e.clientX - st.x) + 'px', height: Math.abs(e.clientY - st.y) + 'px' }); live.hidden = false; };
-      const up = () => { st = null; live.hidden = true; };
-      addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
-      (R.off = R.off || []).push(() => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); live.remove(); });
-    } catch (e) { console.warn('box setup', e); }
+  // ---- two pointer modes of our own on top of EmbedPDF's: dragging out part of the page, and the eraser (pen strokes and marker)
+  modes(R) {
+    const IM = R.reg.getPlugin('interaction-manager').provides(), cl = (v, m) => Math.max(0, Math.min(m, v));
+    try { IM.registerMode({ id: 'nbBox', scope: 'page', exclusive: true, cursor: 'crosshair' }); IM.registerMode({ id: 'nbErase', scope: 'page', exclusive: true, cursor: 'crosshair' }); } catch (e) {}
+    const live = document.createElement('div'); live.className = 'boxlive'; live.hidden = true; $('epLayer').insertBefore(live, $('epLayer').children[1] || null); R.live = live;
+    const pages = this.epDoc(R).pages || []; const reg = i => { // (handlers for a page are registered when it's first needed: a book has hundreds)
+      if (R.mp.has(i)) return; R.mp.add(i); const sz = pages[i].size; let a = null, r = null, er = false;
+      const hold = (ev, on) => { try { ev && ev[on ? 'setPointerCapture' : 'releasePointerCapture'](); } catch (x) {} };
+      IM.registerHandlers({ documentId: R.docId, modeId: 'nbBox', pageIndex: i, handlers: {
+        onPointerDown: (p, ev) => { a = { x: cl(p.x, sz.width), y: cl(p.y, sz.height) }; r = null; hold(ev, 1); }, onPointerCancel: () => { a = r = null; live.hidden = true; },
+        onPointerMove: p => { if (!a) return; const x = cl(p.x, sz.width), y = cl(p.y, sz.height); r = { origin: { x: Math.min(a.x, x), y: Math.min(a.y, y) }, size: { width: Math.abs(x - a.x), height: Math.abs(y - a.y) } }; this.drawLive(R, i, r); },
+        onPointerUp: (p, ev) => { hold(ev, 0); const rr = r; a = r = null; if (rr) { this.modeOff(R); this.rdBar(); this.areaMade(R, i, rr); } } } });
+      const rub = p => { const S = this.epAnn(R); for (const t of S.getAnnotations({ pageIndex: i })) { const o = t.object || t; if (o.type !== 15) continue; const w = (o.strokeWidth || 2) / 2 + 5; if (p.x < o.rect.origin.x - w || p.y < o.rect.origin.y - w || p.x > o.rect.origin.x + o.rect.size.width + w || p.y > o.rect.origin.y + o.rect.size.height + w) continue;
+        if ((o.inkList || []).some(k => k.points.some((q, n) => { const s = k.points[n - 1] || q, dx = q.x - s.x, dy = q.y - s.y, L = dx * dx + dy * dy, f = L ? cl(((p.x - s.x) * dx + (p.y - s.y) * dy) / L, 1) : 0; return Math.hypot(p.x - s.x - f * dx, p.y - s.y - f * dy) < w; }))) S.deleteAnnotation(i, o.id); } };
+      IM.registerHandlers({ documentId: R.docId, modeId: 'nbErase', pageIndex: i, handlers: { onPointerDown: (p, ev) => { er = true; hold(ev, 1); rub(p); }, onPointerMove: p => { if (er) rub(p); }, onPointerUp: (p, ev) => { er = false; hold(ev, 0); }, onPointerCancel: () => { er = false; } } });
+    };
+    R.mp = new Set(); R.modeReg = () => { let v = []; try { v = this.epScroll(R).getMetrics().visiblePages || []; } catch (e) {} for (const p of v) for (const q of [p - 2, p - 1, p]) if (pages[q]) reg(q); };
+    const S = this.epScroll(R); const f = S.onScroll && S.onScroll(() => { if (R.boxOn || R.erOn) R.modeReg(); }); if (typeof f === 'function') (R.off = R.off || []).push(f); (R.off = R.off || []).push(() => live.remove());
   },
-  startBox() {
-    const R = this.reader; if (!R || !R.reg) return; if (R.boxOn) { this.boxOff(R); return; }
-    try { R.reg.getPlugin('annotation').provides().setActiveTool(null); } catch (e) {}
-    this.boxSetup(R); // (pages are known once the document has loaded)
-    try { R.reg.getPlugin('interaction-manager').provides().forDocument(R.docId).activate('nbBox'); R.boxOn = true; } catch (e) { return; } this.epCursor(R);
-    const btn = this.rq('[data-rd="box"]'); if (btn) btn.setAttribute('aria-pressed', 'true'); this.epBar();
+  modeOn(R, k) {
+    const was = k === 'nbBox' ? R.boxOn : R.erOn; this.modeOff(R); PdfBub.hide(); try { R.reg.getPlugin('annotation').provides().setActiveTool(was && k === 'nbErase' ? 'ink' : null); } catch (e) {}
+    if (!was) { R.modeReg(); try { R.reg.getPlugin('interaction-manager').provides().forDocument(R.docId).activate(k); if (k === 'nbBox') R.boxOn = true; else R.erOn = true; } catch (e) {} } this.rdBar();
   },
-  boxOff(R) { R = R || this.reader; if (!R || !R.boxOn) return; R.boxOn = false; try { R.reg.getPlugin('interaction-manager').provides().forDocument(R.docId).activateDefaultMode(); } catch (e) {} this.epCursor(R);
-    const btn = this.rq('[data-rd="box"]'); if (btn) btn.setAttribute('aria-pressed', 'false'); },
-  boxMade(R, pageIndex, rc) {
-    if (this.reader !== R) return; this.boxOff(R);
-    const sz = this.epPageSize(R, pageIndex); const W = sz ? sz.width : 612; const aid = (crypto.randomUUID ? crypto.randomUUID() : uid('a'));
-    const b = { id: uid('b'), p: pageIndex + 1, r: [rc.origin.x / W, rc.origin.y / W, rc.size.width / W, rc.size.height / W].map(v => +v.toFixed(5)), kind: 'new', t: now(), aid };
-    try { this.epAnn(R).createAnnotation(pageIndex, { type: R.EP.PdfAnnotationSubtype.SQUARE, id: aid, pageIndex, rect: rc, strokeColor: '#7c3aed', color: 'transparent', opacity: 1, strokeWidth: 1.5, contents: '', flags: ['print'], created: new Date() }); } catch (e) { console.warn('box', e); }
-    Ann.snap(); Ann.data.box.push(b); Ann.save(); Ann.choose(b);
-    if (ChatPrefs.get('area')) { this.ctx.area = { p: b.p, r: b.r, bid: b.id, rid: R.r.id }; this.paintChips(); } // (and to the chat, with the next message)
+  modeOff(R) { if (!R || !(R.boxOn || R.erOn)) return; R.boxOn = R.erOn = false; try { R.reg.getPlugin('interaction-manager').provides().forDocument(R.docId).activateDefaultMode(); } catch (e) {} },
+  drawLive(R, i, rc) { const l = R.live, r = this.epScreenRect(R, i, rc); if (!l) return; if (!r) { l.hidden = true; return; } const L = $('epLayer').getBoundingClientRect(); l.hidden = false; Object.assign(l.style, { left: r.left - L.left + 'px', top: r.top - L.top + 'px', width: r.width + 'px', height: r.height + 'px' }); },
+  // ---- part of a page you dragged out: ask about it, put it in the notes as a picture, or comment on it
+  areaMade(R, i, rc) { if (rc.size.width < 14 || rc.size.height < 10) { R.live.hidden = true; return; } try { this.epAnn(R).deselectAnnotation(); } catch (e) {} const sz = this.epPageSize(R, i) || { width: 612 }, W = sz.width;
+    PdfBub.area(R, { i, rc, p: i + 1, r: [rc.origin.x / W, rc.origin.y / W, rc.size.width / W, rc.size.height / W].map(v => +v.toFixed(5)) }); },
+  boxMade(R, a) {
+    const aid = crypto.randomUUID(); const b = { id: uid('b'), p: a.p, r: a.r, kind: 'new', t: now(), aid };
+    try { this.epAnn(R).createAnnotation(a.i, { type: R.EP.PdfAnnotationSubtype.SQUARE, id: aid, pageIndex: a.i, rect: a.rc, strokeColor: '#7c3aed', color: 'transparent', opacity: 1, strokeWidth: 1.5, contents: '', flags: ['print'], created: new Date() }); } catch (e) { console.warn('box', e); }
+    Ann.data.box.push(b); Ann.save(); Ann.showPop(b.id);
   },
-  boxCaptured() {},
-  // clicking a box you drew opens its comment / Claude's answer
-  boxSelected(R) {
-    let sel = []; try { sel = this.epAnn(R).getSelectedAnnotations() || []; } catch (e) {}
-    const o = sel.length === 1 ? sel[0].object : null; const key = o ? o.id : '';
-    if (key === R._boxSel) return; R._boxSel = key;
+  // a mark was clicked: its comment if it has one, otherwise the little bar (colour, quote, comment, delete)
+  markSelected(R) {
+    if (this.reader !== R) return; let sel = []; try { sel = (this.epAnn(R).getSelectedAnnotations() || []).map(a => a.object); } catch (e) {}
+    const o = sel.length === 1 ? sel[0] : null, key = o ? o.id : ''; const same = key === R._boxSel; R._boxSel = key;
     if (!o && this.page && Ann.pgAct && this._inPdf && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('.reader.pg .pcmt'))) { Ann.pgAct = null; Ann.layoutPg(); } // (you clicked off the mark: its card is no longer the selected one)
-    if (!o || !Ann.data) return;
-    const b = this.boxFor(R, o); if (b) setTimeout(() => { if (R._boxSel === key) (b.kind === 'new' ? Ann.choose(b) : Ann.showPop(b.id)); }, 0);
+    if (!sel.length || this.toolId(R)) { if (PdfBub.kind === 'mark') PdfBub.hide(); return; }
+    const b = o && this.boxFor(R, o); if (b) { if (!same) setTimeout(() => { if (R._boxSel === key) Ann.showPop(b.id); }, 0); return; }
+    PdfBub.mark(R, sel);
   },
   boxFor(R, o) {
     const D = Ann.data; if (!D || !o) return null; let b = D.box.find(x => x.aid === o.id); if (b) return b;
@@ -10127,8 +9870,8 @@ const Panel = {
     const Rn = R.reg.getPlugin('render').provides(); const S = Rn.forDocument ? Rn.forDocument(R.docId) : Rn;
     return await new Promise((res, rej) => S.renderPageRect({ pageIndex: p - 1, rect, options: { imageType: 'image/png', scaleFactor: Math.min(3, Math.max(1.5, 900 / Math.max(1, rect.size.width))), withAnnotations: false } }).wait(res, rej));
   },
-  // ---- saving your marks into the PDF (a new copy in the page's files; the original upload is never changed)
-  scheduleSave(R) { clearTimeout(R.st); R.st = setTimeout(() => this.saveMarks(R), 800); },
+  // ---- saving your marks into the PDF (a new copy in the notebook's files; the original is never changed). A big PDF is written less often.
+  scheduleSave(R) { clearTimeout(R.st); R.st = setTimeout(() => this.saveMarks(R), 800 + Math.min(20000, (R.bytes || 0) / 2500)); },
   epTyping(R) { try { const a = R.host && R.host.shadowRoot && R.host.shadowRoot.activeElement; return !!(a && a.isContentEditable); } catch (e) { return false; } },
   // flush: you're leaving (closing the reading, hiding the tab): the text box you're typing in is finished first, so its words are saved
   async saveMarks(R, flush) {
@@ -10217,13 +9960,13 @@ const Panel = {
     const mk = f(11, 21, '<rect x="2.5" y="2" width="6" height="17" rx="1.5" fill="' + hl + '" fill-opacity=".6" stroke="#000" stroke-opacity=".35" stroke-width=".8"/>') + ', auto';
     const ring = this.EP_RING;
     const sel = t => ':host([data-nbtool="' + t + '"]) [style*="crosshair"]';
-    return sel('ink') + '{cursor:' + pen + '!important}' + sel('inkHighlighter') + '{cursor:' + mk + '!important}' + sel('freeText') + '{cursor:text!important}' + sel('nbBox') + '{cursor:' + ring + '!important}';
+    return sel('ink') + '{cursor:' + pen + '!important}' + sel('inkHighlighter') + '{cursor:' + mk + '!important}' + sel('freeText') + '{cursor:text!important}' + sel('nbBox') + '{cursor:crosshair!important}' + sel('nbErase') + '{cursor:' + ring + '!important}';
   },
   EP_RING: 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11"><circle cx="5.5" cy="5.5" r="3.4" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="5.5" cy="5.5" r="3.4" fill="none" stroke="#7c3aed" stroke-width="1.2"/></svg>') + '") 5 5, auto',
+  hist(k) { const R = this.reader; if (!R || !R.reg) return; try { R.reg.getPlugin('commands').provides().execute('history:' + k); } catch (e) {} },
   epCursor(R) {
-    R = R || this.reader; if (!R || !R.host) return; let t = null; try { t = (R.reg.getPlugin('annotation').provides().getActiveTool() || {}).id || null; } catch (e) {}
-    if (R.boxOn) t = 'nbBox'; if (t) R.host.setAttribute('data-nbtool', t); else R.host.removeAttribute('data-nbtool');
-    const st = R.host.shadowRoot && R.host.shadowRoot.querySelector('style[data-nbcur]') || (() => { const x = document.createElement('style'); x.dataset.nbcur = '1'; try { R.host.shadowRoot.appendChild(x); } catch (e) {} return x; })();
+    if (!R || !R.host || !R.host.shadowRoot) return; const t = { area: 'nbBox', erase: 'nbErase' }[this.toolId(R)] || this.toolId(R); if (t) R.host.setAttribute('data-nbtool', t); else R.host.removeAttribute('data-nbtool');
+    const st = R.host.shadowRoot.querySelector('style[data-nbcur]') || (() => { const x = document.createElement('style'); x.dataset.nbcur = '1'; R.host.shadowRoot.appendChild(x); return x; })();
     const css = this.epCurCss(); if (st.textContent !== css) st.textContent = css;
   },
   // PDF comments follow their marks: a mark deleted on the page (Delete key, ⌘Z) takes its comment with it (Undo / ⌘Z brings both back),
@@ -10234,7 +9977,7 @@ const Panel = {
     if (ev.type === 'delete') {
       const g0 = G.get(o.id); if (g0 && !g0.obj) { g0.obj = o; return; } // (deleted from its card: keep the mark too)
       const b = D.box.find(x => x.aid === o.id) || ((o.type === 5 || o.type === 9) ? this.boxFor(R, o) : null); if (!b || (o.type === 9) !== !!b.sel) return;
-      if (b.aid !== o.id) b.aid = o.id; Ann.snap(); D.box.splice(D.box.indexOf(b), 1); const g = Ann.gone(b); g.obj = o;
+      if (b.aid !== o.id) b.aid = o.id; D.box.splice(D.box.indexOf(b), 1); const g = Ann.gone(b); g.obj = o;
       if (state.editingCmt === b.id) state.editingCmt = null; Ann.closePop(); Ann.save(); Ann.renderCmts();
       if (b.text || (b.replies || []).length) toast('Comment deleted', 'Undo', () => Ann.restoreGone(g));
     } else if (ev.type === 'create') { const g = G.get(o.id); if (g && g.rid === R.r.id) Ann.restoreGone(g); }
@@ -10243,50 +9986,104 @@ const Panel = {
   },
   // the colours / dark mode changed: the viewer follows
   epTheme() { const R = this.reader; if (R && R.host && typeof R.host.setTheme === 'function') try { R.host.setTheme(isDarkUI() ? 'dark' : 'light'); } catch (e) {} },
-  // the selected text in the PDF (and its page), for Quote / Explain
+  // the selected text in the PDF (and its page). Words broken over two lines are put back together
   async epSelection(R) {
-    R = R || this.reader; if (!R || !R.reg) return null; const P = R.reg.getPlugin('selection'); if (!P) return null; const S0 = P.provides(); const S = S0.forDocument ? S0.forDocument(R.docId) : S0;
+    R = R || this.reader; if (!R || !R.reg) return null; const S0 = R.reg.getPlugin('selection').provides(); const S = S0.forDocument ? S0.forDocument(R.docId) : S0;
     let t = ''; try { t = await new Promise(res => { const k = S.getSelectedText(); k && k.wait ? k.wait(a => res((a || []).join('\n')), () => res('')) : res(''); }); } catch (e) {}
-    t = String(t || '').replace(/\s+/g, ' ').trim(); if (!t) return null;
-    let p = R.page, p2 = 0; try { const f = S.getFormattedSelection ? S.getFormattedSelection() : null; if (f && f[0] && f[0].pageIndex != null) { p = f[0].pageIndex + 1; p2 = f[f.length - 1].pageIndex + 1; } } catch (e) {}
-    return { t, p, p2: p2 > p ? p2 : 0 }; // (p2: the last page, when the selection runs onto the next pages)
+    t = pdfWords(t); if (!t) return null;
+    let p = R.page, p2 = 0, f = []; try { f = S.getFormattedSelection() || []; if (f[0]) { p = f[0].pageIndex + 1; p2 = f[f.length - 1].pageIndex + 1; } } catch (e) {}
+    return { t, p, p2: p2 > p ? p2 : 0, f }; // (p2: the last page, when it runs onto the next ones)
   },
-  // stand-ins for the old PDF.js reader's hooks (other code still calls some of them)
-  layoutPages() { this.syncEp(); }, setZoom() {}, trackPage() {}, setTool() {}, syncBar() {}, closeHlPop() {}, highlightSel() {}, hasSel() { return false; }, endInk() {},
-  goPage(p) { const R = this.reader; if (!R || !R.reg) return; try { this.epScroll(R).scrollToPage({ pageNumber: Math.max(1, p | 0) }); } catch (e) {} },
-  normQ(q) { return String(q || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim(); },
+  clearSelText(R) { try { const P = R.reg.getPlugin('selection').provides(); (P.forDocument ? P.forDocument(R.docId) : P).clear(); } catch (e) {} },
+  async highlightSel(R) {
+    const s = await this.epSelection(R); if (!s || !s.f.length) return; const A = R.reg.getPlugin('annotation').provides(), hex = this.EPC.hl[this.epColor('hl')], d = (A.getTool('highlight') || {}).defaults || {};
+    for (const f of s.f) try { this.epAnn(R).createAnnotation(f.pageIndex, Object.assign({}, d, { type: R.EP.PdfAnnotationSubtype.HIGHLIGHT, id: crypto.randomUUID(), pageIndex: f.pageIndex, rect: f.rect, segmentRects: f.segmentRects, strokeColor: hex, color: hex, created: new Date(), custom: { text: s.t } })); } catch (e) { console.warn('highlight', e); }
+    this.clearSelText(R);
+  },
+  goPage(p) { const R = this.reader; if (!R) return; const n = (R.pdf && R.pdf.numPages) || 1e6; p = Math.max(1, Math.min(n, p | 0)); if (!R.pgOk) { R.page = p; R.y = 0; if (R.docId) this.placeView(R); return; }
+    try { this.epScroll(R).scrollToPage({ pageNumber: p, behavior: Math.abs(p - R.page) > 3 ? 'instant' : 'smooth' }); } catch (e) {} },
+  // the words of a page (PDFium reads them; nothing else needs to hold the PDF)
   async pageText(i) {
-    const R = this.reader; if (R.txt[i]) return R.txt[i];
-    const tc = R.tc[i] || (R.tc[i] = await (await R.pdf.getPage(i + 1)).getTextContent());
-    let s = '', raw = ''; const map = []; let sp = true, k = -1;
-    for (const it of tc.items) {
-      if (it.str === undefined) continue; k++; const str = it.str; raw += str + (it.hasEOL ? '\n' : '');
-      for (let c = 0; c < str.length; c++) {
-        const ch = str[c];
-        if (/\s/.test(ch)) { if (!sp) { s += ' '; map.push(k, c); sp = true; } continue; }
-        for (const x of ch.normalize('NFKC').toLowerCase()) { s += x; map.push(k, c); }
-        sp = false;
-      }
-      if (it.hasEOL && /\p{L}-$/u.test(s)) { s = s.slice(0, -1); map.length -= 2; sp = false; continue; }
-      if (it.hasEOL && !sp) { s += ' '; map.push(k, str.length); sp = true; }
-    }
-    return (R.txt[i] = { i, s, map, raw: raw.replace(/[ \t]+/g, ' ') });
+    const R = this.reader; if (!R || !R.reg) return { i, raw: '' }; if (R.txt[i]) return R.txt[i];
+    const raw = await new Promise(res => { try { R.reg.getEngine().extractText(this.epDoc(R), [i]).wait(t => res(String(t || '')), () => res('')); } catch (e) { res(''); } });
+    return (R.txt[i] = { i, raw: raw.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ') });
   },
-  // ---- search: EmbedPDF's own search panel
-  openFind() { const R = this.reader; if (!R || !R.reg) return; try { R.reg.getPlugin('commands').provides().execute('panel:toggle-search'); } catch (e) {} },
-  closeFind() {}, find() {}, stepHit() {}, goHit() {}, findCount() {},
-  async quoteSelection(explain) {
-    if (explain && this.reader && this.reader.ep) return this.explainSel();
-    const R = this.reader; if (!R) return; const s = await this.epSelection(R);
-    if (!s) { toast('Select some text in the PDF first'); return; }
-    const src = R.title + (s.p2 ? ', pp. ' + s.p + '–' + s.p2 : ', p. ' + (s.p || R.page));
-    if (explain) { if (!document.body.classList.contains('readfull')) this.open('chat'); this.send('Explain this passage from "' + src + '": "' + s.t.slice(0, 1200) + '"'); return; }
-    const after = state.editing || selIds().pop() || state.order[state.order.length - 1];
-    if (state.editing) stopEdit();
-    insertAfter(after, 'box:read', Object.assign({ title: src, text: s.t }, state.asideMode ? { aside: { t: now() } } : {}), false);
-    toast('Quoted into your notes');
-  }
+  // ---- find
+  srch(R) { const S = R.reg.getPlugin('search').provides(); return S.forDocument ? S.forDocument(R.docId) : S; },
+  openFind() {
+    const R = this.reader, f = document.querySelector('#epLayer .rdfind'); if (!R || !R.reg || !f) return; const inp = f.querySelector('input'); f.hidden = false; inp.focus(); inp.select(); if (f._on) { if (inp.value) this.find(inp.value); return; } f._on = true;
+    let t = 0; inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => this.find(inp.value), 200); });
+    inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); if (R._fq !== inp.value.trim()) this.find(inp.value); else this.stepHit(e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') { e.preventDefault(); this.closeFind(); } else if (isFindKey(e)) { e.preventDefault(); inp.select(); } });
+  },
+  closeFind() { const R = this.reader, f = document.querySelector('#epLayer .rdfind'); if (f) f.hidden = true; if (R && R.reg) { R._fq = ''; try { this.srch(R).stopSearch(); } catch (e) {} } },
+  async find(q) {
+    const R = this.reader, c = document.querySelector('#epLayer .rdfind .fcount'); if (!R) return; q = q.trim(); R._fq = q; R.hits = []; R.hit = -1; const S = this.srch(R); if (!q) { c.textContent = ''; try { S.stopSearch(); } catch (e) {} return; }
+    S.startSearch(); try { S.setShowAllResults(true); } catch (e) {}
+    const r = await new Promise(res => S.searchAllPages(q).wait(res, () => res(null))); if (this.reader !== R || R._fq !== q) return;
+    R.hits = (r && r.results) || []; if (!R.hits.length) { c.textContent = R.scan ? 'No text to search: scanned' : 'Not found'; return; }
+    let k = R.hits.findIndex(h => h.pageIndex + 1 >= R.page); this.goHit(k < 0 ? 0 : k);
+  },
+  stepHit(d) { const n = this.reader && this.reader.hits && this.reader.hits.length; if (n) this.goHit((this.reader.hit + d + n) % n); },
+  goHit(k) {
+    const R = this.reader, h = R.hits[k]; R.hit = k; document.querySelector('#epLayer .rdfind .fcount').textContent = (k + 1) + ' of ' + R.hits.length; try { this.srch(R).goToResult(k); } catch (e) {}
+    const o = h.rects[0].origin; try { this.epScroll(R).scrollToPage({ pageNumber: h.pageIndex + 1, pageCoordinates: { x: o.x, y: o.y }, alignX: 50, alignY: 35, behavior: 'instant' }); } catch (e) {}
+  },
+  // ---- from the page to the notes, and to Claude
+  // where it goes: the block you're in, else the one you were last in, else the end; an empty line there is used up
+  toNotes(R, type, x, p) {
+    if (!state.docId) return null; if (isInkDoc()) { toast('This is a handwritten note. Open a typed note to put it in.'); return null; } if (this.page) this.setPage(false);
+    const at = [state.editing, selIds().pop(), lastBlk.d === state.docId && lastBlk.id].find(i => i && state.blocks.has(i)) || state.order[state.order.length - 1] || null; if (state.editing) stopEdit();
+    const a = state.blocks.get(at), empty = a && a.type === 'p' && !String(a.text || '').trim() && !(a.comments || []).length;
+    const id = insertBlocksAfter(at, [Object.assign({ type, pg: { r: R.r.id, p, q: 1 } }, x, state.asideMode ? { aside: { t: now() } } : {})], 'add from the reading')[0];
+    if (empty) { const b = state.blocks.get(id), i = state.order.indexOf(at); b.pos = i > 0 ? (state.blocks.get(state.order[i - 1]).pos + a.pos) / 2 : a.pos - 1024; Store.saveBlock(state.docId, b, 0); sortOrder(); renderAll(); } // (the empty line stays under it, ready for your own words)
+    else lastBlk.id = id;
+    lastBlk.d = state.docId; const el = $('b-' + id); if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+    toast('In your notes', 'Undo', undo); return id;
+  },
+  src(R, p, p2) { return R.title + (p2 ? ', pp. ' + p + '–' + p2 : ', p. ' + p); },
+  quote(R, t, p, p2) { this.toNotes(R, 'box', { kind: 'read', title: plainSrc(this.src(R, p, p2)), text: plainSrc(t) }, p); },
+  async areaToNotes(R, a) {
+    try { const blob = await this.epCrop(a.p, a.r); const img = await storeImage(blob); this.toNotes(R, 'image', { img: Object.assign({ w: Math.max(35, Math.min(100, Math.round(a.r[2] * 100))), cap: plainSrc(this.src(R, a.p)) }, img) }, a.p); } catch (e) { console.warn(e); toast('Couldn’t copy that part of the page.'); }
+  },
+  // Ask about some words, a part of a page, or the page
+  async ask(o) {
+    const R = this.reader; if (!R) return; const a = o.area; let image = null, quote = o.quote || ''; if (a) { try { image = await this.epCrop(a.p, a.r); } catch (e) {} quote = await Ann.boxText(a.p, a.r); }
+    if (window.Ask && window.Ask.open) { window.Ask.open({ quote, readingId: R.r.id, page: o.page, image }); return; }
+    if (a) this.ctx.area = { p: a.p, r: a.r, rid: R.r.id }; else if (o.quote) this.ctx.sel = { t: o.quote.slice(0, 4000), p: o.page, p2: o.p2 || 0, rid: R.r.id };
+    this.cview = 'chat'; this.open('chat'); const t = $('chatIn'); if (t) { if (!a && !o.quote && !t.value) t.value = 'Explain the key idea on this page.'; t.focus(); }
+  },
+  followOn() { return lsGet('nb.follow') !== '0'; },
+  // the page you're looking at while you write (only while the reading is on screen beside the note)
+  herePg() { const R = this.reader; return R && R.docId && !this.page && this.tab === 'read' && this.followOn() ? { r: R.r.id, p: R.page } : null; }
 };
+// text of a PDF as running words: hyphens at line ends and line breaks go
+function pdfWords(t) { return String(t || '').replace(/[\u00ad\ufffe\u0002]\s*/g, '').replace(/(\p{Ll})-\s*[\r\n]+\s*(?=\p{Ll})/gu, '$1').replace(/\s+/g, ' ').trim(); }
+// words from outside put in a note as they are: a dollar sign there doesn't start math
+function plainSrc(t) { return String(t || '').replace(/\$/g, '\\$'); }
+// a picture as a PDF page (letter width)
+async function picPage(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height); const jpg = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88))).arrayBuffer());
+  const W = 612, H = 612 * c.height / c.width; return { W, H, w: W, h: H, x: 0, y: 0, iw: c.width, ih: c.height, jpg };
+}
+const isFindKey = e => (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key || '').toLowerCase() === 'f';
+// ---- the page beside the note: what you write while a reading is open remembers its page (b.pg = { r: reading, p: page }); a quiet "p. 12"
+// in the margin leads back to it, shown where the page changes and on everything taken from the reading (q)
+const lastBlk = { d: null, id: null };
+$('blocks').addEventListener('focusin', e => { const b = e.target.closest('.blk'); if (b) { lastBlk.d = state.docId; lastBlk.id = b.dataset.id; } });
+$('blocks').addEventListener('input', () => { const b = state.editing && state.blocks.get(state.editing); if (!b || b.pg || String(b.text || '').trim()) return; const pg = Panel.herePg(); if (pg) { b.pg = pg; setTimeout(pageMarks, 0); } }, true);
+function pageMarks() {
+  let at = ''; const on = Panel.followOn();
+  for (const id of state.order) { const b = state.blocks.get(id), el = $('b-' + id); if (!el || !b) continue; const g = b.pg, k = g ? g.r + ':' + g.p : ''; const want = !!g && (!!g.q || (on && k !== at)); if (g) at = k; let m = el.querySelector(':scope > .pgmk');
+    if (!want) { if (m) m.remove(); continue; } if (!m) { m = document.createElement('button'); m.className = 'pgmk'; m.contentEditable = 'false'; m.title = 'Go to this page of the reading'; el.appendChild(m); } const t = 'p. ' + g.p; if (m.textContent !== t) m.textContent = t; }
+}
+$('blocks').addEventListener('mousedown', e => { if (e.target.closest('.pgmk')) { e.preventDefault(); e.stopPropagation(); } }, true);
+$('blocks').addEventListener('click', e => { const m = e.target.closest('.pgmk'); if (!m) return; e.preventDefault(); e.stopPropagation(); const b = state.blocks.get(m.closest('.blk').dataset.id); if (b && b.pg) Panel.openSource(b.pg); }, true);
+// PDFs dropped anywhere on the page are added to this course's readings and opened
+{ let n = 0; const has = e => !!(e.dataTransfer && [...e.dataTransfer.types].includes('Files')); const tip = on => { let t = $('dropTip'); if (!on) { n = 0; if (t) t.remove(); return; } if (t) return; t = document.createElement('div'); t.id = 'dropTip'; t.textContent = 'Drop a PDF to read it beside your notes'; document.body.appendChild(t); };
+  const pdf = e => { const it = [...(e.dataTransfer.items || [])]; return !it.length || it.some(x => x.type === 'application/pdf'); };
+  addEventListener('dragenter', e => { if (has(e)) { n++; if (pdf(e)) tip(true); } }); addEventListener('dragleave', e => { if (has(e) && --n <= 0) tip(false); });
+  addEventListener('drop', e => { tip(false); if (!has(e)) return; const inPanel = !!(e.target.closest && e.target.closest('#rpanel,#epLayer,#pgread')) && Panel.tab !== 'chat'; const f = [...e.dataTransfer.files].filter(x => x.type === 'application/pdf' || /\.pdf$/i.test(x.name) || (inPanel && /^image\//.test(x.type))); if (!f.length) return; e.preventDefault(); e.stopPropagation(); Panel.addPdf(f); }, true); }
 // ---- ✦ Convert a PDF reading into typed notes (Nov 12, user). A new note in the same course; Claude reads a few pages at a time
 // (their text AND a picture of each page, for the math and the figures) and writes them as the notebook's blocks. The blocks arrive
 // while you watch; Stop keeps what is done. The reading itself (and your marks on it) is not changed.
@@ -10462,6 +10259,8 @@ $('chatBtn').onclick = () => Panel.toggle('chat');
 $('scrBtn').onclick = () => Panel.toggle('scratch');
 $('splitBtn').onclick = () => { if (Panel.tab === 'note') Panel.close(); else SideNote.show(); };
 $('rclose').onclick = () => Panel.close();
+$('rtabs').addEventListener('click', e => { const b = e.target.closest('[data-ptab]'); if (b && Panel.tab !== b.dataset.ptab) Panel.open(b.dataset.ptab); });
+$('rtabs').addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const o = [...$('rtabs').children].find(b => b.dataset.ptab !== Panel.tab); if (o) { Panel.open(o.dataset.ptab); o.focus(); } });
 $('rclose2').onclick = () => { scrFull(false); Panel.closeScr(); };
 // scratch paper: fill the whole window, or go back to the side panel
 function scrFull(on) {
@@ -10503,40 +10302,16 @@ $('outlineFab').onclick = () => Panel.toggle('outline');
 $('scroll').addEventListener('scroll', () => { clearTimeout(outlineBtn.t); outlineBtn.t = setTimeout(outlineBtn, 80); }, { passive: true });
 const rpClick = e => {
   const P = Panel;
-  if (e.target.closest('#addPdf')) { $('pdfIn').click(); return; }
+  if (e.target.closest('#addPdf')) { P.pickPdf(); return; }
   if (e.target.closest('#addLink')) {
     const m = modal('<div style="width:min(440px,calc(100vw - 48px))"><b>Add a link</b><input class="inlinein" id="lkT" placeholder="Title, e.g. CS 61 lecture notes" style="margin-top:8px"><input class="inlinein" id="lkU" placeholder="https://…" style="margin-top:6px"><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" id="lkOk">Add</button></div></div>');
     $('lkT').focus(); $('lkOk').onclick = () => { let u = $('lkU').value.trim(); if (!u) return; if (!/^https?:\/\//.test(u)) u = 'https://' + u; P.readings.push({ id: uid('r'), kind: 'link', title: $('lkT').value.trim() || u, url: u, added: now() }); P.saveReadings(); P.render(); m.remove(); };
     return;
   }
   const r = e.target.closest('[data-r]'); if (r) { const rd = P.readings.find(x => x.id === r.dataset.r); if (rd) P.openReader(rd); return; }
-  const rcv = e.target.closest('[data-rconv]'); if (rcv) { const rd = P.readings.find(x => x.id === rcv.dataset.rconv); if (rd) convertReading(rd); return; }
+  const srm = e.target.closest('[data-srm]'); if (srm) { sideReadingMenu(srm); return; }
   const rup = e.target.closest('[data-rup]'); if (rup) { const rd = P.readings.find(x => x.id === rup.dataset.rup); if (rd) P.reuploadPdf(rd); return; }
-  const rdel = e.target.closest('[data-rdel]'); if (rdel) { const rd = P.readings.find(x => x.id === rdel.dataset.rdel); toast('Remove “' + rd.title + '” from this course?', 'Remove', () => { P.readings = P.readings.filter(x => x !== rd); P.saveReadings(); P.render(); }); return; }
-  if (P.reader) {
-  if (P.reader && P.reader.ep) { const et = e.target.closest('[data-et]'); if (et) { P.epTool(et.dataset.et); return; } const ec = e.target.closest('[data-ec]'); if (ec) { P.epPick(ec.dataset.ec); return; } const fz = e.target.closest('[data-efs]'); if (fz) { P.epFontStep(+fz.dataset.efs); return; } }
-    const rt = e.target.closest('[data-rt]'); if (rt) { P.setTool(rt.dataset.rt); return; }
-    const hc = e.target.closest('[data-hcol]'); if (hc) { P.pickColor('hl', hc.dataset.hcol); return; }
-    const pc = e.target.closest('[data-pcol]'); if (pc) { P.pickColor('ink', pc.dataset.pcol); return; }
-    const tf = e.target.closest('[data-tfs]'); if (tf) { P.textSize(+tf.dataset.tfs); return; }
-  }
-  const rd = e.target.closest('[data-rd]');
-  if (rd) {
-    const k = rd.dataset.rd, R = P.reader;
-    if (k === 'back') { P.closeReader(); P.render(); }
-    if (k === 'prev' && R) P.goPage(R.page - 1, true); if (k === 'next' && R) P.goPage(R.page + 1, true);
-    if (k === 'zi' && R && !R.ep) P.setZoom(1.25); if (k === 'zo' && R && !R.ep) P.setZoom(1 / 1.25); if (k === 'fit' && R) P.setZoom('fit');
-    if (k === 'find' && R) { const f = $('rbody').querySelector('.rfind'); if (f && !f.hidden) P.closeFind(); else P.openFind(); }
-    if (k === 'fnext') P.stepHit(1); if (k === 'fprev') P.stepHit(-1); if (k === 'fclose') P.closeFind();
-    if (k === 'full' && R) Ann.full();
-    if (k === 'box' && R) { P.startBox(); return; }
-    if ((k === 'zi' || k === 'zo') && R && R.ep) { P.epZoom(k === 'zi' ? 1 : -1); return; }
-    if (k === 'ask' && R && document.body.classList.contains('readfull')) { const t = $('chatIn'); if (t) { t.value = 'Explain the key ideas on page ' + R.page + ' of "' + R.title + '".'; t.focus(); } return; }
-    if (k === 'ask' && R) { P.open('chat'); setTimeout(() => { const t = $('chatIn'); if (t) { t.value = 'Explain the key ideas on page ' + R.page + ' of "' + R.title + '".'; t.focus(); } }, 50); }
-    if (k === 'quote') P.quoteSelection(false); if (k === 'askq') P.quoteSelection(true);
-    if (k === 'conv' && R) convertReading(R.r);
-    return;
-  }
+  if (rdClick(e)) return;
   const cxb = e.target.closest('[data-cx]'); if (cxb) { P.chatAct(cxb.dataset.cx, cxb); return; }
   const q = e.target.closest('[data-q]'); if (q) { P.send(q.dataset.q); return; }
   if (e.target.closest('#chatSend')) { const t = $('chatIn'); P.send(t.value); return; }
@@ -10558,12 +10333,21 @@ const rpClick = e => {
 };
 $('rpanel').addEventListener('click', rpClick);
 $('rpanel').addEventListener('change', e => { const c = e.target.closest && e.target.closest('[data-cp]'); if (!c) return; ChatPrefs.set(c.dataset.cp, c.type === 'checkbox' ? c.checked : c.value); Panel.paintChips(); }); // Chat settings
-// ---- a PDF reading as a page (see Panel.page): its bar and margin use the panel's buttons
-$('pgbar').addEventListener('click', e => { const m = e.target.closest('[data-pgm]'); if (m) { Panel.pgMenu(m); return; } rpClick(e); });
-$('pgbar').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); }); // (keeps the text you selected in the PDF)
-$('pgread').addEventListener('click', rpClick);
-// the pointer over the PDF (for ⌘Z / Delete over the PDF)
-$('epLayer').addEventListener('pointerenter', () => { Panel._overReader = true; }); $('epLayer').addEventListener('pointerleave', () => { Panel._overReader = false; });
+// the reader's buttons (its toolbar, the strip of the tool in use, find), in the panel, the main area and over the viewer
+const rdClick = e => {
+  const P = Panel, R = P.reader; if (!R) return false; const ec = e.target.closest('[data-ec]'); if (ec) { P.epPick(ec.closest('[data-ek]').dataset.ek, ec.dataset.ec); return true; }
+  const fz = e.target.closest('[data-efs]'); if (fz) { P.epFontStep(+fz.dataset.efs); return true; } const rd = e.target.closest('[data-rd]'); if (!rd) return false; const k = rd.dataset.rd;
+  if (k === 'back') { const pg = P.page; lsSet('nb.lastR.' + state.docId, ''); P.closeReader(); if (pg) P.open('read'); else P.render(); return true; }
+  if (k === 'close') { P.closeReader(); return true; } if (!R.docId) return true;
+  if (k === 'side') P.setPage(false); else if (k === 'big') P.setPage(true); else if (k === 'more') P.rdMenu(rd);
+  else if (k === 'zi' || k === 'zo' || k === 'fit') P.epZoom(k === 'zi' ? 1 : k === 'zo' ? -1 : 0);
+  else if (k === 'find') { const f = document.querySelector('#epLayer .rdfind'); if (f && !f.hidden) P.closeFind(); else P.openFind(); } else if (k === 'fnext' || k === 'fprev') P.stepHit(k === 'fnext' ? 1 : -1); else if (k === 'fclose') P.closeFind();
+  else if (k === 'highlight') { let s = null; try { const Q = R.reg.getPlugin('selection').provides(); s = (Q.forDocument ? Q.forDocument(R.docId) : Q).getFormattedSelection(); } catch (x) {} if (s && s.length && !P.toolId(R)) { PdfBub.hide(); P.highlightSel(R); } else P.epTool('highlight'); }
+  else if (k === 'ink') P.epTool('ink'); else if (k === 'area') P.modeOn(R, 'nbBox'); else if (k === 'erase') P.modeOn(R, 'nbErase'); else if (k === 'done') P.epTool(null);
+  else if (k === 'undo' || k === 'redo') P.hist(k); return true;
+};
+$('pgread').addEventListener('click', rdClick); $('epLayer').addEventListener('click', rdClick);
+$('epLayer').addEventListener('mousedown', e => { if (e.target.closest('.rdtool')) e.preventDefault(); });
 // scrolling over the margin or the title scrolls the PDF, as it would scroll the note (a long comment thread still scrolls itself)
 $('pgread').addEventListener('wheel', e => {
   const R = Panel.reader; e.stopPropagation(); if (!R || !R.reg || !Panel.page) return;
@@ -10581,38 +10365,46 @@ window.addEventListener('keydown', e => {
   if (!Panel.page || !Panel.reader || e.defaultPrevented) return; const t = e.target;
   if (t && t.closest && t.closest('textarea,input,select,[contenteditable],math-field,embedpdf-container,.modal,.menu,.annpop,.rpanel')) return;
   const mod = e.metaKey || e.ctrlKey, k = (e.key || '').toLowerCase(); const R = Panel.reader;
-  if (mod && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); e.stopPropagation(); try { R.reg.getPlugin('commands').provides().execute(k === 'y' || e.shiftKey ? 'history:redo' : 'history:undo'); } catch (x) {} return; }
+  if (mod && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); e.stopPropagation(); Panel.hist(k === 'y' || e.shiftKey ? 'redo' : 'undo'); return; }
   if (mod && k === 'f') { e.preventDefault(); e.stopPropagation(); Panel.openFind(); return; }
   if (e.key === 'Escape' || e.key === 'Tab' || (mod && /^[cp=+\-0]$/.test(k))) return;
   if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter' || (mod && /^[abdeiukvx.,/;]$/.test(k)) || (!mod && e.key.length === 1)) e.stopPropagation(); // (the PDF's own Delete for a selected mark still runs)
 }, true);
 ['paste', 'cut'].forEach(ty => window.addEventListener(ty, e => { if (!Panel.page) return; const t = e.target; if (t && t.closest && t.closest('textarea,input,[contenteditable],math-field,embedpdf-container,.modal,.annpop,.rpanel')) return; e.stopPropagation(); }, true));
-// Quote / ✦ Explain / 💬 Comment next to text you select in the PDF, like the bubble over a selection in the notes
+// the little bar next to what you selected in the PDF: words (highlight, quote, ask), part of a page (ask, put in notes, comment) or a mark
 const PdfBub = {
-  el: null,
-  ensure() {
-    if (this.el) return this.el; const d = document.createElement('div'); d.className = 'selbub pdfbub'; d.hidden = true;
-    d.innerHTML = '<button data-pb="quote" title="Quote it into your notes">❝ Quote</button><button data-pb="explain" title="Claude explains it in a comment next to the page (reading the page and the whole PDF)">✦ Explain</button><button data-pb="comment" title="Comment on it (tick ✦ Send to Claude to ask about it)">💬 Comment</button>';
-    document.body.appendChild(d); d.addEventListener('mousedown', e => e.preventDefault());
-    d.addEventListener('click', e => { const k = e.target.closest('[data-pb]'); if (!k) return; this.hide(); const a = k.dataset.pb;
-      if (a === 'quote') Panel.quoteSelection(false); else if (a === 'explain') Panel.explainSel(); else Ann.fromSelection(); });
-    return (this.el = d);
+  el: null, kind: null, a: null,
+  open(kind, html, box, act) {
+    let d = this.el; if (!d) { d = this.el = document.createElement('div'); d.className = 'selbub pdfbub'; d.setAttribute('role', 'toolbar'); d.setAttribute('aria-label', 'Selection'); document.body.appendChild(d); d.addEventListener('mousedown', e => e.preventDefault());
+      d.addEventListener('click', e => { const R = Panel.reader, k = e.target.closest('[data-pb]'); if (!R) return; if (!k) { rdClick(e); return; } const f = this.act; if (k.dataset.pb !== 'stay') this.hide(); f(k.dataset.pb); }); }
+    if (d._h !== html || d.hidden) { d._h = html; d.innerHTML = html; } this.kind = kind; this.box = box; this.act = act; d.hidden = false; this.place();
   },
-  hide() { if (this.el) this.el.hidden = true; },
-  async show(R) {
-    if (Panel.reader !== R || !R.reg || !Ann.data) return this.hide();
-    let tool = null; try { const t = R.reg.getPlugin('annotation').provides().getActiveTool(); tool = t ? t.id : null; } catch (e) {} if (tool || R.boxOn) return this.hide(); // (Highlight / Underline made a mark of it)
-    let rs = []; try { const P = R.reg.getPlugin('selection').provides(); const S = P.forDocument ? P.forDocument(R.docId) : P; rs = S.getBoundingRects() || []; } catch (e) {}
-    const L = $('epLayer').getBoundingClientRect(); let u = null;
-    for (const x of rs) { const rc = x && (x.rect || x); const pi = x && (x.page != null ? x.page : x.pageIndex); if (!rc || !rc.origin || pi == null) continue; const r = Panel.epScreenRect(R, pi, rc); if (!r) continue;
-      u = u ? { left: Math.min(u.left, r.left), top: Math.min(u.top, r.top), right: Math.max(u.right, r.right), bottom: Math.max(u.bottom, r.bottom) } : r; }
-    if (!u || u.bottom < L.top || u.top > L.bottom) return this.hide();
-    const d = this.ensure(); d.hidden = false; const w = d.offsetWidth, h = d.offsetHeight;
-    d.style.left = Math.max(L.left + 4, Math.min(L.right - w - 4, (u.left + u.right) / 2 - w / 2)) + 'px';
+  hide() { if (this.el) this.el.hidden = true; if (this.kind === 'area' && Panel.reader && Panel.reader.live) Panel.reader.live.hidden = true; this.kind = this.a = this.box = null; },
+  place() { // above it, or under it near the top; gone while it's scrolled out of view
+    const d = this.el, u = this.box && this.box(); const L = $('epLayer').getBoundingClientRect(); if (!u || u.bottom < L.top || u.top > L.bottom) { d.style.visibility = 'hidden'; return; } d.style.visibility = '';
+    const w = d.offsetWidth, h = d.offsetHeight; d.style.left = Math.max(4, Math.min(innerWidth - w - 4, Math.max(L.left + 4, Math.min(L.right - w - 4, (u.left + u.right) / 2 - w / 2)))) + 'px';
     d.style.top = (u.top - h - 8 < L.top + 4 ? Math.min(L.bottom - h - 4, u.bottom + 8) : u.top - h - 8) + 'px';
+  },
+  follow(R) { if (!this.kind) return; if (this.a && R.live) Panel.drawLive(R, this.a.i, this.a.rc); this.place(); },
+  un(R, list) { let u = null; for (const [i, rc] of list) { const r = Panel.epScreenRect(R, i, rc); if (r) u = u ? { left: Math.min(u.left, r.left), top: Math.min(u.top, r.top), right: Math.max(u.right, r.right), bottom: Math.max(u.bottom, r.bottom) } : r; } return u; },
+  async sel(R) {
+    if (Panel.reader !== R || !Ann.data || Panel.toolId(R)) return; // (the Highlight / Underline tool made a mark of it)
+    const s = await Panel.epSelection(R); if (!s || Panel.reader !== R) return;
+    this.open('sel', '<button data-pb="hl"><i class="hdot" style="background:' + Panel.EPC.hl[Panel.epColor('hl')] + '"></i>Highlight</button><button data-pb="quote">Quote in notes</button><button data-pb="ask">Ask</button>', () => this.un(R, s.f.map(f => [f.pageIndex, f.rect])), k => {
+      if (k === 'hl') Panel.highlightSel(R); else { Panel.clearSelText(R); if (k === 'quote') Panel.quote(R, s.t, s.p, s.p2); else Panel.ask({ quote: s.t, page: s.p, p2: s.p2 }); } });
+  },
+  area(R, a) {
+    this.open('area', '<button data-pb="ask">Ask</button><button data-pb="notes">Put in notes</button><button data-pb="cmt" title="Comment" aria-label="Comment">' + Panel.IC.cmt + '</button>', () => Panel.epScreenRect(R, a.i, a.rc), k => { if (k === 'ask') Panel.ask({ page: a.p, area: a }); else if (k === 'notes') Panel.areaToNotes(R, a); else Panel.boxMade(R, a); });
+    this.a = a; Panel.drawLive(R, a.i, a.rc);
+  },
+  mark(R, sel) {
+    const o = sel[0], one = sel.length === 1, kind = Panel.epMarkKind(o), words = one && [9, 10].includes(o.type); const hex = String(o.type === 3 ? o.fontColor : o.strokeColor || o.color || '').toLowerCase(), pal = Panel.EPC[kind], cur = Object.keys(pal).find(c => pal[c].toLowerCase() === hex);
+    if (o.type === 5) return; const t = words && o.custom && o.custom.text;
+    this.open('mark', Panel.colsHtml(kind, cur) + (o.type === 3 ? Panel.sizeHtml(o.fontSize) : '') + (t ? '<button data-pb="quote">Quote</button>' : '') + (words ? '<button data-pb="cmt" title="Comment" aria-label="Comment">' + Panel.IC.cmt + '</button>' : '') + '<button data-pb="del" title="Delete (Del)" aria-label="Delete">' + Panel.IC.del + '</button>', () => this.un(R, sel.map(x => [x.pageIndex, x.rect])), k => {
+      const S = Panel.epAnn(R); if (k === 'del') sel.forEach(x => S.deleteAnnotation(x.pageIndex, x.id)); else if (k === 'quote') Panel.quote(R, pdfWords(t), o.pageIndex + 1); else Ann.onMark(R, o); });
   }
 };
-document.addEventListener('pointerdown', e => { if (PdfBub.el && !PdfBub.el.hidden && !(e.target.closest && e.target.closest('.pdfbub'))) PdfBub.hide(); }, true);
+document.addEventListener('pointerdown', e => { if (PdfBub.kind && !(e.target.closest && e.target.closest('.pdfbub'))) { const k = PdfBub.kind; PdfBub.hide(); if (k === 'sel' && Panel.reader && !(e.composedPath().includes($('epLayer')))) Panel.clearSelText(Panel.reader); } }, true);
 
 // ---------------------------------------------------------------- scratch paper: draw / type beside the notes, kept per lecture, insert when useful
 const SCR_PAGE = 1300;
@@ -10874,7 +10666,7 @@ const Books = {
     return (rs || []).filter(r => r && (r.asset || r.kind === 'link')); },
   pages(r) {
     if (!this.text[r.asset]) this.text[r.asset] = (async () => {
-      if (!window.pdfjsLib) throw new Error('nopdfjs'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdfjs/pdf.worker.min.mjs';
+      await pdfjsReady();
       const buf = await (await fetch(BLOB(r.asset))).arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise; const out = [];
       for (let i = 1; i <= pdf.numPages; i++) { const tc = await (await pdf.getPage(i)).getTextContent(); out.push(tc.items.map(it => (it.str || '') + (it.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ')); }
@@ -10939,14 +10731,11 @@ const Books = {
     return s;
   }
 };
-$('rpanel').addEventListener('change', e => { if (e.target.id === 'pdfIn') { const f = e.target.files[0]; e.target.value = ''; Panel.addPdf(f); } if (e.target.classList.contains('pg') && Panel.reader) Panel.goPage(+e.target.value || 1); });
-$('rpanel').addEventListener('keydown', e => { if (e.key === 'Escape' && Panel.reader && e.target.closest && e.target.closest('.reader')) { const f = $('rbody').querySelector('.rfind'); if (f && !f.hidden) { e.stopPropagation(); Panel.closeFind(); return; } } if (e.target.id === 'chatIn' && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && (ChatPrefs.get('enter') ? !e.shiftKey && !e.altKey : e.metaKey || e.ctrlKey)) { e.preventDefault(); Panel.send(e.target.value); }
+$('rpanel').addEventListener('keydown', e => {
   if (e.key === 'Escape' && Panel.cview !== 'chat' && e.target.closest && e.target.closest('.chat')) { e.stopPropagation(); Panel.cview = 'chat'; Panel.render(); } }); // Enter sends, Shift+Enter is a new line (⌘/Ctrl+Enter still sends); Chat settings: Enter adds a line, ⌘/Ctrl+Enter sends
 $('rpanel').addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('.hsearch')) { Panel.histQ = t.value; const h = t.closest('.rbody, .rchat'); if (h) Panel.fillHist(h); return; } if (t.id !== 'chatIn') return; Panel.draft = t.value; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, Math.max(120, innerHeight * 0.4)) + 'px'; }); // the Ask box grows with what you type
 $('rpanel').addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.quotebtn')) e.preventDefault(); });
 $('rpanel').addEventListener('mouseup', e => { if (e.target.closest && e.target.closest('.quotebtn')) return; setTimeout(() => { const qb = $('rbody').querySelector('.quotebtn'); if (!qb) return; const s = window.getSelection(); qb.hidden = !(s && !s.isCollapsed && $('rbody').querySelector('.rview').contains(s.anchorNode)); }, 0); });
-$('rpanel').addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
-$('rpanel').addEventListener('drop', e => { const f = [...e.dataTransfer.files].find(x => x.type === 'application/pdf'); if (f) { e.preventDefault(); Panel.addPdf(f); } });
 
 
 // ---------------------------------------------------------------- LaTeX export
