@@ -8846,7 +8846,7 @@ const Ann = {
       if (!v) { if (inp) inp.focus(); return; } delete cmtDrafts[id]; if (inp) inp.value = '';
       this.snap(); b.replies = (b.replies || []).concat([{ id: uid('r'), who: 'me', text: v, t: now() }]); after(); return; }
   },
-  // 💬 Comment on the text selected in the PDF: a purple highlight on it, and a comment card (tick ✦ Send to Claude to ask about it)
+  // 💬 Comment on the text selected in the PDF: a purple highlight on it, and a comment card
   async fromSelection() {
     const R = Panel.reader; if (!R || !R.reg || !this.data) return; const s = await Panel.epSelection(R); if (!s) { toast('Select some text in the PDF first (or drag a ▭ Box)'); return; }
     let f = null; try { const P = R.reg.getPlugin('selection').provides(); const S = P.forDocument ? P.forDocument(R.docId) : P; const all = S.getFormattedSelection ? S.getFormattedSelection() : null; f = all && all.find(x => x && x.rect) || null; try { S.clear && S.clear(); } catch (e) {} } catch (e) {}
@@ -9719,7 +9719,7 @@ const Panel = {
   // the viewer's scrolling box and the pages' box in it (positions on pages are measured from the latter)
   epContent(R) { const c = R._epC; if (c && c.isConnected) return c; R._epC = null; try { const root = R.host.shadowRoot; const sc = [...root.querySelectorAll('div')].find(e => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.firstElementChild); R._epC = sc ? sc.firstElementChild : null; } catch (e) {} return R._epC; },
   epScreenY(R, pi, fy) { const sz = this.epPageSize(R, pi); if (!sz) return null; const r = this.epScreenRect(R, pi, { origin: { x: 0, y: fy * sz.width }, size: { width: 1, height: 1 } }); return r ? r.top : null; },
-  // ✦ Explain on selected text: a comment on it, with Claude's answer in the thread (as if you had ticked ✦ Send to Claude)
+  // ✦ Explain on selected text: a comment on it, with Claude's answer in the thread
   async explainSel() {
     const R = this.reader; if (!R || !R.reg || !Ann.data) return; const n0 = Ann.data.box.length; await Ann.fromSelection();
     const b = Ann.data && Ann.data.box.length > n0 ? Ann.data.box[Ann.data.box.length - 1] : null; if (!b || !b.sel) return;
@@ -9749,7 +9749,7 @@ const Panel = {
     if (!host.querySelector('.reader')) {
       host.innerHTML = '<div class="reader ep"><div class="rtool"><button class="ib" data-rd="back" title="All readings">←</button><b class="rname"></b><span class="grow"></span>' +
         '<button class="rb" data-rd="quote" title="Quote the text you selected in the PDF into your notes">❝ Quote</button><button class="rb" data-rd="askq" title="Ask Claude to explain the text you selected in the PDF">✦ Explain</button>' +
-        '<button class="rb" data-pcb="sel" title="Comment on the text you selected in the PDF (tick ✦ Send to Claude to ask about it — Claude reads the selection, its page and the whole reading)">💬 Comment</button>' +
+        '<button class="rb" data-pcb="sel" title="Comment on the text you selected in the PDF">💬 Comment</button>' +
         '<button class="ib at" data-rd="box" aria-pressed="false" title="Box: drag around a part of the page to comment on it (tick “Ask Claude” to ask about it)">▭ Box</button>' +
         '<button class="ib" data-rd="ask" title="Ask Claude about this page">✦ Page</button>' +
         '<button class="ib" data-rd="conv" title="Convert this reading into typed notes (a new note in this course, written by Claude)">⇢ Notes</button>' +
@@ -10426,7 +10426,7 @@ const PdfBub = {
   el: null,
   ensure() {
     if (this.el) return this.el; const d = document.createElement('div'); d.className = 'selbub pdfbub'; d.hidden = true;
-    d.innerHTML = '<button data-pb="quote" title="Quote it into your notes">❝ Quote</button><button data-pb="explain" title="Claude explains it in a comment next to the page (reading the page and the whole PDF)">✦ Explain</button><button data-pb="comment" title="Comment on it (tick ✦ Send to Claude to ask about it)">💬 Comment</button>';
+    d.innerHTML = '<button data-pb="quote" title="Quote it into your notes">❝ Quote</button><button data-pb="explain" title="Claude explains it in a comment next to the page (reading the page and the whole PDF)">✦ Explain</button><button data-pb="comment" title="Comment on it">💬 Comment</button>';
     document.body.appendChild(d); d.addEventListener('mousedown', e => e.preventDefault());
     d.addEventListener('click', e => { const k = e.target.closest('[data-pb]'); if (!k) return; this.hide(); const a = k.dataset.pb;
       if (a === 'quote') Panel.quoteSelection(false); else if (a === 'explain') Panel.explainSel(); else Ann.fromSelection(); });
