@@ -554,6 +554,7 @@ const Extras = {
   name(b) {
     const n = state.nums[b.id] || {}, K = KINDS[b.kind] || {}, pf = this.proofName(b);
     if (pf) return { k: /\n\s*[*_]+Proof\b/.test(b.text) ? 'Proofs' : pf, t: '' };
+    if (b.kind === 'proof' && /^of\b/i.test(b.title || '')) return { k: 'Proof ' + plain(b.title), t: '' };
     if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', src: b.title && plain(b.title) !== K.label ? b.title : '', t: b.title && plain(b.title) !== K.label ? plain(b.title) : b.kind === 'warn' || b.kind === 'fix' ? this.words(b.text, 6) : '' };
     if (/^h[123]$/.test(b.type)) return { k: plain(b.text), t: '' };
     if (b.type === 'widget') return { k: 'Interactive', t: this.words(b.ask, 6) };
@@ -578,13 +579,18 @@ const Extras = {
     // 2. never a page of rows: a note that is mostly support shows it, and so does a heading with nothing else under it (its first block, when there are many)
     const body = L.filter(x => x.full && x.w !== 'sec'), most = body.filter(x => x.w).length > body.length * 0.6;
     for (const x of L) { if (!x.w || x.w === 'sec' || x.b.extra === true) continue; if (most && x.w === 'kind') x.w = ''; else if (x.S.h && !x.S.core && (x.S.all < 3 || !x.S.kept)) { x.S.kept = 1; x.w = ''; } }
-    // 3. the equations a plain "Proof. …:" runs into go with it
-    for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p.w || p.w === 'sec' || !this.proofName(p.b)) continue; let q = p;
+    // 3. a proof runs to its end sign, over the blocks between (a remark in the middle of it too)
+    const isProof = b => !!this.proofName(b) || (b.type === 'box' && b.kind === 'proof'), END = window.NBTidy.END, stop = b => /^h[123]$|^page$|^divider$/.test(b.type) || isProof(b) || b.extra === false || (b.type === 'box' && !this.kinds.has(b.kind));
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p.w || p.w === 'sec' || !isProof(p.b) || END.test(p.b.text || '')) continue;
+      for (let j = i + 1; j < L.length && j <= i + 14 && !stop(L[j].b) && L[j].w !== 'sec'; j++) if (END.test(L[j].b.text || '')) { for (let k = i + 1; k <= j; k++) { L[k].w = 'kind'; L[k].with = p.b.id; } p.more = true; i = j; break; } }
+    // the equations a plain "Proof. …:" runs into go with it
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p.w || p.w === 'sec' || p.more || !(this.proofName(p.b) || (isProof(p.b) && /(?:[:,]|\b(?:so|hence|then|thus|is|that|have|get))\s*$/.test(p.b.text || '')))) continue; let q = p;
       while (L[i + 1] && !L[i + 1].w && L[i + 1].b.extra !== false && !this.fresh.has(L[i + 1].b.id) && ((L[i + 1].b.type === 'math' && !/[.!?∎□]\s*$/.test(q.b.text || '')) || (q.b.type === 'math' && L[i + 1].b.type === 'p' && /^[a-z(]/.test((L[i + 1].b.text || '').trim())))) { q = L[++i]; q.w = 'kind'; q.with = p.b.id; } }
     this.any = L.some(x => x.w); if (!this.on()) return;
     let g = null;
     for (const x of L) {
-      if (!x.w) { g = null; continue; } if (!g) g = { first: x.b.id, items: [], ids: [] };
+      if (!x.w) { g = null; continue; } const last = g && g.items[g.items.length - 1]; if (last && /^Proof/.test(last.k) && this.isOpen(last) && last.id !== (x.with || x.b.id)) g = null; // (what follows an open proof has its button under it)
+      if (!g) g = { first: x.b.id, items: [], ids: [] };
       const key = x.w === 'sec' ? x.sec.id : x.with || x.b.id; let it = g.items[g.items.length - 1];
       if (!it || it.id !== key) { it = Object.assign({ id: key, ids: [], warn: x.w !== 'sec' && x.b.type === 'box' && (x.b.kind === 'warn' || x.b.kind === 'fix') }, this.name(x.b)); g.items.push(it); if (!it.t && g.items.some(o => o !== it && o.k === it.k && !o.t)) it.t = this.words(x.b.text, 5); }
       it.ids.push(x.b.id); g.ids.push(x.b.id); this.map.set(x.b.id, { g, it, i: g.ids.length - 1 });
@@ -592,7 +598,7 @@ const Extras = {
   },
   isOpen(it) { return !!this.st.get(it.id) || it.ids.includes(state.editing); },
   shut(b) { const x = b && this.map.get(b.id); return !!x && !this.isOpen(x.it); },
-  cls(b) { const x = this.map.get(b.id); if (!x) return ''; return ' xf' + (x.i === 0 ? ' xf-first' : '') + (this.isOpen(x.it) ? ' xf-open' : ' xf-shut'); },
+  cls(b) { const x = this.map.get(b.id); if (!x) return ''; return ' xf' + (x.i === 0 ? ' xf-first' : '') + (x.it.id === b.id && x.it.ids.length > 1 ? ' xf-more' : '') + (this.isOpen(x.it) ? ' xf-open' : ' xf-shut'); },
   bar(el, b) {
     const x = this.map.get(b.id); let bar = el.querySelector(':scope > .xfbar');
     if (!x || x.i !== 0) { if (bar) bar.remove(); return; }

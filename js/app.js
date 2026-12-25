@@ -47,7 +47,13 @@ function km(tex, display) {
     try { if (/Undefined control sequence/.test(e && e.message)) h = katex.renderToString(tex, Object.assign(o, { throwOnError: false, errorColor: '#8a6d5b', macros: Object.assign({}, KMAC) })); } catch (e2) {}
     if (h == null || h.includes('katex-error')) { h = '<span class="katex fbad" title="This formula isn’t finished: click it to edit"><span class="katex-mathml"><math><semantics><annotation encoding="application/x-tex">' + esc(tex) + '</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">' + esc(tex) + '</span></span>'; if (display) h = '<span class="katex-display">' + h + '</span>'; }
   }
-  if (KMK.size > 5000) KMK.clear(); KMK.set(kk, h); return h;
+  if (display) h = eqBreaks(h); if (KMK.size > 5000) KMK.clear(); KMK.set(kk, h); return h;
+}
+// where a long displayed formula may go on to the next line (<wbr>): between whole terms, never inside |…|, (…), […] or {…}
+function eqBreaks(h) {
+  const i = h.indexOf('<span class="katex-html"'), P = h.slice(i).split('<span class="base">'); if (i < 0 || P.length < 3 || h.includes('class="tag"')) return h;
+  let depth = 0, bar = false; const ok = P.slice(1).map(x => { for (const ch of x.replace(/<[^>]*>/g, '')) { if ('([{⟨'.includes(ch)) depth++; else if (')]}⟩'.includes(ch)) depth = Math.max(0, depth - 1); else if (!depth && '|∣‖∥'.includes(ch)) bar = !bar; } return !depth && !bar; }), any = ok.slice(0, -1).some(Boolean);
+  return h.slice(0, i) + P[0] + P.slice(1).map((x, k) => (k && (ok[k - 1] || !any) ? '<wbr>' : '') + '<span class="base">' + x).join('');
 }
 // Older versions could draw math by guessing it from plain words, when a device was set to "words" or "symbols". Blocks from then (no mv) are still
 // read that way on that device, so they look as they did; editing one turns what was guessed into real $ … $ formulas.
@@ -485,7 +491,7 @@ function boxHead(b) {
   const K = KINDS[b.kind] || KINDS.rmk; const n = state.nums[b.id] || {};
   if (b.kind === 'proof') {
     const m = (b.title || '').match(/^\s*(?:of\s+)?@\[([^\]]+)\]\s*$/);
-    const t = m ? 'Proof of ' + refHtml(m[1]) : 'Proof' + (b.title ? ' (' + inlineHtml(b.title) + ')' : '');
+    const t = m ? 'Proof of ' + refHtml(m[1]) : 'Proof' + (b.title ? (/^of\b/i.test(b.title) ? ' ' + inlineHtml(b.title) : ' (' + inlineHtml(b.title) + ')') : '');
     return '<div class="bh"><span>' + t + '.</span></div>';
   }
   const lab = K.num && n.num != null ? K.label + ' ' + n.num : K.label;
@@ -514,7 +520,7 @@ function viewHtml(b) {
     case 'math': return eqView(b, n.label);
     case 'box': {
       let h = '<div class="bx k-' + esc(b.kind) + (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.done ? ' answered' : '') + '">' + boxHead(b) +
-        '<div class="bb">' + (b.text ? textHtml(b.text) : '<span class="ph">' + (b.kind === 'proof' ? 'Write the proof…' : b.kind === 'sol' ? 'Write your solution…' : b.kind === 'ask' ? 'Your question…' : b.kind === 'fix' ? 'What was wrong, and the fix…' : 'Write the statement…') + '</span>') + (b.kind === 'proof' ? '<span class="qed">∎</span>' : '') + '</div>';
+        '<div class="bb">' + (b.text ? textHtml(b.text) : '<span class="ph">' + (b.kind === 'proof' ? 'Write the proof…' : b.kind === 'sol' ? 'Write your solution…' : b.kind === 'ask' ? 'Your question…' : b.kind === 'fix' ? 'What was wrong, and the fix…' : 'Write the statement…') + '</span>') + (b.kind === 'proof' && !window.NBTidy.END.test(b.text || '') ? '<span class="qed">∎</span>' : '') + '</div>';
       const ans = b.marks && b.marks.ask && b.marks.ask.note;
       if (b.kind === 'ask' && ans) h += '<div class="bb" style="border-top:1px dashed var(--line)"><b style="font:600 12px var(--f-ui);color:var(--k-ex)">Answer</b> ' + textHtml(ans) + '</div>';
       const cai = b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.ai; if (cai) h += '<div class="bb" style="border-top:1px dashed var(--line)"><b style="font:600 12px var(--f-ui);color:var(--accent)">✦ Claude</b> ' + claudeHtml(cai) + '</div>';
@@ -750,7 +756,7 @@ function editorHtml(b) {
       const K = KINDS[b.kind] || KINDS.rmk;
       const lab = b.kind === 'proof' ? 'Proof' : (K.num ? K.label + ' ' + (n.num || '') : K.label);
             return '<div class="ed ip"><div class="bx k-' + esc(b.kind) + '"><div class="bh"><span>' + esc(lab) + '</span>' + rt(b.kind === 'proof' ? 'of Theorem 3 (optional)' : b.kind === 'read' ? 'Source, page' : 'name (optional)', 'ip-title', 'title') + '</div>' +
-        '<div class="bb">' + rt(b.kind === 'ask' ? 'What do you want to ask?' : b.kind === 'proof' ? 'Proof steps… write “by Lemma 2” or use @ to refer back' : b.kind === 'fix' ? 'What was wrong, and the correct version…' : 'Statement… $ starts a formula') + (b.kind === 'proof' ? '<span class="qed" contenteditable="false">∎</span>' : '') + '</div></div></div>';
+        '<div class="bb">' + rt(b.kind === 'ask' ? 'What do you want to ask?' : b.kind === 'proof' ? 'Proof steps… write “by Lemma 2” or use @ to refer back' : b.kind === 'fix' ? 'What was wrong, and the correct version…' : 'Statement… $ starts a formula') + (b.kind === 'proof' && !window.NBTidy.END.test(b.text || '') ? '<span class="qed" contenteditable="false">∎</span>' : '') + '</div></div></div>';
     }
     case 'code': {
       const langs = CODE_LANGS.includes(b.lang || 'python') ? CODE_LANGS : CODE_LANGS.concat([b.lang]);
@@ -877,6 +883,7 @@ function stopEdit(keepSel) {
   clearArrows();
   if (keepSel && b) { state.sel = new Set([id]); state.selAnchor = id; }
   if (!(b && renderAfterEdit(b))) renderAll();
+  Tidy.left(id);
 }
 // perf: leaving a block redraws just that block — unless numbering / cross-references changed (then everything, as before)
 function renderAfterEdit(b) {
@@ -1222,7 +1229,7 @@ function openDoc(id) {
       for (const k of [...state.blocks.keys()]) if (!ids.has(k) && !(meta.hold && meta.hold.has(k)) && k !== state.editing && !Store.timers[id + '/' + k] && !(Store.chains[id + '/' + k] && state.blocks.get(k)._fresh)) { state.blocks.delete(k); changed = true; }
     }
     const first = !state.loadedDoc; state.loadedDoc = true;
-    if (changed || first) { sortOrder(); if (first) { renderAll(); Place.restore(id); } else Place.hold(renderAll); }
+    if (changed || first) { sortOrder(); if (first) { if (!Tidy.all()) renderAll(); Place.restore(id); } else Place.hold(renderAll); }
     if (first && !state.blocks.size && !meta.fromCache && !Object.keys(Store.pending).concat(Object.keys(Store.timers)).some(k => k.startsWith(id + '/'))) { if (isInkDoc(id)) addPage(null, true); else insertAfter(null, 'p'); } // (not while the note's own blocks are still being saved, e.g. just loaded from Drive)
     if (first) { const hash = location.hash.match(/^#b-(.+)$/); if (hash) jumpTo(hash[1], true); maybeDailyVersion(id); }
   });
@@ -1391,6 +1398,9 @@ const { hash, renderSide, SideReads, sideReadingMenu, fmtShort, fmtDate, markSta
   get SideNote() { return SideNote; }, get Panel() { return Panel; }, get Ask() { return Ask; }, convertReading: (r) => convertReading(r)
 });
 
+// a proof, theorem or definition written as plain text goes into its box (js/tidy.js)
+const Tidy = window.NBTidy({ KINDS, state, Store, change, renderAll, toast, undo, now, lsGet, lsSet, sortOrder, ordered, stayOpen: ids => ids.forEach(id => Extras.core.add(id)) });
+
 // ---------------------------------------------------------------- comments (with Claude replies)
 const cmtDrafts = {}, pendingReps = {}; // unsent words / answers being written, by comment
 const freshCmts = new Set(); // comments just made (not yet saved): only these are discarded by Cancel / Esc
@@ -1491,18 +1501,18 @@ function remarkSpan(c, host) { for (const x of (c && c.span) || []) { if (x.b ==
 // ---- one small mark at the line of a commented block; its thread opens on a click, one at a time
 const cmtOpen = () => state.activeCmt || state.editingCmt || null;
 const CMK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 2.8h8.8a1.6 1.6 0 0 1 1.6 1.6v5a1.6 1.6 0 0 1-1.6 1.6H8.2L5 13.6V11H3.6A1.6 1.6 0 0 1 2 9.4v-5a1.6 1.6 0 0 1 1.6-1.6z"/></svg>';
-const cmtWords = c => { const t = String(c.text || (c.lost ? 'Lost here' : '') || c.quote || ((c.replies || []).find(r => r && r.text) || {}).text || 'Area of the drawing').replace(/\s+/g, ' ').trim(); if (t.length < 100) return t; let k = t.lastIndexOf(' ', 100); if ((t.slice(0, k).match(/\$/g) || []).length % 2) k = t.indexOf('$', k) + 1 || t.length; return t.slice(0, k) + '…'; };
+const cmtWords = c => { const g = Ask.gist.line(c), t = String((g && g.q) || c.text || (c.lost ? 'Lost here' : '') || c.quote || ((c.replies || []).find(r => r && r.text) || {}).text || 'Area of the drawing').replace(/\s+/g, ' ').trim(); if (t.length < 100) return t; let k = t.lastIndexOf(' ', 100); if ((t.slice(0, k).match(/\$/g) || []).length % 2) k = t.indexOf('$', k) + 1 || t.length; return t.slice(0, k) + '…'; };
 function paintCmtMarks(items) {
   const per = new Map(); for (const { b, c } of items) { if (!per.has(b.id)) per.set(b.id, []); per.get(b.id).push(c); }
   document.querySelectorAll('#blocks .cmk').forEach(x => { if (!per.has(x.dataset.cb)) x.remove(); });
   for (const [id, cs] of per) { const el = $('b-' + id); if (!el) continue; let k = el.querySelector(':scope>.cmk');
     if (!k) { k = document.createElement('button'); k.type = 'button'; k.className = 'cmk'; k.dataset.cb = id; el.appendChild(k); }
-    const n = cs.length, sig = [n, cs[0].id, cmtWords(cs[0]), cs.some(c => c.lost), cs.some(c => Ask.busy(c))].join('|'); if (k.dataset.sig === sig) continue; k.dataset.sig = sig; k.dataset.cid = cs[0].id;
+    const n = cs.length, sig = [n, cs[0].id, cmtWords(cs[0]), cs.some(c => c.lost), cs.some(c => Ask.busy(c)), (Ask.gist.line(cs[0]) || {}).a].join('|'); if (k.dataset.sig === sig) continue; k.dataset.sig = sig; k.dataset.cid = cs[0].id;
     k.classList.toggle('lost', cs.some(c => c.lost)); k.classList.toggle('busy', cs.some(c => Ask.busy(c)));
     k.setAttribute('aria-label', (n > 1 ? n + ' comments: ' : 'Comment: ') + cmtWords(cs[0])); k.innerHTML = CMK_SVG + (n > 1 ? '<b>' + n + '</b>' : '') + '<span class="cmpv" aria-hidden="true"></span>'; }
 }
 const blockCmts = bid => { const b = state.blocks.get(bid); return ((b && b.comments) || []).filter(c => !c.resolved || state.showResolved); };
-function cmkPreview(e) { const k = e.target.closest && e.target.closest('.cmk'); if (!k) return; const v = k.querySelector('.cmpv'); if (v && !v.firstChild) { const c = blockCmts(k.dataset.cb).find(x => x.id === k.dataset.cid); if (c) v.innerHTML = inlineHtml(cmtWords(c)); } }
+function cmkPreview(e) { const k = e.target.closest && e.target.closest('.cmk'); if (!k) return; const v = k.querySelector('.cmpv'); if (v && !v.firstChild) { const c = blockCmts(k.dataset.cb).find(x => x.id === k.dataset.cid); if (c) { const g = Ask.gist.line(c); v.innerHTML = g ? Ask.gist.pair(g) : inlineHtml(cmtWords(c)); } } }
 document.addEventListener('mouseover', cmkPreview); document.addEventListener('focusin', cmkPreview);
 ['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, e => { if (e.target.closest && e.target.closest('.cmk')) e.stopPropagation(); }, true));
 const shownCmt = cid => [...document.querySelectorAll('.cmt[data-cid="' + CSS.escape(cid) + '"]')].find(x => x.offsetParent);
@@ -2973,7 +2983,7 @@ function visualItems(ids, sq) {
 }
 // what Claude can do with the whole note
 function noteToolItems() {
-  return [{ html: 'Clean up these notes', fn: () => cleanUp(state.order.slice()) },
+  return [{ html: 'Clean up these notes', fn: () => cleanUp(state.order.slice()) }, { html: 'Condense comments', fn: () => Ask.condenseAll() },
     { html: 'Make an outline', fn: () => makeOutline() },
     { html: 'Summarize', fn: summarizeDoc },
     { html: 'Suggest Recall cards', fn: () => { setNoteView('recall'); window.RecallView.suggest(); } },
@@ -4852,7 +4862,7 @@ function srcSpanOfText(src, body, range) {
   for (const h of touched()) { s = Math.min(s, h[0]); e = Math.max(e, h[3]); }
   return { s, e, hl: touched() };
 }
-window.__nb = { texParts: (t) => texParts(t), texPieces: (t) => texPieces(t), partialTex: (k, r) => partialTex(k, r), convertBlocks: (ids, t) => convertBlocks(ids, t), get Ink() { return Ink; }, get Store() { return Store; }, setPts: (s, a) => setPts(s, a), sPts: (s) => sPts(s), stats: NBSTATS, get state() { return state; }, get RT() { return RT; }, get Panel() { return Panel; }, get Books() { return Books; }, get renderCmts() { return renderCmts; }, selSource: (r) => selSource(r), selBlock: (x) => selBlock(x), srcSpanOf: (b, body, r) => srcSpanOf(b, body, r), srcSpanOfText: (s, body, r) => srcSpanOfText(s, body, r), linearOf: (x) => linearOf(x), markAnchors: (el, b) => markAnchors(el, b), exportZip: (o) => exportZip(o) };
+window.__nb = { condenseComments: () => Ask.condenseAll(), texParts: (t) => texParts(t), texPieces: (t) => texPieces(t), partialTex: (k, r) => partialTex(k, r), convertBlocks: (ids, t) => convertBlocks(ids, t), get Ink() { return Ink; }, get Store() { return Store; }, setPts: (s, a) => setPts(s, a), sPts: (s) => sPts(s), stats: NBSTATS, get state() { return state; }, get RT() { return RT; }, get Panel() { return Panel; }, get Books() { return Books; }, get renderCmts() { return renderCmts; }, selSource: (r) => selSource(r), selBlock: (x) => selBlock(x), srcSpanOf: (b, body, r) => srcSpanOf(b, body, r), srcSpanOfText: (s, body, r) => srcSpanOfText(s, body, r), linearOf: (x) => linearOf(x), markAnchors: (el, b) => markAnchors(el, b), exportZip: (o) => exportZip(o) };
 
 // ---------------------------------------------------------------- PDF printout (like OneNote): each page becomes a picture you can write on
 function pickPrintout(afterId) {
