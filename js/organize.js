@@ -573,8 +573,12 @@ const Extras = {
     // 2. never a page of rows: a note that is mostly support shows it, and so does a heading with nothing else under it (its first block, when there are many)
     const body = L.filter(x => x.full && x.w !== 'sec'), most = body.filter(x => x.w).length > body.length * 0.6;
     for (const x of L) { if (!x.w || x.w === 'sec' || x.b.extra === true) continue; if (most && x.w === 'kind') x.w = ''; else if (x.S.h && !x.S.core && (x.S.all < 3 || !x.S.kept)) { x.S.kept = 1; x.w = ''; } }
-    // 3. the equations a plain "Proof. …:" runs into go with it
-    for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p.w || p.w === 'sec' || !this.proofName(p.b)) continue; let q = p;
+    // 3. a proof runs to its end sign, over the blocks between (a remark in the middle of it too)
+    const isProof = b => !!this.proofName(b) || (b.type === 'box' && b.kind === 'proof'), END = window.NBTidy.END, stop = b => /^h[123]$|^page$|^divider$/.test(b.type) || isProof(b) || b.extra === false || (b.type === 'box' && !this.kinds.has(b.kind));
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p.w || p.w === 'sec' || !isProof(p.b) || END.test(p.b.text || '')) continue;
+      for (let j = i + 1; j < L.length && j <= i + 14 && !stop(L[j].b) && L[j].w !== 'sec'; j++) if (END.test(L[j].b.text || '')) { for (let k = i + 1; k <= j; k++) { L[k].w = 'kind'; L[k].with = p.b.id; } p.more = true; i = j; break; } }
+    // the equations a plain "Proof. …:" runs into go with it
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p.w || p.w === 'sec' || p.more || !(this.proofName(p.b) || (isProof(p.b) && /(?:[:,]|\b(?:so|hence|then|thus|is|that|have|get))\s*$/.test(p.b.text || '')))) continue; let q = p;
       while (L[i + 1] && !L[i + 1].w && L[i + 1].b.extra !== false && !this.fresh.has(L[i + 1].b.id) && ((L[i + 1].b.type === 'math' && !/[.!?∎□]\s*$/.test(q.b.text || '')) || (q.b.type === 'math' && L[i + 1].b.type === 'p' && /^[a-z(]/.test((L[i + 1].b.text || '').trim())))) { q = L[++i]; q.w = 'kind'; q.with = p.b.id; } }
     this.any = L.some(x => x.w); if (!this.on()) return;
     let g = null;
@@ -587,7 +591,7 @@ const Extras = {
   },
   isOpen(it) { return !!this.st.get(it.id) || it.ids.includes(state.editing); },
   shut(b) { const x = b && this.map.get(b.id); return !!x && !this.isOpen(x.it); },
-  cls(b) { const x = this.map.get(b.id); if (!x) return ''; return ' xf' + (x.i === 0 ? ' xf-first' : '') + (this.isOpen(x.it) ? ' xf-open' : ' xf-shut'); },
+  cls(b) { const x = this.map.get(b.id); if (!x) return ''; return ' xf' + (x.i === 0 ? ' xf-first' : '') + (x.it.id === b.id && x.it.ids.length > 1 ? ' xf-more' : '') + (this.isOpen(x.it) ? ' xf-open' : ' xf-shut'); },
   bar(el, b) {
     const x = this.map.get(b.id); let bar = el.querySelector(':scope > .xfbar');
     if (!x || x.i !== 0) { if (bar) bar.remove(); return; }

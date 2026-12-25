@@ -16,6 +16,8 @@
   /* the block's own handles sit beside the block, not beside the row over it */
   .blk.xf-first.xf-open>.gut,.blk.xf-first.xf-open>.tools{top:auto}
 }
+/* a proof that runs on over more blocks: its end sign is at the end */
+.xf-more .bx.k-proof .qed{display:none}
 @media screen and (pointer:coarse){.xfbtn{min-height:36px}}
 @media (prefers-reduced-motion:reduce){.xfbtn::before{transition:none}}
 /* after class: what is left to sort out in this note */
