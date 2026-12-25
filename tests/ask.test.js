@@ -9,7 +9,7 @@ function stub() {
   const real = window.fetch.bind(window); window.ai = { calls: [], reply: 'It holds because $t\'X$ is Normal for every $t$.', ms: 5, fail: 0 };
   window.fetch = async (u, o) => {
     u = String(u && u.url || u); const claude = u.includes('api.anthropic.com/v1/messages'), oa = u.includes('api.openai.com/v1/chat/completions'); if (!claude && !oa) return real(u, o);
-    const body = JSON.parse(o.body); ai.calls.push({ claude, body }); if (ai.fail) { const s = ai.fail; ai.fail = 0; return new Response('{"error":{"message":"no"}}', { status: s }); }
+    const body = JSON.parse(o.body); if (o.body.includes('A student asked questions beside')) return new Response('data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"NONE"}}\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } }); /* a thread being condensed after it is left: tests/gist.test.js */ ai.calls.push({ claude, body }); if (ai.fail) { const s = ai.fail; ai.fail = 0; return new Response('{"error":{"message":"no"}}', { status: s }); }
     const text = typeof ai.reply === 'function' ? ai.reply(body) : ai.reply, words = text.match(/\s*\S+/g) || [], enc = new TextEncoder(), ms = ai.ms;
     return new Response(new ReadableStream({ async start(c) {
       const send = d => c.enqueue(enc.encode('data: ' + (typeof d === 'string' ? d : JSON.stringify(d)) + '\n\n')); if (o.signal) o.signal.addEventListener('abort', () => { try { c.error(new DOMException('x', 'AbortError')); } catch (e) {} });
