@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="A lecture notebook for math and statistics: type math as you hear it, handwrite with a stylus, comment, and export to LaTeX or PDF.">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Notebook"><meta name="theme-color" content="#2F5D8A">
+<meta name="apple-mobile-web-app-title" content="Notebook"><meta name="theme-color" content="#1D5A61">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <title>Lecture Notebook</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,6 +16,9 @@
 <link rel="stylesheet" href="css/recall.css">
 <link rel="stylesheet" href="css/ask.css">
 <link rel="stylesheet" href="css/reader.css">
+<link rel="stylesheet" href="css/header.css">
+<link rel="stylesheet" href="css/detail.css">
+<link rel="stylesheet" href="css/comments.css">
 </head>
 <body>
 <script src="config.js"></script>
@@ -23,11 +26,11 @@
 <div class="app">
   <header class="bar">
     <button class="ib" id="sideBtn" aria-label="Hide notes list"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
-    <button class="bartitle" id="barTitle" title="Go to the top of this note"><span></span><b></b></button>
-    <span class="savest" id="saveState" role="status">Loading…</span>
     <div class="seg" id="viewSeg" role="group" aria-label="View">
       <button data-nv="notes" aria-pressed="true">Notes</button><button data-nv="recall" aria-pressed="false" title="A condensed sheet of this note, in your own words">Recall</button>
     </div>
+    <span class="savest" id="saveState" role="status">Loading…</span>
+    <button class="bartitle" id="barTitle" title="Go to the top of this note"><span></span><b></b></button>
     <span class="grow"></span>
     <button class="ib drive" id="driveBtn" hidden aria-label="Google Drive backup"></button>
     <button class="ib askbtn" id="chatBtn" aria-pressed="false" title="Ask about the selected words, this block or the whole note (⌘J)">Ask</button>
@@ -63,8 +66,10 @@
       </div>
       <div class="sheet" id="sheet">
         <div class="paper" id="paper">
+          <div class="dtshow" id="dtshow" aria-hidden="true" hidden><b></b><span></span></div>
           <textarea class="dtitle" id="dtitle" rows="1" placeholder="Untitled note" aria-label="Title" spellcheck="false"></textarea>
-          <div class="dmeta"><span id="dstat"></span><input id="dcourse" placeholder="Add a course" aria-label="Course" title="Course" list="courseList"><datalist id="courseList"></datalist><span id="dlink"></span><button class="lnk muted" id="showCmts" hidden></button></div>
+          <i class="dtop" id="dtop" aria-hidden="true"></i>
+          <div class="dmeta"><span id="dstat"></span><input id="dcourse" placeholder="Add a course" aria-label="Course" title="Course" list="courseList"><datalist id="courseList"></datalist><span id="dlink"></span><button class="lnk muted" id="xfAll" hidden>Show details</button><button class="lnk muted" id="showCmts" hidden></button></div>
           <div class="viewnote" id="viewNote" hidden><span></span><button class="lnk">Show everything</button></div>
           <div class="starter" id="starter" hidden></div>
           <i id="inkhome" hidden></i><div class="inkdocbar" id="inkdocbar" hidden></div>

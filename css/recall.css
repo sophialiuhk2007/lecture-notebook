@@ -17,13 +17,13 @@ body.recallmode :is(.cmts,#cmtPill){visibility:hidden} /* keeps its room, so the
 .rv-scope button[aria-pressed="true"]{color:var(--ink);font-weight:500;border-bottom-color:var(--accent)}
 .rv-one{margin:0 0 18px}
 .rv-lab{font-size:12px;color:var(--muted);margin-bottom:2px}
-#recall .rv-one .view{font-size:19px;line-height:1.42;text-wrap:pretty}
+#recall .rv-one .view{font-size:21px;line-height:1.5;text-wrap:pretty}
 #recall .none{color:var(--muted);font-style:italic;font-weight:400}
 #recall .sug{color:var(--muted);font-style:italic}
 .rcs{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
-.rc{position:relative;display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:0 22px;padding:11px 0 12px;border-bottom:1px solid var(--line-2)}
-#recall .rc-cue{font-size:16px;line-height:1.35;font-weight:600;text-wrap:balance}
-#recall .rc-line{font-size:16.5px;line-height:1.45}
+.rc{position:relative;display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:0 22px;padding:17px 0 18px;border-bottom:1px solid var(--line-2)}
+#recall .rc-cue{font-size:17px;line-height:1.35;font-weight:600;text-wrap:balance}
+#recall .rc-line{font-size:17.5px;line-height:1.6}
 #recall .rc-f{font-size:15.5px;margin-top:5px;overflow-x:auto;overflow-y:hidden;cursor:text}
 #recall [data-f]:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:3px;border-radius:3px}
 #recall [data-f].ed{box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 8%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent);border-radius:2px;font-style:normal;color:var(--ink)}
@@ -69,8 +69,8 @@ body.rv-drag,body.rv-drag *{cursor:grabbing!important;user-select:none}
 /* testing */
 #recall.testing .view{cursor:default}
 .testing .rc.hid{cursor:pointer}
-.testing .rc.cur{border-left:3px solid var(--accent);padding-left:12px;margin-left:-15px}
-.rc-hid{display:block;width:100%;height:24px;border:0;border-radius:4px;background:var(--panel-2);cursor:pointer}
+.testing .rc.cur{background:var(--k-def-soft);border-radius:12px;padding-inline:16px;margin-inline:-16px}
+.rc-hid{display:block;width:100%;height:28px;border:0;border-radius:8px;background:var(--panel-2);cursor:pointer}
 .rc.cur .rc-hid{background:color-mix(in srgb,var(--accent) 13%,var(--panel-2))}
 .rc-judge{display:flex;gap:8px;margin-top:9px}
 .rc-judge kbd{margin-left:4px;opacity:.7}

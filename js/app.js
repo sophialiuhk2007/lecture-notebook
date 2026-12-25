@@ -662,7 +662,7 @@ function backlinksHtml(b) {
 }
 function marksHtml(b) {
   const m = b.marks || {}; const keys = Object.keys(MARKS).filter(k => m[k]);
-  return keys.map(k => '<button class="mk m-' + k + (m[k].done ? ' done' : '') + '" data-mk="' + k + '" title="' + esc(MARKS[k].label + (m[k].note ? ': ' + m[k].note : '') + ' — click for options') + '">' + esc(MARKS[k].label) + '</button>').join('');
+  return keys.map(k => '<button class="mk m-' + k + (m[k].done ? ' done' : '') + '" data-mk="' + k + '" title="' + esc(MARKS[k].label + (m[k].note ? ': ' + m[k].note : '') + ' — click for options') + '"><i aria-hidden="true">' + esc(MARKS[k].icon) + '</i><span>' + esc(MARKS[k].label) + '</span></button>').join('');
 }
 function sigOf(b) {
   const refs = refsIn(b).map(r => (state.nums[r] || {}).label).join('|');
@@ -716,7 +716,7 @@ function renderAll() {
   if (state.loadedDoc && host.querySelector('.loading')) host.innerHTML = '';
   const want = new Set(list.map(b => 'b-' + b.id));
   for (const ch of [...host.children]) if (!want.has(ch.id)) ch.remove();
-  let prev = null; Extras.compute(list);
+  let prev = null; Extras.compute(list); Extras.btn();
   for (const b of list) {
     const el = renderBlock(b);
     if (prev ? prev.nextSibling !== el : host.firstChild !== el) host.insertBefore(el, prev ? prev.nextSibling : host.firstChild);
@@ -753,10 +753,35 @@ function starterBar() {
   const m = state.docs.get(state.docId), el = $('starter'), on = !!(m && m.starter && !lsGet('nb.starterDone')); el.hidden = !on;
   if (on && !el.firstChild) { el.innerHTML = '<span>When you have had a look around, start your own.</span><button class="btn go" data-st="new">New note</button><button class="ib" data-st="x" aria-label="Dismiss" title="Dismiss">✕</button>'; el.onclick = e => { const k = e.target.closest('[data-st]'); if (!k) return; lsSet('nb.starterDone', '1'); starterBar(); if (k.dataset.st === 'new') newDoc(''); }; }
 }
+// a long title in parts, for showing only (the stored title never changes): "My notes · Lecture 34 — Fri 11/21/25 · Characters; …" is
+// { name: 'Lecture 34', topic: 'Characters; …', date: 'Fri 11/21/25', lead: 'My notes', tag: '' }; null when there is nothing to split
+const T_LEAD = /^(my (own )?(scribed )?notes|notes|review|lecture notes)$/i, T_NAME = /^(lecture|lec|class|section|recitation|week|chapter|ch|unit|session|seminar|discussion|pset|problem set|homework|hw)\b\.?\s*#?\w*\d/i,
+  T_DATE = /^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s*)?(?:\d{1,2}[\/.]\d{1,2}(?:[\/.]\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:,?\s*\d{4})?|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s*\d{4})?)$/i;
+function splitTitle(title) {
+  let t = String(title || '').trim(), tag = ''; const c = t.match(/\s*\(((?:test )?copy(?: \d+)?)\)$/i); if (c) { tag = c[1]; t = t.slice(0, c.index); }
+  const parts = t.split(/\s+[·—–]\s+/).filter(Boolean); if (parts.length < 2) return tag && t ? { name: t, topic: '', date: '', lead: '', tag } : null;
+  let lead = ''; if (T_LEAD.test(parts[0])) lead = parts.shift();
+  if (!T_NAME.test(parts[0]) && t.length < 40) return null; // short enough to read whole
+  const name = parts.shift(), at = parts.findIndex(x => T_DATE.test(x)), date = at < 0 ? '' : parts.splice(at, 1)[0];
+  return { name, topic: parts.join(' · '), date, lead, tag };
+}
+// the page's own title while it isn't being edited: the name, and the topics in a quiet line under it
+function titleShow() {
+  const t = $('dtitle'), box = $('dtshow'), sp = document.activeElement === t ? null : splitTitle(t.value);
+  box.hidden = !sp; t.classList.toggle('asleep', !!sp); if (!sp) return;
+  const m = state.docs.get(state.docId) || {}, d = new Date(m.created || NaN), n = (sp.date.match(/\d+/g) || []).map(Number); // the date is in the line below already, if it is the same day
+  const same = !isNaN(d) && n.includes(d.getDate()), sec = (m.section || '').toLowerCase();
+  const rest = [sp.lead && sp.lead.toLowerCase() !== sec ? sp.lead : '', same ? '' : sp.date, sp.topic, sp.tag].filter(Boolean).join(' · ');
+  box.title = t.value; box.querySelector('b').textContent = sp.name; const s = box.querySelector('span'); s.textContent = rest; s.hidden = !rest;
+}
+$('dtitle').addEventListener('focus', titleShow); $('dtitle').addEventListener('blur', titleShow);
+$('dtshow').addEventListener('click', () => { const g = getSelection(); if (g && !g.isCollapsed && $('dtshow').contains(g.anchorNode)) return; const t = $('dtitle'); t.focus(); t.selectionStart = t.selectionEnd = t.value.length; });
+// the top bar names the note only once the page's own title has scrolled away
+if (window.IntersectionObserver) new IntersectionObserver(es => { const e = es[es.length - 1]; $('barTitle').classList.toggle('away', !e.isIntersecting); }, { root: $('scroll') }).observe($('dtop'));
 // the open note's name in the top bar (the window's title too)
 function barTitle() {
   const m = state.docs.get(state.docId), b = $('barTitle'); b.hidden = !m; if (!m) return; const t = m.title || 'Untitled';
-  b.querySelector('span').textContent = m.course || ''; b.querySelector('b').textContent = t; b.setAttribute('aria-label', t + ', go to the top'); document.title = t + ' · Lecture Notebook'; starterBar();
+  b.querySelector('span').textContent = m.course || ''; b.querySelector('b').textContent = (splitTitle(t) || { name: t }).name; b.title = t; titleShow(); b.setAttribute('aria-label', t + ', go to the top'); document.title = t + ' · Lecture Notebook'; starterBar();
 }
 $('barTitle').onclick = () => $('scroll').scrollTo({ top: 0, behavior: 'smooth' });
 // ---------------------------------------------------------------- editors
@@ -824,6 +849,7 @@ function startEdit(id, opts) {
   const sc = $('scroll'); const e0 = $('b-' + id); let anchor = null;
   if (e0 && opts.cy != null) { const r0 = e0.getBoundingClientRect(); anchor = { cy: opts.cy, f: r0.height ? Math.max(0, Math.min(1, (opts.cy - r0.top) / r0.height)) : 0 }; }
   if (state.editing) stopEdit();
+  Extras.reveal(id);
   const b = state.blocks.get(id); if (!b) return;
   clearSel();
   if (tidyBlank(b) && !b.id.startsWith('~')) Store.saveBlock(state.docId, b, 0);
@@ -920,6 +946,7 @@ function insertAfter(id, type, extra, edit) {
   if (state.asideMode && !b.aside) b.aside = { t: now() };
   state.blocks.set(b.id, b); sortOrder();
   record('add block', { [b.id]: null }, [b.id]);
+  Extras.fresh.add(b.id);
   Store.saveBlock(state.docId, b, 0);
   renderAll();
   if (edit !== false) {
@@ -1372,7 +1399,7 @@ async function duplicateDoc(id) {
 }
 // the title wraps instead of being cut off: one-line textarea that grows (field-sizing:content; height fallback for browsers without it); never holds a newline
 { const t = $('dtitle'); const fit = CSS.supports('field-sizing', 'content') ? () => {} : () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
-  const d = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value'); Object.defineProperty(t, 'value', { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, String(v == null ? '' : v).replace(/\s*\n\s*/g, ' ')); fit(); } });
+  const d = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value'); Object.defineProperty(t, 'value', { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, String(v == null ? '' : v).replace(/\s*\n\s*/g, ' ')); fit(); titleShow(); } });
   t.addEventListener('input', () => { if (/\n/.test(t.value)) { const p = t.selectionStart; t.value = t.value; t.selectionStart = t.selectionEnd = Math.min(p, t.value.length); } fit(); });
   if (window.ResizeObserver) { let w = 0; new ResizeObserver(() => { if (t.clientWidth !== w) { w = t.clientWidth; fit(); } }).observe(t); } }
 $('dtitle').addEventListener('input', () => { const m = state.docs.get(state.docId); if (!m) return; m.title = $('dtitle').value; m.updated = now(); clearTimeout(state.titleT); state.titleT = setTimeout(() => Store.saveDoc(m), 600); renderSide(); });
@@ -1447,7 +1474,11 @@ function renderSide() {
   const ae0 = document.activeElement, refocus = ae0 && host.contains(ae0) ? sideKey(ae0) : null;
   let h = '';
   const names = sortCourses([...groups.keys()]);
-  const rowOf = (d) => '<div class="docrow" draggable="true" data-doc="' + esc(d.id) + '"' + (d.id === state.docId && !Panel.page ? ' aria-current="true"' : '') + '><button class="docitem" data-open="' + esc(d.id) + '" title="' + esc((d.title || 'Untitled') + (d.updated ? '\nEdited ' + fmtDate(d.updated) : '')) + '"><b>' + esc(d.title || 'Untitled') + '</b><span>' + esc([d.kind === 'ink' ? 'Handwritten' : '', noteDay(d)].filter(Boolean).join(' · ')) + '</span></button><button class="more" data-dm="' + esc(d.id) + '" aria-label="Note options">⋯</button></div>';
+  const rowOf = (d) => {
+    const sp = splitTitle(d.title) || { name: d.title || 'Untitled', topic: '', date: '', tag: '' }, hint = sp.topic || sp.tag;
+    const day = noteDay(d) || sp.date.replace(/^[a-z]+\.?,?\s+(?=\d|[a-z]{3})/i, '').replace(/^(\d+[\/.]\d+)[\/.]\d+$/, '$1');
+    return '<div class="docrow" draggable="true" data-doc="' + esc(d.id) + '"' + (d.id === state.docId && !Panel.page ? ' aria-current="true"' : '') + '><button class="docitem" data-open="' + esc(d.id) + '" title="' + esc((d.title || 'Untitled') + (d.updated ? '\nEdited ' + fmtDate(d.updated) : '')) + '"><b>' + esc(sp.name) + '</b><span>' + esc([d.kind === 'ink' ? 'Handwritten' : '', day].filter(Boolean).join(' · ')) + '</span>' + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</button><button class="more" data-dm="' + esc(d.id) + '" aria-label="Note options">⋯</button></div>';
+  };
   const curDoc = state.docs.get(state.docId) || {};
   const none = (g, sec) => q ? '' : '<button class="fempty" data-first="' + esc(g) + '"' + (sec ? ' data-sec="' + esc(sec) + '"' : '') + '>Add the first note</button>';
   for (const g of names) {
@@ -1473,7 +1504,7 @@ function renderSide() {
   // several notes selected (Ctrl/⌘-click, Shift-click): highlight them and offer bulk moves
   const SS = state.sideSel; for (const id of [...SS]) { const m = state.docs.get(id); if (!m || m.trashed) SS.delete(id); }
   if (SS.size) h = '<div class="ssbar" role="toolbar" aria-label="Selected notes"><b>' + SS.size + ' selected</b><button class="lnk" data-ss="move">Move</button><button class="lnk" data-ss="trash">Trash</button><button class="lnk muted" data-ss="clear" title="Clear selection (Esc)" aria-label="Clear selection">✕</button></div>' + h;
-  host.innerHTML = h;
+  host.innerHTML = h; sideCur();
   if (SS.size) host.querySelectorAll('.docrow[data-doc]').forEach(r => r.classList.toggle('msel', SS.has(r.dataset.doc)));
   if (refocus) { const x = host.querySelector(refocus); if (x) x.focus({ preventScroll: true }); }
   if (q.length >= 2) Search.schedule($('docSearch').value.trim());
@@ -1482,15 +1513,16 @@ function renderNoteSide() {
   const host = $('noteBody'); const marks = collectMarks(); const open = marks.filter(x => !x.m.done).length;
   $('qCount').hidden = !open; $('qCount').textContent = open;
   if (state.side === 'outline') {
-    const items = ordered().filter(b => /^h[123]$/.test(b.type) || (b.type === 'box' && KINDS[b.kind] && (KINDS[b.kind].num || ['ask', 'fix', 'sum', 'outline'].includes(b.kind))) || b.type === 'math' || b.type === 'image' || b.type === 'ink');
-    const line = t => String(t || '').replace(/@\[[^\]]+\]/g, '').split(/\n/).find(x => x.trim()) || ''; // first line, math and formatting rendered (ellipsis by CSS)
+    const items = ordered().filter(b => /^h[123]$/.test(b.type) || (b.type === 'box' && OL_STMT[b.kind]));
+    const line = t => String(t || '').replace(/@\[[^\]]+\]/g, '').replace(/\\displaystyle\b\s*/g, '').split(/\n/).find(x => x.trim()) || ''; // first line, math and formatting rendered (ellipsis by CSS)
+    const ae = document.activeElement, had = ae && host.contains(ae) && ae.dataset.jump, y = host.scrollTop; let sec = '';
+    // every heading, and under the one you are in its statements (olHere shows and hides them; a note with no headings lists them all)
     host.innerHTML = items.length ? '<div class="ol">' + items.map(b => {
-      const n = state.nums[b.id] || {};
-      if (/^h/.test(b.type)) return '<a class="' + b.type + '" data-jump="' + b.id + '"><em>' + esc(n.num || '') + '</em><span class="olt">' + (olHtml(line(b.text)) || 'Heading') + '</span></a>';
-      if (b.type === 'math') return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label) + '</em><span class="olt">' + olHtml(mathBlockTex(String(b.text || '').trim().split('\n')[0]), 1) + '</span></a>';
-      if (b.type === 'image' || b.type === 'ink') return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label) + '</em><span class="olt">' + olHtml(line((b.img && b.img.cap) || (b.ink && b.ink.cap) || '')) + '</span></a>';
-      return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label || KINDS[b.kind].label) + '</em><span class="olt">' + olHtml(line(b.title || b.text)) + '</span></a>';
+      const n = state.nums[b.id] || {}, h = /^h/.test(b.type); if (h) sec = b.id;
+      const em = h ? n.num || '' : String(n.label || KINDS[b.kind].label).replace(/^[A-Za-z]+/, OL_STMT[b.kind]);
+      return '<a class="' + (h ? b.type : 'bx') + '" data-jump="' + b.id + '" data-osec="' + sec + '" role="link" tabindex="-1"><em>' + esc(em) + '</em><span class="olt">' + (olHtml(line(h ? b.text : b.title || b.text)) || (h ? 'Heading' : '')) + '</span></a>';
     }).join('') + '</div>' : '<div class="empty">Headings and results you add show up here.</div>';
+    host.scrollTop = y; if (had) { const x = host.querySelector('[data-jump="' + CSS.escape(had) + '"]'); if (x) { x.hidden = false; x.focus({ preventScroll: true }); } }
     olHere(); return;
   }
   if (host.contains(document.activeElement) && document.activeElement.matches('[data-mnote]')) return; // an answer is being typed there
@@ -1542,13 +1574,28 @@ function olHtml(t, math) {
   if (h == null) { try { h = math ? km(t, false) : inlineHtml(t); } catch (e) { h = esc(t); } if (OLC.size > 400) OLC.clear(); OLC.set(k, h); }
   return h;
 }
+// a note just opened: its row is brought into view (the list gets shorter as the outline under it fills)
+let sideFor = null, sideAt = 0;
+function sideCur() {
+  if (sideFor !== state.docId) { sideFor = state.docId; sideAt = Date.now(); } if (Date.now() - sideAt > 2500) return;
+  const host = $('sideBody'), row = host.querySelector('.docrow[aria-current="true"]'); if (!row) return; const a = row.getBoundingClientRect(), h = host.getBoundingClientRect();
+  if (a.top < h.top || a.bottom > h.bottom) host.scrollTop += a.top - h.top - Math.max(0, (h.height - a.height) / 2);
+}
+if (window.ResizeObserver) new ResizeObserver(sideCur).observe($('sideBody'));
 // "you are here": the outline entry for the part of the note at the top of the screen
+const OL_STMT = { def: 'Def', thm: 'Thm', prop: 'Prop', lem: 'Lemma', cor: 'Cor', claim: 'Claim' };
+let olPin = null, olGo = 0; // the entry just chosen: it is "here" (wherever on the screen the jump put it) until you scroll on yourself
+for (const ev of ['wheel', 'touchmove', 'keydown', 'mousedown']) $('scroll').addEventListener(ev, () => { olPin = null; }, { passive: true });
+$('noteBody').addEventListener('focusout', () => setTimeout(olHere, 0));
 function olHere() {
   if (state.side !== 'outline') return; const host = $('noteBody'), sc = $('scroll'); if (!host || !sc) return;
   const as = [...host.querySelectorAll('.ol a[data-jump]')]; if (!as.length) return;
   const top = sc.getBoundingClientRect().top + 90; let cur = null;
   for (const a of as) { const el = $('b-' + a.dataset.jump); if (!el) continue; if (el.getBoundingClientRect().top <= top) cur = a; else break; }
-  cur = cur || as[0]; if (!cur.classList.contains('here')) { const r = cur.getBoundingClientRect(), hr = host.getBoundingClientRect(); if (r.top < hr.top || r.bottom > hr.bottom) host.scrollTop += r.top - hr.top - hr.height / 3; } // the list follows the page
+  if (olPin) { const el = $('b-' + olPin), a = as.find(x => x.dataset.jump === olPin), q = el && el.getBoundingClientRect(); if (a && q && (Date.now() - olGo < 1200 || (q.bottom > top - 90 && q.top < innerHeight))) cur = a; else olPin = null; }
+  cur = cur || as[0]; const ae = document.activeElement, foc = host.contains(ae) && ae.matches(':focus-visible') ? ae.dataset.osec : null, one = !as.some(a => !a.matches('.bx')); // one: no headings
+  as.forEach(a => { const o = a.dataset.osec, s = !a.matches('.bx'); a.hidden = !s && !one && o !== cur.dataset.osec && o !== foc; if (s) a.classList.toggle('open', o === cur.dataset.osec); a.tabIndex = a === cur || a === ae ? 0 : -1; });
+  if (!cur.classList.contains('here')) { const r = cur.getBoundingClientRect(), hr = host.getBoundingClientRect(); if (r.top < hr.top || r.bottom > hr.bottom) host.scrollTop += r.top - hr.top - hr.height / 3; } // the list follows the page
   as.forEach(a => { const on = a === cur; a.classList.toggle('here', on); if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); });
 }
 { let raf = 0; $('scroll').addEventListener('scroll', () => { if (state.side !== 'outline' || raf) return; raf = requestAnimationFrame(() => { raf = 0; olHere(); }); }, { passive: true }); }
@@ -1676,7 +1723,7 @@ $('sideBody').addEventListener('click', e => {
 });
 $('noteBody').addEventListener('click', e => {
   const t = e.target;
-  const j = t.closest('[data-jump]'); if (j) { jumpTo(j.dataset.jump); $('side').classList.remove('open'); return; }
+  const j = t.closest('[data-jump]'); if (j) { olPin = j.dataset.jump; olGo = Date.now(); jumpTo(j.dataset.jump); olHere(); $('side').classList.remove('open'); return; }
   const mf = t.closest('[data-mf]'); if (mf) { state.markFilter = mf.dataset.mf; renderNoteSide(); return; }
   const mi = t.closest('.mi'); if (!mi) return;
   const b = state.blocks.get(mi.dataset.mb); if (!b) return;
@@ -1689,6 +1736,13 @@ function markState(b, mi) {
   if (mi.dataset.inline === '1') { b.qa = b.qa || {}; return (b.qa[key] = b.qa[key] || {}); }
   b.marks = b.marks || {}; return (b.marks[key] = b.marks[key] || {});
 }
+// the outline by keyboard: Tab to the place you are in, ↑/↓ to move, Enter to go there
+$('noteBody').addEventListener('keydown', e => {
+  const a = e.target.closest('.ol a[data-jump]'); if (!a) return; const n = [...$('noteBody').querySelectorAll('.ol a[data-jump]')].filter(x => !x.hidden), i = n.indexOf(a);
+  const to = { ArrowDown: n[i + 1], ArrowUp: n[i - 1], Home: n[0], End: n[n.length - 1] }[e.key];
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); a.click(); }
+  else if (/^(Arrow(Up|Down)|Home|End)$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); if (to) { to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'nearest' }); olHere(); } }
+});
 $('noteBody').addEventListener('change', e => {
   if (e.target.id === 'showDone') { state.showDone = e.target.checked; renderNoteSide(); return; }
   const mi = e.target.closest('.mi'); if (!mi || !e.target.matches('[data-mdone]')) return;
@@ -1772,10 +1826,16 @@ function cmtCardM(b, c) {
   h = cmtCard(b, c); if (CMC.size > 3000) CMC.clear(); CMC.set(k, h); return h;
 }
 // the in-text copies of the cards are shown only on narrow screens or next to the side panel; not beside the Ask tab, which lists the threads itself
-const CMQ = matchMedia('(max-width:1240px)'); let cmtInl = null;
-function cmtInlineOn() { if (cmtInl === null) { const bd = document.querySelector('.body'); cmtInl = !document.body.classList.contains('asktab') && (CMQ.matches || !!(bd && bd.classList.contains('withpanel'))); } return cmtInl; }
+let cmtInl = null;
+// is there room beside the text for an open thread? (the page may move left a little to make it)
+const CMW = 300, CMMIN = 256;
+function cmtRoom() {
+  const sc = $('scroll'), pa = document.querySelector('.sheet .paper'); if (!sc || !pa || !pa.offsetWidth) return null; const w = sc.clientWidth, pw = pa.offsetWidth, pr = parseFloat(getComputedStyle(pa).paddingRight) || 0;
+  const left = Math.max(0, (w - pw) / 2), text = left + pw - pr, x = text + 60, move = Math.min(Math.max(0, x + CMW + 14 - w), Math.max(0, left - 12)); return { x: x - left, move, width: Math.min(CMW, w - 14 - (x - move)) };
+}
+function cmtInlineOn() { if (cmtInl === null) { const bd = document.querySelector('.body'); cmtInl = !document.body.classList.contains('asktab') && (!!(bd && bd.classList.contains('withpanel')) || (r => !!r && r.width < CMMIN)(document.body.classList.contains('inkfull') && innerWidth > 600 ? null : cmtRoom())); } return cmtInl; }
 function cmtInlineSync() { const was = cmtInl; cmtInl = null; if (cmtInlineOn() === was || !state.docId) return; for (const b of ordered()) inlineCmts(b); if (cmtInl) { fitCmtUI(); paintCmtHl(); } }
-try { CMQ.addEventListener('change', cmtInlineSync); const bd = document.querySelector('.body'); if (bd) new MutationObserver(cmtInlineSync).observe(bd, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
+try { let raf = 0; new ResizeObserver(() => { if (raf || !state.docId) return; raf = requestAnimationFrame(() => { raf = 0; layoutCmts(); }); }).observe($('scroll')); const bd = document.querySelector('.body'); if (bd) new MutationObserver(cmtInlineSync).observe(bd, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
 // the replies shown in a thread (same order as their data-rk keys)
 function repList(c) { return (c.replies || []).filter(r => !(r.pending && !pendingReps[c.id] && !r.text)); }
 function repOf(c, rk) { const l = repList(c); return l.find(r => r.id === rk) || (/^i\d+$/.test(rk) ? l[+rk.slice(1)] : null); }
@@ -1833,12 +1893,38 @@ $('showCmts').onclick = () => setCmtsHidden(false);
 if (lsGet('nb.hideCmts') === '1') document.body.classList.add('nocmts');
 // re-underline the other blocks a cross-block comment covers
 function remarkSpan(c, host) { for (const x of (c && c.span) || []) { if (x.b === host) continue; const el = $('b-' + x.b), bb = state.blocks.get(x.b); if (el && bb) markAnchors(el, bb); } }
-let hadCmts = false;
+// ---- one small mark at the line of a commented block; its thread opens on a click, one at a time
+const cmtOpen = () => state.activeCmt || state.editingCmt || null;
+const CMK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 2.8h8.8a1.6 1.6 0 0 1 1.6 1.6v5a1.6 1.6 0 0 1-1.6 1.6H8.2L5 13.6V11H3.6A1.6 1.6 0 0 1 2 9.4v-5a1.6 1.6 0 0 1 1.6-1.6z"/></svg>';
+const cmtWords = c => { const t = String(c.text || (c.lost ? 'Lost here' : '') || c.quote || ((c.replies || []).find(r => r && r.text) || {}).text || 'Area of the drawing').replace(/\s+/g, ' ').trim(); if (t.length < 100) return t; let k = t.lastIndexOf(' ', 100); if ((t.slice(0, k).match(/\$/g) || []).length % 2) k = t.indexOf('$', k) + 1 || t.length; return t.slice(0, k) + '…'; };
+function paintCmtMarks(items) {
+  const per = new Map(); for (const { b, c } of items) { if (!per.has(b.id)) per.set(b.id, []); per.get(b.id).push(c); }
+  document.querySelectorAll('#blocks .cmk').forEach(x => { if (!per.has(x.dataset.cb)) x.remove(); });
+  for (const [id, cs] of per) { const el = $('b-' + id); if (!el) continue; let k = el.querySelector(':scope>.cmk');
+    if (!k) { k = document.createElement('button'); k.type = 'button'; k.className = 'cmk'; k.dataset.cb = id; el.appendChild(k); }
+    const n = cs.length, sig = [n, cs[0].id, cmtWords(cs[0]), cs.some(c => c.lost), cs.some(c => Ask.busy(c))].join('|'); if (k.dataset.sig === sig) continue; k.dataset.sig = sig; k.dataset.cid = cs[0].id;
+    k.classList.toggle('lost', cs.some(c => c.lost)); k.classList.toggle('busy', cs.some(c => Ask.busy(c)));
+    k.setAttribute('aria-label', (n > 1 ? n + ' comments: ' : 'Comment: ') + cmtWords(cs[0])); k.innerHTML = CMK_SVG + (n > 1 ? '<b>' + n + '</b>' : '') + '<span class="cmpv" aria-hidden="true"></span>'; }
+}
+const blockCmts = bid => { const b = state.blocks.get(bid); return ((b && b.comments) || []).filter(c => !c.resolved || state.showResolved); };
+function cmkPreview(e) { const k = e.target.closest && e.target.closest('.cmk'); if (!k) return; const v = k.querySelector('.cmpv'); if (v && !v.firstChild) { const c = blockCmts(k.dataset.cb).find(x => x.id === k.dataset.cid); if (c) v.innerHTML = inlineHtml(cmtWords(c)); } }
+document.addEventListener('mouseover', cmkPreview); document.addEventListener('focusin', cmkPreview);
+['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, e => { if (e.target.closest && e.target.closest('.cmk')) e.stopPropagation(); }, true));
+const shownCmt = cid => [...document.querySelectorAll('.cmt[data-cid="' + CSS.escape(cid) + '"]')].find(x => x.offsetParent);
+function openCmt(cid, kbd) { selectCmt(cid); const c = shownCmt(cid); if (!c) return; if (kbd) { c.tabIndex = -1; c.focus({ preventScroll: true }); } if (cmtInlineOn() || kbd || document.body.classList.contains('asktab')) c.scrollIntoView({ block: 'nearest' }); }
+function closeCmt(kbd) { const h = document.querySelector('.cmt.sel'), bid = h && h.dataset.cb; if (state.editingCmt && !state.activeCmt) return; selectCmt(null); if (kbd && bid) { const k = document.querySelector('#b-' + CSS.escape(bid) + '>.cmk'); if (k) k.focus({ preventScroll: true }); } }
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented || !state.activeCmt || state.editingCmt || state.editing || document.querySelector('.menu,.pop,.modal,.keepbox')) return; closeCmt(!!(e.target.closest && e.target.closest('.cmt,.cmk'))); });
+// the head of an open card: which of the block's comments this is, the next one, and Close
+function cmtNav(card) {
+  const l = blockCmts(card.dataset.cb), i = l.findIndex(c => c.id === card.dataset.cid), sig = i + '/' + l.length; let n = card.querySelector(':scope>.cnav'); if (n && n.dataset.sig === sig) return;
+  if (!n) { n = document.createElement('div'); n.className = 'cnav'; card.prepend(n); } n.dataset.sig = sig;
+  n.innerHTML = (l.length > 1 && i >= 0 ? '<button data-cnav="' + esc(l[(i + l.length - 1) % l.length].id) + '" aria-label="Previous comment here">‹</button><span>' + (i + 1) + ' of ' + l.length + '</span><button data-cnav="' + esc(l[(i + 1) % l.length].id) + '" aria-label="Next comment here">›</button>' : '') + '<i></i><button data-cnav="" aria-label="Close comment" title="Close (Esc)">✕</button>';
+}
 function renderCmts() {
   const host = $('cmtList'); const items = [];
   for (const b of ordered()) for (const c of (b.comments || [])) if ((!c.resolved || state.showResolved) && !viewHidden(b) && !Extras.shut(b)) items.push({ b, c });
   let drawn; keepFocus(() => { drawn = setCmtHtml(host, items.map(({ b, c }) => cmtCardM(b, c)).join('')); Ask.paintTab(); });
-  updCmtTog(); if (document.body.classList.toggle('hascmts', items.length > 0) !== hadCmts) { hadCmts = !hadCmts; if (typeof TZ !== 'undefined') TZ.refit(); } // the margin column takes room only when it holds something
+  updCmtTog(); paintCmtMarks(items);
   layoutCmts();
   if (state.editingCmt) { const f = document.activeElement; if (!(f && f.matches && f.matches('.cmt textarea') && f.closest('.cmt').dataset.cid === state.editingCmt)) { const ta = [...document.querySelectorAll('.cmt.active textarea[data-ctext]')].find(x => x.offsetParent); if (ta && (drawn || !f || f === document.body)) ta.focus({ preventScroll: true }); } }
 }
@@ -1853,35 +1939,35 @@ function setCmtHtml(host, html) {
     const s = getSelection(); if (s && !s.isCollapsed && s.rangeCount && host.contains(s.anchorNode) && host.contains(s.focusNode)) return false;
     return false; // perf: nothing changed — keep the cards (and their scroll, highlights, sizes) as they are
   }
-  host.innerHTML = html; host._cmtHtml = html; host._cmtFirst = host.firstChild; return true;
+  host.innerHTML = html; host._cmtHtml = html; host._cmtFirst = host.firstChild; if (host.matches('#cmtList,.cmtinline')) host.querySelectorAll('.cmt').forEach(x => { if (x.dataset.cid === cmtOpen()) { x.classList.add('sel'); cmtNav(x); } }); return true;
 }
 function fitCmtUI(root) {
   (root || document).querySelectorAll('.cmt textarea[data-ctext]').forEach(t => { if (!t._fit) { t._fit = 1; t.style.height = 'auto'; t.style.height = Math.min(320, Math.max(52, t.scrollHeight + 2)) + 'px'; } });
   (root || document).querySelectorAll('.cmt textarea[data-creply]').forEach(t => { if (t.value && !t._fit && t.offsetParent) { t._fit = 1; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; } });
 }
 function layoutCmts() {
+  cmtInlineSync();
+  const open = cmtOpen(); document.querySelectorAll('.cmt').forEach(card => { const on = card.dataset.cid === open; card.classList.toggle('sel', on); if (on && card.closest('#cmtList,.cmtinline')) cmtNav(card); });
+  const host = $('cmtList'), col = $('cmts'), pa = document.querySelector('.sheet .paper'); const full = document.body.classList.contains('inkfull');
+  const cards = [...host.querySelectorAll('.cmt.sel')].filter(c => $('b-' + c.dataset.cb)); const beside = cards.length > 0 && !cmtInlineOn(); // only the open thread is laid out
+  document.body.classList.toggle('cmtopen', beside); const room = beside && !full ? cmtRoom() : null;
+  pa.style.left = room && room.move ? -room.move + 'px' : ''; if (room) { col.style.left = ($('scroll').clientWidth - pa.offsetWidth) / 2 - room.move + room.x + 'px'; col.style.width = room.width + 'px'; } else col.style.left = col.style.width = '';
   fitCmtUI(); paintCmtHl();
-  const host = $('cmtList'); const base = host.getBoundingClientRect().top;
-  const cards = [...host.querySelectorAll('.cmt')].filter(c => $('b-' + c.dataset.cb)); const want = [], hs = [];
-  document.querySelectorAll('.cmt').forEach(card => card.classList.toggle('sel', card.dataset.cid === state.activeCmt)); // first: a selected card is taller (its reply row shows)
-  cards.forEach((card, i) => {
-    const bel = $('b-' + card.dataset.cb); let an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]');
-    want[i] = (an || bel).getBoundingClientRect().top - base - (an && an.classList.contains('cmta') ? 6 : 0); hs[i] = card.offsetHeight;
-  });
-  // Google-Docs style: the selected comment sits right next to its text; the others make room above and below it
-  const top = []; let k = cards.findIndex(c => c.dataset.cid === state.activeCmt);
-  if (k < 0) { let y = document.body.classList.contains('inkdoc') ? -1e9 : 0; cards.forEach((c, i) => { top[i] = Math.max(want[i], y); y = top[i] + hs[i] + 8; }); }
-  else {
-    top[k] = want[k];
-    for (let i = k + 1; i < cards.length; i++) top[i] = Math.max(want[i], top[i - 1] + hs[i - 1] + 8);
-    for (let i = k - 1; i >= 0; i--) top[i] = Math.min(want[i], top[i + 1] - hs[i] - 8);
-  }
+  const base = host.getBoundingClientRect().top; const top = [], hs = [];
+  cards.forEach((card, i) => { const bel = $('b-' + card.dataset.cb), an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]'); top[i] = Math.max(document.body.classList.contains('inkdoc') ? -1e9 : 0, (an || bel).getBoundingClientRect().top - base - 8); hs[i] = card.offsetHeight; });
+  placeCmtMarks();
   let end = 0; cards.forEach((c, i) => { c.style.top = top[i] + 'px'; end = Math.max(end, top[i] + hs[i] + 8); });
   if (document.body.classList.contains('inkdoc')) inkCmtRoom(host, base, end); else { host.style.height = end + 'px'; if ($('blocks').style.paddingBottom) $('blocks').style.paddingBottom = ''; }
-  document.querySelectorAll('.cmta').forEach(x => x.classList.toggle('sel', x.dataset.cid === state.activeCmt));
+  document.querySelectorAll('.cmta').forEach(x => x.classList.toggle('sel', x.dataset.cid === open));
+}
+// each mark sits at the first commented line of its block (read every place first, then write)
+function placeCmtMarks() {
+  const ks = [...document.querySelectorAll('#blocks .cmk')], at = ks.map(k => { const bel = k.parentNode, br = bel.getBoundingClientRect(); let y = null; for (const a of bel.querySelectorAll('.cmta')) { if (a.dataset.cb && a.dataset.cb !== k.dataset.cb) continue; const r = a.getClientRects()[0]; if (r) { y = r.top - br.top + Math.min(r.height, 28) / 2 - 11; break; } }
+    if (y == null) { const v = bel.querySelector('.view'); y = v ? v.getBoundingClientRect().top - br.top + 2 : 2; } if (y < 20 && bel.querySelector('.mk')) y = 22; return Math.max(0, Math.round(y)); });
+  const open = cmtOpen(); ks.forEach((k, i) => { k.style.top = at[i] + 'px'; k.setAttribute('aria-expanded', String(!!open && blockCmts(k.dataset.cb).some(c => c.id === open))); });
 }
 // perf: a block drawn for the first time (content-visibility) gets its real height, moving the comments below it: re-place the cards once per frame
-let cvRaf = 0; $('blocks').addEventListener('contentvisibilityautostatechange', () => { if (cvRaf || !$('cmtList').firstElementChild || !$('cmtList').querySelector('.cmt')) return; cvRaf = requestAnimationFrame(() => { cvRaf = 0; layoutCmts(); }); }, true);
+let cvRaf = 0; $('blocks').addEventListener('contentvisibilityautostatechange', () => { if (cvRaf || !$('cmtList').firstElementChild) return; cvRaf = requestAnimationFrame(() => { cvRaf = 0; layoutCmts(); }); }, true);
 // handwritten notes scroll inside their own page viewport: the margin cards follow it and are clipped at its edge (not at a page),
 // and the pages get extra room at the end so a long card next to the last page can still be scrolled fully into view
 function inkCmtRoom(host, base, end) {
@@ -1897,6 +1983,9 @@ function selectCmt(cid, fromCard) {
 }
 document.addEventListener('click', e => {
   const t = e.target; if (!t.closest) return;
+  const mk = t.closest('.cmk'), nv = t.closest('[data-cnav]'), kbd = e.detail === 0;
+  if (mk) { e.preventDefault(); e.stopPropagation(); if (state.editing) stopEdit(true); if (document.querySelector('.menu,.pop')) closePops(); const l = blockCmts(mk.dataset.cb); if (l.some(c => c.id === cmtOpen())) closeCmt(); else if (l[0]) openCmt(l[0].id, kbd); return; }
+  if (nv) { e.preventDefault(); e.stopPropagation(); if (nv.dataset.cnav) openCmt(nv.dataset.cnav, true); else { if (state.editingCmt) { const x = nv.closest('.cmt').querySelector('[data-c="cancel"]'); if (x) x.click(); } closeCmt(kbd); } return; }
   const an = t.closest('.blk .cmta');
   if (an) { if (state.activeCmt !== an.dataset.cid && !(getSelection && !getSelection().isCollapsed)) { e.stopPropagation(); e.preventDefault(); selectCmt(an.dataset.cid); } return; }
   const card = t.closest('.cmt'); if (card) { selectCmt(card.dataset.cid, !t.closest('button,input,textarea,label,a')); return; }
@@ -2105,7 +2194,7 @@ function markAnchors(el, b) {
 }
 let hotCid = null;
 document.addEventListener('mouseover', e => {
-  const a = e.target.closest && e.target.closest('.cmta, .cmt'); const hc = (a && a.dataset.cid) || null; if (hc === hotCid && (!hc || a.classList.contains(a.matches('.cmt') ? 'hot' : 'on'))) return; hotCid = hc; // perf: nothing to do while the pointer stays on the same comment (or on none)
+  const a = e.target.closest && e.target.closest('.cmta, .cmt, .cmk'); const hc = (a && a.dataset.cid) || null; if (hc === hotCid && (!hc || a.classList.contains(a.matches('.cmt') ? 'hot' : 'on'))) return; hotCid = hc; // perf: nothing to do while the pointer stays on the same comment (or on none)
   const prev = document.querySelectorAll('.cmta.on, .cmt.hot');
   const cid = a && a.dataset.cid;
   prev.forEach(x => { if (x.dataset.cid !== cid) x.classList.remove('on', 'hot'); });
@@ -2403,7 +2492,7 @@ blocksEl.addEventListener('click', e => {
   const tb = e.target.closest('[data-tb]'); if (tb) { tableAction(b, tb); return; }
   const wg = e.target.closest('[data-wg]'); if (wg) { if (wg.dataset.wg === 'regen') { if (b.vk) VLB.start(id); else buildWidget(id); } else if (wg.dataset.wg === 'h') { b.h = +wg.dataset.h; Store.saveBlock(state.docId, b, 0); blk.querySelector('.slot').innerHTML = ''; renderBlock(b); } return; }
   if (e.target.closest('.drawbox') && e.target.closest('.ed')) return;
-  if (e.target.closest('.ed') || e.target.closest('.ai') || e.target.closest('.cmt') || e.target.closest('.tools') || e.target.closest('.xfbar,.xfolds,.vlslot')) return;
+  if (e.target.closest('.ed') || e.target.closest('.ai') || e.target.closest('.cmt') || e.target.closest('.tools,.cmk') || e.target.closest('.xfbar,.xfolds,.vlslot')) return;
   if (e.shiftKey || e.metaKey || e.ctrlKey) { if (state.editing) stopEdit(); selectClick(id, e); return; }
   if (window.getSelection && !getSelection().isCollapsed && blk.contains(getSelection().anchorNode)) return;
   if (b.type === 'image' && !(b.img && (b.img.asset || b.img.data))) { state.imgTarget = id; $('fileIn').click(); }
@@ -2539,19 +2628,19 @@ blocksEl.addEventListener('keydown', e => {
   const atStart = f.selectionStart === 0 && f.selectionEnd === 0, atEnd = f.selectionStart === (f.value || '').length;
   if (e.key === 'Backspace' && !mod && !e.altKey && state.lastAuto && !(f.value || '').length && revertAuto(id)) { e.preventDefault(); return; }
   if (e.key === 'Backspace' && !(f.value || '').length && f.dataset.field === 'text' && !(b.type === 'box' && b.title) && b.type !== 'table') {
-    e.preventDefault(); const prev = state.order[state.order.indexOf(id) - 1]; state.editing = null; deleteBlocks([id], 'delete empty block'); if (prev) startEdit(prev); return;
+    e.preventDefault(); const prev = Extras.step(id, -1); state.editing = null; deleteBlocks([id], 'delete empty block'); if (prev) startEdit(prev); return;
   }
   // Notion-style: the blocks behave like one page of text
   if (RT.is(f) && f.dataset.field === 'text' && !mod && !e.altKey && !cell) {
-    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) { const dir = e.key === 'ArrowUp' ? -1 : 1; const edge = caretEdge(f, dir); if (edge) { const nid = state.order[state.order.indexOf(id) + dir]; if (nid) { e.preventDefault(); gotoBlock(nid, dir, edge.x); } return; } }
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) { const dir = e.key === 'ArrowUp' ? -1 : 1; const edge = caretEdge(f, dir); if (edge) { const nid = Extras.step(id, dir); if (nid) { e.preventDefault(); gotoBlock(nid, dir, edge.x); } return; } }
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.shiftKey) { const dir = e.key === 'ArrowUp' ? -1 : 1; const edge = caretEdge(f, dir, true); if (edge && state.order[state.order.indexOf(id) + dir]) { e.preventDefault(); selectAcross(f, dir); } return; }
-    if (e.key === 'ArrowLeft' && atStart && !e.shiftKey) { const nid = state.order[state.order.indexOf(id) - 1]; if (nid) { e.preventDefault(); startEdit(nid); } return; }
-    if (e.key === 'ArrowRight' && atEnd && !e.shiftKey) { const nid = state.order[state.order.indexOf(id) + 1]; if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } return; }
+    if (e.key === 'ArrowLeft' && atStart && !e.shiftKey) { const nid = Extras.step(id, -1); if (nid) { e.preventDefault(); startEdit(nid); } return; }
+    if (e.key === 'ArrowRight' && atEnd && !e.shiftKey) { const nid = Extras.step(id, 1); if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } return; }
     if (e.key === 'Backspace' && atStart && (f.value || '').length && !e.shiftKey) { if (mergeBlocks(id, -1)) e.preventDefault(); return; }
     if (e.key === 'Delete' && atEnd && !e.shiftKey) { if (mergeBlocks(id, 1)) e.preventDefault(); return; }
   }
-  if (e.key === 'ArrowUp' && atStart && !e.shiftKey && !cell) { const i = state.order.indexOf(id); if (i > 0) { e.preventDefault(); startEdit(state.order[i - 1]); } }
-  if (e.key === 'ArrowDown' && atEnd && !e.shiftKey && isTA(f)) { const i = state.order.indexOf(id); if (i < state.order.length - 1) { e.preventDefault(); startEdit(state.order[i + 1], { at: 'start' }); } }
+  if (e.key === 'ArrowUp' && atStart && !e.shiftKey && !cell) { const nid = Extras.step(id, -1); if (nid) { e.preventDefault(); startEdit(nid); } }
+  if (e.key === 'ArrowDown' && atEnd && !e.shiftKey && isTA(f)) { const nid = Extras.step(id, 1); if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } }
   if (f.dataset.field === 'title' && e.key === 'Enter') { e.preventDefault(); focusField(id, { field: 'text' }); return; }
   // Enter in a heading ends it (Notion): the words after the caret go on in a new Text block; Shift+Enter still breaks the line
   if (/^h[123]$/.test(b.type) && f.dataset.field === 'text' && isTA(f) && e.key === 'Enter' && !e.shiftKey && !mod && !e.altKey && !e.isComposing) {
@@ -2597,6 +2686,7 @@ function gotoBlock(nid, dir, x) {
 // Backspace at the start of a block joins it to the one above; Delete at the end pulls the next one up (as in Notion)
 function mergeBlocks(id, dir) {
   const i = state.order.indexOf(id); const oid = state.order[i + dir]; if (!oid) return false;
+  if (Extras.shut(state.blocks.get(oid))) { stopEdit(); Extras.reveal(oid); setSel([oid], oid); return true; } // never join with a block that is shut: it opens, selected
   const TXT = ['p', 'h1', 'h2', 'h3'];
   const [aid, bid] = dir < 0 ? [oid, id] : [id, oid]; const A = state.blocks.get(aid), B = state.blocks.get(bid); if (!A || !B) return false;
   if (!(TXT.includes(A.type) || A.type === 'box') || !TXT.includes(B.type)) { if (dir < 0) { stopEdit(); setSel([oid], oid); } return true; } // a drawing, image, equation…: select it (Backspace again deletes it)
@@ -2787,9 +2877,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); startEdit(ids[0]); return; }
   if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveBlocks(ids, e.key === 'ArrowUp' ? -1 : 1); return; }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-    e.preventDefault(); const cur = e.key === 'ArrowUp' ? ids[0] : ids[ids.length - 1]; const i = state.order.indexOf(cur) + (e.key === 'ArrowUp' ? -1 : 1);
-    if (i < 0 || i >= state.order.length) return; const nid = state.order[i];
-    if (e.shiftKey) setSel(ids.concat([nid]), state.selAnchor); else setSel([nid], nid);
+    e.preventDefault(); const cur = e.key === 'ArrowUp' ? ids[0] : ids[ids.length - 1]; const nid = Extras.step(cur, e.key === 'ArrowUp' ? -1 : 1); if (!nid) return; const i = state.order.indexOf(nid), j = state.order.indexOf(cur);
+    if (e.shiftKey) setSel(ids.concat(state.order.slice(Math.min(i, j), Math.max(i, j) + 1).filter(x => !ids.includes(x))), state.selAnchor); /* (with the shut ones it passes) */ else setSel([nid], nid);
     $('b-' + nid).scrollIntoView({ block: 'nearest' });
   }
 });
@@ -3094,6 +3183,7 @@ function showFindCur() {
   const h = state.find.hits[state.find.i]; if (!h) return;
   const el = $('b-' + h.id); if (!el) return;
   if (el.classList.contains('hidden-by-view')) { setView('all'); return; }
+  if (Extras.reveal(h.id)) return; // (opening it draws the page and comes back here)
   if (h.mel && h.mel.isConnected) { h.mel.classList.add('cur'); h.mel.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
   const before = state.find.hits.slice(0, state.find.i).filter(x => x.id === h.id && !x.mel).length;
   const ms = el.querySelectorAll('mark.findhit'); const m = ms[Math.min(before, ms.length - 1)];
@@ -5012,7 +5102,7 @@ const RT = {
   },
   upd(el) { el.classList.toggle('empty', !el.textContent.replace(/\uFEFF/g, '').trim() && !el.querySelector('.matom,.refc'));
     // a display formula that ends its paragraph (only the caret spot after it) shouldn't add an empty line the rendered note doesn't have
-    el.querySelectorAll('.matom.disp').forEach(a => { let n = a.nextSibling; while (n && n.nodeType === 3 && !n.data.replace(/[\u200b\uFEFF]/g, '')) n = n.nextSibling; a.classList.toggle('dend', !n || (n.nodeType === 1 && n.tagName === 'DIV')); a.classList.toggle('dpar', !n && !!a.parentElement && a.parentElement.classList.contains('rtp') && !!a.parentElement.nextElementSibling); }); },
+    el.querySelectorAll('.matom.disp').forEach(a => { let n = a.nextSibling; while (n && n.nodeType === 3 && !n.data.replace(/[\u200b\uFEFF]/g, '')) n = n.nextSibling; a.classList.toggle('dend', !n || (n.nodeType === 1 && n.tagName === 'DIV')); a.classList.toggle('dnl', !!n && n.nodeName === 'BR' && !!n.nextSibling); a.classList.toggle('dpar', !n && !!a.parentElement && a.parentElement.classList.contains('rtp') && !!a.parentElement.nextElementSibling); }); },
   insert(el, text) {
     const [a, b] = RT.selOff(el); const v = RT.ser(el); let t = text; if (el.dataset.single) t = t.replace(/\n+/g, ' ');
     RT.push(el); RT.render(el, v.slice(0, a) + t + v.slice(b), a + t.length); RT.fire(el, 'insertReplacementText');
@@ -10873,12 +10963,14 @@ const VLB = {
 
 document.addEventListener('click', e => { Extras.click(e); Folds.click(e); });
 
-// ---------------------------------------------------------------- extras: kept, but folded out of the reading flow
-// Claude's asides and outlines, blocks marked "(Not on the slides.)", and exam / self-check sections. ⋯ menu → "Keep in the reading flow" overrides.
+// ---------------------------------------------------------------- support blocks: kept, but shut out of the reading flow
+// Proofs, examples, remarks, asides… are shut until asked for: neighbours share one row of named buttons, each opens its own block in place below the row.
+// Headings, prose, equations and statements never fold. "Show details" under the title opens all of it; ⋯ menu → "Always keep open" is per block.
 const Extras = {
-  map: new Map(), open: new Set(),
+  map: new Map(), st: new Map(), core: new Set(), fresh: new Set(), doc: null, // st: opened / shut by hand · core: seen as part of the flow · fresh: written in this session
   rx: /^[\s*_=]*\(\s*(not on the slides|steps not in the (official )?(sketch|slides)|not in the lecture)/i, // the marker that starts an addition
   secRx: /oral exam|exam practice|self-check|practice (questions|problems)|past exams?\b/i,
+  kinds: new Set(['proof', 'sol', 'rmk', 'intu', 'motiv', 'ex', 'pencil', 'warn', 'fix', 'read', 'outline']),
   why(b) {
     if (b.extra === false) return ''; if (b.extra === true) return 'moved here by you';
     if (b.aside && b.aside.by === 'claude') return 'Claude aside';
@@ -10886,40 +10978,84 @@ const Extras = {
     if (this.rx.test(String(b.text || '')) || this.rx.test(String(b.title || ''))) return 'not on the slides';
     return '';
   },
-  name(b) { const n = state.nums[b.id] || {}; const K = KINDS[b.kind] || {}; const lab = b.type === 'box' ? ((n.label || K.label || 'Box') + (b.title && !String(n.label || '').includes(plain(b.title)) ? ' — ' + plain(b.title) : '')) : /^h[123]$/.test(b.type) ? plain(b.text) : b.type === 'widget' ? 'Interactive' : b.type === 'ink' ? (plain((b.ink && b.ink.cap) || '') || 'Drawing') : plain(b.text || '').split(/\s+/).slice(0, 6).join(' ') + '…'; return lab.slice(0, 70); },
+  proofName(b) { const m = b.type === 'p' && /^\s*([*_]+)?(Proof(?:[ ,(][^.:*_\n]{0,60})?)[*_]*\s*[.:]/.exec(b.text || ''); return m && (m[1] || /^Proof( of\b| \(|$)/.test(m[2])) ? m[2].trim() : ''; },
+  support(b) {
+    const w = this.why(b); if (w || b.extra === false) return w;
+    if (b.type === 'box') return this.kinds.has(b.kind) ? 'kind' : '';
+    if (this.proofName(b)) return 'kind';
+    return b.aside && !/^h[123]$|^page$|^divider$/.test(b.type) ? 'kind' : '';
+  },
+  on() { return lsGet('nb.extras') !== 'show'; },
+  words(t, n) { const w = plain(String(t || '').replace(this.rx, '').replace(/^[^\w$]+/, '')).split(/\s+/).filter(Boolean); return w.slice(0, n).join(' ') + (w.length > n ? '…' : ''); },
+  // { k: 'Example 4', t: 'A singular MVN' }: what a button says
+  name(b) {
+    const n = state.nums[b.id] || {}, K = KINDS[b.kind] || {}, pf = this.proofName(b);
+    if (pf) return { k: /\n\s*[*_]+Proof\b/.test(b.text) ? 'Proofs' : pf, t: '' };
+    if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', src: b.title && plain(b.title) !== K.label ? b.title : '', t: b.title && plain(b.title) !== K.label ? plain(b.title) : b.kind === 'warn' || b.kind === 'fix' ? this.words(b.text, 6) : '' };
+    if (/^h[123]$/.test(b.type)) return { k: plain(b.text), t: '' };
+    if (b.type === 'widget') return { k: 'Interactive', t: this.words(b.ask, 6) };
+    if (b.type === 'ink' || b.type === 'image') return { k: n.label || 'Figure', t: plain((b.ink || b.img || {}).cap || '') };
+    return { k: b.type === 'math' ? n.label || 'Equation' : b.type === 'table' ? 'Table' : b.type === 'code' ? 'Code' : b.aside ? 'Aside' : 'Extra', t: b.type === 'p' ? this.words(b.text, 6) : '' };
+  },
   compute(list) {
-    this.map = new Map(); if (lsGet('nb.extras') === 'show' || state.view === 'results' || state.view === 'marked') return;
-    let sec = null, cur = null;
+    if (this.doc !== state.docId) { this.doc = state.docId; this.st.clear(); this.core.clear(); this.fresh.clear(); }
+    this.map = new Map(); this.any = false; if (state.view === 'results' || state.view === 'marked' || isInkDoc()) return;
+    // 1. what each block is; a block that was in the flow and turns into support while you write stays there
+    const L = []; let sec = null, S = { core: 0, all: 0 };
     for (const b of list) {
-      const h = /^h([123])$/.exec(b.type);
-      if (h) { const lv = +h[1]; if (sec && lv <= sec.lvl) sec = null; if (!sec && b.extra !== false && this.secRx.test(plain(b.text || ''))) sec = { lvl: lv, label: plain(b.text), id: b.id }; }
-      const w = b.extra === false ? '' : sec ? 'sec' : this.why(b);
-      if (!w) { cur = null; continue; }
-      const isSec = w === 'sec';
-      if (!cur || cur.sec !== isSec || (isSec && cur.secId !== sec.id)) { cur = { first: b.id, ids: [], sec: isSec, secId: isSec ? sec.id : null, label: isSec ? sec.label : '', items: [] }; }
-      cur.ids.push(b.id); if (!isSec) cur.items.push(w + ': ' + this.name(b));
-      this.map.set(b.id, { g: cur, i: cur.ids.length - 1 });
+      if (viewHidden(b)) continue; const h = /^h([123])$/.exec(b.type);
+      if (h) { const lv = +h[1]; if (sec && lv <= sec.lvl) sec = null; if (!sec && b.extra !== false && this.secRx.test(plain(b.text || ''))) sec = { lvl: lv, id: b.id }; }
+      let w = b.extra === false ? '' : sec ? 'sec' : this.support(b);
+      if (!w) this.core.add(b.id); else if (w !== 'sec' && b.extra !== true && this.core.has(b.id)) { this.core.delete(b.id); this.fresh.add(b.id); }
+      if (w && w !== 'sec' && this.fresh.has(b.id)) w = '';
+      if (h) S = { h: 1, core: 0, all: 0 };
+      const full = !h && b.type !== 'divider' && !!(b.type !== 'p' || (b.text || '').trim()); if (full) { S.all++; if (!w) S.core++; }
+      L.push({ b, w, S, sec, full });
+    }
+    // 2. never a page of rows: a note that is mostly support shows it, and so does a heading with nothing else under it (its first block, when there are many)
+    const body = L.filter(x => x.full && x.w !== 'sec'), most = body.filter(x => x.w).length > body.length * 0.6;
+    for (const x of L) { if (!x.w || x.w === 'sec' || x.b.extra === true) continue; if (most && x.w === 'kind') x.w = ''; else if (x.S.h && !x.S.core && (x.S.all < 3 || !x.S.kept)) { x.S.kept = 1; x.w = ''; } }
+    // 3. the equations a plain "Proof. …:" runs into go with it
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p.w || p.w === 'sec' || !this.proofName(p.b)) continue; let q = p;
+      while (L[i + 1] && !L[i + 1].w && L[i + 1].b.extra !== false && !this.fresh.has(L[i + 1].b.id) && ((L[i + 1].b.type === 'math' && !/[.!?∎□]\s*$/.test(q.b.text || '')) || (q.b.type === 'math' && L[i + 1].b.type === 'p' && /^[a-z(]/.test((L[i + 1].b.text || '').trim())))) { q = L[++i]; q.w = 'kind'; q.with = p.b.id; } }
+    this.any = L.some(x => x.w); if (!this.on()) return;
+    let g = null;
+    for (const x of L) {
+      if (!x.w) { g = null; continue; } if (!g) g = { first: x.b.id, items: [], ids: [] };
+      const key = x.w === 'sec' ? x.sec.id : x.with || x.b.id; let it = g.items[g.items.length - 1];
+      if (!it || it.id !== key) { it = Object.assign({ id: key, ids: [], warn: x.w !== 'sec' && x.b.type === 'box' && (x.b.kind === 'warn' || x.b.kind === 'fix') }, this.name(x.b)); g.items.push(it); if (!it.t && g.items.some(o => o !== it && o.k === it.k && !o.t)) it.t = this.words(x.b.text, 5); }
+      it.ids.push(x.b.id); g.ids.push(x.b.id); this.map.set(x.b.id, { g, it, i: g.ids.length - 1 });
     }
   },
-  shut(b) { const x = this.map.get(b.id); return !!x && !this.open.has(x.g.first) && !x.g.ids.includes(state.editing); },
-  cls(b) { const x = this.map.get(b.id); if (!x) return ''; return ' xf' + (x.i === 0 ? ' xf-first' : '') + (this.open.has(x.g.first) || x.g.ids.includes(state.editing) ? ' xf-open' : ' xf-shut'); },
+  isOpen(it) { return !!this.st.get(it.id) || it.ids.includes(state.editing); },
+  shut(b) { const x = b && this.map.get(b.id); return !!x && !this.isOpen(x.it); },
+  cls(b) { const x = this.map.get(b.id); if (!x) return ''; return ' xf' + (x.i === 0 ? ' xf-first' : '') + (this.isOpen(x.it) ? ' xf-open' : ' xf-shut'); },
   bar(el, b) {
     const x = this.map.get(b.id); let bar = el.querySelector(':scope > .xfbar');
     if (!x || x.i !== 0) { if (bar) bar.remove(); return; }
-    if (!bar) { bar = document.createElement('div'); bar.className = 'xfbar'; el.insertBefore(bar, el.querySelector('.slot')); }
-    const g = x.g, open = this.open.has(g.first);
-    const what = g.sec ? esc(g.label) + ' <span class="hint">(' + g.ids.length + ' blocks)</span>' : g.items.length === 1 ? esc(g.items[0]) : g.items.length + ' extras <span class="hint">— ' + esc(g.items.map(s => s.replace(/^[^:]*: /, '')).join(' · ').slice(0, 120)) + '</span>';
-    const html = '<button class="xfbtn" data-xf="' + esc(g.first) + '"><span class="xfch">' + (open ? '▾' : '▸') + '</span><span class="xfk">' + (g.sec ? 'Exam & practice' : 'Extra') + '</span> ' + what + (open ? ' <span class="hint">· fold away</span>' : '') + '</button>';
-    if (bar.innerHTML !== html) bar.innerHTML = html;
+    if (!bar) { bar = document.createElement('div'); bar.className = 'xfbar'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Details'); el.insertBefore(bar, el.firstChild); }
+    const html = x.g.items.map(it => { const n = it.ids.reduce((k, id) => k + ((state.blocks.get(id) || {}).comments || []).filter(c => !c.resolved).length, 0), full = it.k + (it.t ? ' · ' + it.t : '') + (n ? ' (' + n + (n === 1 ? ' comment)' : ' comments)') : '');
+      return '<button class="xfbtn' + (it.warn ? ' warn' : '') + '" data-xf="' + esc(it.id) + '" aria-expanded="' + this.isOpen(it) + '" aria-controls="' + esc(it.ids.map(i => 'b-' + i).join(' ')) + '" aria-label="' + esc(full) + '" title="' + esc(full) + '"><span class="xfk">' + esc(it.k) + '</span>' + (it.t ? '<span class="xft"> · ' + (it.src && it.src.includes('$') ? olHtml(it.src) : esc(it.t)) + '</span>' : '') + (n ? '<i class="xfn"></i>' : '') + '</button>'; }).join('');
+    if (bar._h !== html) { bar._h = html; bar.innerHTML = html; }
   },
-  click(e) { const x = e.target.closest('[data-xf]'); if (!x) return; e.stopPropagation(); const f = x.dataset.xf; if (this.open.has(f)) this.open.delete(f); else this.open.add(f); renderAll(); },
-  reveal(id) { const x = this.map.get(id); if (x && !this.open.has(x.g.first)) { this.open.add(x.g.first); renderAll(); return true; } return false; },
+  click(e) {
+    const x = e.target.closest('[data-xf]'); if (!x) return; e.stopPropagation(); const id = x.dataset.xf, m = this.map.get(id); if (!m) return;
+    const open = this.isOpen(m.it); if (open && m.it.ids.includes(state.editing)) stopEdit();
+    this.st.set(id, !open); this.quiet = open; renderAll(); this.quiet = false;
+    const n = document.querySelector('[data-xf="' + CSS.escape(id) + '"]'); if (n) n.focus({ preventScroll: true });
+  },
+  reveal(id) { const x = this.map.get(id); if (!x || this.quiet || this.st.get(x.it.id)) return false; this.st.set(x.it.id, true); renderAll(); return true; },
+  // the next block up or down that can be seen (the caret never lands in a shut one)
+  step(id, dir) { let i = state.order.indexOf(id) + dir; while (state.order[i] && this.shut(state.blocks.get(state.order[i]))) i += dir; return state.order[i]; },
+  btn() { const x = $('xfAll'); if (!x) return; x.hidden = !this.any || !state.docId; x.textContent = this.on() ? 'Show details' : 'Hide details'; },
+  toggleAll() { if (state.editing) stopEdit(); lsSet('nb.extras', this.on() ? 'show' : 'hide'); this.st.clear(); this.fresh.clear(); this.core.clear(); renderAll(); },
   menuItem(ids) {
-    const bs = ids.map(id => state.blocks.get(id)).filter(Boolean); const folded = bs.some(b => this.map.has(b.id));
-    return folded ? { html: 'Keep in the reading flow<small>don’t fold it away as an extra</small>', fn: () => { change('keep in flow', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
-      : { html: 'Fold away as an extra<small>kept, one line in the reading flow</small>', fn: () => { change('fold away', ids, () => bs.forEach(b => { b.extra = true; Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
+    const bs = ids.map(id => state.blocks.get(id)).filter(Boolean), folded = bs.some(b => b.extra !== false && (this.map.has(b.id) || this.support(b)));
+    return folded ? { html: 'Always keep open<small>not shut away with the details</small>', fn: () => { change('keep open', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
+      : { html: 'Shut away with the details<small>one named button in the flow</small>', fn: () => { change('shut away', ids, () => bs.forEach(b => { b.extra = true; this.fresh.delete(b.id); this.core.delete(b.id); this.st.delete(b.id); Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
   }
 };
+$('xfAll').onclick = () => Extras.toggleAll();
 
 // ---------------------------------------------------------------- answers folded under a block (made by earlier versions; a new answer stays in its thread, js/ask.js)
 const Folds = {

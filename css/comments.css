@@ -1,0 +1,69 @@
+/* Comments: one small mark in the margin per commented block; a click opens that thread alone, beside the text or under the block (js/app.js: paintCmtMarks, layoutCmts). */
+.cmk{position:absolute;right:-52px;top:2px;z-index:4;display:inline-flex;align-items:center;gap:2px;height:22px;min-width:24px;padding:0 3px;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer;opacity:.75;transition:opacity .12s,background .12s,color .12s}
+.cmk::before{content:"";position:absolute;inset:-5px -6px}
+.cmk svg{width:16px;height:16px;flex:none}.cmk b{font:500 11.5px var(--f-ui);font-variant-numeric:tabular-nums}
+.cmk:is(:hover,:focus-visible,[aria-expanded="true"]){opacity:1;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--paper))}
+.cmk:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.cmk.lost{color:var(--ask);opacity:1}.cmk.busy svg{animation:aw 1.2s ease-in-out infinite}
+.cmpv{display:none;position:absolute;right:0;top:calc(100% + 5px);width:max-content;max-width:min(270px,70vw);max-height:44px;overflow:hidden;padding:6px 10px;border-radius:8px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);font:13px/1.45 var(--f-body);text-align:left;pointer-events:none;box-sizing:content-box}
+.cmpv .katex{font-size:1em}
+.cmk[aria-expanded="false"]:is(:hover,:focus-visible) .cmpv:not(:empty){display:block}
+body.nocmts .cmk,body.recallmode .cmk{display:none}
+.blk:has(>.cmk:is(:hover,:focus-visible)){z-index:6}
+
+/* the open thread */
+.cmtinline{display:block}
+.cmts{display:none;position:absolute;top:28px;bottom:0;z-index:5;width:300px}
+body.cmtopen .cmts{display:block}
+body.inkfull .cmts{position:relative;top:auto;bottom:auto;width:auto}
+.sheet>.paper{transition:left .18s ease}
+:is(#cmtList,.cmtinline)>.cmt:not(.sel){display:none}
+:is(#cmtList,.cmtinline)>.cmt,:is(#cmtList,.cmtinline)>.cmt:is(.sel,.hot,.active,.lost,.ai-c,.fromblk){transform:none;border:1px solid var(--line-2);border-radius:12px;background:var(--panel);padding:10px 16px 14px;box-shadow:0 1px 2px rgba(20,30,40,.05),0 8px 28px rgba(20,30,40,.09);font-size:14px;outline:none;transition:none}
+.cmtinline>.cmt,.cmtinline>.cmt.sel{margin:8px 0 14px!important;box-shadow:none!important;background:var(--panel-2)!important}
+.cnav{display:flex;align-items:center;gap:2px;min-height:26px;margin:0 -8px 2px -6px;font:12.5px var(--f-ui);color:var(--muted)}
+.cnav i{flex:1}.cnav button{border:0;background:none;color:inherit;border-radius:6px;min-width:26px;height:26px;font:14px/1 var(--f-ui);cursor:pointer}
+.cnav button:hover{background:var(--panel-2);color:var(--ink)}.cnav button:focus-visible{outline:2px solid var(--accent)}
+.cmt .cthr{font:15px/1.6 var(--f-body)}
+.cmt .cthr p{margin:0 0 .6em}.cmt .cthr p:last-child{margin-bottom:0}
+.cmt .cb.me,.cmt .rep.me .rb{font:600 14px/1.45 var(--f-ui)}
+.cmt .rep{margin-top:10px}.cmt .rep.me{margin-top:14px;padding-top:12px}
+/* the quoted words: two whole lines at most, cut off cleanly (they used to run on under the first line of the comment) */
+.cmt .cq{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:italic 13px/1.65 var(--f-body);margin:0 0 8px}
+.cmt .cq :is(.katex,.katex *){max-height:none}.cmt .cq .katex{font-size:1em;line-height:1}
+.cmt .cq :is(p,.katex-display){display:inline;margin:0}
+.cmt .cfrom{text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:500;color:var(--muted)}.cmt .cfrom i{display:none}
+.cmt mark.chl{background-color:color-mix(in srgb,var(--hl,var(--hl-yellow)) 55%,transparent)}
+.aopen{color:var(--accent);margin-top:6px}
+
+/* the commented words: a hint at rest, a tint while their thread is open or pointed at */
+.cmta,.cmta.cai,.cmta.res{text-decoration:underline dotted 1px color-mix(in srgb,var(--muted) 38%,transparent);text-underline-offset:4px;text-decoration-skip-ink:auto}
+.cmta .katex,.cmta.cai .katex,.cmta.lost .katex{border-bottom:0;padding-bottom:0}
+.cmta.lost{text-decoration:underline dotted 1px color-mix(in srgb,var(--ask) 70%,transparent)}
+.cmta:not(.cbox):is(.on,.sel),.cmta.cai:not(.cbox):is(.on,.sel){background:color-mix(in srgb,var(--accent) 13%,transparent);text-decoration-color:transparent}
+.cmta.lost:not(.cbox):is(.on,.sel){background:color-mix(in srgb,var(--ask) 14%,transparent)}
+.cmta:is(.on,.sel) .cmta.cmta:not(.cbox):is(.on,.sel){background:none}
+body.nocmts .cmta{text-decoration:none}
+
+/* your own highlights, softer */
+mark.hl.hl-yellow,mark.hl.hl-y,mark.chl.hl-yellow{background:color-mix(in srgb,var(--hl-yellow) 55%,transparent)}
+mark.hl.hl-green,mark.hl.hl-g,mark.chl.hl-green{background:color-mix(in srgb,var(--hl-green) 55%,transparent)}
+mark.hl.hl-pink,mark.hl.hl-p,mark.chl.hl-pink{background:color-mix(in srgb,var(--hl-pink) 50%,transparent)}
+mark.hl.hl-blue,mark.hl.hl-b,mark.chl.hl-blue{background:color-mix(in srgb,var(--hl-blue) 55%,transparent)}
+
+/* status marks: a small sign in the margin; the words on hover or focus */
+.blk.has-marks{padding-top:2px}
+.has-marks>.tools{right:-34px;top:0;justify-content:flex-end}
+.mk{height:22px;min-width:24px;justify-content:center;padding:0 4px;border-radius:6px;background:var(--paper);font-size:12px}
+.mk i{font:600 13px/1 var(--f-ui)}.mk span{display:none}
+.mk:is(:hover,:focus-visible) span{display:inline}.mk:is(:hover,:focus-visible){background:color-mix(in srgb,currentColor 11%,var(--paper))}
+
+/* "used in": only while the block is pointed at or worked in; it takes no room at rest */
+.blk>.slot{position:relative}
+.backl{position:absolute;right:8px;top:calc(100% - 10px);z-index:5;margin:0;padding:4px 10px;border-radius:8px;background:var(--panel);box-shadow:var(--shadow);max-width:100%;visibility:hidden;opacity:0;transition:opacity .12s .25s,visibility 0s .37s}
+.blk:is(:hover,:focus-within)>.slot>.backl{visibility:visible;opacity:1;transition-delay:.5s,.5s}
+
+@media (max-width:900px){.cmk,.has-marks>.tools{right:-24px}}
+@media (max-width:560px){.cmk{right:-17px;min-width:18px;padding:0 1px}.cmk::before{inset:-8px 0 -8px -10px}.cmk svg{width:14px;height:14px}.cmk b{position:absolute;right:0;top:15px;font-size:10px;line-height:1}.has-marks>.tools{right:-18px}.cmtinline>.cmt,.cmtinline>.cmt.sel{padding:8px 14px 12px}}
+@media (hover:none){.cmk{opacity:1}.cnav button{min-width:36px;height:36px}}
+@media (prefers-reduced-motion:reduce){.cmk,.sheet>.paper,.backl{transition:none!important}.cmk.busy svg{animation:none}}
+@media print{.cmk,.backl,.cmts,.cmtinline{display:none!important}}
