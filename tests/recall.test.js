@@ -96,7 +96,7 @@ T('from the notes: block menu and addLine', async g => {
   await g.hover('#b-w1'); await g.click('#b-w1', { button: 'right' }); await g.click('.menu >> text=Add to Recall'); await wait(g); assert.equal((await g.sheet()).cards.length, 3);
 });
 T('duplicate and delete', async g => {
-  await build(g); await g.click('[data-dm="l1"]'); await g.click('.menu >> text=Duplicate'); await wait(g, 900);
+  await build(g); await g.hover('.docrow[data-doc="l1"]'); await g.click('[data-dm="l1"]'); await g.click('.menu >> text=Duplicate'); await wait(g, 900);
   const id = await g.evaluate(() => [...window.NB.state.docs.values()].find(d => /copy/i.test(d.title)).id); const s = await g.sheet(id); assert.equal(s.cards.length, 4); await g.go(id, 'recall'); assert.equal(await n(g, '.rc-mark'), 0, 'the copy points at its own blocks');
 });
 T('backup and restore', async (g, x) => {
