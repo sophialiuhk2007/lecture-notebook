@@ -39,9 +39,9 @@ T('arrow keys pass a shut row; nothing is lost at its edge', async g => {
   await g.keys('ArrowUp'); assert.match(await g.innerText('#blocks .blk.sel .slot'), /Ducks float/);
   await g.locator('.view', { hasText: 'also swim' }).click(); await g.keys('Control+Home', 'Backspace'); assert.deepEqual((await g.rows())[1], 'Proof (open)'); assert.equal((await g.seen()).length, 5); assert.equal(await g.locator('#blocks .blk').count(), 7);
 });
-T('find and the outline open what they lead to', async g => {
+T('find and a jump open what they lead to', async g => {
   await g.note([...NOTE, 'ex|Mallard|Green head.', 'The end.']); await g.keys('Control+f'); await g.keyboard.type('honk'); await g.wait(500); assert((await g.seen()).some(x => /Geese honk/.test(x))); await g.keys('Escape');
-  await g.locator('#noteBody [data-jump]', { hasText: 'Mallard' }).click(); await g.wait(500); assert((await g.seen()).some(x => /Green head/.test(x)));
+  assert.equal(await g.locator('#noteBody [data-jump]', { hasText: 'Mallard' }).count(), 0); /* the outline lists only sections and statements */ await g.evaluate(() => { const S = window.__nb.state; window.__nb.jumpTo([...S.blocks.values()].find(b => b.title === 'Mallard').id); }); await g.wait(500); assert((await g.seen()).some(x => /Green head/.test(x)));
 });
 T('never a page of rows; a block can be kept open', async g => {
   await g.note(['h1||Only this', 'ex|One|A lone example.', 'h1||More', 'Text one.', 'rmk||A side remark.', 'Text two.', 'Text three.']); assert.deepEqual(await g.rows(), ['Remark']); assert((await g.seen()).some(x => /lone example/.test(x)));

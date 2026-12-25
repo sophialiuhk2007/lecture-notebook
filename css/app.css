@@ -694,8 +694,8 @@ body.scrfull .rpanel .rscr .rhead{padding-left:14px}
 .widget .vlslot .vlhead{margin:6px 0 0}
 /* Claude's answers to comments, folded under the block */
 .xfolds:empty{display:none}
-.cfold{margin:4px 0 2px;border-color:color-mix(in srgb,var(--accent) 30%,var(--line-2))}
-.cfold>summary{font:13px var(--f-ui);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfold{margin:4px 0 2px;border:0;background:none}
+.cfold>summary{padding:4px 0;font:13px var(--f-ui);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cfk{color:var(--accent)}
 .cfa{padding:4px 12px 2px;font-size:15px}
 .cfq{padding:8px 12px 0;font:500 13px var(--f-ui);color:var(--muted);border-top:1px dashed var(--line-2);margin-top:4px}

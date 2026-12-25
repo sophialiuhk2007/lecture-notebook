@@ -1831,7 +1831,7 @@ let cmtInl = null;
 const CMW = 300, CMMIN = 256;
 function cmtRoom() {
   const sc = $('scroll'), pa = document.querySelector('.sheet .paper'); if (!sc || !pa || !pa.offsetWidth) return null; const w = sc.clientWidth, pw = pa.offsetWidth, pr = parseFloat(getComputedStyle(pa).paddingRight) || 0;
-  const left = Math.max(0, (w - pw) / 2), text = left + pw - pr, x = text + 36, move = Math.min(Math.max(0, x + CMW + 14 - w), Math.max(0, left - 12)); return { x: x - left, move, width: Math.min(CMW, w - 14 - (x - move)) };
+  const left = Math.max(0, (w - pw) / 2), text = left + pw - pr, x = text + 60, move = Math.min(Math.max(0, x + CMW + 14 - w), Math.max(0, left - 12)); return { x: x - left, move, width: Math.min(CMW, w - 14 - (x - move)) };
 }
 function cmtInlineOn() { if (cmtInl === null) { const bd = document.querySelector('.body'); cmtInl = !document.body.classList.contains('asktab') && (!!(bd && bd.classList.contains('withpanel')) || (r => !!r && r.width < CMMIN)(document.body.classList.contains('inkfull') && innerWidth > 600 ? null : cmtRoom())); } return cmtInl; }
 function cmtInlineSync() { const was = cmtInl; cmtInl = null; if (cmtInlineOn() === was || !state.docId) return; for (const b of ordered()) inlineCmts(b); if (cmtInl) { fitCmtUI(); paintCmtHl(); } }
@@ -10991,7 +10991,7 @@ const Extras = {
   name(b) {
     const n = state.nums[b.id] || {}, K = KINDS[b.kind] || {}, pf = this.proofName(b);
     if (pf) return { k: /\n\s*[*_]+Proof\b/.test(b.text) ? 'Proofs' : pf, t: '' };
-    if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', src: b.title, t: b.title ? plain(b.title) : b.kind === 'warn' || b.kind === 'fix' ? this.words(b.text, 6) : '' };
+    if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', src: b.title && plain(b.title) !== K.label ? b.title : '', t: b.title && plain(b.title) !== K.label ? plain(b.title) : b.kind === 'warn' || b.kind === 'fix' ? this.words(b.text, 6) : '' };
     if (/^h[123]$/.test(b.type)) return { k: plain(b.text), t: '' };
     if (b.type === 'widget') return { k: 'Interactive', t: this.words(b.ask, 6) };
     if (b.type === 'ink' || b.type === 'image') return { k: n.label || 'Figure', t: plain((b.ink || b.img || {}).cap || '') };
