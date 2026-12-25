@@ -477,129 +477,8 @@ const ctxHtml = { ref: refHtml };
 function textHtml(src) { return C.noteToHtml(src || '', km, ctxHtml); }
 function claudeHtml(src) { C.setRealTex(true); try { return textHtml(src); } finally { C.setRealTex(false); } } // Claude's own words: its LaTeX is shown as written
 function inlineHtml(src) { return textHtml(src).replace(/^<p>([\s\S]*)<\/p>$/, '$1'); }
-// an equation block's rows, one per line (a LaTeX environment may run over several lines), and how one row reads
-function eqRows(src) {
-  const out = []; let open = '';
-  for (const l of bareTex(src).split('\n').map(l => l.trim()).filter(Boolean)) {
-    const t = open ? open + ' ' + l : l; if ((t.match(/\\begin\{/g) || []).length > (t.match(/\\end\{/g) || []).length) { open = t; continue; } open = ''; out.push(t);
-  }
-  if (open) out.push(open); return out.length > 1 ? out.map(l => l.replace(/\s*\\\\$/, '')).filter(Boolean) : out;
-}
-function eqRowTex(src) {
-  const mk = /^\s*([\uE0A0\uE0A1])/.exec(String(src || '')); if (mk && mk[1] === C.FX) return l => F.toTex(l).tex;
-  if (mk) return l => { if (C.isTexLike(l)) return C.mathToLatex(l); try { return C.typstToTex(l); } catch (e) { return C.tyErrTex(l); } }; // typed in Typst, before short forms and LaTeX could be mixed
-  return l => /\\[a-zA-Z]/.test(l) && !/[a-z]{4,}\s[a-z]{3,}/.test(l.replace(/\\[a-zA-Z]+/g, '')) ? C.mathToLatex(l) : C.mathToLatex(C.rewritePhrases(l));
-}
-function mathBlockTex(src) {
-  const rows = eqRows(src), cv = eqRowTex(src); if (rows.length <= 1 && (!(rows[0] || '').includes('&') || /^\s*[\uE0A0\uE0A1]/.test(src))) return cv(rows[0] || '');
-  const amp = rows.map(l => /(^|[^\\])&/.test(l.replace(/\\begin\{(\w+\*?)\}[\s\S]*?\\end\{\1\}|"[^"]*"|\b(?:cases|mat)\(.*\)/g, ''))), any = amp.some(Boolean);
-  return '\\begin{aligned}' + rows.map((l, i) => (any && (amp[i] || String(src).trim()[0] !== C.TY) ? '' : '&') + unAligned(cv(l))).join('\\\\') + '\\end{aligned}';
-}
-// one row of a multi-line equation comes back wrapped in its own aligned when it has an &: unwrap it, so all the rows line up on their &
-function unAligned(t) { const m = String(t).match(/^\s*\\begin\{aligned\}([\s\S]*)\\end\{aligned\}\s*$/); return m && !/\\begin\{aligned\}|\\\\/.test(m[1]) ? m[1] : t; }
-// text → equation block: "$x$" in a paragraph becomes just the formula, and the words around it stay as words
-function textToEq(text) {
-  const t = String(text || '').trim(); if (!t) return '';
-  const flat = []; const walk = (a) => { for (const n of a) { if (n.t === 'math' || n.t === 'dmath') flat.push({ m: formulaSrc(n.src, n.v) }); else if (n.t === 'text') flat.push({ v: n.v }); else if (Array.isArray(n.v)) walk(n.v); else if (n.v != null) flat.push({ v: String(n.v) }); } };
-  try { walk(C.parseInline(t.replace(/\n+/g, ' '))); } catch (e) { return t; }
-  if (!flat.some(x => x.m)) return eqStore(flat.map(x => x.v).join('')); // no $ … $: the text is the equation
-  return eqStore(flat.map(x => x.m || (/[A-Za-z]/.test(x.v) ? '"' + x.v.replace(/"/g, '').replace(/\s+/g, ' ').trim() + '"' : x.v.trim())).filter(Boolean).join(' '));
-}
-// equation block → text: the equation comes back as a displayed formula ($ … $)
-function eqToText(src) { const s = String(src || '').trim(); if (!s) return s; const rows = eqRows(s); return '$ ' + (rows.length === 1 && /^[\uE0A0\uE0A1]/.test(s) ? s[0] + rows[0] : mathBlockTex(s)) + ' $'; }
-// ---- copying PART of a formula (Nov 10: "when I copy I just want the parts I selected")
-// KaTeX draws a formula as pieces (.base) that break after each = + − … at the top level; split the LaTeX the same way so the selected
-// pieces map back to their source. null when the split doesn't line up with the drawing (then the whole formula is copied).
-function texParts(tex) { const t = texPieces(tex); return t ? t.parts.map(p => tex.slice(p.a, p.b)) : null; }
-// the formula's top-level pieces (what KaTeX can break the line after) and, inside each, its top-level items with their place in the LaTeX
-function texPieces(tex) {
-  try {
-    const nodes = katex.__parse(tex, { macros: Object.assign({}, KMAC), strict: false, throwOnError: true });
-    const cls = (n) => !n ? 'mord' : n.type === 'atom' ? 'm' + n.family : (n.type === 'op' || n.type === 'operatorname') ? 'mop' : n.type === 'xArrow' ? 'mrel' : n.type === 'mclass' ? n.mclass : n.type === 'supsub' ? cls(n.base) : (n.type === 'kern' || n.type === 'spacing') ? 'sp' : 'mord';
-    const K = nodes.map(cls); const ns = K.map((c, i) => i).filter(i => K[i] !== 'sp');
-    for (let k = 0; k < ns.length; k++) { const i = ns[k]; if (K[i] !== 'mbin') continue; const p = k ? K[ns[k - 1]] : 'leftmost', nx = k < ns.length - 1 ? K[ns[k + 1]] : 'rightmost';
-      if (['leftmost', 'mbin', 'mopen', 'mrel', 'mop', 'mpunct'].includes(p) || ['rightmost', 'mrel', 'mclose', 'mpunct'].includes(nx)) K[i] = 'mord'; }
-    // where each top-level item sits in the LaTeX (KaTeX doesn't record it for every item): read the LaTeX the same way, item by item
-    const sp = texTopSpans(tex); if (!sp || sp.length !== nodes.length) return null;
-    const st = sp.map(x => x[0]), en = sp.map((x, i) => i < sp.length - 1 ? sp[i + 1][0] : tex.length);
-    const parts = []; let cur = { a: 0, items: [] };
-    for (let i = 0; i < nodes.length; i++) {
-      if (K[i] !== 'sp') cur.items.push({ a: st[i], b: en[i] });
-      if (K[i] !== 'mbin' && K[i] !== 'mrel') continue; let j = i; while (j + 1 < nodes.length && K[j + 1] === 'sp') j++;
-      if (j >= nodes.length - 1) { i = j; continue; }
-      const at = st[j + 1]; cur.b = at; parts.push(cur); cur = { a: at, items: [] }; i = j;
-    }
-    cur.b = tex.length; parts.push(cur);
-    return { parts };
-  } catch (e) { return null; }
-}
-// top-level items of a LaTeX formula as [start, end]: a command with its arguments, a {group}, \left…\right, \begin…\end or one character,
-// each with its ^ _ ' scripts. Spacing commands (\, \; \quad …) are items of their own, as in KaTeX.
-const TEX_ARGS = { frac: 2, dfrac: 2, tfrac: 2, cfrac: 2, binom: 2, dbinom: 2, tbinom: 2, genfrac: 6, overset: 2, underset: 2, stackrel: 2, textcolor: 2, colorbox: 2, href: 2,
-  sqrt: 1, text: 1, textrm: 1, textbf: 1, textit: 1, mathrm: 1, mathbf: 1, mathit: 1, mathbb: 1, mathcal: 1, mathscr: 1, mathfrak: 1, mathsf: 1, mathtt: 1, boldsymbol: 1, bm: 1, operatorname: 1, 'operatorname*': 1,
-  hat: 1, bar: 1, tilde: 1, vec: 1, dot: 1, ddot: 1, check: 1, breve: 1, acute: 1, grave: 1, widehat: 1, widetilde: 1, overline: 1, underline: 1, overbrace: 1, underbrace: 1, overrightarrow: 1, boxed: 1, phantom: 1, color: 1,
-  xrightarrow: 1, xleftarrow: 1, xRightarrow: 1, xLeftarrow: 1, xleftrightarrow: 1, xmapsto: 1, pmod: 1, mbox: 1, dimn: 1, cancel: 1, not: 1 };
-const TEX_SPACE = /^\\(,|;|:|!|quad|qquad| |enspace|thinspace|medspace|thickspace)$/;
-function texTopSpans(t) {
-  let i = 0; const n = t.length; const out = [];
-  const ws = () => { while (i < n && /\s/.test(t[i])) i++; };
-  const group = () => { let d = 0; for (; i < n; i++) { if (t[i] === '\\') { i++; continue; } if (t[i] === '{') d++; else if (t[i] === '}') { d--; if (!d) { i++; return true; } } } return false; };
-  const cmd = () => { let j = i + 1; if (/[A-Za-z]/.test(t[j] || '')) { while (j < n && /[A-Za-z]/.test(t[j])) j++; if (t[j] === '*') j++; } else j++; const name = t.slice(i + 1, j); i = j; return name; };
-  const arg = () => { ws(); if (i >= n) return; if (t[i] === '{') return group(); if (t[i] === '\\') { cmd(); return; } i++; };
-  const one = () => { // one item, without scripts; returns false for spacing
-    const c = t[i];
-    if (c === '{') { group(); return true; }
-    if (c === '\\') {
-      const s0 = i; const name = cmd();
-      if (TEX_SPACE.test('\\' + name)) return false;
-      if (name === 'left') { let d = 1; while (i < n && d) { if (t.startsWith('\\left', i) && !/[A-Za-z]/.test(t[i + 5] || '')) { d++; i += 5; continue; } if (t.startsWith('\\right', i) && !/[A-Za-z]/.test(t[i + 6] || '')) { d--; i += 6; if (!d) { ws(); if (t[i] === '\\') cmd(); else i++; } continue; } i++; } return true; }
-      if (name === 'begin') { const m = t.slice(i).match(/^\{([^}]*)\}/); if (!m) return true; const env = m[1]; const end = t.indexOf('\\end{' + env + '}', i); i = end < 0 ? n : end + 6 + env.length; return true; }
-      if (name === 'sqrt' || /^x[A-Za-z]*arrow$|^xmapsto$/.test(name)) { ws(); if (t[i] === '[') { const e = t.indexOf(']', i); i = e < 0 ? n : e + 1; } }
-      for (let k = 0; k < (TEX_ARGS[name] || 0); k++) arg();
-      return s0 !== i;
-    }
-    i++; return true;
-  };
-  ws();
-  while (i < n) {
-    const s0 = i; const real = one(); if (!real) { out.push([s0, i]); ws(); continue; }
-    for (;;) { const k = i; ws(); if (t[i] === '^' || t[i] === '_') { i++; arg(); continue; } if (t[i] === "'") { i++; continue; } i = k; break; }
-    out.push([s0, i]); ws();
-  }
-  return out;
-}
-// the LaTeX of the selected part of a drawn formula (kEl = .katex or .katex-display), or null for "all of it":
-// item by item when the drawing lines up with the LaTeX's items, else piece by piece (between = + − …)
-function partialTex(kEl, range) {
-  const k = kEl.classList.contains('katex') ? kEl : kEl.querySelector('.katex'); if (!k) return null;
-  const a = k.querySelector('annotation'); if (!a) return null; const tex = a.textContent.trim();
-  const bases = [...k.querySelectorAll(':scope > .katex-html > .base')]; const tp = texPieces(tex); if (!tp || tp.parts.length !== bases.length) return null;
-  // part of el really selected (a selection that only touches its edge doesn't count)
-  const hit = (el) => { try { const q = document.createRange(); q.selectNodeContents(el); const qe = q.cloneRange(); qe.collapse(false); const qs = q.cloneRange(); qs.collapse(true);
-    return qe.comparePoint(range.startContainer, range.startOffset) < 0 && qs.comparePoint(range.endContainer, range.endOffset) > 0; } catch (e) { return false; } };
-  const spans = []; let fine = true;
-  bases.forEach((b, bi) => { const kids = [...b.children].filter(c => !c.classList.contains('strut') && !c.classList.contains('mspace')); const its = tp.parts[bi].items;
-    if (kids.length === its.length) kids.forEach((c, i) => spans.push({ a: its[i].a, b: its[i].b, on: hit(c) })); else { fine = false; } });
-  let on;
-  if (fine && spans.length) on = spans; else on = tp.parts.map((p, i) => ({ a: p.a, b: p.b, on: hit(bases[i]) }));
-  const i = on.findIndex(x => x.on); let j = -1; on.forEach((x, k2) => { if (x.on) j = k2; });
-  if (i < 0 || (i === 0 && j === on.length - 1)) return null;
-  return tex.slice(on[i].a, on[j].b).trim() || null;
-}
-// "Theorem 3", "Thm 3", "Def. 2", "eq (1)", "§2" in plain text -> stable @[id] references
-const REFWORDS = { theorem: 'Theorem', thm: 'Theorem', definition: 'Definition', defn: 'Definition', def: 'Definition', proposition: 'Proposition', prop: 'Proposition', lemma: 'Lemma', lem: 'Lemma',
-  corollary: 'Corollary', cor: 'Corollary', example: 'Example', ex: 'Example', exercise: 'Exercise', conjecture: 'Conjecture', conj: 'Conjecture', claim: 'Claim', problem: 'Problem', prob: 'Problem', figure: 'Figure', fig: 'Figure' };
-function autoLink(text, selfId) {
-  if (!text) return text;
-  computeNums();
-  const byLabel = {}; for (const [id, n] of Object.entries(state.nums)) if (id !== selfId) byLabel[n.label.toLowerCase()] = id;
-  const ext = (state.noLink && state.noLink[selfId]) || new Set(); // numbers in text pasted from elsewhere (noAutoLink)
-  let out = text.replace(/(^|[^@\w\[])(theorem|thm|definition|defn|def|proposition|prop|lemma|lem|corollary|cor|example|ex|exercise|conjecture|conj|claim|problem|prob|figure|fig)\.?\s?(\d+)\b/gi, (m, pre, w, n) => {
-    const k = (REFWORDS[w.toLowerCase()] + ' ' + n).toLowerCase(); const id = !ext.has(k) && byLabel[k]; return id ? pre + '@[' + id + ']' : m; });
-  out = out.replace(/(^|[^@\w\[])(?:eq\.?|eqn\.?|equation)\s?\((\d+)\)/gi, (m, pre, n) => { const id = !ext.has('(' + n + ')') && byLabel['(' + n + ')']; return id ? pre + '@[' + id + ']' : m; });
-  out = out.replace(/(^|[^@\w\[])§\s?(\d+(?:\.\d+)*)/g, (m, pre, n) => { const id = byLabel['§' + n]; return id ? pre + '@[' + id + ']' : m; });
-  return out;
-}
+// ---------------------------------------------------------------- math: js/math.js
+const { eqView, eqEditor, eqRefresh, mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette } = window.NBMath({ state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks, closePops, computeNums, convertBlocks, dropBlock, insertAfter, insertBlocksAfter, oneStep, pasteBlocks, placePop, popRect, putImage, redo, revertAuto, selIds, selSource, setSel, stopEdit, toast, typeText, undo });
 
 // ---------------------------------------------------------------- rendering
 function boxHead(b) {
@@ -625,7 +504,7 @@ function viewHtml(b) {
   const n = state.nums[b.id] || {};
   switch (b.type) {
     case 'h1': case 'h2': case 'h3': return (b.text ? '<span class="secn">' + esc(n.num || '') + '</span>' + inlineHtml(b.text) : '<span class="ph">Heading</span>');
-    case 'math': return b.text ? '<div class="eq"><div class="eqb">' + km(mathBlockTex(b.text), true) + '</div><div class="eqn">' + esc(n.label || '') + '</div></div>' : '<span class="ph">Equation: LaTeX or short forms, e.g. sum_(i=1)^n x_i = n xbar</span>';
+    case 'math': return eqView(b, n.label);
     case 'box': {
       let h = '<div class="bx k-' + esc(b.kind) + (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.done ? ' answered' : '') + '">' + boxHead(b) +
         '<div class="bb">' + (b.text ? textHtml(b.text) : '<span class="ph">' + (b.kind === 'proof' ? 'Write the proof…' : b.kind === 'sol' ? 'Write your solution…' : b.kind === 'ask' ? 'Your question…' : b.kind === 'fix' ? 'What was wrong, and the fix…' : 'Write the statement…') + '</span>') + (b.kind === 'proof' ? '<span class="qed">∎</span>' : '') + '</div>';
@@ -792,7 +671,7 @@ function editorHtml(b) {
   const n = state.nums[b.id] || {};
   switch (b.type) {
     case 'h1': case 'h2': case 'h3': return '<div class="ed ip ip-' + b.type + '"><span class="secn">' + esc(n.num || '') + '</span>' + rt('Heading', 'ip-text ip-head') + '</div>';
-    case 'math': return '<div class="ed ip ip-math"><div class="eq eqlivew"><div class="eqb eqlive view">' + (b.text ? km(mathBlockTex(b.text), true) : '') + '</div><div class="eqn">' + esc(n.label || '') + '</div></div><textarea data-field="text" data-eq="1" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="LaTeX or short forms, e.g.  P(N_t = k) = e^(-lambda t) (lambda t)^k / k!" class="ip-text ip-mono">' + esc(eqSrcOf(b.text)) + '</textarea><div class="pverr eqerr" role="status"></div></div>';
+    case 'math': return eqEditor(b, n.label);
     case 'box': {
       const K = KINDS[b.kind] || KINDS.rmk;
       const lab = b.kind === 'proof' ? 'Proof' : (K.num ? K.label + ' ' + (n.num || '') : K.label);
@@ -832,8 +711,7 @@ function wireEditor(el, b) {
 }
 function refreshPreview(b) {
   const el = $('b-' + b.id); if (!el) return;
-  if (b.type === 'math') { const ev = el.querySelector('.eqlive'), er = el.querySelector('.eqerr'); if (!ev) return;
-    ev.innerHTML = b.text ? km(mathBlockTex(b.text), true) : ''; const bad = b.text && String(b.text).startsWith(C.FX) && eqRows(b.text).map(l => readFormula(l).err).find(Boolean); er.textContent = bad ? sayErr(bad) : ''; return; }
+  if (b.type === 'math') eqRefresh(el, b);
 }
 // blank lines the rendered note doesn't show (at the start/end of a block, or more than one in a row) are dropped,
 // so the editor never shows empty lines that make the block grow when you click into it
@@ -884,6 +762,7 @@ function focusField(id, opts) {
     if (opts.anchored) requestAnimationFrame(() => { if (Math.abs(scr.scrollTop - st0) > 2 && state.editing === id) scr.scrollTop = st0; });
     if (opts.caret != null && f.setSelectionRange && f.classList && f.classList.contains('rt')) { try { f.setSelectionRange(opts.caret, opts.caret); } catch (e) {} } // a given spot in the text (merging blocks)
     else if (f.setSelectionRange && f.value !== undefined && !(opts.cy != null && f.classList && f.classList.contains('rt'))) { const p = opts.at === 'start' ? 0 : f.value.length; try { f.setSelectionRange(p, p); } catch (e) {} }
+    else if (opts.math && f.classList && f.classList.contains('rt') && f.querySelectorAll('.matom').length === opts.math.all) RT.openAtom(f.querySelectorAll('.matom')[opts.math.n], { part: opts.math.part });
     // put the cursor where you clicked (not at the very end of a long block)
     else if (opts.cy != null && f.classList && f.classList.contains('rt')) { try { const hit0 = opts.noAtom ? null : document.elementFromPoint(opts.cx, opts.cy), at0 = hit0 && hit0.closest && hit0.closest('.matom');
       if (at0 && f.contains(at0)) { const r = document.createRange(); r.setStartAfter(at0); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); RT.openAtom(at0, { x: opts.cx, y: opts.cy }); } else { const cr = document.caretRangeFromPoint ? document.caretRangeFromPoint(opts.cx, opts.cy) : (document.caretPositionFromPoint ? (p => { if (!p) return null; const r = document.createRange(); r.setStart(p.offsetNode, p.offset); return r; })(document.caretPositionFromPoint(opts.cx, opts.cy)) : null); if (cr && f.contains(cr.startContainer) && !(cr.startContainer.parentElement && cr.startContainer.parentElement.closest('.matom'))) { cr.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(cr); } else { const at = cr && cr.startContainer.parentElement && cr.startContainer.parentElement.closest('.matom'); const sl = getSelection(); if (at && f.contains(at)) { const r = document.createRange(); r.setStartAfter(at); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); } else if (f.setSelectionRange) { const p = (f.value || '').length; f.setSelectionRange(p, p); } } } } catch (e) {} }
@@ -1421,7 +1300,7 @@ const { hash, renderSide, SideReads, sideReadingMenu, fmtShort, fmtDate, markSta
   km, claudeHtml, inlineHtml, renderBlock, renderAll, viewHidden, barTitle, hlKeepText, wrapQuote,
   openDoc, newDoc, importTex, duplicateDoc, convertInkDoc, trashDoc, trashDocs, restoreDoc, purgeDoc, liveDocs, moveDocToCourse, courseNames, sectionNames, renameCourse, makeFolder, folderDocs, dropFolders, newTarget,
   jumpTo, openFind, openMenu, toast, stopEdit, insertAfter, selIds, setCmtsHidden, refreshCmtCards, askMark,
-  get SideNote() { return SideNote; },   get Panel() { return Panel; },   convertReading: (r) => convertReading(r)
+  get SideNote() { return SideNote; }, get Panel() { return Panel; }, get Ask() { return Ask; }, convertReading: (r) => convertReading(r)
 });
 
 // ---------------------------------------------------------------- comments (with Claude replies)
@@ -2094,6 +1973,7 @@ blocksEl.addEventListener('contextmenu', e => {
   if (e.target.closest('.cmt,.ai')) return; // right-click in a comment or a Claude answer: the browser's own menu (Copy)
   e.preventDefault(); if (!state.sel.has(blk.dataset.id)) setSel([blk.dataset.id]); openBlockMenu(blk.dataset.id, { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) });
 });
+let downAt = [0, 0]; blocksEl.addEventListener('mousedown', e => { downAt = [e.clientX, e.clientY]; }, true);
 blocksEl.addEventListener('click', e => {
   const a = e.target.closest('a.ref'); if (a) { e.preventDefault(); hidePreview(); if (a.dataset.ref) jumpTo(a.dataset.ref); return; }
   const blk = e.target.closest('.blk'); if (!blk) return;
@@ -2120,9 +2000,11 @@ blocksEl.addEventListener('click', e => {
   if (e.target.closest('.drawbox') && e.target.closest('.ed')) return;
   if (e.target.closest('.ed') || e.target.closest('.ai') || e.target.closest('.cmt') || e.target.closest('.tools,.cmk') || e.target.closest('.xfbar,.xfolds,.vlslot')) return;
   if (e.shiftKey || e.metaKey || e.ctrlKey) { if (state.editing) stopEdit(); selectClick(id, e); return; }
-  if (window.getSelection && !getSelection().isCollapsed && blk.contains(getSelection().anchorNode)) return;
+  if (!getSelection().isCollapsed && (blk.contains(getSelection().anchorNode) || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5)) return; // words were selected (the drag may have started just outside the block)
   if (b.type === 'image' && !(b.img && (b.img.asset || b.img.data))) { state.imgTarget = id; $('fileIn').click(); }
-  startEdit(id, { cx: e.clientX, cy: e.clientY });
+  // the formula you clicked, by its place in the text: the editor may lay the line out a little differently, so where you clicked isn't enough
+  const kx = e.target.closest('.katex'), body = blk.querySelector('.slot .view > .bx > .bb') || blk.querySelector('.slot .view'), ks = kx && body && body.contains(kx) ? [...body.querySelectorAll('.katex')] : [];
+  startEdit(id, { cx: e.clientX, cy: e.clientY, math: ks.length ? { n: ks.indexOf(kx), all: ks.length, part: (e.clientX - kx.getBoundingClientRect().left) / (kx.getBoundingClientRect().width || 1) } : null });
 });
 function selectClick(id, e) {
   if (e.shiftKey && state.selAnchor) { const a = state.order.indexOf(state.selAnchor), z = state.order.indexOf(id); const [i, j] = a < z ? [a, z] : [z, a]; setSel(state.order.slice(i, j + 1), state.selAnchor); }
@@ -2165,7 +2047,7 @@ blocksEl.addEventListener('input', e => {
   const blk = f.closest('.blk'); const b = blk && state.blocks.get(blk.dataset.id); if (!b) return; freezeMath(b);
   const field = f.dataset.field;
   if (field === 'cap') { if (b.type === 'ink') b.ink = Object.assign({}, b.ink, { cap: f.value }); else b.img = Object.assign({}, b.img, { cap: f.value }); }
-  else if (f.dataset.eq) { if (e.inputType === 'insertText' && e.data) RT.shortFormTA(f); b[field] = f.value === f._was.v ? f._was.text : eqStore(f.value); }
+  else if (f.dataset.eq) { RT.eqInput(f, e); b[field] = f.value === f._was.v ? f._was.text : eqStore(f.value); }
   else b[field] = f.value;
   b.updated = now();
   if (f.tagName === 'TEXTAREA') autoSize(f);
@@ -2217,10 +2099,7 @@ blocksEl.addEventListener('keydown', e => {
   }
   if (e.target.closest('.matom,.drawbox')) return;
   const f = e.target.closest('[data-field],[data-cell]'); if (!f) return;
-  if (f.dataset.eq && !e.metaKey && !e.ctrlKey && !e.altKey) { // equation: Backspace right after a quick form undoes it; Tab steps out of ( ) / "…"
-    const u = f._undo, o = f.selectionStart; if (e.key === 'Backspace' && u && f.value === u.now && o === f.selectionEnd) { e.preventDefault(); f._undo = null; f.value = u.old; f.setSelectionRange(u.o, u.o); f.dispatchEvent(new InputEvent('input', { bubbles: true })); return; }
-    if (e.key === 'Tab' && !e.shiftKey && o === f.selectionEnd) { const to = RT.stepOut(f.value, o); if (to >= 0) { e.preventDefault(); f.setSelectionRange(to, to); return; } }
-  }
+  if (f.dataset.eq && RT.eqKey(f, e)) { e.preventDefault(); return; } // equation: suggestions, Tab to the next place, Backspace after a quick form
   if (popKey(e)) return;
   const blk = f.closest('.blk'); const id = blk.dataset.id; const b = state.blocks.get(id);
   const mod = MOD(e);
@@ -2508,240 +2387,6 @@ document.addEventListener('keydown', e => {
     $('b-' + nid).scrollIntoView({ block: 'nearest' });
   }
 });
-// ---------------------------------------------------------------- math survives copy & paste
-// copying rendered notes / comments / chat puts the LaTeX ($…$) on the clipboard instead of KaTeX's jumbled glyphs
-document.addEventListener('copy', e => {
-  const sel = getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount || !e.clipboardData) return;
-  const t = e.target; if (t && t.closest && t.closest('textarea,input,.rt')) return;
-  const r = sel.getRangeAt(0); const ca = r.commonAncestorContainer; const el = ca.nodeType === 1 ? ca : ca.parentElement;
-  // text selected in the notes (one block or across several): keep formatting, math and the breaks between blocks
-  // text selected in a comment, a Claude reply, an ✦ Explain result or the Ask Claude chat: its own text with line breaks and $math$, without the buttons
-  if (el && el.closest(CLIP_SRC)) { const x = richSelText(r); if (x && x.plain.trim()) { e.preventDefault(); e.clipboardData.setData('text/plain', x.plain); e.clipboardData.setData('text/html', x.html); return; } }
-  if (el && (el.closest('#blocks') || el.id === 'blocks')) { const x = viewSelCopy(r); if (x && x.plain.trim()) { const box = document.createElement('div'); box.appendChild(r.cloneContents()); e.preventDefault(); e.clipboardData.setData('text/plain', x.plain); e.clipboardData.setData('text/html', '<span data-nbrt="' + encodeURIComponent(x.markup) + '"></span>' + box.innerHTML); RT._clip = x; return; } }
-  const box = document.createElement('div'); box.appendChild(r.cloneContents());
-  if (!box.querySelector('.katex') && !(el && el.closest('.katex'))) return;
-  e.preventDefault(); e.clipboardData.setData('text/plain', kmacPlain(selSource(r))); e.clipboardData.setData('text/html', box.innerHTML);
-});
-// copying in comments / Claude replies / ✦ Explain / Ask Claude (Nov 12, user: "there is an issue with copying things in comments or in the Ask Claude panel")
-const CLIP_SRC = '.cmt, .ai, #msgs, .msg';
-function richSelText(range) {
-  const kOf = n => { const e = n && (n.nodeType === 1 ? n : n.parentElement); return e && (e.closest('.katex-display') || e.closest('.katex')); };
-  const k0 = kOf(range.startContainer), k1 = kOf(range.endContainer);
-  const marks = []; for (const k of new Set([k0, k1].filter(Boolean))) { let pt = null; try { pt = partialTex(k, range); } catch (e) {} if (pt) { k.dataset.cpo = pt; marks.push(k); } }
-  if (k0 || k1) { range = range.cloneRange(); if (k0) range.setStartBefore(k0); if (k1) range.setEndAfter(k1); }
-  let box;
-  try { box = document.createElement('div'); box.appendChild(range.cloneContents()); } finally { marks.forEach(k => delete k.dataset.cpo); }
-  const chrome = '.katex-mathml,button,.ract,.mrow,.cbtns,.ced,.cr,.cr2,.creply,.redited,.drawbox,svg,canvas,script,style,input,textarea,select,label';
-  const hb = box.cloneNode(true); hb.querySelectorAll('button,.ract,.mrow,.cbtns,.ced,.cr,.cr2,.creply,input,textarea,select,label').forEach(k => k.remove());
-  const cpo = k => k.dataset.cpo || (k.querySelector('[data-cpo]') || {}).dataset?.cpo;
-  box.querySelectorAll('.katex-display').forEach(k => { const a = k.querySelector('annotation'); const o = cpo(k); k.replaceWith(document.createTextNode(o ? '$' + o + '$' : a ? '\n$ ' + a.textContent.trim() + ' $\n' : '')); });
-  box.querySelectorAll('.katex').forEach(k => { const a = k.querySelector('annotation'); const o = cpo(k); k.replaceWith(document.createTextNode(o ? '$' + o + '$' : a ? '$' + a.textContent.trim() + '$' : k.textContent)); });
-  box.querySelectorAll(chrome).forEach(k => k.remove());
-  box.querySelectorAll('li').forEach(li => { const ol = li.parentElement && li.parentElement.tagName === 'OL'; li.prepend(ol ? ([...li.parentElement.children].indexOf(li) + 1) + '. ' : '- '); });
-  box.querySelectorAll('br').forEach(b => b.replaceWith('\n'));
-  box.querySelectorAll('div,p,li,h1,h2,h3,h4,h5,tr,pre,blockquote').forEach(d => d.prepend(d.tagName === 'P' && d.previousElementSibling ? '\n\n' : '\n')); // paragraphs keep their blank line
-  box.querySelectorAll('td,th').forEach(d => { if (d.previousElementSibling) d.prepend('\t'); });
-  const plain = kmacPlain(box.textContent.replace(/[\u200b\uFEFF]/g, '').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim());
-  return { plain, html: hb.innerHTML };
-}
-// the notes' private shorthands (\E, \Var, \indep …) spelled out, for text that leaves the notebook (text/plain only; internal markup keeps them)
-function kmacPlain(s) { return String(s || '').replace(/\\(?:dimn|coloneqq|E|R|N|Z|Q|PP|F|B|iid|indep|eqd|Var|Cov|Corr)(?![A-Za-z])/g, m => m === '\\dimn' ? '\\textcolor{gray}' : KMAC[m] || m);
-}
-// a selection over rendered blocks → note source ({markup}) and plain text ({plain}), one blank line between blocks
-function viewSelCopy(range) {
-  const kOf = n => { const e = n && (n.nodeType === 1 ? n : n.parentElement); return e && e.closest('.katex-display') || (e && e.closest('.katex')); };
-  const k0 = kOf(range.startContainer), k1 = kOf(range.endContainer);
-  // a formula only partly selected: copy just the selected pieces of it (marked on the element while the selection is cloned)
-  const marks = []; for (const k of new Set([k0, k1].filter(Boolean))) { const pt = partialTex(k, range); if (pt) { k.dataset.cpo = pt; marks.push(k); } }
-  if (k0 || k1) { range = range.cloneRange(); if (k0) range.setStartBefore(k0); if (k1) range.setEndAfter(k1); }
-  try { return viewSelCopy0(range); } finally { marks.forEach(k => delete k.dataset.cpo); }
-}
-function viewSelCopy0(range) {
-  const blks = [...document.querySelectorAll('#blocks > .blk')].filter(el => range.intersectsNode(el)); if (!blks.length) return null;
-  const mk = [], pl = [];
-  for (const el of blks) {
-    const v = el.querySelector('.view'); if (!v || !range.intersectsNode(v)) continue;
-    const r = document.createRange(); r.selectNodeContents(v);
-    if (v.contains(range.startContainer)) r.setStart(range.startContainer, range.startOffset);
-    if (v.contains(range.endContainer)) r.setEnd(range.endContainer, range.endOffset);
-    if (r.collapsed) continue;
-    let frag = r.cloneContents(); let n = r.commonAncestorContainer; if (n.nodeType === 3) n = n.parentNode;
-    while (n && n !== v && v.contains(n)) { if (/^(B|STRONG|I|EM|U|MARK|CODE|SPAN)$/.test(n.tagName)) { const w = n.cloneNode(false); w.appendChild(frag); frag = document.createDocumentFragment(); frag.appendChild(w); } n = n.parentNode; }
-    const box = document.createElement('div'); box.appendChild(frag);
-    const bt = state.blocks.get(el.dataset.id) || {};
-    if (bt.type === 'code') { box.querySelectorAll('.lang,button').forEach(k => k.remove()); const ct = box.textContent.replace(/[\u200b\uFEFF]/g, '').replace(/\n+$/, ''); if (ct.trim()) { mk.push('```' + (bt.lang || '') + '\n' + ct + '\n```'); pl.push(ct); } continue; } // multi-line code stays a code block
-    box.querySelectorAll('.bh').forEach(h => [...h.children].forEach((c, i) => { if (i && c.textContent.trim()) c.prepend(' — '); })); // "Theorem 5 — Covariance", not "Theorem 5Covariance"
-    const cpo = (k) => k.dataset.cpo || (k.querySelector('[data-cpo]') || {}).dataset?.cpo || (k.parentElement && k.parentElement.closest('[data-cpo]') || {}).dataset?.cpo;
-    box.querySelectorAll('.katex-display').forEach(k => { const a = k.querySelector('annotation'); const o = cpo(k); k.replaceWith(document.createTextNode(o ? '$' + o + '$' : a ? '\n$ ' + a.textContent.trim() + ' $\n' : '')); });
-    box.querySelectorAll('.katex').forEach(k => { const a = k.querySelector('annotation'); const o = cpo(k); k.replaceWith(document.createTextNode(o ? '$' + o + '$' : a ? '$' + a.textContent.trim() + '$' : k.textContent)); });
-    box.querySelectorAll('.katex-mathml,button,.drawbox,svg,canvas,script,style,.mks,.cmtinline,input,textarea').forEach(k => k.remove());
-    box.querySelectorAll('li').forEach(li => { const ol = li.parentElement && li.parentElement.tagName === 'OL'; const d = document.createElement('div'); d.append(li.classList.contains('task') ? (li.classList.contains('done') ? '☑ ' : '☐ ') : ol ? ([...li.parentElement.children].indexOf(li) + 1) + '. ' : '- '); while (li.firstChild) d.appendChild(li.firstChild); li.replaceWith(d); });
-    box.querySelectorAll('ul,ol').forEach(u => { const d = document.createElement('div'); while (u.firstChild) d.appendChild(u.firstChild); u.replaceWith(d); });
-    const pb = box.cloneNode(true); pb.querySelectorAll('td,th').forEach(d => { if (d.previousElementSibling) d.prepend('\t'); }); // table cells: tab-separated, one row per line
-    box.querySelectorAll('table').forEach(tb => { const d = document.createElement('div'); tb.querySelectorAll('tr').forEach(tr => { const row = document.createElement('div'); row.append('| '); [...tr.children].forEach((c, i) => { if (i) row.append(' | '); while (c.firstChild) row.appendChild(c.firstChild); }); row.append(' |'); d.appendChild(row); }); tb.replaceWith(d); }); // markup: | a | b |
-    let m = ''; try { m = RT.ser(box); } catch (e) { m = box.textContent; }
-    pb.querySelectorAll('br').forEach(b => b.replaceWith('\n')); pb.querySelectorAll('div,p,h1,h2,h3,h4,tr').forEach(d => { d.prepend(d.tagName === 'P' && d.previousElementSibling ? '\n\n' : '\n'); }); // paragraphs keep their blank line
-    m = m.replace(/[\u200b\uFEFF]/g, '').replace(/\n{3,}/g, '\n\n').trim(); const p = pb.textContent.replace(/[\u200b\uFEFF]/g, '').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-    if (m) mk.push(m); if (p) pl.push(p);
-  }
-  return { markup: mk.join('\n\n'), plain: kmacPlain(pl.join('\n\n')) };
-}
-// drag out of the block you are typing in and the selection carries on across the other blocks (as in Notion)
-let xDrag = null;
-const caretAt = (x, y) => { if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y); const p = document.caretPositionFromPoint && document.caretPositionFromPoint(x, y); if (!p) return null; const r = document.createRange(); r.setStart(p.offsetNode, p.offset); return r; };
-document.addEventListener('mousedown', e => { xDrag = null; if (e.button !== 0 || e.detail > 1) return; const rt = e.target.closest && e.target.closest('.blk.editing .rt'); if (!rt || (e.target.closest && e.target.closest('.matom'))) return; xDrag = { x: e.clientX, y: e.clientY, id: state.editing, on: false }; }, true);
-document.addEventListener('mousemove', e => {
-  if (!xDrag) return; if (!(e.buttons & 1)) { xDrag = null; return; }
-  if (!xDrag.on) {
-    const over = document.elementFromPoint(e.clientX, e.clientY); const blk = over && over.closest && over.closest('#blocks > .blk');
-    if (!blk || blk.dataset.id === xDrag.id || Math.abs(e.clientY - xDrag.y) < 6) return;
-    xDrag.on = true; stopEdit(); xDrag.a = caretAt(xDrag.x, xDrag.y);
-    if (!xDrag.a || !$('blocks').contains(xDrag.a.startContainer)) { const el = $('b-' + xDrag.id); const v = el && el.querySelector('.view'); if (v) { xDrag.a = document.createRange(); xDrag.a.setStart(v, e.clientY > xDrag.y ? 0 : v.childNodes.length); } }
-  }
-  const f = caretAt(e.clientX, e.clientY); if (!xDrag.a || !f || !$('blocks').contains(f.startContainer)) return;
-  e.preventDefault(); try { getSelection().setBaseAndExtent(xDrag.a.startContainer, xDrag.a.startOffset, f.startContainer, f.startOffset); } catch (err) {}
-}, true);
-document.addEventListener('mouseup', e => { if (xDrag && xDrag.on) { e.stopPropagation(); xDrag.skipClick = true; setTimeout(() => { xDrag = null; }, 0); } else xDrag = null; }, true);
-document.addEventListener('click', e => { if (xDrag && xDrag.skipClick) { e.stopPropagation(); e.preventDefault(); } }, true);
-// pasted HTML with rendered math (from these notes, Claude, Wikipedia, …) → plain text with $LaTeX$
-function htmlToTexText(html) {
-  const d = document.createElement('div'); d.innerHTML = html;
-  d.querySelectorAll('script,style,button,.more,.mks,.tools,.cmtinline').forEach(x => x.remove()); // no "⋯" / Copy button text
-  for (const k of [...d.querySelectorAll('.katex, math')]) {
-    if (!d.contains(k)) continue;
-    const a = k.querySelector('annotation[encoding="application/x-tex"]'); let tex = a ? a.textContent.trim() : (k.getAttribute('alttext') || '').trim();
-    { const w = tex.match(/^\{\\(?:display|text)style\s*([\s\S]*)\}$/); if (w) tex = w[1].trim(); } // Wikipedia wraps every formula in {\displaystyle …}
-    if (!tex) continue; const disp = !!k.closest('.katex-display') || k.getAttribute('display') === 'block';
-    (k.closest('.katex-display') || k).replaceWith(document.createTextNode(disp ? '\n$ ' + tex + ' $\n' : '$' + tex + '$'));
-  }
-  d.querySelectorAll('.katex-mathml').forEach(x => x.remove());
-  d.querySelectorAll('.bh').forEach(h => [...h.children].forEach((c, i) => { if (i) c.prepend(' — '); }));
-  d.querySelectorAll('br').forEach(x => x.replaceWith('\n'));
-  // bold / italic from other sites keep their look as *bold* / _italic_ (Google Docs wraps everything in a <b style="font-weight:normal">)
-  const BLK = 'p,div,li,ul,ol,h1,h2,h3,h4,h5,h6,tr,table,blockquote,pre';
-  [...d.querySelectorAll('b,strong,i,em,span[style]')].reverse().forEach(x => {
-    const st = (x.getAttribute('style') || '').replace(/\s/g, ''); const bold = /^(B|STRONG)$/.test(x.tagName) ? !/font-weight:(normal|[1-5]00)/.test(st) && !/^docs-internal/.test(x.id) : /font-weight:(bold|[6-9]00)/.test(st);
-    const ital = /^(I|EM)$/.test(x.tagName) ? !/font-style:normal/.test(st) : /font-style:italic/.test(st);
-    const t = x.textContent; if ((!bold && !ital) || !t.trim() || x.querySelector(BLK) || x.closest('pre,code,h1,h2,h3,h4,h5,h6,th')) return;
-    const mk = bold ? '*' : '_'; const lead = t.match(/^\s*/)[0], trail = t.match(/\s*$/)[0]; x.replaceWith(lead + mk + t.trim() + mk + trail);
-  });
-  // list items: "- item" / "1. item" on their own line (a <p> inside an <li> doesn't push the words onto a line of their own)
-  d.querySelectorAll('li').forEach(li => { const f = li.firstElementChild; if (f && /^(P|DIV)$/.test(f.tagName) && !(li.firstChild.nodeType === 3 && li.firstChild.data.trim())) f.replaceWith(...f.childNodes); });
-  d.querySelectorAll('li').forEach(li => { const ol = li.parentElement && li.parentElement.tagName === 'OL'; li.prepend('\n' + (ol ? ((+li.parentElement.getAttribute('start') || 1) + [...li.parentElement.children].filter(c => c.tagName === 'LI').indexOf(li)) + '. ' : '- ')); });
-  d.querySelectorAll('p,div,ul,ol,h1,h2,h3,h4,h5,tr,blockquote,pre').forEach(x => { x.prepend('\n'); x.append('\n'); });
-  d.querySelectorAll('td,th').forEach(x => { if (x.previousElementSibling) x.prepend(' | '); });
-  return d.textContent.replace(/[​﻿]/g, '').split('\n').map(l => l.replace(/[ \t ]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '').replace(/^(-|\d+\.)\n+(?=\S)/gm, '$1 ');
-}
-// a formula (or notes with formulas) pasted INTO a formula that is open for editing: only the math goes in, without its $ … $,
-// so it joins that formula instead of being dropped into the sentence or breaking the formula in two
-function clipFormulaParts(cd) {
-  const mk = RT.clipMarkup(cd); let s = mk != null ? mk : (cd.getData('text/plain') || '');
-  if (mk == null) { const html = cd.getData('text/html') || ''; if (html && /katex|<math[\s>]|annotation/i.test(html)) { const t = htmlToTexText(html); if (t) s = t; } }
-  s = s.replace(/\r/g, '').replace(/[\u200b\uFEFF]/g, '').trim(); if (!s) return [];
-  const parts = []; const re = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$]+)\$/g; let i = 0, m;
-  while ((m = re.exec(s))) { if (m.index > i) parts.push({ t: s.slice(i, m.index) }); parts.push({ m: (m[1] || m[2] || m[3] || m[4]).trim() }); i = re.lastIndex; }
-  if (i < s.length) parts.push({ t: s.slice(i) });
-  if (!parts.some(p => p.m != null)) return [{ m: s }]; // no delimiters: all of it is the formula
-  return parts.filter(p => p.m != null ? p.m : p.t.trim());
-}
-function pasteIntoSrc(sp, cd) {
-  const el = sp.closest('.rt'); const txt = clipFormulaParts(cd).filter(p => p.m != null).map(p => formulaSrc(p.m, C.wordsToTex(p.m))).join(' ').replace(/\s*\n\s*/g, ' ').trim(); // words around the copied formula stay out of the formula
-  if (!txt) return;
-  const s = getSelection(); if (!s.rangeCount) return; const r = s.getRangeAt(0); if (!sp.contains(r.startContainer) || !sp.contains(r.endContainer)) return;
-  if (el) RT.push(el);
-  const side = (a, b) => { const q = document.createRange(); q.selectNodeContents(sp); if (a) q.setEnd(r.startContainer, r.startOffset); else q.setStart(r.endContainer, r.endOffset); return q.toString(); };
-  const pre = side(true), post = side(false), wd = /[\w\\)\]}'*^.]$/, ws = /^[\w\\(\[{]/;
-  let ins = txt; if (pre && !/\s$/.test(pre) && wd.test(pre) && /^[\w\\]/.test(ins)) ins = ' ' + ins; if (post && !/^\s/.test(post) && ws.test(post) && /[\w)\]}']$/.test(ins)) ins = ins + ' ';
-  r.deleteContents(); const tn = document.createTextNode(ins); r.insertNode(tn);
-  const c = document.createRange(); c.setStartAfter(tn); c.collapse(true); s.removeAllRanges(); s.addRange(c); sp.normalize();
-  if (el) { RT.fire(el, 'insertFromPaste'); RT.push(el); } RT.srcPrev();
-}
-document.addEventListener('paste', e => {
-  const t = e.target, cd = e.clipboardData; if (!cd || !t || !t.closest) return;
-  if ([...cd.items].some(i => i.type.startsWith('image/'))) return;
-  { const sp = t.closest('.rt') && RT.curSrc(); if (sp && t.closest('.rt').contains(sp)) { e.preventDefault(); e.stopPropagation(); pasteIntoSrc(sp, cd); return; } }
-  const field = t.closest('textarea,input'); const rt = !field && t.closest('.rt');
-  if (!field && !rt) return;
-  if (field && field.closest('.codeb')) return; // code is pasted exactly as copied
-  if (field && RT.clipMarkup(cd) != null) return; // these notes pasted into a comment / the Ask box: their clean plain text, without button labels
-  if (rt && (RT.clipMarkup(cd) != null || RT.isBlockClip(cd))) { // copied from these notes: the editor pastes it with its formatting
-    const mk = RT.clipMarkup(cd); if (mk != null && /^```/m.test(mk) && pasteFenced(rt, mk)) { e.preventDefault(); e.stopPropagation(); }
-    return; }
-  // one copied formula arrives as $$…$$ (from the math editor, Claude, other sites): paste it inline as $…$
-  { const pt = cd.getData('text/plain') || ''; const m = pt.match(/^\s*(?:\$\$([^$]+)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\))\s*$/);
-    if (m && !(field && field.tagName === 'INPUT' && field.type && !/^(text|search)$/.test(field.type))) { e.preventDefault(); e.stopPropagation(); const v = '$' + (m[1] || m[2] || m[3]).trim().replace(/\s*\n\s*/g, ' ') + '$';
-      if (rt) RT.insert(rt, v); else { field.setRangeText(v, field.selectionStart, field.selectionEnd, 'end'); field.dispatchEvent(new Event('input', { bubbles: true })); } return; } }
-  const html = cd.getData('text/html');
-  if (!html || !/katex|<math[\s>]|annotation/i.test(html)) { // plain text: a $$…$$ in the middle of a sentence was meant inline; \( … \) / \[ … \] become $ … $
-    let pt = (cd.getData('text/plain') || '').replace(/\r/g, '');
-    // bold / italic / lists from another site (not code) keep their look
-    if (rt && html && /<(b|strong|em|i|li)[\s>]/i.test(html) && !/<pre|<code|white-space:\s*pre/i.test(html)) { const h = htmlToTexText(html); const L = x => x.replace(/[^\p{L}]/gu, ''); if (h && h !== pt && L(h) && L(h) === L(pt)) pt = h; } // same words, with their formatting
-    noAutoLink(rt, pt);
-    if (rt && /^(```|#{1,3}[ \t]+\S)/m.test(pt) && pasteFenced(rt, pt)) { e.preventDefault(); e.stopPropagation(); return; }
-    const v = pasteDelims(pt);
-    if (v === (cd.getData('text/plain') || '')) return; e.preventDefault(); e.stopPropagation();
-    if (rt) RT.insert(rt, v); else { field.setRangeText(v, field.selectionStart, field.selectionEnd, 'end'); field.dispatchEvent(new Event('input', { bubbles: true })); } return;
-  }
-  if (field && field.type && !/^(text|search)$/.test(field.type) && field.tagName === 'INPUT') return;
-  let txt = pasteDelims(htmlToTexText(html)); if (!txt) return; noAutoLink(rt, txt);
-  { const one = txt.match(/^\s*\$\s+([^$]+?)\s+\$\s*$/); if (one) txt = '$' + one[1] + '$'; } // a single equation on its own pastes inline
-  e.preventDefault(); e.stopPropagation();
-  if (rt) { if (!(/^#{1,3}[ \t]+\S/m.test(txt) && pasteFenced(rt, txt))) RT.insert(rt, txt); return; }
-  if (field.tagName === 'INPUT') txt = txt.replace(/\s*\n\s*/g, ' ');
-  field.setRangeText(txt, field.selectionStart, field.selectionEnd, 'end'); field.dispatchEvent(new Event('input', { bubbles: true }));
-}, true);
-document.addEventListener('paste', e => {
-  if (!state.docId) return;
-  if (e.target && e.target.id === 'pasteCatcher' && window.__pastePend) { clearTimeout(window.__pastePend); window.__pastePend = 0; setTimeout(() => e.target.blur(), 0); }
-  const items = e.clipboardData && [...e.clipboardData.items].filter(i => i.type.startsWith('image/'));
-  if (items && items.length) {
-    // a picture pasted into the Ask box, a comment / reply, the readings panel or a PDF card is not meant for the notes
-    if (e.target.closest && e.target.closest('textarea,input,#rpanel,.cmt,.annpop')) { if (!(e.clipboardData.getData('text/plain') || '').trim()) { e.preventDefault(); toast('Images can’t be pasted here — paste them into the notes'); } return; }
-    e.preventDefault();
-    const after = state.editing || selIds().pop() || state.order[state.order.length - 1];
-    const b = insertAfter(after, 'image', { img: { w: 75 } }, false); putImage(b.id, items[0].getAsFile()); return;
-  }
-  const inField = e.target.closest && e.target.closest('textarea,input');
-  if (window.__pastePend) { clearTimeout(window.__pastePend); window.__pastePend = 0; }
-  if (e.target.id === 'pasteCatcher') { setTimeout(() => e.target.blur(), 0); const cbs = clipBlocks(e.clipboardData); e.preventDefault(); if (cbs) pasteBlocks(selIds().pop(), cbs); return; }
-  if (!inField && !(e.target.closest && e.target.closest('.rt'))) { const cbs = clipBlocks(e.clipboardData); const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (cbs || (state.clip && !t)) { e.preventDefault(); pasteBlocks(selIds().pop(), cbs || state.clip.blocks); } }
-});
-// pasted text: \( … \) → $…$; \[ … \], $$ … $$ and \begin{align} … \end{align} on their own lines → displayed $ … $; in a sentence → inline
-function pasteDelims(pt) {
-  const own = (s, off, x) => /(^|\n)[ \t]*$/.test(s.slice(0, off)) && /^[ \t]*(\n|$)/.test(s.slice(off + x.length)), one = a => a.trim().replace(/\s*\n\s*/g, ' '), put = (a, disp) => disp ? '$ ' + one(a) + ' $' : '$' + one(a) + '$';
-  let v = String(pt || '').replace(/(^|\n)([ \t]*)\\begin\{(equation|align|gather|multline|eqnarray)(\*?)\}([\s\S]+?)\\end\{\3\4\}(?=[ \t]*(?:\n|$))/g, (x, p, ind, env, st, a, off, s) => (s.slice(0, off).match(/\$/g) || []).length % 2 ? x : p + put(/^(align|eqnarray)$/.test(env) ? '\\begin{aligned}' + a + '\\end{aligned}' : /^(gather|multline)$/.test(env) ? '\\begin{gathered}' + a + '\\end{gathered}' : a.replace(/\\label\{[^}]*\}/g, ''), true))
-    .replace(/\$\$((?:(?!\n\s*\n)[^$])+?)\$\$/g, (x, a, off, s) => a.includes('\n') ? put(a, own(s, off, x)) : x)
-    .replace(/\\\[([\s\S]+?)\\\]/g, (x, a, off, s) => put(a, own(s, off, x))).replace(/\\\(([\s\S]+?)\\\)/g, (x, a) => put(a));
-  return v.split('\n').map(l => /^\s*\$\$[^$]+\$\$\s*$/.test(l) ? l : l.replace(/\$\$([^$\n]+)\$\$/g, (x, a) => '$' + a.trim() + '$')).join('\n');
-}
-// "Figure 1", "Theorem 3" … in text pasted from elsewhere are that source's numbering: don't turn them into links to these notes
-function noAutoLink(rt, txt) {
-  const id = state.editing; if (!rt || !id || !txt) return; const set = (state.noLink = state.noLink || {})[id] = (state.noLink[id] || new Set()); let m;
-  const re = /(theorem|thm|definition|defn|def|proposition|prop|lemma|lem|corollary|cor|example|ex|exercise|conjecture|figure|fig)\.?\s?(\d+)\b/gi; while ((m = re.exec(txt))) set.add(((REFWORDS[m[1].toLowerCase()] || m[1]) + ' ' + m[2]).toLowerCase());
-  const r2 = /(?:eq\.?|eqn\.?|equation)\s?\((\d+)\)/gi; while ((m = r2.exec(txt))) set.add('(' + m[1] + ')');
-}
-// text with ``` fences or # headings pasted while typing: the words go in here, each fenced piece or heading becomes a block of its own after this one
-function pasteFenced(rt, text) {
-  const id = state.editing; const b = id && state.blocks.get(id); const el = id && $('b-' + id);
-  if (!b || !el || !el.contains(rt) || rt.dataset.single || b.type === 'code') return false;
-  const re = b.type === 'p' ? /^```([\w+#.-]*)[ \t]*\n([\s\S]*?)\n?```[ \t]*$|^(#{1,3})[ \t]+(\S.*?)[ \t]*#*$/gm : /^```([\w+#.-]*)[ \t]*\n([\s\S]*?)\n?```[ \t]*$/gm; const parts = []; let i = 0, m;
-  while ((m = re.exec(text))) { parts.push({ t: text.slice(i, m.index) }); parts.push(m[3] ? { h: m[3].length, title: m[4] } : { code: m[2], lang: m[1] }); i = re.lastIndex; }
-  if (!parts.length) return false; parts.push({ t: text.slice(i) });
-  const first = parts.shift().t.replace(/\s+$/, ''); if (first) RT.insert(rt, first);
-  const specs = parts.map(p => p.code != null ? { type: 'code', text: p.code, lang: (p.lang || 'text').toLowerCase() } : p.h ? { type: 'h' + p.h, text: p.title.replace(/^\*+|\*+$/g, '') } : p.t.trim() ? { type: 'p', text: p.t.trim() } : null).filter(Boolean);
-  const empty = !first && b.type === 'p' && !RT.clipNorm(RT.ser(rt));
-  stopEdit(); setSel(oneStep('paste', () => { const made = insertBlocksAfter(id, specs, 'paste'); if (empty) dropBlock(id); return made; }));
-  return true;
-}
-// copied blocks pasted while typing in a block: an empty block is replaced by them, otherwise they go right after it; a single paragraph pastes inline
-function pasteBlocksInto(d, bs) {
-  const id = state.editing; const b = id && state.blocks.get(id); bs = bs || (state.clip && state.clip.blocks); if (!b || !bs || !bs.length) return false;
-  if (bs.length === 1 && bs[0].type === 'p') { RT.insert(d, String(bs[0].text || '').replace(/\s+$/, '')); return true; } // one text block pastes inline, into this block
-  const empty = !RT.clipNorm(RT.ser(d)) && b.type === 'p';
-  stopEdit(); oneStep('paste', () => { pasteBlocks(id, bs); if (empty) { const keep = selIds(); dropBlock(id); setSel(keep); } });
-  return true;
-}
-
 // ---------------------------------------------------------------- view filter + find & replace
 const VIEWS = { all: 'Everything', main: 'Without asides', results: 'Results only', marked: 'Marked only' };
 function setView(v) { state.view = v; if (state.editing) stopEdit(); renderAll(); $('viewNote').hidden = v === 'all'; $('viewNote').firstElementChild.textContent = 'Showing ' + VIEWS[v].toLowerCase(); }
@@ -2868,23 +2513,27 @@ function format(kind) {
   if (!f || f.tagName === 'SELECT') {
     const sel = window.getSelection(); const sb = selBlock(sel); const blk = sb && sb.blk;
     const many = kind !== 'ref' && sel && !sel.isCollapsed ? selBlocks(sel) : [];
+    const eqs = many.map(x => state.blocks.get(x.id)).filter(b => b && b.type === 'math'); // an equation block is highlighted as a whole (b.hl), beside its LaTeX
+    const back = keepViewSel(sel); // the words stay selected, so the same button takes the format off again
     const isCode = x => { const b = state.blocks.get(x.id); return !!(b && b.type === 'code'); };
-    if (many.length > 1 || (many.length === 1 && isCode(many[0]))) { // a selection over several blocks (or in a code block): apply it in each
+    if (many.length > 1 || eqs.length || (many.length === 1 && isCode(many[0]))) { // a selection over several blocks (or in a code block): apply it in each
       const jobs = many.map(x => ({ b: state.blocks.get(x.id), x })).filter(j => j.b);
       // code blocks keep their highlights beside the code (b.hls), never as marks typed into it (Nov 26, user: "highlighting ... is buggy ... when involving code blocks")
       const code = kind === 'hl' ? jobs.filter(j => j.b.type === 'code').map(j => ({ b: j.b, spans: codeSpans(j.x.blk, j.x.range) })).filter(j => j.spans.length) : [];
-      const tx = jobs.filter(j => j.b.type !== 'code'); tx.forEach(j => { j.sp = srcSpanOf(j.b, j.x.body, j.x.range); });
+      const tx = jobs.filter(j => j.b.type !== 'code' && j.b.type !== 'math'), eq = kind === 'hl' ? eqs : []; tx.forEach(j => { j.sp = srcSpanOf(j.b, j.x.body, j.x.range); });
       const ok = tx.filter(j => j.sp && j.sp.e > j.sp.s);
-      if (ok.length || code.length) {
+      if (ok.length || code.length || eq.length) {
         const w = wrapFor(kind), c = state.hlColor;
         ok.forEach(j => { const mid = j.b.text.slice(j.sp.s, j.sp.e); j.mid = mid; j.bare = kind === 'hl' ? mid.replace(/==(\{[a-z]+\})?/g, '') : mid; j.out = wrapLines(kind, w, j.bare); });
         // the same highlight again over everything selected → it comes off; otherwise all of it gets the highlight
-        const off = kind === 'hl' && ok.every(j => j.out === j.mid) && code.every(j => codeCovered(j.b, j.spans, c));
-        change('format', ok.concat(code).map(j => j.b.id), () => {
+        const off = kind === 'hl' && ok.every(j => j.out === j.mid) && code.every(j => codeCovered(j.b, j.spans, c)) && eq.every(b => b.hl === c);
+        change('format', ok.concat(code).map(j => j.b.id).concat(eq.map(b => b.id)), () => {
+          for (const b of eq) { if (off) delete b.hl; else b.hl = c; Store.saveBlock(state.docId, b, 0); }
           for (const j of ok) { const out = off ? j.bare : j.out; if (out !== j.mid) { j.b.text = j.b.text.slice(0, j.sp.s) + out + j.b.text.slice(j.sp.e); Store.saveBlock(state.docId, j.b, 0); } }
           for (const j of code) { setCodeHl(j.b, j.spans, c, !off); Store.saveBlock(state.docId, j.b, 0); }
-        }); sel.removeAllRanges(); renderAll(); return;
+        }); sel.removeAllRanges(); renderAll(); back(); return;
       }
+      if (eqs.length && !tx.length) { toast('An equation keeps its own look. You can highlight it'); return; }
       if (jobs.some(j => j.b.type === 'code')) { toast(kind === 'hl' ? 'Select some code to highlight' : 'Code keeps its own look — only highlighting works on code'); return; }
     }
     if (blk && !sel.isCollapsed) {
@@ -2903,7 +2552,7 @@ function format(kind) {
           // the same highlight again → remove it; otherwise recolour / merge into one highlight
           const again = wrapLines(kind, w, bare); out = again === mid ? bare : again;
         }
-        change('format', [b.id], () => { b.text = b.text.slice(0, sp.s) + out + b.text.slice(sp.e); Store.saveBlock(state.docId, b, 0); }); sel.removeAllRanges(); renderAll(); return;
+        change('format', [b.id], () => { b.text = b.text.slice(0, sp.s) + out + b.text.slice(sp.e); Store.saveBlock(state.docId, b, 0); }); sel.removeAllRanges(); renderAll(); back(); return;
       }
       const txt = sel.toString().trim();
       const k = (b.text || '').indexOf(txt);
@@ -2924,6 +2573,15 @@ function format(kind) {
   const s = f.selectionStart, en = f.selectionEnd; const sel = f.value.slice(s, en);
   typeText(f, w[0] + sel + w[1]);
   if (!sel) f.setSelectionRange(s + w[0].length, s + w[0].length);
+}
+// remember which words of the notes are selected (counted in what is on the page, which a highlight doesn't change) → a function that selects them again
+function keepViewSel(sel) {
+  const nodes = v => { const w = document.createTreeWalker(v, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('.katex-mathml,button,.cmtinline') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT }), a = []; let n; while ((n = w.nextNode())) a.push(n); return a; };
+  const spot = (node, off) => { const el = node.nodeType === 1 ? node : node.parentElement, blk = el && el.closest('.blk'), v = blk && blk.querySelector('.slot .view'); if (!v || !v.contains(node)) return null;
+    const r = document.createRange(); let k = 0; for (const n of nodes(v)) { if (n === node) { k += off; break; } r.selectNodeContents(n); if (r.comparePoint(node, off) <= 0) break; k += n.data.length; } return { id: blk.dataset.id, k }; };
+  let a = null, b = null; if (sel && sel.rangeCount && !sel.isCollapsed) { const r = sel.getRangeAt(0); a = spot(r.startContainer, r.startOffset); b = spot(r.endContainer, r.endOffset); }
+  return () => { if (!a || !b) return; const at = (p, end) => { const el = $('b-' + p.id), v = el && el.querySelector('.slot .view'); if (!v) return null; let k = p.k, last = null; for (const n of nodes(v)) { if (end ? k <= n.data.length : k < n.data.length) return [n, k]; k -= n.data.length; last = [n, n.data.length]; } return last; };
+    const x = at(a), y = at(b, true); if (x && y) { try { sel.setBaseAndExtent(x[0], x[1], y[0], y[1]); } catch (e) {} } };
 }
 // text colour / size: menu of swatches and sizes; works while typing in a block or on words selected in the notes
 const STY_LIST = [['', 'Default'], ['red', 'Red'], ['orange', 'Orange'], ['green', 'Green'], ['teal', 'Teal'], ['blue', 'Blue'], ['purple', 'Purple'], ['pink', 'Pink'], ['gray', 'Gray']];
@@ -3236,49 +2894,6 @@ function popKey(e) {
   if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); const it = ac.items[ac.idx]; closePops(true); it.fn(); return true; }
   if (e.key === 'Escape') { e.preventDefault(); closePops(true); return true; }
   return false;
-}
-
-// ---------------------------------------------------------------- symbol palette
-// what goes in is what you would type inside a formula, so the palette also teaches the short forms. ‸ = where the caret goes in a template
-const PAL = {
-  Stats: ['bar(x)', 'hat(theta)', 'sigma^2', 'E[X]', 'Var(X)', 'Cov(X, Y)', 'P(A | B)', 'X ~ ', 'iid', 'N(mu, sigma^2)', 'Bin(n, p)', 'Pois(lambda)', 'Expo(lambda)', 'Unif(0, 1)', 'Beta(a, b)', '"Gamma"(a)', 'chi^2_k', 't_n', 'Phi(z)', 'z_(alpha/2)', '->^d', '->^P', '->^as', 'eqd', 'indep', '1/n sum_(i=1)^n x_i', '(bar(x) - mu)/(sigma/sqrt(n))', 'f_X(x)', 'F_X(x)', 'I(A)', 'binom(n, k) p^k q^(n-k)'],
-  Relations: ['<=', '>=', '!=', '~~', '~', 'equiv', 'prop', '->', '=>', '<=>', '|->', '<<', '>>', ':='],
-  Operators: ['sum_(i=1)^n ', 'prod_(i=1)^n ', 'int_a^b ', 'lim_(n->oo) ', 'a/b', 'sqrt(x)', 'abs(x)', 'norm(x)', 'binom(n, k)', 'n!', '+-', 'times', 'dot', 'compose', 'x^(-1)', 'x^*', 'floor(x)', 'max_x ', 'argmax_x '],
-  Greek: 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Sigma Phi Psi Omega'.split(' '),
-  Sets: ['in', 'notin', 'subseteq', 'union', 'inter', 'setminus', 'A^c', 'emptyset', 'forall', 'exists', 'RR', 'NN', 'ZZ', 'QQ', '2^Omega', 'sigma(cal(A))', 'bigunion_n A_n', 'biginter_n A_n', 'cal(F)'],
-  Matrices: [['[[a, b], [c, d]]', '[[‸, ], [, ]]'], ['[[a], [b]]', '[[‸], []]'], '\\underset{n \\times p}{X}', 'A^T', 'A^(-1)', 'det(A)', 'tr(A)', 'I_n', 'norm(x)', '\\langle x, y \\rangle', 'x^T A y', 'rank(A)', 'otimes'],
-  Calculus: ['partial', 'nabla', 'oo', 'dy/dx', "f'(x)", 'e^x', 'log', 'exp', 'int_0^oo ', 'dx']
-};
-function openPalette() {
-  closePops();
-  const p = document.createElement('div'); p.className = 'pop pal';
-  const tabs = Object.keys(PAL); let cur = lsGet('nb.palTab') || 'Stats'; if (!PAL[cur]) cur = 'Stats'; let q = '';
-  const all = () => Object.values(PAL).flat();
-  const shown = it => Array.isArray(it) ? it[0] : it, texOf = it => F.toTex(shown(it)).tex;
-  const items = () => q ? all().filter(it => (shown(it) + ' ' + texOf(it)).toLowerCase().includes(q.toLowerCase())).slice(0, 40) : PAL[cur];
-  const drawGrid = () => { p.querySelector('.grid').innerHTML = items().map((it, k) => '<button data-k="' + k + '" title="Type: ' + esc(shown(it).trim()) + '"><span class="g">' + km(texOf(it), false) + '</span><span class="w">' + esc(shown(it).trim()) + '</span></button>').join('') || '<span class="hint">No match</span>'; };
-  p.innerHTML = '<input class="psearch" placeholder="Search symbols: lam, sum, chi, iid…" aria-label="Search symbols"><div class="ptabs">' + tabs.map(t => '<button data-t="' + t + '" aria-selected="' + (t === cur) + '">' + t + '</button>').join('') + '</div><div class="grid"></div><div class="hint" style="margin-top:6px">Under each symbol: what to type for it between $ and $. LaTeX works too.</div>' +
-    '<label class="amath"><input type="checkbox" data-automath' + (autoMathOn() ? ' checked' : '') + '><span>Make formulas as I type<small>x_i or n &gt;= 30 turns into math, and phrases are offered with Tab. Backspace right after puts your words back.</small></span></label>';
-  document.body.appendChild(p); drawGrid();
-  placePop(p, popRect(null));
-  const srch = p.querySelector('.psearch');
-  srch.addEventListener('input', () => { q = srch.value.trim(); drawGrid(); });
-  srch.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = p.querySelector('.grid button'); if (b) b.click(); } if (e.key === 'Escape') p.remove(); });
-  p.addEventListener('mousedown', e => { if (!e.target.closest('.psearch')) e.preventDefault(); });
-  p.querySelector('[data-automath]').addEventListener('change', e => { lsSet('nb.automath', e.target.checked ? 'on' : 'off'); RT.tip(null); });
-  p.addEventListener('click', e => {
-    const t = e.target.closest('[data-t]'); if (t) { cur = t.dataset.t; lsSet('nb.palTab', cur); q = ''; srch.value = ''; p.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-selected', x.dataset.t === cur)); drawGrid(); return; }
-    const b = e.target.closest('[data-k]'); if (!b) return;
-    const fld = state.field && document.body.contains(state.field) ? state.field : null;
-    if (!fld) { toast('Click into a block first'); return; }
-    const it = items()[+b.dataset.k], ins = Array.isArray(it) ? it[1] : it;
-    if (RT.is(fld)) RT.insertMath(fld, ins, /\s$|‸/.test(ins));
-    else { const v = fld.value, before = v.slice(0, fld.selectionStart), raw = fld.dataset.eq || fld.closest('.codeb') || (before.match(/(^|[^\\])\$/g) || []).length % 2, t = raw ? (/[A-Za-z0-9)\]]$/.test(before) && /^[A-Za-z]/.test(ins) ? ' ' : '') + ins : '$' + ins.trim() + '$', at = t.indexOf('‸');
-      typeText(fld, t.replace('‸', '')); const c = before.length + (at >= 0 ? at : raw ? t.length : t.length - (/\s$/.test(ins) ? 1 : 0)); fld.setSelectionRange(c, c); }
-    if (q) p.remove();
-  });
-  setTimeout(() => document.addEventListener('mousedown', function off(ev) { if (!p.contains(ev.target)) { p.remove(); document.removeEventListener('mousedown', off); } }), 0);
-  if (!state.field) srch.focus();
 }
 
 // ---------------------------------------------------------------- tables
@@ -4472,689 +4087,6 @@ let inkSc = 0; document.addEventListener('scroll', () => { if (!inkSc) inkSc = r
 let inkRz, inkW = 0; const inkFit = () => { clearTimeout(inkRz); inkRz = setTimeout(() => document.querySelectorAll('.drawbox[data-ink]').forEach(box => { const id = box.dataset.ink; const b = inkB(id); if (!b) return; const c = Ink.ctl[id]; if (c && c.box === box) c.repaint(); else Ink.paint(box, b.ink || {}); }), 150); }; window.addEventListener('resize', inkFit);
 if (window.ResizeObserver) new ResizeObserver(() => { const w = $('blocks').clientWidth; if (w && w !== inkW) { inkW = w; inkFit(); } }).observe($('blocks'));
 
-
-// ---------------------------------------------------------------- in-place rich editing: you edit the rendered text. Math shows as math (click,
-// arrow or Backspace into it to edit it), bold/italic/highlights show as formatting. The stored text stays the same simple syntax.
-// Math is always a formula you can see: $ … $ in the stored text. While you type a sentence, only notation that can't be anything else (x_i, n >= 30)
-// turns into one, once, and Backspace gives back what you typed; phrases ("sum from i=1 to n of x_i") are only offered (Tab). js/formula.js decides.
-const ZW = '\uFEFF', SENT = '\uE001';
-const SF_OP = '(?:[A-Za-z]|' + F.GREEK + ')', SF_WORD = new RegExp('(?:(?:^|[^A-Za-z\\\\])' + SF_OP + '|[)\\]}0-9])(sr|cb|invs)$'), SF_NUM = new RegExp('(?:^|[^A-Za-z0-9_^.\\\\{])' + SF_OP + '\\d$');
-const autoMathOn = () => lsGet('nb.automath') !== 'off';
-const bareTex = (s) => String(s == null ? '' : s).replace(/^\s*[\uE0A0\uE0A1]/, '');
-// same formula? (compares what KaTeX would draw, so spacing and brace style don't matter)
-const mmlOf = t => { try { return katex.renderToString(tidyTex(t), { output: 'mathml', throwOnError: true, macros: Object.assign({}, KMAC), strict: false }).replace(/<annotation[\s\S]*?<\/annotation>/, '').replace(/\s+/g, '').replace(/ ?(stretchy|fence|lspace|rspace|separator)="[^"]*"/g, '').replace(/<mo>[|∣]<\/mo>/g, '|'); } catch (e) { return null; } };
-// a formula as you type it → { tex, err }: err says what is missing or not understood (tex is still the best reading of the rest)
-function readFormula(src) {
-  const r = F.toTex(src); if (r.err || !r.tex) return r;
-  try { katex.renderToString(tidyTex(r.tex), { displayMode: true, throwOnError: true, strict: false, macros: Object.assign({}, KMAC) }); return r; }
-  catch (e) { const m = String((e && e.message) || '').match(/Undefined control sequence: (\\[A-Za-z]+|\\.)/); return { tex: r.tex, err: m ? m[1] + ' isn’t a command I know' : 'this can’t be read as a formula yet' }; }
-}
-const sayErr = (m) => m[0].toUpperCase() + m.slice(1) + '.';
-function previewHtml(r, disp) { const h = km(r.tex, disp); return (h.includes(' fbad') ? '' : h) + (r.err ? '<div class="pverr">' + esc(sayErr(r.err)) + '</div>' : ''); }
-// what is saved between the $ … $: plain LaTeX as it is; anything with short forms gets the marker (never starts with a bare digit: "$5" is money)
-function storeFormula(txt) {
-  const t = String(txt || '').trim(); if (!t) return '';
-  if (!/^\d/.test(t)) { const a = mmlOf(t); if (a && a === mmlOf(F.toTex(t).tex) && a === mmlOf(C.wordsToTex(t))) return t; }
-  return C.FX + t;
-}
-// a saved formula as the text you edit: what was typed, unless it was read by older rules and would now read differently (then its LaTeX)
-function formulaSrc(src, tex) {
-  const v = bareTex(src != null ? src : tex).replace(/\uE000/g, ' ').trim(); if (src == null || String(src).startsWith(C.FX)) return v;
-  const a = mmlOf(tex); return a == null || /\\textcolor\{#B4462D\}/.test(tex) || a === mmlOf(F.toTex(v).tex) ? v : tex;
-}
-// plain text boxes (comments, captions, table cells) show and take $ … $ as you type it; the markers are put in when it is saved
-const showMath = (v) => String(v || '').replace(/[\uE0A0\uE0A1]/g, '');
-function markMath(v, old) {
-  v = String(v || ''); const was = new Map(); String(old || '').replace(/[\uE0A0\uE0A1][^$]*/g, m => { was.set(m.slice(1).trim(), m.trim()); return m; });
-  let out = '', p = 0; for (const m of C.mathRanges(v)) { const x = v.slice(m.a, m.b); out += v.slice(p, m.a) + (/^[\uE0A0\uE0A1]/.test(x) ? x : was.get(x) || storeFormula(x)); p = m.b; } return out + v.slice(p);
-}
-// an equation block's text as you edit it, and back
-function eqSrcOf(text) {
-  const t = String(text || ''), v = bareTex(t); if (!v.trim() || t.startsWith(C.FX)) return v;
-  const tex = mathBlockTex(t), a = mmlOf(tex); if (a == null || /\\textcolor\{#B4462D\}/.test(tex) || a === mmlOf(mathBlockTex(C.FX + v))) return v;
-  return eqRows(t).map(eqRowTex(t)).join('\n');
-}
-function eqStore(v) {
-  v = String(v || ''); if (!v.trim()) return '';
-  return !/^\s*\d/.test(v) && eqRows(v).every(l => { const a = mmlOf(l.replace(/&/g, '')); return a && a === mmlOf(F.toTex(l.replace(/&/g, '')).tex); }) && mmlOf(mathBlockTex(v)) === mmlOf(mathBlockTex(C.FX + v)) ? v : C.FX + v;
-}
-document.addEventListener('selectionchange', () => {
-  const cur = RT.curSrc();
-  document.querySelectorAll('.rt .msrc').forEach(sp => { if (sp !== cur) RT.closeSrc(sp, null); });
-  if (cur) RT.srcPrev(); else RT.srcPrev(true);
-  if (RT._tip) { const s = getSelection(); if (!s.isCollapsed || !RT._tip.d.contains(s.focusNode) || RT.selOff(RT._tip.d)[0] !== RT._tip.c) RT.tip(null); }
-});
-document.addEventListener('scroll', () => { RT.tip(null); if (RT.curSrc()) RT.srcPrev(); }, true);
-const RT = {
-  ready: false,
-  is(f) { return !!(f && f.classList && f.classList.contains('rt')); },
-  atomHtml(tex, disp, src) { return '<span class="matom' + (disp ? ' disp' : '') + '" contenteditable="false" data-tex="' + esc(tex) + '"' + (src != null && src !== tex ? ' data-src="' + esc(src) + '"' : '') + '>' + km(tex, !!disp) + '</span>' + ZW; },
-  refLabel(id) { const n = state.nums[id]; return n ? n.label : (state.blocks.get(id) ? 'here' : '?? deleted'); },
-  inl(a) {
-    // a subscript and a superscript side by side are stacked (x~i~^2^, Σ~i=1~^n^), like in math
-    const b = []; for (let k = 0; k < a.length; k++) { const n = a[k], nx = a[k + 1]; if ((n.t === 'sub' && nx && nx.t === 'sup') || (n.t === 'sup' && nx && nx.t === 'sub')) { b.push({ t: '_ss', sub: n.t === 'sub' ? n : nx, sup: n.t === 'sup' ? n : nx }); k++; } else b.push(n); }
-    a = b;
-    return a.map(n => n.t === '_ss' ? '<span class="sss"><sub>' + RT.inl(n.sub.v) + '</sub><sup>' + RT.inl(n.sup.v) + '</sup></span>' : n.t === 'sub' ? '<sub>' + RT.inl(n.v) + '</sub>' : n.t === 'sup' ? '<sup>' + RT.inl(n.v) + '</sup>' : n.t === 'text' ? esc(n.v) : n.t === 'math' ? RT.atomHtml(n.v, false, n.src) : n.t === 'dmath' ? RT.atomHtml(n.v, true, n.src)
-      : n.t === 'b' ? '<b>' + RT.inl(n.v) + '</b>' : n.t === 'i' ? '<i>' + RT.inl(n.v) + '</i>' : n.t === 'u' ? '<u>' + RT.inl(n.v) + '</u>'
-      : n.t === 'hl' ? '<mark class="hl hl-' + esc(n.c) + '" data-c="' + esc(n.c) + '">' + RT.inl(n.v) + '</mark>' : n.t === 'ask' ? '<span class="ask">' + RT.inl(n.v) + '</span>'
-      : n.t === 'sty' ? '<span class="sty' + (n.c ? ' tc-' + esc(n.c) : '') + (n.s ? ' ts-' + esc(n.s) : '') + '"' + (n.c ? ' data-c="' + esc(n.c) + '"' : '') + (n.s ? ' data-s="' + esc(n.s) + '"' : '') + '>' + RT.inl(n.v) + '</span>'
-      : n.t === 'code' ? '<code>' + esc(n.v) + '</code>' : n.t === 'ref' ? '<span class="refc" contenteditable="false" data-id="' + esc(n.id) + '">' + esc(RT.refLabel(n.id)) + '</span>' + ZW
-      : n.t === 'cfx' ? esc(n.raw) : '').join(''); // a correction marker is edited as its source text
-  },
-  // paragraphs (blank-line separated) become blocks with the same spacing as the rendered notes, so nothing shifts when you click in
-  html(src) {
-    src = String(src || ''); if (!src) return '';
-    // list lines are their own rows with the same hanging indent as the rendered list, so nothing shifts when you click in
-    return src.split('\n\n').map(par => { if (!par) return '<div class="rtp"><br></div>';
-      const ls = par.split('\n'); let h = ''; let prevDiv = false;
-      const LI = /^[ \u00a0]*(?:[-•◦▪+☐☑]|\d+[.)])\s/; const isL = ls.map(l => LI.test(l));
-      // nesting as the rendered note shows it: a list can only go one level deeper than the item above it (6 stray spaces on a first bullet is still level 0)
-      // …and, like the rendered note, a top-level item that switches between numbered and bulleted starts a new list (with a gap before it)
-      let depth = -1, ord = null; const brk = ls.map(() => false);
-      const lvs = ls.map((l, i) => { if (!isL[i]) { depth = -1; ord = null; return 0; } const lv = Math.min(5, l.match(/^[ \u00a0]*/)[0].length >> 1); const o = /^[ \u00a0]*(\+|\d+[.)])\s/.test(l);
-        if (ord === null) ord = o; else if (lv === 0 && o !== ord) { ord = o; depth = -1; brk[i] = true; }
-        depth = Math.min(lv, depth + 1); return depth; });
-      ls.forEach((l, i) => { const ind = l.match(/^[ \u00a0]*/)[0]; let rest = l.slice(ind.length); if (/^- /.test(rest)) rest = '• ' + rest.slice(2);
-        const mm = rest.match(/^([•◦▪+☐☑]|\d+[.)])\s/);
-        // text right before / after a list gets the same breathing room as in the rendered note (paragraph / list margins)
-        if (mm) { const lv = lvs[i]; const task = /[☐☑]/.test(mm[1]); h += '<div class="rtl' + (task ? ' rtask' : '') + (i > 0 && (!isL[i - 1] || brk[i]) && !/^\s*(\$\$[^$]+\$\$|\$\s[^$]*\s\$)\s*$/.test(ls[i - 1]) ? ' gt' : '') + (i < ls.length - 1 && (!isL[i + 1] || brk[i + 1]) ? ' gb' : '') + '" data-ind="' + ind.length + '" style="--lv:' + lv + ';--mw:' + RT.mw(mm[0]) + 'em">' + (RT.inl(C.parseInline(rest)) || '<br>') + '</div>'; prevDiv = true; }
-        else { if (i > 0 && !prevDiv) h += '<br>'; h += '\u00a0'.repeat(ind.length) + RT.inl(C.parseInline(rest)); prevDiv = false; }
-      });
-      if (/\n$/.test(par)) h += '<br>'; if (!h) h = '<br>';
-      return '<div class="rtp">' + h + '</div>'; }).join('');
-  },
-  // width of a list marker ("• ", "1. ", "☐ ") in em of the note font
-  mw(mk) {
-    const c = RT._mw || (RT._mw = {}); if (c[mk] != null) return c[mk];
-    // measured against a 10em ruler in the same place, so page zoom and font loading can't skew it
-    const host = document.getElementById('blocks') || document.body; const box = document.createElement('div'); box.className = 'view'; box.style.cssText = 'position:absolute;visibility:hidden;left:0;top:0;min-height:0;white-space:pre';
-    box.innerHTML = '<span style="display:inline-block;width:10em;height:1px"></span><span></span>'; box.lastChild.textContent = mk; host.appendChild(box);
-    const em = box.firstChild.getBoundingClientRect().width / 10; const w = em ? box.lastChild.getBoundingClientRect().width / em : 0.6; box.remove();
-    if (!RT._mwHook && document.fonts) { RT._mwHook = true; const reset = () => { RT._mw = {}; }; document.fonts.ready.then(reset); try { document.fonts.addEventListener('loadingdone', reset); } catch (e) {} }
-    return em ? (c[mk] = Math.round(w * 1000) / 1000) : w; // (the notes are hidden: a guess, not remembered)
-  },
-  // the selection as note source (*bold*, __underline__, $math$ …), keeping formatting that starts before the selection
-  // formulas only partly in the selection: mark them with the LaTeX of the selected part (ser / selPlain use it)
-  markPartial(r) { const out = []; for (const c of [r.startContainer, r.endContainer]) { const e = c.nodeType === 1 ? c : c.parentElement; const a = e && e.closest('.matom'); const k = a && a.querySelector('.katex'); if (a && k && !out.includes(a)) { const pt = partialTex(k, r); if (pt) { a.dataset.cpo = pt; out.push(a); } } } return () => out.forEach(a => delete a.dataset.cpo); },
-  selMarkup(el, r) {
-    const un = RT.markPartial(r); try {
-    let n = r.commonAncestorContainer; if (n.nodeType === 3) n = n.parentNode;
-    const at = n.closest && n.closest('.matom'); let frag;
-    if (at && el.contains(at)) { frag = document.createDocumentFragment(); frag.appendChild(at.cloneNode(true)); n = at.parentNode; } else frag = r.cloneContents();
-    while (n && n !== el && el.contains(n)) { if (!(n.tagName === 'DIV' && n.classList.contains('rtp'))) { const w = n.cloneNode(false); w.appendChild(frag); frag = document.createDocumentFragment(); frag.appendChild(w); } n = n.parentNode; }
-    const tmp = document.createElement('div'); tmp.appendChild(frag); return RT.ser(tmp);
-    } finally { un(); }
-  },
-  selPlain(r) {
-    const un = RT.markPartial(r); const box = document.createElement('div');
-    try { const e0 = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement; const at = e0 && e0.closest('.matom'); box.appendChild(at ? at.cloneNode(true) : r.cloneContents()); } finally { un(); }
-    box.querySelectorAll('.matom').forEach(a => { const tex = (a.dataset.cpo || a.dataset.tex || '').trim(); a.replaceWith(document.createTextNode(tex ? '$' + tex + '$' : '')); });
-    box.querySelectorAll('.katex').forEach(k => { const a = k.querySelector('annotation'); k.replaceWith(document.createTextNode(a ? '$' + a.textContent.trim() + '$' : k.textContent)); });
-    box.querySelectorAll('br').forEach(b => b.replaceWith('\n')); box.querySelectorAll('.rtp').forEach((p, i) => { if (i) p.prepend('\n\n'); });
-    return box.textContent.replace(/[\u200b\uFEFF]/g, '').replace(/\u00a0/g, ' ');
-  },
-  clipNorm(t) { return String(t || '').replace(/\r/g, '').replace(/[\u200b\uFEFF]/g, '').trim(); },
-  // clipboard that came from these notes: its formatted source, or null
-  clipMarkup(cd) {
-    const html = cd.getData('text/html') || ''; const mm = html.match(/data-nbrt="([^"]*)"/); if (mm) { try { return decodeURIComponent(mm[1].replace(/&amp;/g, '&')); } catch (e) {} }
-    const t = cd.getData('text/plain'); if (RT._clip && t && RT.clipNorm(t) === RT.clipNorm(RT._clip.plain)) return RT._clip.markup;
-    return null;
-  },
-  isBlockClip(cd) { return !!clipBlocks(cd); },
-  wrapOf(c) {
-    const t = c.tagName;
-    if (t === 'B' || t === 'STRONG') return ['*', '*']; if (t === 'I' || t === 'EM') return ['_', '_']; if (t === 'U') return ['__', '__'];
-    if (t === 'MARK') { const col = c.dataset.c || 'yellow'; return [col === 'yellow' ? '==' : '=={' + col + '}', '==']; }
-    if (t === 'SUB' || t === 'SUP') { const k = t === 'SUB' ? '~' : '^'; const x = c.textContent.replace(/[\u200b\uFEFF]/g, ''); if (!x) return ['', '']; return /[\s~^$]/.test(x) ? [k + '{', '}' + k] : [k, k]; }
-    if (t === 'CODE') return ['`', '`']; if (t === 'SPAN' && c.classList.contains('ask')) return ['??', '??'];
-    if (t === 'SPAN' && c.classList.contains('sty')) { const sp = [c.dataset.c ? 'c=' + c.dataset.c : '', c.dataset.s ? 's=' + c.dataset.s : ''].filter(Boolean).join(','); return sp ? ['%%{' + sp + '}', '%%'] : ['', '']; }
-    if (t === 'SPAN' && /bold|[6-9]00/.test(c.style.fontWeight || '')) return ['*', '*']; if (t === 'SPAN' && c.style.fontStyle === 'italic') return ['_', '_'];
-    return ['', ''];
-  },
-  // a text node's characters as they are stored: what is on the page as plain words must not come back as markup, so a literal $ is \$ and
-  // a ^ or ~ that would read as a super/subscript ("x^2+y^2") gets a \ too (not inside `code`)
-  units(n) {
-    const d = n.data, u = [...Array(d.length)].map((_, i) => /[\u200b\uFEFF\uE001]/.test(d[i]) ? '' : /[\u00a0\uE000]/.test(d[i]) ? ' ' : d[i]);
-    if (/[$^~]/.test(d) && !(n.parentElement && n.parentElement.closest('code'))) for (let i = 0; i < d.length; i++) if (d[i] === '$' || (/[\^~]/.test(d[i]) && d[i - 1] !== d[i] && RT.scr[d[i]].test(d.slice(i + 1)))) u[i] = '\\' + d[i];
-    return u;
-  },
-  scr: { '^': /^(?:[^\s~^$]+\^|\{[^\n$]+?\}\^)/, '~': /^(?:[^\s~^$]+~|\{[^\n$]+?\}~)/ },
-  // DOM -> source. With `stop` ({node, offset}) returns the source text before that DOM position.
-  ser(root, stop) {
-    const STOP = {}; let out = '';
-    const walk = (n) => {
-      for (let i = 0; i < n.childNodes.length; i++) {
-        if (stop && stop.node === n && stop.offset === i) throw STOP;
-        const c = n.childNodes[i];
-        if (c.nodeType === 3) { const u = RT.units(c); if (stop && stop.node === c) { out += u.slice(0, stop.offset).join(''); throw STOP; } out += u.join(''); continue; }
-        if (c.nodeType !== 1) continue;
-        if (c.classList.contains('matom')) { const tex = (c.dataset.cpo ? c.dataset.cpo : c.dataset.src != null ? c.dataset.src : c.dataset.tex || '').replace(/\uE000/g, ' ').trim(); if (tex) out += c.classList.contains('disp') ? '$ ' + tex + ' $' : '$' + tex + '$'; if (stop && c.contains(stop.node)) throw STOP; continue; }
-        if (c.classList.contains('refc')) { out += '@[' + c.dataset.id + ']'; if (stop && c.contains(stop.node)) throw STOP; continue; }
-        if (c.classList.contains('msrc')) { // a formula being typed is saved as it stands
-          const dp = c.classList.contains('disp') ? ' ' : '', t = RT.srcText(c), body = t.replace(/(^|[^\\])\$/g, '$1').trim(), same = c.dataset.orig != null && body === c.dataset.orig.trim();
-          const v = same ? (c.dataset.src != null ? c.dataset.src : c.dataset.tex) : C.FX + body;
-          if (stop && c.contains(stop.node)) { out += '$' + dp + v.slice(0, v.length - body.length) + RT.srcText(c, null, stop).trimStart(); throw STOP; }
-          if (body) out += '$' + dp + v + dp + '$'; continue;
-        }
-        if (c.tagName === 'BR') { out += '\n'; continue; }
-        if (c.tagName === 'DIV' && c.classList.contains('rtp')) {
-          if (c.previousSibling) out += '\n\n';
-          if (c.childNodes.length === 1 && c.firstChild.nodeName === 'BR') { if (stop && c.contains(stop.node) || (stop && stop.node === c)) throw STOP; continue; }
-          walk(c);
-          if (c.lastChild && c.lastChild.nodeName === 'BR' && out.endsWith('\n') && !(c.lastChild.previousSibling && c.lastChild.previousSibling.nodeName === 'DIV')) out = out.slice(0, -1);
-          continue;
-        }
-        if (c.tagName === 'DIV' && c.classList.contains('rtl')) {
-          if (out && !out.endsWith('\n')) out += '\n'; out += ' '.repeat(+c.dataset.ind || 0); walk(c);
-          let nx = c.nextSibling; while (nx && nx.nodeType === 3 && !nx.data.replace(/[\u200b\uFEFF]/g, '')) nx = nx.nextSibling;
-          if (nx && nx.nodeName !== 'BR' && nx.nodeName !== 'DIV') out += '\n';
-          continue;
-        }
-        if (c.tagName === 'DIV' || c.tagName === 'P') { if (out && !out.endsWith('\n')) out += '\n'; walk(c); continue; }
-        const w = RT.wrapOf(c);
-        if (!w[0]) { walk(c); continue; }
-        const save = out; out = '';
-        try { walk(c); } catch (e) { if (e === STOP) out = save + (out ? w[0] : '') + out; throw e; }
-        const inner = out; out = save;
-        if (inner.trim()) { const lead = inner.match(/^\s*/)[0], trail = inner.match(/\s*$/)[0]; out += lead + w[0] + inner.trim() + w[1] + trail; } else out += inner;
-      }
-      if (stop && stop.node === n && stop.offset === n.childNodes.length) throw STOP;
-    };
-    try { walk(root); } catch (e) { if (e !== STOP) throw e; return out; }
-    if (stop) return out;
-    if (root.lastChild && root.lastChild.nodeName === 'BR' && out.endsWith('\n')) out = out.slice(0, -1);
-    return out;
-  },
-  // source offset -> DOM position (by measuring the source up to candidate positions)
-  pos(root, target) {
-    let best = null;
-    const tryAt = (node, off) => { const l = RT.ser(root, { node, offset: off }).length; return l; };
-    const walk = (n) => {
-      for (let i = 0; i < n.childNodes.length; i++) {
-        const c = n.childNodes[i];
-        if (c.nodeType === 3) {
-          const u = RT.units(c), len = u.join('').length, L0 = len ? tryAt(c, c.data.length) - len : tryAt(c, 0); // (counted from the end: the opening mark of *bold* is only there once it has text)
-          if (L0 > target) { if (!best || tryAt(best.node, best.offset) < target) best = { node: c, offset: 0 }; return true; } // inside a list row's indentation: start of the row
-          if (L0 + len >= target) {
-            let k = 0, acc = L0; while (k < c.data.length && (acc < target || c.data[k] === ZW)) { acc += u[k].length; k++; }
-            best = { node: c, offset: k }; if (acc >= target && (k >= c.data.length ? true : c.data[k] !== ZW)) return true;
-          }
-          continue;
-        }
-        if (c.nodeType !== 1) continue;
-        if (c.classList.contains('matom') || c.classList.contains('refc') || c.tagName === 'BR') {
-          const L0 = tryAt(n, i); if (L0 >= target) { best = { node: n, offset: i }; return true; }
-          best = { node: n, offset: i + 1 }; continue;
-        }
-        if (walk(c)) return true;
-      }
-      return false;
-    };
-    walk(root);
-    if (!best) { let o = root.childNodes.length; if (root.lastChild && root.lastChild.nodeName === 'BR') o--; best = { node: root, offset: Math.max(0, o) }; }
-    return best;
-  },
-  selOff(el) {
-    const s = getSelection(); const len = () => RT.ser(el).length;
-    if (!s || !s.rangeCount) return [len(), len()];
-    const r = s.getRangeAt(0); if (!el.contains(r.startContainer)) return el._last || [len(), len()];
-    const a = RT.ser(el, { node: r.startContainer, offset: r.startOffset }).length;
-    const b = r.collapsed ? a : RT.ser(el, { node: r.endContainer, offset: r.endOffset }).length;
-    el._last = [a, b]; return [a, b];
-  },
-  setSel(el, a, b) {
-    if (!el.isConnected) return;
-    const s = getSelection(); const r = document.createRange();
-    const p = RT.pos(el, a); r.setStart(p.node, p.offset);
-    if (b != null && b !== a) { const q = RT.pos(el, b); r.setEnd(q.node, q.offset); } else r.collapse(true);
-    s.removeAllRanges(); s.addRange(r); el._last = [a, b == null ? a : b];
-  },
-  // a caret inside a formula's source (or between \ and its character) moves to after it
-  outOfMath(src, c) {
-    for (const m of C.mathRanges(src)) if (c > m.at && c < m.end) return m.end;
-    return src[c - 1] === '\\' && /[$^~]/.test(src[c] || '') ? c + 1 : c;
-  },
-  // re-render keeping the caret: a marker char rides along through the parse
-  render(el, src, caret) {
-    if (caret == null) { el.innerHTML = RT.html(src); RT.upd(el); return; }
-    caret = RT.outOfMath(src, caret);
-    const marked = src.slice(0, caret) + SENT + src.slice(caret);
-    el.innerHTML = RT.html(marked);
-    let placed = false;
-    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
-    while ((n = tw.nextNode())) { const k = n.data.indexOf(SENT); if (k < 0) continue; n.data = n.data.slice(0, k) + n.data.slice(k + 1); if (!n.data) n.data = ZW; if (!placed) { const s = getSelection(); const r = document.createRange(); let o = n.data === ZW ? 1 : k; while (o < n.data.length && n.data[o] === ZW) o++; r.setStart(n, o); r.collapse(true); s.removeAllRanges(); s.addRange(r); placed = true; } }
-    if (!placed) RT.setSel(el, Math.min(caret, RT.ser(el).length));
-    RT.upd(el);
-  },
-  upd(el) { el.classList.toggle('empty', !el.textContent.replace(/\uFEFF/g, '').trim() && !el.querySelector('.matom,.refc'));
-    // a display formula that ends its paragraph (only the caret spot after it) shouldn't add an empty line the rendered note doesn't have
-    el.querySelectorAll('.matom.disp').forEach(a => { let n = a.nextSibling; while (n && n.nodeType === 3 && !n.data.replace(/[\u200b\uFEFF]/g, '')) n = n.nextSibling; a.classList.toggle('dend', !n || (n.nodeType === 1 && n.tagName === 'DIV')); a.classList.toggle('dnl', !!n && n.nodeName === 'BR' && !!n.nextSibling); a.classList.toggle('dpar', !n && !!a.parentElement && a.parentElement.classList.contains('rtp') && !!a.parentElement.nextElementSibling); }); },
-  insert(el, text) {
-    const [a, b] = RT.selOff(el); const v = RT.ser(el); let t = text; if (el.dataset.single) t = t.replace(/\n+/g, ' ');
-    RT.push(el); RT.render(el, v.slice(0, a) + t + v.slice(b), a + t.length); RT.fire(el, 'insertReplacementText');
-  },
-  // superscript / subscript at the caret (⌘. / ⌘,): the caret goes into a real <sup>/<sub> (a zero-width space holds it there, so you SEE it
-  // move up / down); pressing the same again puts it back on the line, like Google Docs
-  scriptEl() { const sl = getSelection(); if (!sl || !sl.rangeCount) return null; const n = sl.anchorNode; const el = n && (n.nodeType === 1 ? n : n.parentElement); return el && el.closest('sub,sup'); },
-  caretAfter(node, text) { const t = document.createTextNode(text || '\u200b'); node.after(t); const r = document.createRange(); r.setStart(t, t.length); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); return t; },
-  script(d, tag) {
-    RT.push(d); const cur = RT.scriptEl(); const sl = getSelection();
-    if (cur && d.contains(cur)) { // already in one: same kind → back to the line; the other kind → leave it and start that one
-      RT.scriptTidy(cur); if (cur.tagName === tag) { RT.caretAfter(cur); RT.push(d); RT.fire(d); return; }
-      const nx = document.createElement(tag); cur.after(nx); nx.textContent = '\u200b';
-      const r = document.createRange(); r.setStart(nx.firstChild, 1); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); RT.push(d); RT.fire(d); return;
-    }
-    const r0 = sl.getRangeAt(0); const nx = document.createElement(tag); nx.textContent = '\u200b'; r0.insertNode(nx);
-    { let pv = nx.previousSibling; while (pv && pv.nodeType === 3 && !pv.data.replace(/[\u200b\uFEFF]/g, '')) pv = pv.previousSibling; // right after a script of the same kind: carry on in it
-      if (pv && pv.nodeType === 1 && pv.tagName === tag) { nx.remove(); const t = document.createTextNode('\u200b'); pv.appendChild(t); const r1 = document.createRange(); r1.setStart(t, 1); r1.collapse(true); sl.removeAllRanges(); sl.addRange(r1); RT.push(d); RT.fire(d); return; } }
-    const r = document.createRange(); r.setStart(nx.firstChild, 1); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); RT.push(d); RT.fire(d);
-  },
-  scriptTidy(el) { const t = el.textContent.replace(/[\u200b\uFEFF]/g, ''); if (!t) { el.remove(); return; } const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let x; const ns = []; while ((x = w.nextNode())) ns.push(x); ns.forEach(z => { if (/[\u200b\uFEFF]/.test(z.data)) z.data = z.data.replace(/[\u200b\uFEFF]/g, ''); }); },
-  fire(el, type) { el._noHist = true; el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: type || 'insertReplacementText' })); el._noHist = false; },
-  // own undo stack per field (the browser's can't undo our re-renders)
-  push(el) { const H = el._h; if (!H) return; const v = RT.ser(el); if (H.st[H.i] && H.st[H.i].v === v) return; H.st.length = H.i + 1; H.st.push({ v, c: RT.selOff(el)[0] }); H.i++; H.t = 0; },
-  hist(el, type, data) {
-    if (el._noHist || !el._h) return; const H = el._h; const v = RT.ser(el); const c = RT.selOff(el)[0];
-    if (H.st[H.i] && H.st[H.i].v === v) return;
-    const coalesce = Date.now() - H.t < 900 && /^insertText|^deleteContent/.test(type || '') && !/\s/.test(data || '') && H.i > 0 && H.st[H.i].typing;
-    if (coalesce) H.st[H.i] = { v, c, typing: true }; else { H.st.length = H.i + 1; H.st.push({ v, c, typing: /^insertText|^deleteContent/.test(type || '') }); H.i++; }
-    H.t = Date.now(); if (H.st.length > 300) { H.st.shift(); H.i--; }
-  },
-  undo(el, dir) {
-    const H = el._h; if (!H) return false; const cur = RT.ser(el);
-    if (dir > 0) { if (H.i >= H.st.length - 1) return false; H.i++; } else { if (H.st[H.i].v !== cur) { H.st.length = H.i + 1; H.st.push({ v: cur, c: RT.selOff(el)[0] }); H.i++; } if (H.i <= 0) return false; H.i--; }
-    const s = H.st[H.i]; let p = 0, q = 0; while (p < cur.length && p < s.v.length && cur[p] === s.v[p]) p++; while (q < cur.length - p && q < s.v.length - p && cur[cur.length - 1 - q] === s.v[s.v.length - 1 - q]) q++;
-    let c = s.v.length - q; while (c > 0 && /[*_=?`$]/.test(s.v[c - 1]) && /[*_=?`$]/.test(s.v[c] || '')) c--; // (never between two marks: "*|*")
-    RT.render(el, s.v, cur === s.v ? Math.min(s.c, s.v.length) : c); RT.fire(el, dir > 0 ? 'historyRedo' : 'historyUndo'); H.t = 0; return true; // the caret goes where the text changed
-  },
-  hasMarkup(el) {
-    const re = /(^|[\s(])\*[^*\s][^*]*\*|==[^=\s][^=]*==|\?\?[^?\s][^?]*\?\?|`[^`]+`|@\[[^\]]+\]|__[^_\s][^_]*__/;
-    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
-    while ((n = tw.nextNode())) { if (n.parentElement.closest('code,.matom,.refc,.msrc')) continue; if (re.test(n.data.replace(/\uFEFF/g, ''))) return true; }
-    return false;
-  },
-  near(el, dir) { // atom right before (dir<0) / after (dir>0) the caret, skipping zero-width spaces
-    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return null; let n = s.focusNode, o = s.focusOffset;
-    if (n.nodeType === 3) { const d = n.data; if (dir < 0) { let k = o; while (k > 0 && d[k - 1] === ZW) k--; if (k > 0) return null; } else { let k = o; while (k < d.length && d[k] === ZW) k++; if (k < d.length) return null; } }
-    else { const c = dir < 0 ? n.childNodes[o - 1] : n.childNodes[o]; if (c && c.nodeType === 1 && c.classList.contains('matom')) return c; if (c && c.nodeType === 3 && /^\uFEFF*$/.test(c.data)) { n = c; } else return null; }
-    let sib = dir < 0 ? n.previousSibling : n.nextSibling;
-    while (sib && sib.nodeType === 3 && /^\uFEFF*$/.test(sib.data)) sib = dir < 0 ? sib.previousSibling : sib.nextSibling;
-    return sib && sib.nodeType === 1 && sib.classList.contains('matom') && el.contains(sib) ? sib : null;
-  },
-  // ---- math while typing a sentence
-  // the line up to the caret, or null (inside code, a formula, a sub/superscript, or with something selected)
-  lineAt(d) {
-    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed || !d.contains(s.focusNode)) return null; const n = s.focusNode, h = n.nodeType === 1 ? n : n.parentElement;
-    if (h.closest('code,.matom,.refc,.msrc,sub,sup')) return null; const pre = RT.ser(d, { node: n, offset: s.focusOffset }), ls = pre.lastIndexOf('\n') + 1; return { v: RT.ser(d), c: pre.length, ls, line: pre.slice(ls) };
-  },
-  lineOf(v, c) { const ls = v.lastIndexOf('\n', c - 1) + 1; return { v, c, ls, line: v.slice(ls, c) }; },
-  // what you undid stays undone: the words, with what stood before them
-  _no: [],
-  reject(pre, raw) { if (raw) RT._no.push({ pre, raw }); if (RT._no.length > 200) RT._no.shift(); },
-  rejected(line, h) { return RT._no.some(r => { const k = line.lastIndexOf(r.pre + r.raw); return k >= 0 && k + r.pre.length < h.to && k + r.pre.length + r.raw.length > h.from; }); },
-  // the notation just finished before the caret becomes a formula
-  auto(d, at) {
-    if (!autoMathOn()) return false; at = at || RT.lineAt(d); if (!at || !/[_^\\=<>~|(+\-]/.test(at.line)) return false;
-    const h = F.prose(at.line, x => !RT.rejected(at.line, x) && !readFormula(x.src).err); return !!h && RT.place(d, at.ls + h.from, at.ls + h.to, h.src);
-  },
-  // replace the source range a…b (plain words, maybe with formulas in them) by one formula; Backspace or ⌘Z right after puts it back
-  place(d, a, b, src, disp) {
-    const v0 = RT.ser(d), c0 = RT.selOff(d)[0], p = RT.pos(d, a), q = RT.pos(d, b), host = x => x.nodeType === 1 ? x : x.parentElement; if (host(p.node) !== host(q.node)) return false;
-    RT.push(d); const live = document.activeElement === d; const r = document.createRange(); r.setStart(p.node, p.offset); r.setEnd(q.node, q.offset); const frag = r.extractContents();
-    const st = storeFormula(src), tmp = document.createElement('span'); tmp.innerHTML = RT.atomHtml(C.wordsToTex(st), !!disp, st); const atom = tmp.firstChild, z = tmp.lastChild; r.insertNode(z); r.insertNode(atom); RT.dropEmpty(atom, z);
-    const v1 = RT.ser(d), c1 = Math.max(0, c0 >= b ? c0 + v1.length - v0.length : a + v1.length - v0.length + (b - a)); if (live) RT.setSel(d, c1); RT.fire(d); RT.push(d);
-    const ls = v0.lastIndexOf('\n', a - 1) + 1; d._conv = { atom, z, frag, v1, c1, c0, raw: v0.slice(a, b), pre: v0.slice(Math.max(ls, a - 12), a) }; return true;
-  },
-  dropEmpty(atom, z) { for (const n of [atom.previousSibling, z.nextSibling]) if (n && n.nodeType === 3 && !n.data) n.remove(); },
-  unconv(d) {
-    const k = d._conv; if (!k || !k.atom.isConnected || RT.selOff(d)[0] !== k.c1 || RT.ser(d) !== k.v1) return false; d._conv = null;
-    k.atom.replaceWith(k.frag); if (k.z.data.startsWith(ZW)) k.z.data = k.z.data.slice(1); d.normalize(); const H = d._h; if (H && H.i > 0 && H.st[H.i].v === k.v1) { H.st.length = H.i; H.i--; }
-    RT.reject(k.pre, k.raw); RT.setSel(d, k.c0); RT.fire(d); RT.push(d); RT.tip(null); return true;
-  },
-  // the formula a phrase would make, offered next to the caret: Tab (or a tap) takes it, typing on ignores it, Esc hides it
-  tip(d) {
-    let el = $('mathTip'); const off = () => { if (el) el.hidden = true; RT._tip = null; }; if (!d || !autoMathOn() || (state.ac && document.body.contains(state.ac.el))) return off();
-    const at = RT.lineAt(d), h = at && F.suggest(at.line); if (!h || RT.rejected(at.line, h)) return off(); const r = readFormula(h.src); if (r.err) return off();
-    if (!el) { el = document.createElement('button'); el.type = 'button'; el.id = 'mathTip'; el.className = 'mathtip'; el.tabIndex = -1; document.body.appendChild(el); el.addEventListener('pointerdown', e => { e.preventDefault(); RT.takeTip(); }); }
-    el.innerHTML = km(r.tex, false) + '<kbd>Tab</kbd>'; el.setAttribute('aria-label', 'Turn “' + showMath(at.line.slice(h.from, h.to)).replace(/\$/g, '') + '” into a formula'); el.hidden = false;
-    const s = getSelection().getRangeAt(0).cloneRange(); let b = s.getBoundingClientRect(); if (!b.height && s.startContainer.nodeType === 3 && s.startOffset) { s.setStart(s.startContainer, s.startOffset - 1); b = s.getBoundingClientRect(); b = { left: b.right, right: b.right, top: b.top, bottom: b.bottom, height: b.height }; } if (!b.height) return off();
-    el.style.left = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, b.left + 4)) + 'px'; el.style.top = (b.bottom + 6 + el.offsetHeight > innerHeight ? b.top - el.offsetHeight - 6 : b.bottom + 6) + 'px';
-    RT._tip = { d, v: at.v, c: at.c, from: at.ls + h.from, to: at.ls + h.to, src: h.src, line: at.line, h };
-  },
-  takeTip() { const t = RT._tip; RT.tip(null); return !!t && RT.ser(t.d) === t.v && RT.place(t.d, t.from, t.to, t.src); },
-  // leaving the block: finish what was being typed
-  leave(root) { if (!root) return; RT.closeAllSrc(root, null); RT.tip(null); root.querySelectorAll('.rt').forEach(d => { if (d._tv != null && d._tv === RT.ser(d)) RT.auto(d, RT.lineOf(d._tv, d._tc)); }); },
-  // $ just typed in a sentence: closes the "$ …" before it if that reads as math, otherwise opens a formula
-  dollar(d) {
-    const s = getSelection(), n = s.focusNode, o = s.focusOffset; if (!n || n.nodeType !== 3 || n.data[o - 1] !== '$' || n.parentElement.closest('code,.matom,.refc,sub,sup')) return false;
-    const drop = (from) => { n.deleteData(from, o - from); const r = document.createRange(); r.setStart(n, from); r.collapse(true); s.removeAllRanges(); s.addRange(r); };
-    if (n.data[o - 2] === '\\') { n.deleteData(o - 2, 1); RT.push(d); RT.fire(d); return true; } // \$ is a dollar sign
-    const at = RT.lineOf(RT.ser(d), RT.selOff(d)[0]), line = at.line.slice(0, -2), k = line.lastIndexOf('\\$');
-    if (k >= 0) { const t = showMath(line.slice(k + 2)).replace(/\$/g, ''), sp0 = /^\s/.test(t), sp1 = /\s$/.test(t);
-      if (t.trim() && sp0 === sp1 && !/[-+*\/=,(<>~]\s*$/.test(t) && !(/^\s*\d/.test(t) && (sp1 || (t.match(/[A-Za-z]{3,}/g) || []).some(w => !F.known(w)))) && RT.place(d, at.ls + k, at.c, t, sp0)) return true; }
-    drop(o - 1); RT.openNew(d, '$'); return true;
-  },
-  // "mk" → a formula, "dm" → a displayed one (then a space or Tab; tail = 1 when the space is already typed)
-  trigger(d, tail) {
-    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return false; const n = s.focusNode, o = s.focusOffset; if (!n || n.nodeType !== 3 || !d.contains(n) || n.parentElement.closest('code,.matom,.refc,.msrc,sub,sup')) return false;
-    const m = n.data.slice(0, o).match(tail ? /(?:^|[^A-Za-z0-9\\$_])((mk|dm)[ \u00a0])$/ : /(?:^|[^A-Za-z0-9\\$_])((mk|dm))$/); if (!m) return false; const from = o - m[1].length;
-    n.deleteData(from, m[1].length); const r = document.createRange(); r.setStart(n, from); r.collapse(true); s.removeAllRanges(); s.addRange(r); RT.openNew(d, m[1], m[2] === 'dm'); return true;
-  },
-  // ---- a formula open for editing: its source in the line, the finished math above it. typed = what opened it (null for an existing formula)
-  srcEl(text, disp) { const sp = document.createElement('span'); sp.className = 'msrc' + (disp ? ' disp' : ''); sp.textContent = '\u200b' + text; sp._hist = [{ t: '\u200b' + text, o: text.length }]; sp._hi = 0; return sp; }, // (the zero-width space keeps the caret inside at the very start)
-  srcText(sp, a, b) { const r = document.createRange(); r.selectNodeContents(sp); if (a) r.setStart(a.node, a.offset); if (b) r.setEnd(b.node, b.offset); return r.toString().replace(/[\u200b\uFEFF\uE001]/g, '').replace(/\u00a0/g, ' '); },
-  srcCaret(sp, pos) { sp.normalize(); const t = sp.firstChild || sp.appendChild(document.createTextNode('\u200b')); const r = document.createRange(); r.setStart(t, Math.min(pos + 1, t.data.length)); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); },
-  openNew(d, typed, disp, text) {
-    let s = getSelection(); if (!s.rangeCount || !d.contains(s.anchorNode)) { RT.setSel(d, RT.ser(d).length); s = getSelection(); } if (document.activeElement !== d) d.focus({ preventScroll: true });
-    RT.push(d); const r = getSelection().getRangeAt(0); r.deleteContents(); const at = (text || '').indexOf('\u2038'); const sp = RT.srcEl((text || '').replace('\u2038', ''), disp); sp.dataset.typed = typed || ''; const z = document.createTextNode(ZW); r.insertNode(z); r.insertNode(sp); RT.dropEmpty(sp, z);
-    RT.srcCaret(sp, at >= 0 ? at : (text || '').length); RT.fire(d); RT.srcPrev(); return sp;
-  },
-  openAtom(atom, how) {
-    const el = atom.closest('.rt'); if (!el) return; how = how || {}; RT.push(el); RT.tip(null);
-    const disp = atom.classList.contains('disp'), tex0 = atom.dataset.tex || '', src0 = atom.dataset.src, words = formulaSrc(src0, tex0), r0 = atom.getBoundingClientRect();
-    const sp = RT.srcEl(words, disp); sp.dataset.tex = tex0; if (src0 != null) sp.dataset.src = src0; sp.dataset.orig = words; atom.replaceWith(sp);
-    let pos = how.at === 'start' ? 0 : words.length; if (how.x != null && r0.width > 0) pos = Math.max(0, Math.min(words.length, Math.round((how.x - r0.left) / r0.width * words.length))); // about where you clicked
-    el.focus({ preventScroll: true }); RT.srcCaret(sp, pos); RT.srcPrev();
-  },
-  curSrc() { const s = getSelection(); if (!s.rangeCount) return null; const n = s.focusNode, e = n && (n.nodeType === 1 ? n : n.parentElement); return e && e.closest('.rt .msrc'); },
-  // back to finished math (nothing changed: exactly the formula it was). where: 'before' / 'after' puts the caret there, null leaves it alone
-  closeSrc(sp, where, byDollar) {
-    if (!sp || !sp.isConnected) return; const el = sp.closest('.rt'), disp = sp.classList.contains('disp'), txt = RT.srcText(sp).replace(/(^|[^\\])\$/g, '$1').trim(); const s = getSelection(), r = document.createRange();
-    if (!txt) { r.setStartBefore(sp); sp.remove(); }
-    else if (sp.dataset.typed === '$' && !byDollar && /^\d[\d.,]*(?:[kKmMbB%]|bn)?[.,;:!?)]*$/.test(txt)) { const t = document.createTextNode('$' + txt); sp.replaceWith(t); r.setStart(t, t.data.length); } // "$5" at the end of a line is money
-    else {
-      const same = sp.dataset.orig != null && txt === sp.dataset.orig.trim(), src = same ? sp.dataset.src : storeFormula(txt), tex = same ? sp.dataset.tex : C.wordsToTex(src);
-      const tmp = document.createElement('span'); tmp.innerHTML = RT.atomHtml(tex, disp, src); const atom = tmp.firstChild; sp.replaceWith(atom); let z = atom.nextSibling; if (!(z && z.nodeType === 3 && z.data.startsWith(ZW))) { z = document.createTextNode(ZW); atom.after(z); }
-      if (where === 'before') r.setStartBefore(atom); else r.setStart(z, 1);
-    }
-    r.collapse(true); if (where && el) { el.focus({ preventScroll: true }); s.removeAllRanges(); s.addRange(r); } RT.srcPrev(true);
-    if (el) { RT.upd(el); RT.fire(el); RT.push(el); }
-  },
-  closeAllSrc(root, where) { (root || document).querySelectorAll('.rt .msrc').forEach(sp => RT.closeSrc(sp, where)); },
-  // it wasn't math after all ("$5 ", "mk sounds good"): back to exactly what was typed
-  literal(sp, text) { const el = sp.closest('.rt'), t = document.createTextNode(text), z = sp.nextSibling; sp.replaceWith(t); if (z && z.nodeType === 3 && z.data.startsWith(ZW)) z.data = z.data.slice(1); const r = document.createRange(); r.setStart(t, t.data.length); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); RT.srcPrev(true); RT.upd(el); RT.fire(el); RT.push(el); },
-  notMath(typed, t) {
-    if (typed === '$') return /^\s/.test(t) || /^\d[\d.,]*(?:\s?[-–\/]\s?\$?\d[\d.,]*)?(?:[kKmMbB%+]|bn)?(?:\/[a-z]+)?[.,;:!?)]*\s$/.test(t) || /^[A-Z][A-Z_]{2,}[\s\/]$/.test(t); // "$ ", "$5 ", "$HOME/"
-    const m = typed && typed !== '$$' && t.match(/^([A-Za-z]{2,})[\s.,!?]$/); return !!m && (/^(me|is|it|on|at|of|we|so|my|he|do|go|be|by|as|or|an|up|us|no|am|ok|if|and|for|not|with|you|the|but|are|was|has|can)$/.test(m[1].toLowerCase()) || (m[1].length > 2 && !F.known(m[1])));
-  },
-  srcInput(sp, data) {
-    const d = sp.closest('.rt'), s = getSelection(), n = s.focusNode, o = s.focusOffset, typed = sp.dataset.typed;
-    if (data === '$' && n.nodeType === 3 && n.data[o - 1] === '$' && n.data[o - 2] !== '\\') { // $ closes the formula; right after the first one it makes it a displayed equation
-      n.deleteData(o - 1, 1); const empty = !RT.srcText(sp).trim(), disp = sp.classList.contains('disp');
-      if (empty) { if (typed === '$') { sp.classList.add('disp'); sp.dataset.typed = '$$'; } RT.srcCaret(sp, 0); return; }
-      if (typed === '$' && /^\d[\d.,]*\s?[-–\/]$/.test(RT.srcText(sp).trim())) { RT.literal(sp, '$' + RT.srcText(sp).trim() + '$'); RT.dollar(d); return; } // "$5-$10"
-      RT.closeSrc(sp, 'after', true); d._swallow = disp; return;
-    }
-    if (typed === '$$' && data === ' ' && !RT.srcText(sp).trim()) { const b = state.editing && state.blocks.get(state.editing); sp.textContent = '\u200b'; RT.srcCaret(sp, 0); if (b && b.type === 'p' && d.dataset.field === 'text' && !d.querySelector('.matom') && !RT.srcText(d).trim()) { b.text = ''; RT.srcPrev(true); convertBlocks([b.id], 'math'); } return; } // "$$ " in an empty block: a numbered equation
-    if (typed != null && data) { const t = RT.srcText(sp); if (RT.notMath(typed, t)) return RT.literal(sp, typed + sp.textContent.replace(/[\u200b\uFEFF]/g, '')); }
-    sp._undo = null; if (data && n.nodeType === 3) { const r = RT.shortForm(n.data.slice(0, o)); if (r) { const old = n.data; n.replaceData(o - r.n, r.n, r.ins); const c = document.createRange(); c.setStart(n, o - r.n + r.ins.length); c.collapse(true); s.removeAllRanges(); s.addRange(c); sp._undo = { n, old, o, now: n.data, c: o - r.n + r.ins.length }; } }
-    const t = sp.textContent, H = sp._hist; if (H[sp._hi].t !== t) { H.length = ++sp._hi + 0; H.push({ t, o: RT.srcText(sp, null, { node: getSelection().focusNode, offset: getSelection().focusOffset }).length }); }
-  },
-  // quick forms inside a formula, after one letter, a Greek name or a bracket: xsr → x^2, xcb → x^3, Ainvs → A^(-1), x1 → x_1. Backspace right after undoes it
-  shortForm(B) {
-    if ((B.match(/"/g) || []).length % 2 || /\\[A-Za-z]*$/.test(B)) return null;
-    const m = B.match(SF_WORD); if (m) return { n: m[1].length, ins: { sr: '^2', cb: '^3', invs: '^(-1)' }[m[1]] };
-    return SF_NUM.test(B) && !/\\[A-Za-z]/.test(B) ? { n: 1, ins: '_' + B.slice(-1) } : null;
-  },
-  shortFormTA(f) { const o = f.selectionStart; f._undo = null; if (o !== f.selectionEnd) return; const r = RT.shortForm(f.value.slice(0, o)); if (!r) return; const old = f.value; f.setRangeText(r.ins, o - r.n, o, 'end'); f._undo = { old, o, now: f.value }; },
-  // Tab inside brackets or quotes steps out of them
-  stepOut(d, o) {
-    if ((d.slice(0, o).match(/"/g) || []).length % 2) { const q = d.indexOf('"', o); return q >= 0 ? q + 1 : -1; }
-    let dep = 0; for (let i = o; i < d.length; i++) { const c = d[i]; if (c === '\n') break; if ('([{'.includes(c)) dep++; else if (')]}'.includes(c)) { if (!dep) return i + 1; dep--; } }
-    return -1;
-  },
-  srcKey(d, sp, e) { // keys while a formula is open; true = handled
-    const k = e.key, mod = MOD(e), s = getSelection(), n = s.focusNode, o = s.focusOffset; if (e.isComposing) return false;
-    if (mod && !e.altKey && /^[zy]$/i.test(k)) { // undo inside the formula first, then in the sentence
-      const H = sp._hist, i = sp._hi + (k.toLowerCase() === 'y' || e.shiftKey ? 1 : -1); if (i >= H.length) return true;
-      if (i < 0) { RT.closeSrc(sp, 'after'); return true; } sp._hi = i; sp.textContent = H[i].t; RT.srcCaret(sp, H[i].o); sp._undo = null; RT.fire(d); RT.srcPrev(); return true; }
-    if (mod) return /^[biu]$/i.test(k); if (e.altKey) return false;
-    if (k === 'Tab' && !e.shiftKey && n && n.nodeType === 3 && s.isCollapsed) { const to = RT.stepOut(n.data, o); if (to >= 0) { const r = document.createRange(); r.setStart(n, to); r.collapse(true); s.removeAllRanges(); s.addRange(r); return true; } }
-    if (k === 'Enter' || k === 'Escape' || k === 'Tab') { RT.closeSrc(sp, k === 'Tab' && e.shiftKey ? 'before' : 'after'); return true; }
-    if (!e.shiftKey && (k === 'Home' || k === 'End')) { RT.srcCaret(sp, k === 'Home' ? 0 : RT.srcText(sp).length); return true; }
-    if (e.shiftKey || !s.isCollapsed) return false; const at = { node: n, offset: o };
-    if (k === 'Backspace') {
-      const u = sp._undo; if (u && u.n === n && n.data === u.now && o === u.c) { n.data = u.old; const r = document.createRange(); r.setStart(n, u.o); r.collapse(true); s.removeAllRanges(); s.addRange(r); sp._undo = null; RT.fire(d); RT.srcPrev(); return true; }
-      if (!RT.srcText(sp)) { if (/^(mk|dm)/.test(sp.dataset.typed || '') && sp._hist.length === 1) RT.literal(sp, sp.dataset.typed); else RT.closeSrc(sp, 'after'); return true; } }
-    if ((k === 'Backspace' || k === 'ArrowLeft') && !RT.srcText(sp, null, at)) { RT.closeSrc(sp, 'before'); return true; }
-    if ((k === 'Delete' || k === 'ArrowRight') && !RT.srcText(sp, at)) { RT.closeSrc(sp, 'after'); return true; }
-    return false;
-  },
-  // the finished math above the formula you are typing, with a quiet word about what is missing
-  srcPrev(hide) {
-    let pv = $('msrcPrev'); const off = () => { if (pv) pv.hidden = true; }, sp = hide ? null : RT.curSrc(); if (!sp) return off();
-    const t = RT.srcText(sp).trim(); if (!t || (sp.dataset.typed === '$' && /^\d[\d.,]*$/.test(t))) return off();
-    if (!pv) { pv = document.createElement('div'); pv.id = 'msrcPrev'; pv.className = 'msrcprev'; document.body.appendChild(pv); }
-    pv.innerHTML = previewHtml(readFormula(t), sp.classList.contains('disp')); pv.hidden = false;
-    const b = sp.getBoundingClientRect(), w = pv.offsetWidth, h = pv.offsetHeight; let top = b.top - h - 6; if (top < 8) top = b.bottom + 6;
-    pv.style.left = Math.max(8, Math.min(innerWidth - w - 8, sp.classList.contains('disp') ? b.left + b.width / 2 - w / 2 : b.left)) + 'px'; pv.style.top = Math.max(8, top) + 'px';
-  },
-  // from the symbols palette or a command: src goes in as a finished formula, or open with the caret at ‸
-  insertMath(d, src, open) {
-    const sp = RT.curSrc(); if (sp && d.contains(sp)) { document.execCommand('insertText', false, src.replace('\u2038', '')); return; }
-    if (open || !src) { RT.openNew(d, '', false, src); return; }
-    if (document.activeElement !== d) d.focus({ preventScroll: true }); const [a, b] = RT.selOff(d); RT.place(d, a, b, src);
-  },
-  // the selection cut at line ends: one range per line it touches, each without the line's bullet or number, so a mark never holds a line break
-  // (Nov 26, user: "highlighting across bullet point is buggy" — one <mark> used to swallow whole bullet lines and split a bullet in two)
-  lineRanges(el, r) {
-    const groups = []; let cur = null, brk = 0;
-    const lineOf = n => { let x = n.nodeType === 1 ? n : n.parentElement; while (x && x !== el && !/^(DIV|P|LI|H[1-6])$/.test(x.tagName)) x = x.parentElement; return x || el; };
-    const wk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: n => n.nodeType === 1
-      ? (n.tagName === 'BR' || n.classList.contains('matom') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)
-      : (n.parentElement && n.parentElement.closest('.matom') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
-    let n;
-    while ((n = wk.nextNode())) {
-      if (n.nodeType === 1 && n.tagName === 'BR') { brk++; cur = null; continue; }
-      if (!r.intersectsNode(n)) continue;
-      const ln = lineOf(n); if (!cur || cur.ln !== ln || cur.brk !== brk) { cur = { ln, brk, first: n, last: n }; groups.push(cur); } else cur.last = n;
-    }
-    const MK = /^[ \u00a0]*(?:[-•◦▪☐☑]|\+|\d+[.)])\s+/;
-    return groups.map(g => {
-      const x = document.createRange();
-      if (g.first.nodeType === 3) x.setStart(g.first, 0); else x.setStartBefore(g.first);
-      if (g.last.nodeType === 3) x.setEnd(g.last, g.last.data.length); else x.setEndAfter(g.last);
-      if (x.compareBoundaryPoints(Range.START_TO_START, r) < 0) x.setStart(r.startContainer, r.startOffset);
-      if (x.compareBoundaryPoints(Range.END_TO_END, r) > 0) x.setEnd(r.endContainer, r.endOffset);
-      if (g.ln.classList && g.ln.classList.contains('rtl')) { // leave the bullet / number out
-        const t0 = document.createTreeWalker(g.ln, NodeFilter.SHOW_TEXT).nextNode(); const m = t0 && t0.data.match(MK);
-        if (m) { const mp = document.createRange(); mp.setStart(t0, m[0].length); if (x.compareBoundaryPoints(Range.START_TO_START, mp) < 0 && x.comparePoint(t0, m[0].length) <= 0) x.setStart(t0, m[0].length); }
-      }
-      return x;
-    }).filter(x => !x.collapsed && x.toString().replace(/[\s\u200b\uFEFF]/g, ''));
-  },
-  wrapSel(el, make, matchSel) {
-    const s = getSelection(); if (!s.rangeCount) return; const r = s.getRangeAt(0); if (!el.contains(r.commonAncestorContainer)) return;
-    RT.push(el);
-    const ancOf = (x) => { const c = x.commonAncestorContainer; const a = (c.nodeType === 1 ? c : c.parentElement).closest(matchSel); return a && el.contains(a) ? a : null; };
-    const unwrap = (a) => { const p = a.parentNode; while (a.firstChild) p.insertBefore(a.firstChild, a); a.remove(); };
-    const anc = ancOf(r);
-    if (anc) { unwrap(anc); RT.fire(el); return; }
-    if (r.collapsed) { const w = make(); w.textContent = ZW; r.insertNode(w); const r2 = document.createRange(); r2.setStart(w.firstChild, 1); r2.collapse(true); s.removeAllRanges(); s.addRange(r2); RT.fire(el); RT.push(el); return; }
-    const parts = RT.lineRanges(el, r);
-    // every word selected is already marked: take those marks off (as in the reading view)
-    const markedIn = x => { const ms = new Set(); const wk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
-      while ((n = wk.nextNode())) { if (!x.intersectsNode(n)) continue; let t = n.data; if (n === x.endContainer) t = t.slice(0, x.endOffset); if (n === x.startContainer) t = t.slice(x.startOffset);
-        if (!t.replace(/[\s\u200b\uFEFF]/g, '')) continue; const a = n.parentElement && n.parentElement.closest(matchSel); if (!a || !el.contains(a)) return null; ms.add(a); }
-      return ms.size ? ms : null; };
-    const sets = parts.map(markedIn);
-    if (parts.length && sets.every(Boolean)) { for (const m of sets) for (const a of m) if (a.isConnected) unwrap(a); RT.fire(el); RT.push(el); return; }
-    const list = parts.length ? parts : [r]; let last = null;
-    for (let i = list.length - 1; i >= 0; i--) { // last line first, so the earlier ranges stay put
-      const x = list[i], w = make(); const frag = x.extractContents(); frag.querySelectorAll(matchSel).forEach(unwrap); w.appendChild(frag); x.insertNode(w); if (!last) last = w;
-    }
-    const r2 = document.createRange(); r2.setStartAfter(last); r2.collapse(true); s.removeAllRanges(); s.addRange(r2);
-    RT.fire(el); RT.push(el);
-  },
-  // colour / size for the selected words (selection stays, so you can pick a size after a colour)
-  style(el, o) {
-    el.focus(); const s = getSelection(); if (!s.rangeCount) return; const r = s.getRangeAt(0); if (!el.contains(r.commonAncestorContainer)) return;
-    RT.push(el);
-    const set = (sp) => { if (o.c !== undefined) { if (o.c) sp.dataset.c = o.c; else delete sp.dataset.c; } if (o.s !== undefined) { if (o.s) sp.dataset.s = o.s; else delete sp.dataset.s; }
-      sp.className = 'sty' + (sp.dataset.c ? ' tc-' + sp.dataset.c : '') + (sp.dataset.s ? ' ts-' + sp.dataset.s : ''); if (!sp.dataset.c && !sp.dataset.s) { const p = sp.parentNode; while (sp.firstChild) p.insertBefore(sp.firstChild, sp); sp.remove(); return null; } return sp; };
-    const node = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement;
-    if (o.clear) { const list = [...el.querySelectorAll('span.sty')].filter(sp => r.intersectsNode(sp) || sp.contains(node)); for (const sp of list) { const p = sp.parentNode; while (sp.firstChild) p.insertBefore(sp.firstChild, sp); sp.remove(); } RT.fire(el); RT.push(el); return; }
-    const anc = node.closest('span.sty'); const txt = (x) => x.replace(/[\u200b\uFEFF]/g, '');
-    if (anc && el.contains(anc) && (r.collapsed || txt(r.toString()) === txt(anc.textContent))) { set(anc); RT.fire(el); RT.push(el); return; }
-    const w = document.createElement('span'); w.className = 'sty';
-    if (r.collapsed) { w.textContent = ZW; r.insertNode(w); set(w); const r2 = document.createRange(); r2.setStart(w.firstChild, 1); r2.collapse(true); s.removeAllRanges(); s.addRange(r2); }
-    else { // one span per line, like highlights
-      const parts = RT.lineRanges(el, r), list = parts.length ? parts : [r]; const made = [];
-      for (let i = list.length - 1; i >= 0; i--) { const x = list[i]; const ww = i === list.length - 1 ? w : Object.assign(document.createElement('span'), { className: 'sty' });
-        ww.appendChild(x.extractContents()); for (const inner of ww.querySelectorAll('span.sty')) { if (o.c !== undefined) delete inner.dataset.c; if (o.s !== undefined) delete inner.dataset.s; set(inner); } x.insertNode(ww); if (set(ww)) made.unshift(ww); }
-      if (made.length) { const r2 = document.createRange(); r2.setStartBefore(made[0]); r2.setEndAfter(made[made.length - 1]); s.removeAllRanges(); s.addRange(r2); } }
-    RT.fire(el); RT.push(el);
-  },
-  // bullets / numbers on the lines the selection touches (press again to remove)
-  list(el, kind) {
-    const v = RT.ser(el); let [a, b] = RT.selOff(el);
-    const ls = v.lastIndexOf('\n', a - 1) + 1; let le = v.indexOf('\n', b); if (le < 0) le = v.length;
-    const lines = v.slice(ls, le).split('\n'); const MK = /^([ \u00a0]*)(?:[-•◦▪☐☑]|\+|\d+[.)])\s+/;
-    const re_ = kind === 'ul' ? /^[ \u00a0]*[-•◦▪]\s/ : kind === 'task' ? /^[ \u00a0]*[☐☑]\s/ : /^[ \u00a0]*\d+[.)]\s/; const ne_ = lines.filter(l => l.trim()); const all = ne_.length > 0 && ne_.every(l => re_.test(l));
-    let n = 0; const out = lines.map(l => { if (!l.trim() && lines.length > 1) return l; const ind = (l.match(/^[ \u00a0]*/) || [''])[0]; const body = l.replace(MK, '').replace(/^[ \u00a0]*/, ''); if (all) return ind + body; n++; return ind + (kind === 'ul' ? '• ' : kind === 'task' ? '☐ ' : n + '. ') + body; });
-    const nv = v.slice(0, ls) + out.join('\n') + v.slice(le); RT.push(el);
-    const caret = Math.max(ls, Math.min(nv.length, b + (nv.length - v.length)));
-    RT.render(el, nv, caret); RT.fire(el, 'insertReplacementText'); RT.push(el);
-  },
-  // "- " or "* " typed at the start of a line becomes a bullet
-  bulletAuto(el) {
-    const [a] = RT.selOff(el); const v = RT.ser(el); const ls = v.lastIndexOf('\n', a - 1) + 1; const pre = v.slice(ls, a);
-    const m = pre.match(/^([ \u00a0]*)(?:[-*]|\[ ?\]|\[[xX]\]) $/); if (!m) return false; // "- " → bullet, "[] " → box, "[x] " → ticked box
-    const mk = /x/i.test(pre) ? '☑ ' : /\[/.test(pre) ? '☐ ' : '• ';
-    RT.push(el); RT.render(el, v.slice(0, ls) + m[1] + mk + v.slice(a), ls + m[1].length + 2); RT.fire(el, 'insertReplacementText'); return true;
-  },
-  // words selected to become math: the sentence's super/subscripts (^2^, ~2~) become the formula's; a phrase ("sum from i=1 to n of x_i") its formula
-  selToMath(t) {
-    const w = (k, x) => (k === '^' ? '^' : '_') + (x.length > 1 ? '(' + x + ')' : x);
-    t = showMath(t).replace(/([\^~])\{([^{}]*)\}\1/g, (m, k, x) => w(k, x)).replace(/([\^~])([^\s~^$]+)\1/g, (m, k, x) => w(k, x)).replace(/\\([\^~])/g, '$1').replace(/\$/g, ' ').replace(/\s+/g, ' ').trim();
-    const h = F.suggest(t + ' '); return h && !h.from && h.to >= t.length ? h.src : t;
-  },
-  format(el, kind) {
-    el.focus();
-    if (kind === 'sup' || kind === 'sub') { const sl = getSelection(); if (sl && sl.isCollapsed) { RT.script(el, kind === 'sup' ? 'SUP' : 'SUB'); return; } // no selection: the caret moves up / down so you can see it
-      RT.push(el); document.execCommand(kind === 'sup' ? 'superscript' : 'subscript'); RT.push(el); RT.fire(el, 'insertReplacementText'); return; } // selected words: the browser's own toggle, like Google Docs
-    if (kind === 'bold' || kind === 'italic' || kind === 'underline') { RT.push(el); document.execCommand(kind); RT.push(el); return; }
-    if (kind === 'hl') { const c = state.hlColor; RT.wrapSel(el, () => { const m = document.createElement('mark'); m.className = 'hl hl-' + c; m.dataset.c = c; return m; }, 'mark'); return; }
-    if (kind === 'code') { RT.wrapSel(el, () => document.createElement('code'), 'code'); return; }
-    if (kind === 'ask') { RT.wrapSel(el, () => { const m = document.createElement('span'); m.className = 'ask'; return m; }, 'span.ask'); return; }
-    if (kind === 'math' || kind === 'wrapmath') {
-      const [a, b] = RT.selOff(el), v = RT.ser(el), txt = b > a ? RT.selToMath(v.slice(a, b)) : ''; if (!txt) { RT.openNew(el, ''); return; }
-      if (!RT.place(el, a, b, txt)) { RT.push(el); const st = '$' + storeFormula(txt) + '$'; RT.render(el, v.slice(0, a) + st + v.slice(b), a + st.length); RT.fire(el); RT.push(el); }
-      if (kind === 'math') { const at = RT.near(el, -1); if (at) RT.openAtom(at, { at: 'end' }); return; }
-      if (kind === 'wrapmath') { const s = getSelection(); const z = s.focusNode; let at = z && z.previousSibling; while (at && at.nodeType === 3 && /^\uFEFF*$/.test(at.data)) at = at.previousSibling; el._wrapped = { atom: at && at.classList && at.classList.contains('matom') ? at : null, t: Date.now() }; }
-      return;
-    }
-  },
-  make(v, o) {
-    o = o || {}; const d = document.createElement('div'); d.className = 'rt ' + (o.cls || ''); d.contentEditable = 'true'; d.spellcheck = true;
-    if (o.ph) d.dataset.ph = o.ph; if (o.single) d.dataset.single = '1';
-    d.innerHTML = RT.html(v); RT.attach(d); return d;
-  },
-  attach(d) {
-    if (d._rt) return; d._rt = true;
-    Object.defineProperty(d, 'value', { configurable: true, get() { return RT.ser(d); }, set(v) { RT.render(d, String(v || ''), String(v || '').length); } });
-    Object.defineProperty(d, 'selectionStart', { configurable: true, get() { return RT.selOff(d)[0]; } });
-    Object.defineProperty(d, 'selectionEnd', { configurable: true, get() { return RT.selOff(d)[1]; } });
-    d.setSelectionRange = (a, b) => RT.setSel(d, a, b);
-    d.setRangeText = (t, a, b) => { const v = RT.ser(d); RT.render(d, v.slice(0, a) + t + v.slice(b), a + t.length); };
-    d._h = { st: [{ v: RT.ser(d), c: 0 }], i: 0, t: 0 };
-    RT.upd(d);
-    d.addEventListener('input', e => {
-      RT.upd(d);
-      if (e.isComposing || d._noHist) return;
-      const t = e.inputType || '', data = t === 'insertText' ? e.data || '' : '', sp = RT.curSrc(), swallow = d._swallow; d._swallow = false; d._tv = null;
-      if (sp) { RT.srcInput(sp, data); RT.srcPrev(); RT.tip(null); return; }
-      if (data) {
-        const s = getSelection(), n = s.focusNode, o = s.focusOffset;
-        if (data === '$' && swallow && n.nodeType === 3 && n.data[o - 1] === '$') { n.deleteData(o - 1, 1); RT.setSel(d, RT.selOff(d)[0]); } // the second $ of a closing $$
-        else if (data === '$' && RT.dollar(d)) {}
-        else if (/[*=?`\]]/.test(data) && RT.hasMarkup(d)) { RT.push(d); RT.render(d, RT.ser(d), RT.selOff(d)[0]); }
-        else if (data === ' ' && (RT.bulletAuto(d) || RT.trigger(d, 1) || RT.auto(d))) {}
-        if (!RT.curSrc()) { d._tv = RT.ser(d); d._tc = RT.selOff(d)[0]; }
-      }
-      if (!RT.curSrc()) RT.hist(d, t, data); RT.srcPrev(); RT.tip(data && !RT.curSrc() ? d : null);
-    });
-    d.addEventListener('keydown', e => {
-      if (e.target !== d) return;
-      const mod = MOD(e); const k = e.key;
-      const eat = () => { e.preventDefault(); e.stopPropagation(); };
-      { const sp = RT.curSrc(); if (sp && RT.srcKey(d, sp, e)) { eat(); return; } if (sp) return; }
-      if (k === 'Tab' && !mod && !e.altKey && !e.shiftKey && !(state.ac && document.body.contains(state.ac.el)) && (RT.trigger(d, 0) || RT.takeTip())) { eat(); return; }
-      if (k === 'Escape' && RT._tip && RT._tip.d === d) { const t = RT._tip; RT.reject(t.line.slice(Math.max(0, t.h.from - 12), t.h.from), t.line.slice(t.h.from, t.h.to)); RT.tip(null); eat(); return; }
-      if (k === 'Enter' && !mod && !e.isComposing) { RT.auto(d); RT.tip(null); }
-      if (k === 'Backspace' && !mod && !e.altKey && !e.shiftKey && RT.unconv(d)) { eat(); return; }
-      if (mod && !e.altKey && (k.toLowerCase() === 'z' || k.toLowerCase() === 'y')) { e.preventDefault(); e.stopPropagation(); const dir = k.toLowerCase() === 'y' || e.shiftKey ? 1 : -1;
-        if (dir < 0 && RT.unconv(d)) return; const blk = d.closest('#blocks .blk'); if (dir < 0 && blk && state.lastAuto && revertAuto(blk.dataset.id)) return;
-        // past the start (end) of this block's own typing history: carry on with the notes' undo (redo), as one stack
-        if (!RT.undo(d, dir) && blk && state.editing === blk.dataset.id) { stopEdit(); if (dir < 0) undo(); else redo(); }
-        return; }
-      if (mod && e.shiftKey && k.toLowerCase() === 'e') { e.preventDefault(); e.stopPropagation(); RT.format(d, 'math'); return; }
-      if (mod && !e.shiftKey && !e.altKey && (k === '.' || k === ',')) { e.preventDefault(); e.stopPropagation(); RT.format(d, k === '.' ? 'sup' : 'sub'); return; } // ⌘. superscript, ⌘, subscript (Google Docs)
-      // typing a wrapping character over a selection wraps it: $ → math ($$ → displayed), * bold, _ italic, ` code, = highlight
-      if (!mod && !e.altKey) {
-        const s = getSelection();
-        if (k === '$' && s.isCollapsed && d._wrapped && d._wrapped.atom && Date.now() - d._wrapped.t < 2500 && RT.near(d, -1) === d._wrapped.atom) {
-          e.preventDefault(); e.stopPropagation(); const at = d._wrapped.atom; d._wrapped = null; RT.push(d); at.classList.add('disp'); at.innerHTML = km(at.dataset.tex, true); RT.fire(d); return;
-        }
-        if (s.rangeCount && !s.isCollapsed && d.contains(s.anchorNode) && '$*_`='.includes(k)) {
-          e.preventDefault(); e.stopPropagation();
-          if (k === '$') RT.format(d, 'wrapmath'); else RT.format(d, { '*': 'bold', '_': 'italic', '`': 'code', '=': 'hl' }[k]);
-          return;
-        }
-      }
-      if (e.shiftKey || mod || e.altKey) return;
-      if (k === 'Backspace' || k === 'ArrowLeft') { const a = RT.near(d, -1); if (a) { e.preventDefault(); e.stopPropagation(); RT.openAtom(a, { at: 'end' }); return; } }
-      if (k === 'Delete' || k === 'ArrowRight') { const a = RT.near(d, 1); if (a) { e.preventDefault(); e.stopPropagation(); RT.openAtom(a, { at: 'start' }); return; } }
-      if (k === 'Backspace') { const s = getSelection(); if (s.isCollapsed && s.focusNode.nodeType === 3 && s.focusOffset > 0 && s.focusNode.data[s.focusOffset - 1] === ZW) { const n = s.focusNode; let o = s.focusOffset; while (o > 0 && n.data[o - 1] === ZW) { n.data = n.data.slice(0, o - 1) + n.data.slice(o); o--; } const r = document.createRange(); r.setStart(n, o); r.collapse(true); s.removeAllRanges(); s.addRange(r); } }
-    });
-    // a drag that starts in the words and ends inside a formula: the browser stops the selection at the formula's edge; carry it on to
-    // the point under the mouse, so only the part of the formula you dragged over is selected (and copied)
-    d.addEventListener('mousedown', e => {
-      if (e.button !== 0 || (e.target.closest && e.target.closest('.matom'))) return;
-      let last = null; const into = () => { if (!last) return; const cr = document.caretRangeFromPoint ? document.caretRangeFromPoint(last.x, last.y) : null; if (!cr) return; const el = cr.startContainer.nodeType === 1 ? cr.startContainer : cr.startContainer.parentElement; const at = el && el.closest('.matom'); if (!at || !d.contains(at)) return; const s = getSelection(); if (!s.rangeCount) return; try { s.extend(cr.startContainer, cr.startOffset); } catch (x) {} };
-      const mv = (ev) => { if (!(ev.buttons & 1)) return; last = { x: ev.clientX, y: ev.clientY }; requestAnimationFrame(into); };
-      const up = () => { removeEventListener('mousemove', mv, true); removeEventListener('mouseup', up, true); setTimeout(into, 0); };
-      addEventListener('mousemove', mv, true); addEventListener('mouseup', up, true);
-    });
-    d.addEventListener('mousedown', e => {
-      const a = e.target.closest && e.target.closest('.matom'); if (!a || !d.contains(a)) return;
-      e.preventDefault(); if (e.button !== 0) return;
-      // Nov 10: a click opens the formula; a DRAG that starts on it selects (the whole formula plus whatever you drag over), so a
-      // formula that wraps onto the next line can be copied with the text around it
-      const x0 = e.clientX, y0 = e.clientY; let drag = false;
-      const at = (x, y, fwd) => { const cr = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null; if (!cr || !d.contains(cr.startContainer)) return null;
-        const inA = cr.startContainer.nodeType === 1 ? cr.startContainer.closest('.matom') : cr.startContainer.parentElement && cr.startContainer.parentElement.closest('.matom');
-        if (inA) { const r = document.createRange(); if (fwd) r.setStartAfter(inA); else r.setStartBefore(inA); return r; } return cr; };
-      const mv = (ev) => {
-        if (!drag && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
-        if (!drag) { drag = true; d.focus({ preventScroll: true }); }
-        const p0 = document.caretRangeFromPoint ? document.caretRangeFromPoint(x0, y0) : null; const cr = document.caretRangeFromPoint ? document.caretRangeFromPoint(ev.clientX, ev.clientY) : null;
-        if (!cr || !d.contains(cr.startContainer)) return;
-        const an = p0 && a.contains(p0.startContainer) ? p0 : (() => { const q = document.createRange(); q.setStartBefore(a); return q; })(); // only what you drag over is selected
-        try { getSelection().setBaseAndExtent(an.startContainer, an.startOffset, cr.startContainer, cr.startOffset); } catch (x) {}
-      };
-      const up = () => { removeEventListener('mousemove', mv, true); removeEventListener('mouseup', up, true); if (!drag) RT.openAtom(a, { x: x0, y: y0 }); };
-      addEventListener('mousemove', mv, true); addEventListener('mouseup', up, true);
-    });
-    d.addEventListener('paste', e => {
-      const cd = e.clipboardData; if (!cd) return; if ([...cd.items].some(i => i.type.startsWith('image/'))) return;
-      const t = cd.getData('text/plain'); if (t == null) return; e.preventDefault(); e.stopPropagation();
-      { const cbs = clipBlocks(cd); if (cbs && pasteBlocksInto(d, cbs)) return; } // copied blocks: paste them as blocks (one text block pastes inline, formatting kept)
-      const mk = RT.clipMarkup(cd); RT.insert(d, mk != null ? mk : t.replace(/\r/g, ''));
-    });
-    const onCopy = (e, cut) => {
-      const s = getSelection(); if (!s.rangeCount || s.isCollapsed || !e.clipboardData) return; const r = s.getRangeAt(0);
-      if (!d.contains(r.commonAncestorContainer)) return;
-      let mk = '', plain = ''; try { mk = RT.selMarkup(d, r); plain = kmacPlain(RT.selPlain(r)); } catch (err) { return; }
-      const box = document.createElement('div'); box.appendChild(r.cloneContents());
-      e.preventDefault(); e.clipboardData.setData('text/plain', plain); e.clipboardData.setData('text/html', '<span data-nbrt="' + encodeURIComponent(mk) + '"></span>' + box.innerHTML);
-      RT._clip = { plain, markup: mk };
-      if (cut) RT.insert(d, '');
-    };
-    d.addEventListener('copy', e => onCopy(e, false)); d.addEventListener('cut', e => onCopy(e, true));
-    d.addEventListener('drop', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('text/plain')) { e.preventDefault(); } });
-  }
-};
 
 // ---------------------------------------------------------------- photos & sketches → typed notes, clean diagrams, review asides
 const BLOCK_SCHEMA = 'Blocks use: {"type":"p","text":"…"} paragraphs (plain words; math inside $...$ as LaTeX; "- " lines for lists; *bold*), {"type":"h2","text":"…"} section headings and {"type":"h3","text":"…"} subsections, {"type":"math","text":"<LaTeX of one displayed equation, no $; \\\\begin{aligned}…\\\\end{aligned} for a multi-line derivation>"}, {"type":"box","kind":"def|thm|prop|lem|cor|claim|proof|ex|pencil|prob|sol|rmk|intu|motiv|warn|fix|sum","title":"short name or empty","text":"…"} (pencil = exercise, prob/sol = problem and its solution, sum = summary, fix = correction), {"type":"table","rows":[["h1","h2"],["a","b"]]}. Matrices: \\\\begin{bmatrix}…\\\\end{bmatrix}. This is JSON: write every LaTeX backslash doubled ("$\\\\frac{a}{b}$", "\\\\theta"), and newlines inside text as \\n.';
@@ -6424,7 +5356,8 @@ const Drive = {
   render() {
     const b = $('driveBtn'); if (!b) return;
     if (!this.mcp || (this.mcp.hidden && this.mcp.hidden())) { b.hidden = true; return; }
-    const st = this.status; b.hidden = st !== 'error' && st !== 'busy'; // quiet while all is well; ⋯ › Google Drive opens the same menu const ago = this.lastAt ? fmtAgo(this.lastAt) : '';
+    const st = this.status; b.hidden = st !== 'error' && st !== 'busy'; // quiet while all is well; ⋯ › Google Drive opens the same menu
+    const ago = this.lastAt ? fmtAgo(this.lastAt) : '';
     b.className = 'ib drive' + (st === 'error' ? ' warn' : st === 'busy' ? ' busy' : this.cfg.auto ? ' on' : '');
     const nf = (this.failed || []).length;
     b.title = this.progress ? 'Drive: ' + this.progress.replace('backing up ', '') : st === 'busy' ? 'Drive: saving…' : st === 'error' ? 'Drive: ' + (nf ? nf + ' not backed up' : 'error') + '. Click for details.' : this.cfg.auto ? 'Drive: backed up' + (ago ? ' ' + ago : '') : 'Drive backup off';
@@ -8282,7 +7215,7 @@ function renderHelp() {
   const T = (rows) => '<table>' + rows.map(r => '<tr><td>' + esc(r[0]) + '</td><td>' + r[1] + '</td></tr>').join('') + '</table>';
   $('help').innerHTML = '<div style="display:flex;align-items:center"><h2>Help</h2><span class="grow"></span>' + (starterNote() ? '<button class="lnk" id="helpStart">Open “Start here”</button>' : '') + '<a class="lnk" href="guide.html" target="_blank" rel="noopener" style="margin:0 14px">User guide</a><button class="ib" id="helpClose" aria-label="Close">✕</button></div>' +
     '<h3>Keys</h3>' + T([[M + 'J', 'ask about the selected words, the block you’re in, or the note'], [M + 'Z / ' + M + SHIFT + 'Z', 'undo / redo (text inside a block, or whole-block changes outside)'], [M + 'F', 'find & replace (' + M + 'G / ' + M + SHIFT + 'G next / previous)'], [M + '/', 'in code: comment / uncomment the line or the selected lines (also on selected code blocks); elsewhere this help'], ['? · ' + M + '/', 'this help'], [M + 'A', 'select all blocks (press twice inside a block)'], ['Shift-click / ' + M + 'click', 'select several blocks'], ['⌫ · ' + M + 'C · ' + M + 'X · ' + M + 'V · ' + M + 'D', 'delete · copy · cut · paste · duplicate selected blocks'], [M + '↵', 'new block below'], [M + 'B / I / U', 'bold / italic / underline'], [M + SHIFT + 'H', 'highlight'], [M + SHIFT + 'K', 'mark (to-do, double-check, ask, try it, important, possible error)'], [M + SHIFT + 'M', 'comment'], [M + ';', 'symbols & stats shortcuts'], [ALT + '↑ / ' + ALT + '↓', 'move block(s)'], [M + '\\', 'show or hide the notes list'], ['Right-click a block', 'block menu']].map(r => [r[0], esc(r[1])])) +
-    '<h3>After the lecture</h3><p><b>Recall</b>, at the top, is a short sheet of the note in your own words. <b>Marks</b> (' + M + SHIFT + 'K) keep to-dos, questions for your teacher and things to double-check; they are listed on the left, next to the outline. To keep what you add later apart from the lecture, turn on <b>⋯ › Show › Write new blocks as asides</b>; the same menu hides asides or shows only the results.</p>' +
+    '<h3>After the lecture</h3><p><b>Recall</b>, at the top, is a short sheet of the note in your own words. <b>After class</b>, on the left next to the outline, gathers what is left to sort out: where you were lost, what you asked, and the blocks you marked (' + M + SHIFT + 'K). Press <b>Got it</b> on one and say it in one line of your own; it goes to Recall. To keep what you add later apart from the lecture, turn on <b>⋯ › Show › Write new blocks as asides</b>; the same menu hides asides or shows only the results.</p>' +
     '<h3>Handwritten notes</h3><p>The arrow next to <b>New note</b> makes a note of paper pages for a pen. A new page appears as you reach the bottom. <b>Convert to typed notes</b> makes a typed copy and leaves the handwriting untouched.</p>' +
     '<h3>Readings</h3><p><b>Reading</b> keeps each course’s PDFs next to your notes. Select text to highlight it, comment on it, quote it into your notes or ask about it.</p>' +
     '<details><summary>Typing math and text, in detail</summary>' +

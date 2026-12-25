@@ -1,6 +1,6 @@
 /* Organizing: finding your way between notes and inside one. The list of courses and notes, the outline, marks, search in every note, and the
    parts of a note that stay shut until you ask for them (proofs, examples, asides).
-   app.js calls NBOrganize(host) once. Everything it uses of the notebook is listed below, by what it is for; H.SideNote, H.Panel, H.convertReading are
+   app.js calls NBOrganize(host) once. Everything it uses of the notebook is listed below, by what it is for; H.SideNote, H.Panel, H.Ask, H.convertReading are
    made after it and are read when they are needed. app.js reaches only what is returned at the end.
    The Recall sheet is its own file (js/recall.js). Styles: css/shell.css, css/detail.css. Tests: tests/shell.test.js, tests/detail.test.js. */
 window.NBOrganize = function (H) {
@@ -115,8 +115,33 @@ function renderSide() {
   if (refocus) { const x = host.querySelector(refocus); if (x) x.focus({ preventScroll: true }); }
   if (q.length >= 2) Search.schedule($('docSearch').value.trim());
 }
+// ---- after class: what to sort out in the open note. Places you were lost and questions you asked, each closed by one line in your own words
+// (it goes to the Recall sheet), then the marks you made
+let acAt = null; const acText = {}; // the one being closed, and what is typed there
+function openThreads() { const lost = [], asked = []; for (const b of ordered()) for (const c of b.comments || []) if (!c.resolved) { if (c.lost) lost.push([b, c]); else if (H.Ask.isThread(c)) asked.push([b, c]); } return lost.concat(asked); }
+function acRow([b, c]) {
+  const t = H.Ask.turns(c), l = t[t.length - 1], done = l && !l.me && !l.bad, mode = c.mode && H.Ask.MODES[c.mode], q = c.lost ? c.quote || c.text : c.text || c.quote || (mode && mode.label);
+  const body = acAt === c.id ? '<textarea data-acline="1" rows="2" aria-label="In your own words" placeholder="What is it, in one line of your own?">' + esc(acText[c.id] || '') + '</textarea><div class="qrow"><button class="btn go" data-ac="save">Add to Recall</button><button class="lnk muted" data-ac="skip">Close without a line</button></div>'
+    : '<div class="qrow"><button class="lnk" data-ac="got">Got it</button><button class="lnk muted" data-ac="show">Show in notes</button>' + (done ? '' : '<button class="lnk muted" data-ac="explain">' + (c.lost && !t.length ? 'Explain' : 'Ask again') + '</button>') + '</div>';
+  return '<div class="ac" data-acid="' + esc(c.id) + '" data-acb="' + esc(b.id) + '"><div class="ack">' + (c.lost ? 'Lost here' : 'You asked') + (done ? ' · answered' : '') + '</div><div class="acq">' + (inlineHtml(String(q || plain(b.title || b.text || '') || 'This block').slice(0, 200))) + '</div>' + body + '</div>';
+}
+function acClose(b, c) {
+  const doc = state.docId, set = v => { const bb = state.docId === doc && state.blocks.get(b.id), cc = bb && (bb.comments || []).find(x => x.id === c.id); if (!cc) return; cc.resolved = v; Store.saveBlock(doc, bb, 0); refreshCmtCards(bb); renderNoteSide(); };
+  acAt = null; set(true); return () => set(false);
+}
+function acClick(e) {
+  const k = e.target.closest('[data-ac]'), row = k && k.closest('.ac'); if (!row) return false; const b = state.blocks.get(row.dataset.acb), c = b && (b.comments || []).find(x => x.id === row.dataset.acid); if (!c) return true;
+  const to = k.dataset.ac;
+  if (to === 'got') { acAt = c.id; renderNoteSide(); const ta = $('noteBody').querySelector('[data-acline]'); if (ta) ta.focus(); }
+  else if (to === 'show') { jumpTo(b.id); $('side').classList.remove('open'); }
+  else if (to === 'explain') { jumpTo(b.id); $('side').classList.remove('open'); const w = H.Ask.waiting(c)[0]; H.Ask.askIn(H.Ask.onBlock(b.id, c.id), '', w ? '' : 'explain'); }
+  else if (to === 'skip') { delete acText[c.id]; toast('Done with that one', 'Undo', acClose(b, c)); }
+  else if (to === 'save') { const v = (acText[c.id] || '').trim(), ta = row.querySelector('textarea'); if (!v) { ta.focus(); return true; } delete acText[c.id]; acClose(b, c); window.RecallView.addLine(state.docId, b.id, v, { mine: true }); }
+  return true;
+}
+document.addEventListener('ask:change', () => renderNoteSide());
 function renderNoteSide() {
-  const host = $('noteBody'); const marks = collectMarks(); const open = marks.filter(x => !x.m.done).length;
+  const host = $('noteBody'); const marks = collectMarks(), todo = openThreads(); const open = marks.filter(x => !x.m.done).length + todo.length;
   $('qCount').hidden = !open; $('qCount').textContent = open;
   if (state.side === 'outline') {
     const items = ordered().filter(b => /^h[123]$/.test(b.type) || (b.type === 'box' && OL_STMT[b.kind]));
@@ -131,18 +156,19 @@ function renderNoteSide() {
     host.scrollTop = y; if (had) { const x = host.querySelector('[data-jump="' + CSS.escape(had) + '"]'); if (x) { x.hidden = false; x.focus({ preventScroll: true }); } }
     olHere(); return;
   }
-  if (host.contains(document.activeElement) && document.activeElement.matches('[data-mnote]')) return; // an answer is being typed there
+  if (host.contains(document.activeElement) && document.activeElement.matches('[data-mnote],[data-acline]') && !(document.activeElement.matches('[data-acline]') && !todo.some(x => x[1].id === acAt))) return; // an answer is being typed there
   const f = state.markFilter !== 'all' && !marks.some(x => x.k === state.markFilter) ? 'all' : state.markFilter;
   const shown = marks.filter(x => (f === 'all' || x.k === f) && (state.showDone || !x.m.done));
   const kinds = Object.keys(MARKS).filter(k => marks.some(x => x.k === k));
-  let h = kinds.length > 1 ? '<div class="chips">' + [['all', 'All']].concat(kinds.map(k => [k, MARKS[k].label])).map(([k, l]) => '<button data-mf="' + k + '" aria-pressed="' + (f === k) + '">' + esc(l) + ' ' + marks.filter(x => (k === 'all' || x.k === k) && !x.m.done).length + '</button>').join('') + '</div>' : '';
+  let h = todo.length ? '<div class="aclist">' + todo.map(acRow).join('') + '</div>' : ''; if (todo.length && marks.length) h += '<h4 class="ach">Your marks</h4>';
+  h += kinds.length > 1 ? '<div class="chips">' + [['all', 'All']].concat(kinds.map(k => [k, MARKS[k].label])).map(([k, l]) => '<button data-mf="' + k + '" aria-pressed="' + (f === k) + '">' + esc(l) + ' ' + marks.filter(x => (k === 'all' || x.k === k) && !x.m.done).length + '</button>').join('') + '</div>' : '';
   if (marks.some(x => x.m.done)) h += '<label class="hint showdone"><input type="checkbox" id="showDone"' + (state.showDone ? ' checked' : '') + '> Show done</label>';
   h += shown.length ? '<div class="mlist">' + shown.map(x => {
     const snip = x.inline || plain(x.b.title ? x.b.title + ': ' + (x.b.text || '') : x.b.text || (state.nums[x.b.id] || {}).label || '');
     const key = x.key || x.k;
     return '<div class="mi' + (x.m.done ? ' done' : '') + '" data-mb="' + x.b.id + '" data-mk="' + esc(key) + '" data-inline="' + (x.key ? 1 : 0) + '"><input type="checkbox" data-mdone="1"' + (x.m.done ? ' checked' : '') + ' aria-label="Done" title="Done"><div class="mt"><span class="mk m-' + x.k + '" style="cursor:default">' + esc(MARKS[x.k].label) + '</span> <span class="hint">' + esc((state.nums[x.b.id] || {}).label || '') + '</span><div class="snip">' + inlineHtml(snip.slice(0, 160) || '…') + '</div>' +
-      '<textarea data-mnote="1" rows="1" placeholder="' + (x.k === 'ask' ? 'The answer' : 'Note') + '">' + esc(x.m.note || '') + '</textarea>' + (() => { const ak = x.b.id + '|' + key; const live = ak in MAI_LIVE; return '<div class="maians view' + (live ? ' ph' : '') + '" data-maians="' + esc(ak) + '"' + (live || x.m.ai ? '' : ' hidden') + '>' + (live ? esc(MAI_LIVE[ak] || 'Claude is thinking…') : x.m.ai ? '<b class="maih">Claude</b> ' + claudeHtml(x.m.ai) : '') + '</div>'; })() + '<div class="qrow"><button class="lnk" data-mjump="1">Show in notes</button>' + (x.k === 'ask' || x.k === 'check' || x.k === 'error' ? '<button class="lnk" data-mai="1">Ask Claude</button>' : '') + (!x.key && !x.box ? '<button class="lnk muted" data-mrm="1">Remove</button>' : '') + '</div></div></div>';
-  }).join('') + '</div>' : '<div class="empty">' + (marks.length ? 'All done.' : 'Things to come back to. Mark a block as a to-do, a question for your teacher or important with ' + (isMac ? '⌘⇧K' : 'Ctrl+Shift+K') + '.') + '</div>';
+      '<textarea data-mnote="1" rows="1" placeholder="' + (x.k === 'ask' ? 'The answer' : 'Note') + '">' + esc(x.m.note || '') + '</textarea>' + (x.m.ai ? '<div class="maians view"><b class="maih">Claude</b> ' + claudeHtml(x.m.ai) + '</div>' : '') + '<div class="qrow"><button class="lnk" data-mjump="1">Show in notes</button>' + (x.k === 'ask' || x.k === 'check' || x.k === 'error' ? '<button class="lnk" data-mai="1">Ask Claude</button>' : '') + (!x.key && !x.box ? '<button class="lnk muted" data-mrm="1">Remove</button>' : '') + '</div></div></div>';
+  }).join('') + '</div>' : todo.length ? '' : '<div class="empty">' + (marks.length ? 'All done.' : 'Nothing left to sort out. Places where you were lost, questions you asked and blocks you marked (' + (isMac ? '⌘⇧K' : 'Ctrl+Shift+K') + ') wait here until after class.') + '</div>';
   host.innerHTML = h;
 }
 // a course's PDF readings in the left list, under its notes (user, Nov 12: "readings should show up in the left panel too");
@@ -328,7 +354,7 @@ $('sideBody').addEventListener('click', e => {
   }
 });
 $('noteBody').addEventListener('click', e => {
-  const t = e.target;
+  const t = e.target; if (acClick(e)) return;
   const j = t.closest('[data-jump]'); if (j) { olPin = j.dataset.jump; olGo = Date.now(); jumpTo(j.dataset.jump); olHere(); $('side').classList.remove('open'); return; }
   const mf = t.closest('[data-mf]'); if (mf) { state.markFilter = mf.dataset.mf; renderNoteSide(); return; }
   const mi = t.closest('.mi'); if (!mi) return;
@@ -344,6 +370,7 @@ function markState(b, mi) {
 }
 // the outline by keyboard: Tab to the place you are in, ↑/↓ to move, Enter to go there
 $('noteBody').addEventListener('keydown', e => {
+  if (e.target.matches('[data-acline]')) { const row = e.target.closest('.ac'); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); row.querySelector('[data-ac=save]').click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); acAt = null; e.target.blur(); renderNoteSide(); } return; }
   const a = e.target.closest('.ol a[data-jump]'); if (!a) return; const n = [...$('noteBody').querySelectorAll('.ol a[data-jump]')].filter(x => !x.hidden), i = n.indexOf(a);
   const to = { ArrowDown: n[i + 1], ArrowUp: n[i - 1], Home: n[0], End: n[n.length - 1] }[e.key];
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); a.click(); }
@@ -355,6 +382,7 @@ $('noteBody').addEventListener('change', e => {
   const b = state.blocks.get(mi.dataset.mb); change('mark done', [b.id], () => { markState(b, mi).done = e.target.checked; Store.saveBlock(state.docId, b, 0); }); renderAll();
 });
 $('noteBody').addEventListener('input', e => {
+  if (e.target.matches('[data-acline]')) { acText[acAt] = e.target.value; return; }
   const mi = e.target.closest('.mi'); if (!mi || !e.target.matches('[data-mnote]')) return;
   const b = state.blocks.get(mi.dataset.mb); markState(b, mi).note = e.target.value;
   Store.saveBlock(state.docId, b, 800); const el = $('b-' + b.id); if (el) el.querySelector('.slot').dataset.sig = '';
