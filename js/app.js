@@ -9374,7 +9374,7 @@ const Panel = {
       (x.saved ? '<button class="lnk muted" data-cm="opensaved" data-k="' + k + '" title="Show it in your notes">Saved, show it</button>' : '<button class="lnk muted" data-cm="ins" data-k="' + k + '" title="Add the whole answer to your notes, after the block you asked from">Save all</button>') +
       '<button class="lnk muted" data-cm="copy" data-k="' + k + '" title="Copy the answer">Copy</button>' +
       (k === lastA && !busy ? '<button class="lnk muted" data-cm="retry" data-k="' + k + '" title="Ask the same question again">Try again</button>' : '') + '</div>');
-    const head = '<div class="chead">' + (msgs.length && meta ? '<button class="ctitle" data-cx="rename" title="Rename this chat">' + esc(Chats.title(meta)) + '</button>' : '<span class="ctitle">New chat</span>') +
+    const head = '<div class="chead">' + (msgs.length && meta ? '<button class="ctitle" data-cx="rename" title="Rename this chat">' + inlineHtml(Chats.title(meta)) + '</button>' : '<span class="ctitle">The whole note</span>') +
       '<span class="grow"></span><button class="ib" data-cx="new" title="New chat" aria-label="New chat">＋</button><button class="ib" data-cx="hist" title="History" aria-label="History">🕘</button><button class="ib" data-cx="prefs" title="Chat settings" aria-label="Chat settings">⚙</button></div>';
     const enter = ChatPrefs.get('enter');
     const tab = host.id === 'rbody'; keepFocus(() => { host.innerHTML = '<div class="chat">' + (tab ? '<div class="athr' + (msgs.length ? '' : ' all') + '" hidden></div>' : '') + head + '<div class="msgs" id="msgs">' + (msgs.length ? msgs.map((x, k) => '<div class="msg ' + x.role + (x.err ? ' err' : '') + '" data-mk="' + k + '">' + (x.role === 'user' ? userHtml(x) : '<div class="view">' + (x.err ? esc(x.text) : Ask.answerHtml(Object.assign({}, x, { id: 'm' + x.t, text: x.live ? stripMarks(x.text) : normClaude(x.text) }), x.live)) + '</div>' + ansRow(x, k)) + '</div>').join('') :
@@ -9428,7 +9428,7 @@ const Panel = {
     for (const c of list) {
       const g = day(c.updated); if (g !== g0) { out += '<div class="hgrp">' + g + '</div>'; g0 = g; }
       const note = state.docs.get(c.doc), k = esc(Chats.key(c)), t = esc(Chats.title(c));
-      out += '<div class="hrow' + (cur === c ? ' cur' : '') + '"><button class="hopen" data-cx="open" data-hk="' + k + '"><b>' + t + '</b><span>' + esc(((note && note.title) || 'Untitled note') + (c.updated ? ' · ' + fmtAgo(c.updated) : '')) + '</span></button>' +
+      out += '<div class="hrow' + (cur === c ? ' cur' : '') + '"><button class="hopen" data-cx="open" data-hk="' + k + '"><b>' + inlineHtml(Chats.title(c)) + '</b><span>' + esc(((note && note.title) || 'Untitled note') + (c.updated ? ' · ' + fmtAgo(c.updated) : '')) + '</span></button>' +
         '<button class="ib" data-cx="hren" data-hk="' + k + '" title="Rename" aria-label="Rename ' + t + '">✎</button><button class="ib" data-cx="hdel" data-hk="' + k + '" title="Delete" aria-label="Delete ' + t + '">🗑</button></div>';
     }
     L.innerHTML = out;
