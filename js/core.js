@@ -540,10 +540,12 @@ function intervals(s, nospace) {
 // Real LaTeX (has \commands and none of the natural-language shorthands) is left exactly as written,
 // so transcribed notes like s_is_j, xx^T, w^Tw or E(\vec s) are not "helpfully" rewritten.
 const NAT_HINT = new RegExp('(^|[^\\\\A-Za-z_^{])(from|to|of|over|sqrt|sum|prod|integral|in|notin|subset|subseteq|union|inter|and|or|if|then|for|where|given|infinity|oo|geq|leq|neq|approx|choose|bar|hat|tilde|RR|NN|ZZ|QQ|CC|PP|EE|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|nu|pi|rho|sigma|tau|phi|chi|psi|omega|infty)(?![A-Za-z])|<=|>=|!=|->|=>|<-|\\+-|(^|[^\\\\A-Za-z])E\\s*[\\[|]');
+// m_+-m_- is m₊ minus m₋, not m with ±: a + or - right after _ or ^ is the whole script when a letter, a command or a bracket follows the next sign (x^+-1 and e^+-x keep ±)
+const PLUS_THEN = /(?<![^\\A-Za-z]e|^e)([_^])([+-])(?=[+-][A-Za-z\\(])/g;
 function isPureLatex(src) {
   if (/^\s*\\relax\b/.test(src)) return true;
   if (!/\\[A-Za-z]{2,}|\\[,;:!]/.test(src)) return false;
-  const bare = src.replace(/\\(text|mathrm|operatorname\*?|mathbf|mathit|textbf|textit|mbox)\s*\{[^{}]*\}/g, ' ');
+  const bare = src.replace(/\\(text|mathrm|operatorname\*?|mathbf|mathit|textbf|textit|mbox)\s*\{[^{}]*\}/g, ' ').replace(/\\(?:mathbb|mathbf|mathrm|mathcal|bm)\s+[A-Za-z]/g, ' ').replace(PLUS_THEN, '$1{$2}'); // (\mathbb E[X] is LaTeX, and so is m_+-m_-)
   return !NAT_HINT.test(bare);
 }
 // In real LaTeX, a simple a/b still becomes a stacked fraction (1/n^2, (1-m)/2, 1/\sqrt N), but only when both
@@ -733,6 +735,7 @@ function wordsToTex(src) {
 // A comma, ; : = < > | ' ! or a closing bracket also ends it. For _ an opening bracket ends it (p_theta(x), f_X(x)); ^ only goes into one for
 // e^…: e to a function (e^R(X_0)). "/" stays in ^ after 1 or letters (x^1/2, (2pi)^n/2) but t^2/2 is t²/2. Another _ or ^ in the run: the one-token rule.
 function scriptRuns(src) {
+  src = src.replace(PLUS_THEN, '$1{$2}').replace(/([_^])([+-])(?=[<=,;:)\]}|]|(?<=\+)>)/g, '$1{$2}'); // m_-<4, q^+=p, q^+>0: only the sign is the script
   let out = '', i = 0;
   while (i < src.length) {
     const c = src[i];
