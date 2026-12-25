@@ -753,10 +753,35 @@ function starterBar() {
   const m = state.docs.get(state.docId), el = $('starter'), on = !!(m && m.starter && !lsGet('nb.starterDone')); el.hidden = !on;
   if (on && !el.firstChild) { el.innerHTML = '<span>When you have had a look around, start your own.</span><button class="btn go" data-st="new">New note</button><button class="ib" data-st="x" aria-label="Dismiss" title="Dismiss">✕</button>'; el.onclick = e => { const k = e.target.closest('[data-st]'); if (!k) return; lsSet('nb.starterDone', '1'); starterBar(); if (k.dataset.st === 'new') newDoc(''); }; }
 }
+// a long title in parts, for showing only (the stored title never changes): "My notes · Lecture 34 — Fri 11/21/25 · Characters; …" is
+// { name: 'Lecture 34', topic: 'Characters; …', date: 'Fri 11/21/25', lead: 'My notes', tag: '' }; null when there is nothing to split
+const T_LEAD = /^(my (own )?(scribed )?notes|notes|review|lecture notes)$/i, T_NAME = /^(lecture|lec|class|section|recitation|week|chapter|ch|unit|session|seminar|discussion|pset|problem set|homework|hw)\b\.?\s*#?\w*\d/i,
+  T_DATE = /^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s*)?(?:\d{1,2}[\/.]\d{1,2}(?:[\/.]\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:,?\s*\d{4})?|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s*\d{4})?)$/i;
+function splitTitle(title) {
+  let t = String(title || '').trim(), tag = ''; const c = t.match(/\s*\(((?:test )?copy(?: \d+)?)\)$/i); if (c) { tag = c[1]; t = t.slice(0, c.index); }
+  const parts = t.split(/\s+[·—–]\s+/).filter(Boolean); if (parts.length < 2) return null;
+  let lead = ''; if (T_LEAD.test(parts[0])) lead = parts.shift();
+  if (!T_NAME.test(parts[0]) && t.length < 40) return null; // short enough to read whole
+  const name = parts.shift(), at = parts.findIndex(x => T_DATE.test(x)), date = at < 0 ? '' : parts.splice(at, 1)[0];
+  return { name, topic: parts.join(' · '), date, lead, tag };
+}
+// the page's own title while it isn't being edited: the name, and the topics in a quiet line under it
+function titleShow() {
+  const t = $('dtitle'), box = $('dtshow'), sp = document.activeElement === t ? null : splitTitle(t.value);
+  box.hidden = !sp; t.classList.toggle('asleep', !!sp); if (!sp) return;
+  const m = state.docs.get(state.docId) || {}, d = new Date(m.created || NaN), n = (sp.date.match(/\d+/g) || []).map(Number); // the date is in the line below already, if it is the same day
+  const same = !isNaN(d) && n.includes(d.getDate()), sec = (m.section || '').toLowerCase();
+  const rest = [sp.lead && sp.lead.toLowerCase() !== sec ? sp.lead : '', same ? '' : sp.date, sp.topic, sp.tag].filter(Boolean).join(' · ');
+  box.title = t.value; box.querySelector('b').textContent = sp.name; const s = box.querySelector('span'); s.textContent = rest; s.hidden = !rest;
+}
+$('dtitle').addEventListener('focus', titleShow); $('dtitle').addEventListener('blur', titleShow);
+$('dtshow').addEventListener('click', () => { const g = getSelection(); if (g && !g.isCollapsed && $('dtshow').contains(g.anchorNode)) return; const t = $('dtitle'); t.focus(); t.selectionStart = t.selectionEnd = t.value.length; });
+// the top bar names the note only once the page's own title has scrolled away
+if (window.IntersectionObserver) new IntersectionObserver(es => { const e = es[es.length - 1]; $('barTitle').classList.toggle('away', !e.isIntersecting); }, { root: $('scroll') }).observe($('dtop'));
 // the open note's name in the top bar (the window's title too)
 function barTitle() {
   const m = state.docs.get(state.docId), b = $('barTitle'); b.hidden = !m; if (!m) return; const t = m.title || 'Untitled';
-  b.querySelector('span').textContent = m.course || ''; b.querySelector('b').textContent = t; b.setAttribute('aria-label', t + ', go to the top'); document.title = t + ' · Lecture Notebook'; starterBar();
+  b.querySelector('span').textContent = m.course || ''; b.querySelector('b').textContent = (splitTitle(t) || { name: t }).name; b.title = t; titleShow(); b.setAttribute('aria-label', t + ', go to the top'); document.title = t + ' · Lecture Notebook'; starterBar();
 }
 $('barTitle').onclick = () => $('scroll').scrollTo({ top: 0, behavior: 'smooth' });
 // ---------------------------------------------------------------- editors
@@ -1372,7 +1397,7 @@ async function duplicateDoc(id) {
 }
 // the title wraps instead of being cut off: one-line textarea that grows (field-sizing:content; height fallback for browsers without it); never holds a newline
 { const t = $('dtitle'); const fit = CSS.supports('field-sizing', 'content') ? () => {} : () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
-  const d = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value'); Object.defineProperty(t, 'value', { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, String(v == null ? '' : v).replace(/\s*\n\s*/g, ' ')); fit(); } });
+  const d = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value'); Object.defineProperty(t, 'value', { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, String(v == null ? '' : v).replace(/\s*\n\s*/g, ' ')); fit(); titleShow(); } });
   t.addEventListener('input', () => { if (/\n/.test(t.value)) { const p = t.selectionStart; t.value = t.value; t.selectionStart = t.selectionEnd = Math.min(p, t.value.length); } fit(); });
   if (window.ResizeObserver) { let w = 0; new ResizeObserver(() => { if (t.clientWidth !== w) { w = t.clientWidth; fit(); } }).observe(t); } }
 $('dtitle').addEventListener('input', () => { const m = state.docs.get(state.docId); if (!m) return; m.title = $('dtitle').value; m.updated = now(); clearTimeout(state.titleT); state.titleT = setTimeout(() => Store.saveDoc(m), 600); renderSide(); });
@@ -1447,7 +1472,11 @@ function renderSide() {
   const ae0 = document.activeElement, refocus = ae0 && host.contains(ae0) ? sideKey(ae0) : null;
   let h = '';
   const names = sortCourses([...groups.keys()]);
-  const rowOf = (d) => '<div class="docrow" draggable="true" data-doc="' + esc(d.id) + '"' + (d.id === state.docId && !Panel.page ? ' aria-current="true"' : '') + '><button class="docitem" data-open="' + esc(d.id) + '" title="' + esc((d.title || 'Untitled') + (d.updated ? '\nEdited ' + fmtDate(d.updated) : '')) + '"><b>' + esc(d.title || 'Untitled') + '</b><span>' + esc([d.kind === 'ink' ? 'Handwritten' : '', noteDay(d)].filter(Boolean).join(' · ')) + '</span></button><button class="more" data-dm="' + esc(d.id) + '" aria-label="Note options">⋯</button></div>';
+  const rowOf = (d) => {
+    const sp = splitTitle(d.title) || { name: d.title || 'Untitled', topic: '', date: '', tag: '' }, hint = sp.topic || sp.tag;
+    const day = noteDay(d) || sp.date.replace(/^[a-z]+\.?,?\s+(?=\d|[a-z]{3})/i, '').replace(/^(\d+[\/.]\d+)[\/.]\d+$/, '$1');
+    return '<div class="docrow" draggable="true" data-doc="' + esc(d.id) + '"' + (d.id === state.docId && !Panel.page ? ' aria-current="true"' : '') + '><button class="docitem" data-open="' + esc(d.id) + '" title="' + esc((d.title || 'Untitled') + (d.updated ? '\nEdited ' + fmtDate(d.updated) : '')) + '"><b>' + esc(sp.name) + '</b><span>' + esc([d.kind === 'ink' ? 'Handwritten' : '', day].filter(Boolean).join(' · ')) + '</span>' + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</button><button class="more" data-dm="' + esc(d.id) + '" aria-label="Note options">⋯</button></div>';
+  };
   const curDoc = state.docs.get(state.docId) || {};
   const none = (g, sec) => q ? '' : '<button class="fempty" data-first="' + esc(g) + '"' + (sec ? ' data-sec="' + esc(sec) + '"' : '') + '>Add the first note</button>';
   for (const g of names) {
@@ -1482,15 +1511,16 @@ function renderNoteSide() {
   const host = $('noteBody'); const marks = collectMarks(); const open = marks.filter(x => !x.m.done).length;
   $('qCount').hidden = !open; $('qCount').textContent = open;
   if (state.side === 'outline') {
-    const items = ordered().filter(b => /^h[123]$/.test(b.type) || (b.type === 'box' && KINDS[b.kind] && (KINDS[b.kind].num || ['ask', 'fix', 'sum', 'outline'].includes(b.kind))) || b.type === 'math' || b.type === 'image' || b.type === 'ink');
-    const line = t => String(t || '').replace(/@\[[^\]]+\]/g, '').split(/\n/).find(x => x.trim()) || ''; // first line, math and formatting rendered (ellipsis by CSS)
+    const items = ordered().filter(b => /^h[123]$/.test(b.type) || (b.type === 'box' && OL_STMT[b.kind]));
+    const line = t => String(t || '').replace(/@\[[^\]]+\]/g, '').replace(/\\displaystyle\b\s*/g, '').split(/\n/).find(x => x.trim()) || ''; // first line, math and formatting rendered (ellipsis by CSS)
+    const ae = document.activeElement, had = ae && host.contains(ae) && ae.dataset.jump, y = host.scrollTop; let sec = '';
+    // every heading, and under the one you are in its statements (olHere shows and hides them; a note with no headings lists them all)
     host.innerHTML = items.length ? '<div class="ol">' + items.map(b => {
-      const n = state.nums[b.id] || {};
-      if (/^h/.test(b.type)) return '<a class="' + b.type + '" data-jump="' + b.id + '"><em>' + esc(n.num || '') + '</em><span class="olt">' + (olHtml(line(b.text)) || 'Heading') + '</span></a>';
-      if (b.type === 'math') return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label) + '</em><span class="olt">' + olHtml(mathBlockTex(String(b.text || '').trim().split('\n')[0]), 1) + '</span></a>';
-      if (b.type === 'image' || b.type === 'ink') return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label) + '</em><span class="olt">' + olHtml(line((b.img && b.img.cap) || (b.ink && b.ink.cap) || '')) + '</span></a>';
-      return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label || KINDS[b.kind].label) + '</em><span class="olt">' + olHtml(line(b.title || b.text)) + '</span></a>';
+      const n = state.nums[b.id] || {}, h = /^h/.test(b.type); if (h) sec = b.id;
+      const em = h ? n.num || '' : String(n.label || KINDS[b.kind].label).replace(/^[A-Za-z]+/, OL_STMT[b.kind]);
+      return '<a class="' + (h ? b.type : 'bx') + '" data-jump="' + b.id + '" data-osec="' + sec + '" role="link" tabindex="-1"><em>' + esc(em) + '</em><span class="olt">' + (olHtml(line(h ? b.text : b.title || b.text)) || (h ? 'Heading' : '')) + '</span></a>';
     }).join('') + '</div>' : '<div class="empty">Headings and results you add show up here.</div>';
+    host.scrollTop = y; if (had) { const x = host.querySelector('[data-jump="' + CSS.escape(had) + '"]'); if (x) { x.hidden = false; x.focus({ preventScroll: true }); } }
     olHere(); return;
   }
   if (host.contains(document.activeElement) && document.activeElement.matches('[data-mnote]')) return; // an answer is being typed there
@@ -1543,12 +1573,15 @@ function olHtml(t, math) {
   return h;
 }
 // "you are here": the outline entry for the part of the note at the top of the screen
+const OL_STMT = { def: 'Def', thm: 'Thm', prop: 'Prop', lem: 'Lemma', cor: 'Cor', claim: 'Claim' };
 function olHere() {
   if (state.side !== 'outline') return; const host = $('noteBody'), sc = $('scroll'); if (!host || !sc) return;
   const as = [...host.querySelectorAll('.ol a[data-jump]')]; if (!as.length) return;
   const top = sc.getBoundingClientRect().top + 90; let cur = null;
   for (const a of as) { const el = $('b-' + a.dataset.jump); if (!el) continue; if (el.getBoundingClientRect().top <= top) cur = a; else break; }
-  cur = cur || as[0]; if (!cur.classList.contains('here')) { const r = cur.getBoundingClientRect(), hr = host.getBoundingClientRect(); if (r.top < hr.top || r.bottom > hr.bottom) host.scrollTop += r.top - hr.top - hr.height / 3; } // the list follows the page
+  cur = cur || as[0]; const ae = document.activeElement, foc = host.contains(ae) ? ae.dataset.osec : null, one = !as.some(a => !a.matches('.bx')); // one: no headings
+  as.forEach(a => { const o = a.dataset.osec, s = !a.matches('.bx'); a.hidden = !s && !one && o !== cur.dataset.osec && o !== foc; if (s) a.classList.toggle('open', o === cur.dataset.osec); a.tabIndex = a === cur || a === ae ? 0 : -1; });
+  if (!cur.classList.contains('here')) { const r = cur.getBoundingClientRect(), hr = host.getBoundingClientRect(); if (r.top < hr.top || r.bottom > hr.bottom) host.scrollTop += r.top - hr.top - hr.height / 3; } // the list follows the page
   as.forEach(a => { const on = a === cur; a.classList.toggle('here', on); if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); });
 }
 { let raf = 0; $('scroll').addEventListener('scroll', () => { if (state.side !== 'outline' || raf) return; raf = requestAnimationFrame(() => { raf = 0; olHere(); }); }, { passive: true }); }
@@ -1689,6 +1722,13 @@ function markState(b, mi) {
   if (mi.dataset.inline === '1') { b.qa = b.qa || {}; return (b.qa[key] = b.qa[key] || {}); }
   b.marks = b.marks || {}; return (b.marks[key] = b.marks[key] || {});
 }
+// the outline by keyboard: Tab to the place you are in, ↑/↓ to move, Enter to go there
+$('noteBody').addEventListener('keydown', e => {
+  const a = e.target.closest('.ol a[data-jump]'); if (!a) return; const n = [...$('noteBody').querySelectorAll('.ol a[data-jump]')].filter(x => !x.hidden), i = n.indexOf(a);
+  const to = { ArrowDown: n[i + 1], ArrowUp: n[i - 1], Home: n[0], End: n[n.length - 1] }[e.key];
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); a.click(); }
+  else if (/^(Arrow(Up|Down)|Home|End)$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); if (to) { to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'nearest' }); olHere(); } }
+});
 $('noteBody').addEventListener('change', e => {
   if (e.target.id === 'showDone') { state.showDone = e.target.checked; renderNoteSide(); return; }
   const mi = e.target.closest('.mi'); if (!mi || !e.target.matches('[data-mdone]')) return;

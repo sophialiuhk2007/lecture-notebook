@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="css/recall.css">
 <link rel="stylesheet" href="css/ask.css">
 <link rel="stylesheet" href="css/reader.css">
+<link rel="stylesheet" href="css/header.css">
 </head>
 <body>
 <script src="config.js"></script>
@@ -23,11 +24,11 @@
 <div class="app">
   <header class="bar">
     <button class="ib" id="sideBtn" aria-label="Hide notes list"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
-    <button class="bartitle" id="barTitle" title="Go to the top of this note"><span></span><b></b></button>
-    <span class="savest" id="saveState" role="status">Loading…</span>
     <div class="seg" id="viewSeg" role="group" aria-label="View">
       <button data-nv="notes" aria-pressed="true">Notes</button><button data-nv="recall" aria-pressed="false" title="A condensed sheet of this note, in your own words">Recall</button>
     </div>
+    <span class="savest" id="saveState" role="status">Loading…</span>
+    <button class="bartitle" id="barTitle" title="Go to the top of this note"><span></span><b></b></button>
     <span class="grow"></span>
     <button class="ib drive" id="driveBtn" hidden aria-label="Google Drive backup"></button>
     <button class="ib askbtn" id="chatBtn" aria-pressed="false" title="Ask about the selected words, this block or the whole note (⌘J)">Ask</button>
@@ -63,7 +64,9 @@
       </div>
       <div class="sheet" id="sheet">
         <div class="paper" id="paper">
+          <div class="dtshow" id="dtshow" aria-hidden="true" hidden><b></b><span></span></div>
           <textarea class="dtitle" id="dtitle" rows="1" placeholder="Untitled note" aria-label="Title" spellcheck="false"></textarea>
+          <i class="dtop" id="dtop" aria-hidden="true"></i>
           <div class="dmeta"><span id="dstat"></span><input id="dcourse" placeholder="Add a course" aria-label="Course" title="Course" list="courseList"><datalist id="courseList"></datalist><span id="dlink"></span><button class="lnk muted" id="showCmts" hidden></button></div>
           <div class="viewnote" id="viewNote" hidden><span></span><button class="lnk">Show everything</button></div>
           <div class="starter" id="starter" hidden></div>

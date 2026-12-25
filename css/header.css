@@ -1,0 +1,50 @@
+/* The note's title, the notes list, the outline and the top bar's copy of the title. */
+
+/* ---------- the page's title: a short name, the topics in a quiet line under it; the whole title comes back while it is edited ---------- */
+.dtshow{cursor:text;margin:0 0 10px;font-family:var(--f-body);overflow-wrap:break-word}
+.dtshow[hidden]{display:none}
+.dtshow b{display:block;font-weight:700;font-size:32px;line-height:1.2;color:var(--ink);text-wrap:balance}
+.dtshow span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:6px;font-size:17px;line-height:1.45;color:var(--muted);text-wrap:pretty}
+.dtshow span[hidden]{display:none}
+.paper{position:relative}
+textarea.dtitle.asleep{position:absolute;width:1px;height:1px;min-height:0;opacity:0;pointer-events:none;overflow:hidden;white-space:nowrap}
+.dtop{display:block;height:1px;margin-bottom:-1px}
+body.inkfull .dtshow{display:none}
+
+/* ---------- top bar: names the note once its own title is out of view ---------- */
+.bartitle{visibility:hidden;opacity:0;transition:opacity .15s}
+.bartitle.away{visibility:visible;opacity:1}
+.bartitle b{font-weight:500}
+
+/* ---------- one look for "this one" in the notes list and in the outline ---------- */
+.docrow[aria-current="true"],.docrow[aria-current="true"]:hover,.ol a.here,.ol a.bx.here,.ol a.here:hover{background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--ink)}
+.docrow[aria-current="true"] b{font-weight:600}
+
+/* ---------- notes list: name and day, then what it is about ---------- */
+.folder{margin-bottom:4px}
+.fhead{min-height:32px}
+.docrow{margin:1px 0 1px 15px;min-height:32px}
+.docitem{flex-wrap:wrap;gap:1px 8px;padding:6px 6px 6px 9px}
+.docitem b{flex:1 1 0;font-size:13.5px}
+.docitem span{font-size:11.5px}
+.docitem small{flex:0 0 100%;min-width:0;font-size:12px;line-height:1.35;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- outline: sections; the one you are in shows its results ---------- */
+#sideBody{flex:1 1 40%;min-height:0}
+.sidenote{flex:0 1 auto;max-height:60%;border-top-color:var(--line-2)}
+.sidenote .tabs{padding:10px 10px 4px}
+#noteBody{padding:2px 8px 18px}
+.ol a{gap:9px;padding:5px 9px;font-size:13.5px;line-height:1.4;color:var(--muted)}
+.ol a[hidden]{display:none}
+.ol a:hover,.ol a.open{color:var(--ink)}.ol a.open{font-weight:500}
+.ol a em{font-size:12px;line-height:1.55;font-variant-numeric:tabular-nums}
+.ol a.h2{padding-left:9px}.ol a.h3{padding-left:22px}
+.ol a:not(.bx) .olt{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.ol a.bx{padding:4px 9px 4px 22px;font-size:12.5px}.ol a.bx em{font-size:11.5px;min-width:3.6em}
+.ol a .olt .katex{font-size:1em;line-height:1}
+.ol a:focus-visible{outline-offset:-2px}
+
+@media (max-width:640px){.dtshow b{font-size:27px}.dtshow span{font-size:16px}}
+@media (pointer:coarse){.ol a{padding-block:8px}.docitem{padding-block:8px}}
+@media (prefers-reduced-motion:reduce){.bartitle{transition:none}}
+@media print{.dtshow{display:none!important}textarea.dtitle.asleep{position:static;width:100%;height:auto;min-height:1.2em;opacity:1;white-space:normal}}
