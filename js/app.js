@@ -772,21 +772,6 @@ function editorHtml(b) {
     default: return '<div class="ed ip">' + rt(state.asideMode && b.aside && !b.text ? 'Aside — ' + (isMac ? '⌘' : 'Ctrl+') + '↵ for a new aside block' : '') + '</div>';
   }
 }
-// floating preview of the paragraph you're typing in — only when it has math, links or formatting
-const PEEK = false; // floating preview disabled: text renders in place when you leave the block
-function updatePeek(f) {
-  const ed = f && f.closest('.ed'); if (!ed) return; const pk = ed.querySelector('.peek'); if (!pk) return;
-  if (!PEEK) { pk.hidden = true; return; }
-  if (f.dataset.field !== 'text') { pk.hidden = true; return; }
-  const v = f.value, p = f.selectionStart;
-  const s = v.lastIndexOf('\n\n', p - 1), e = v.indexOf('\n\n', p);
-  const para = v.slice(s < 0 ? 0 : s + 2, e < 0 ? v.length : e);
-  if (!para.trim()) { pk.hidden = true; return; }
-  const html = textHtml(para);
-  if (!/katex|class="ref|<mark|<u>|<strong>|<em>|class="ask|<code>/.test(html)) { pk.hidden = true; return; }
-  pk.innerHTML = html; pk.hidden = false;
-  pk.style.top = (f.offsetTop + f.offsetHeight + 6) + 'px';
-}
 function autoSize(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
 function wireEditor(el, b) {
   el.querySelectorAll('textarea').forEach(autoSize);
@@ -799,7 +784,6 @@ function refreshPreview(b) {
   const el = $('b-' + b.id); if (!el) return;
   if (b.type === 'math') { const ev = el.querySelector('.eqlive'), er = el.querySelector('.eqerr'); if (!ev) return;
     ev.innerHTML = b.text ? km(mathBlockTex(b.text), true) : ''; const bad = b.text && String(b.text).startsWith(C.FX) && eqRows(b.text).map(l => readFormula(l).err).find(Boolean); er.textContent = bad ? sayErr(bad) : ''; return; }
-  const f = el.querySelector('textarea[data-field="text"]'); if (f) updatePeek(f);
 }
 // blank lines the rendered note doesn't show (at the start/end of a block, or more than one in a row) are dropped,
 // so the editor never shows empty lines that make the block grow when you click into it
@@ -2446,8 +2430,7 @@ document.addEventListener('mousedown', e => {
 });
 
 // ---------------------------------------------------------------- typing in a block
-blocksEl.addEventListener('focusin', e => { const f = e.target.closest('[data-field],[data-cell]'); if (f) { state.field = f; if (f.tagName === 'TEXTAREA') updatePeek(f); } });
-['keyup', 'click'].forEach(ev => blocksEl.addEventListener(ev, e => { const f = e.target.closest && e.target.closest('textarea[data-field="text"]'); if (f) updatePeek(f); }));
+blocksEl.addEventListener('focusin', e => { const f = e.target.closest('[data-field],[data-cell]'); if (f) state.field = f; });
 blocksEl.addEventListener('focusout', e => {
   const blk = e.target.closest('.blk'); if (!blk || blk.dataset.id !== state.editing) return;
   setTimeout(() => {
@@ -6307,9 +6290,9 @@ function strokePdf(s) {
 let PDF_KCSS = null;
 async function pdfKatexCss() {
   if (PDF_KCSS) return PDF_KCSS;
-  let css = ''; for (const st of document.querySelectorAll('style')) if (st.textContent.includes('.katex')) { css = st.textContent; break; }
+  const at = new URL('css/katex.css', document.baseURI), css = await (await fetch(at)).text(); // (the pictures are drawn on their own: they need the math fonts and rules inside them)
   const m = css.match(/@font-face\{[^}]*\}/g) || []; let fontCss = '';
-  await Promise.all(m.map(async ff => { const u = (ff.match(/url\(([^)]+)\)/) || [])[1]; if (!u) return; try { const b = await (await fetch(u.replace(/["']/g, ''))).blob(); const d = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); fontCss += ff.replace(/url\([^)]+\)/, 'url(' + d + ')'); } catch (e) {} }));
+  await Promise.all(m.map(async ff => { const u = (ff.match(/url\(([^)]+)\)/) || [])[1]; if (!u) return; try { const b = await (await fetch(new URL(u.replace(/["']/g, ''), at))).blob(); const d = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); fontCss += ff.replace(/url\([^)]+\)/, 'url(' + d + ')'); } catch (e) {} }));
   const katexRules = css.replace(/@font-face\{[^}]*\}/g, '').match(/[^{}]*\.katex[^{}]*\{[^{}]*\}/g) || [];
   PDF_KCSS = fontCss + katexRules.join('') + '.dl{font-family:"Source Serif 4",Georgia,serif;line-height:1.25;box-sizing:border-box}.dl p{margin:0}.dl ul,.dl ol{margin:0;padding-left:1.1em}.dl-b{display:flex;align-items:center;justify-content:center;text-align:center;padding:2px 4px}';
   return PDF_KCSS;
