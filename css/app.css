@@ -321,9 +321,6 @@ mark.findhit.cur{background:#FF9F43}
 .ed.ip.ip-h1,.ed.ip.ip-h2,.ed.ip.ip-h3{flex-direction:row;gap:0}
 .ed.ip.ip-h1 .rt,.ed.ip.ip-h2 .rt,.ed.ip.ip-h3 .rt{flex:1 1 0;width:auto!important;min-width:0;min-height:1.3em}
 .ip-h3{display:flex;align-items:baseline;margin-top:6px}.ip-h3 .ip-text{font:600 17px/1.35 var(--f-body)!important}
-.ip-math .ip-text{font:14.5px/1.55 var(--f-mono)!important;color:var(--muted);text-align:center}
-.eqlive{margin-top:2px}
-.ip-math .eqlivew{margin:.3em 0 .2em}.ip-math .eqlivew .eqb{min-height:1.4em}.ip-math .ip-text{color:var(--ink)}
 .ip-code{font:13px/1.55 var(--f-mono)!important;padding:10px 12px!important;color:var(--code-ink)}
 .codeed{position:relative}
 .codeed .codehl{position:absolute;inset:0;margin:0;padding:10px 12px;box-sizing:border-box;font:13px/1.55 var(--f-mono);color:var(--code-ink);white-space:pre-wrap;overflow-wrap:break-word;pointer-events:none;overflow:hidden;tab-size:4;background:transparent}

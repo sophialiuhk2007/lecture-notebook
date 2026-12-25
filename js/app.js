@@ -478,7 +478,7 @@ function textHtml(src) { return C.noteToHtml(src || '', km, ctxHtml); }
 function claudeHtml(src) { C.setRealTex(true); try { return textHtml(src); } finally { C.setRealTex(false); } } // Claude's own words: its LaTeX is shown as written
 function inlineHtml(src) { return textHtml(src).replace(/^<p>([\s\S]*)<\/p>$/, '$1'); }
 // ---------------------------------------------------------------- math: js/math.js
-const { mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, readFormula, sayErr, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette } = window.NBMath({ state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks, closePops, computeNums, convertBlocks, dropBlock, insertAfter, insertBlocksAfter, oneStep, pasteBlocks, placePop, popRect, putImage, redo, revertAuto, selIds, selSource, setSel, stopEdit, toast, typeText, undo });
+const { eqView, eqEditor, eqRefresh, mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette } = window.NBMath({ state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks, closePops, computeNums, convertBlocks, dropBlock, insertAfter, insertBlocksAfter, oneStep, pasteBlocks, placePop, popRect, putImage, redo, revertAuto, selIds, selSource, setSel, stopEdit, toast, typeText, undo });
 
 // ---------------------------------------------------------------- rendering
 function boxHead(b) {
@@ -504,7 +504,7 @@ function viewHtml(b) {
   const n = state.nums[b.id] || {};
   switch (b.type) {
     case 'h1': case 'h2': case 'h3': return (b.text ? '<span class="secn">' + esc(n.num || '') + '</span>' + inlineHtml(b.text) : '<span class="ph">Heading</span>');
-    case 'math': return b.text ? '<div class="eq"><div class="eqb">' + km(mathBlockTex(b.text), true) + '</div><div class="eqn">' + esc(n.label || '') + '</div></div>' : '<span class="ph">Equation: LaTeX or short forms, e.g. sum_(i=1)^n x_i = n xbar</span>';
+    case 'math': return eqView(b, n.label);
     case 'box': {
       let h = '<div class="bx k-' + esc(b.kind) + (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.done ? ' answered' : '') + '">' + boxHead(b) +
         '<div class="bb">' + (b.text ? textHtml(b.text) : '<span class="ph">' + (b.kind === 'proof' ? 'Write the proof…' : b.kind === 'sol' ? 'Write your solution…' : b.kind === 'ask' ? 'Your question…' : b.kind === 'fix' ? 'What was wrong, and the fix…' : 'Write the statement…') + '</span>') + (b.kind === 'proof' ? '<span class="qed">∎</span>' : '') + '</div>';
@@ -671,7 +671,7 @@ function editorHtml(b) {
   const n = state.nums[b.id] || {};
   switch (b.type) {
     case 'h1': case 'h2': case 'h3': return '<div class="ed ip ip-' + b.type + '"><span class="secn">' + esc(n.num || '') + '</span>' + rt('Heading', 'ip-text ip-head') + '</div>';
-    case 'math': return '<div class="ed ip ip-math"><div class="eq eqlivew"><div class="eqb eqlive view">' + (b.text ? km(mathBlockTex(b.text), true) : '') + '</div><div class="eqn">' + esc(n.label || '') + '</div></div><textarea data-field="text" data-eq="1" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="LaTeX or short forms, e.g.  P(N_t = k) = e^(-lambda t) (lambda t)^k / k!" class="ip-text ip-mono">' + esc(eqSrcOf(b.text)) + '</textarea><div class="pverr eqerr" role="status"></div></div>';
+    case 'math': return eqEditor(b, n.label);
     case 'box': {
       const K = KINDS[b.kind] || KINDS.rmk;
       const lab = b.kind === 'proof' ? 'Proof' : (K.num ? K.label + ' ' + (n.num || '') : K.label);
@@ -711,8 +711,7 @@ function wireEditor(el, b) {
 }
 function refreshPreview(b) {
   const el = $('b-' + b.id); if (!el) return;
-  if (b.type === 'math') { const ev = el.querySelector('.eqlive'), er = el.querySelector('.eqerr'); if (!ev) return;
-    ev.innerHTML = b.text ? km(mathBlockTex(b.text), true) : ''; const bad = b.text && String(b.text).startsWith(C.FX) && eqRows(b.text).map(l => readFormula(l).err).find(Boolean); er.textContent = bad ? sayErr(bad) : ''; return; }
+  if (b.type === 'math') eqRefresh(el, b);
 }
 // blank lines the rendered note doesn't show (at the start/end of a block, or more than one in a row) are dropped,
 // so the editor never shows empty lines that make the block grow when you click into it
@@ -2347,6 +2346,7 @@ blocksEl.addEventListener('contextmenu', e => {
   if (e.target.closest('.cmt,.ai')) return; // right-click in a comment or a Claude answer: the browser's own menu (Copy)
   e.preventDefault(); if (!state.sel.has(blk.dataset.id)) setSel([blk.dataset.id]); openBlockMenu(blk.dataset.id, { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) });
 });
+let downAt = [0, 0]; blocksEl.addEventListener('mousedown', e => { downAt = [e.clientX, e.clientY]; }, true);
 blocksEl.addEventListener('click', e => {
   const a = e.target.closest('a.ref'); if (a) { e.preventDefault(); hidePreview(); if (a.dataset.ref) jumpTo(a.dataset.ref); return; }
   const blk = e.target.closest('.blk'); if (!blk) return;
@@ -2373,7 +2373,7 @@ blocksEl.addEventListener('click', e => {
   if (e.target.closest('.drawbox') && e.target.closest('.ed')) return;
   if (e.target.closest('.ed') || e.target.closest('.ai') || e.target.closest('.cmt') || e.target.closest('.tools,.cmk') || e.target.closest('.xfbar,.xfolds,.vlslot')) return;
   if (e.shiftKey || e.metaKey || e.ctrlKey) { if (state.editing) stopEdit(); selectClick(id, e); return; }
-  if (window.getSelection && !getSelection().isCollapsed && blk.contains(getSelection().anchorNode)) return;
+  if (!getSelection().isCollapsed && (blk.contains(getSelection().anchorNode) || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5)) return; // words were selected (the drag may have started just outside the block)
   if (b.type === 'image' && !(b.img && (b.img.asset || b.img.data))) { state.imgTarget = id; $('fileIn').click(); }
   startEdit(id, { cx: e.clientX, cy: e.clientY });
 });
@@ -2418,7 +2418,7 @@ blocksEl.addEventListener('input', e => {
   const blk = f.closest('.blk'); const b = blk && state.blocks.get(blk.dataset.id); if (!b) return; freezeMath(b);
   const field = f.dataset.field;
   if (field === 'cap') { if (b.type === 'ink') b.ink = Object.assign({}, b.ink, { cap: f.value }); else b.img = Object.assign({}, b.img, { cap: f.value }); }
-  else if (f.dataset.eq) { if (e.inputType === 'insertText' && e.data) RT.shortFormTA(f); b[field] = f.value === f._was.v ? f._was.text : eqStore(f.value); }
+  else if (f.dataset.eq) { RT.eqInput(f, e); b[field] = f.value === f._was.v ? f._was.text : eqStore(f.value); }
   else b[field] = f.value;
   b.updated = now();
   if (f.tagName === 'TEXTAREA') autoSize(f);
@@ -2470,10 +2470,7 @@ blocksEl.addEventListener('keydown', e => {
   }
   if (e.target.closest('.matom,.drawbox')) return;
   const f = e.target.closest('[data-field],[data-cell]'); if (!f) return;
-  if (f.dataset.eq && !e.metaKey && !e.ctrlKey && !e.altKey) { // equation: Backspace right after a quick form undoes it; Tab steps out of ( ) / "…"
-    const u = f._undo, o = f.selectionStart; if (e.key === 'Backspace' && u && f.value === u.now && o === f.selectionEnd) { e.preventDefault(); f._undo = null; f.value = u.old; f.setSelectionRange(u.o, u.o); f.dispatchEvent(new InputEvent('input', { bubbles: true })); return; }
-    if (e.key === 'Tab' && !e.shiftKey && o === f.selectionEnd) { const to = RT.stepOut(f.value, o); if (to >= 0) { e.preventDefault(); f.setSelectionRange(to, to); return; } }
-  }
+  if (f.dataset.eq && RT.eqKey(f, e)) { e.preventDefault(); return; } // equation: suggestions, Tab to the next place, Backspace after a quick form
   if (popKey(e)) return;
   const blk = f.closest('.blk'); const id = blk.dataset.id; const b = state.blocks.get(id);
   const mod = MOD(e);
@@ -2887,23 +2884,27 @@ function format(kind) {
   if (!f || f.tagName === 'SELECT') {
     const sel = window.getSelection(); const sb = selBlock(sel); const blk = sb && sb.blk;
     const many = kind !== 'ref' && sel && !sel.isCollapsed ? selBlocks(sel) : [];
+    const eqs = many.map(x => state.blocks.get(x.id)).filter(b => b && b.type === 'math'); // an equation block is highlighted as a whole (b.hl), beside its LaTeX
+    const back = keepViewSel(sel); // the words stay selected, so the same button takes the format off again
     const isCode = x => { const b = state.blocks.get(x.id); return !!(b && b.type === 'code'); };
-    if (many.length > 1 || (many.length === 1 && isCode(many[0]))) { // a selection over several blocks (or in a code block): apply it in each
+    if (many.length > 1 || eqs.length || (many.length === 1 && isCode(many[0]))) { // a selection over several blocks (or in a code block): apply it in each
       const jobs = many.map(x => ({ b: state.blocks.get(x.id), x })).filter(j => j.b);
       // code blocks keep their highlights beside the code (b.hls), never as marks typed into it (Nov 26, user: "highlighting ... is buggy ... when involving code blocks")
       const code = kind === 'hl' ? jobs.filter(j => j.b.type === 'code').map(j => ({ b: j.b, spans: codeSpans(j.x.blk, j.x.range) })).filter(j => j.spans.length) : [];
-      const tx = jobs.filter(j => j.b.type !== 'code'); tx.forEach(j => { j.sp = srcSpanOf(j.b, j.x.body, j.x.range); });
+      const tx = jobs.filter(j => j.b.type !== 'code' && j.b.type !== 'math'), eq = kind === 'hl' ? eqs : []; tx.forEach(j => { j.sp = srcSpanOf(j.b, j.x.body, j.x.range); });
       const ok = tx.filter(j => j.sp && j.sp.e > j.sp.s);
-      if (ok.length || code.length) {
+      if (ok.length || code.length || eq.length) {
         const w = wrapFor(kind), c = state.hlColor;
         ok.forEach(j => { const mid = j.b.text.slice(j.sp.s, j.sp.e); j.mid = mid; j.bare = kind === 'hl' ? mid.replace(/==(\{[a-z]+\})?/g, '') : mid; j.out = wrapLines(kind, w, j.bare); });
         // the same highlight again over everything selected → it comes off; otherwise all of it gets the highlight
-        const off = kind === 'hl' && ok.every(j => j.out === j.mid) && code.every(j => codeCovered(j.b, j.spans, c));
-        change('format', ok.concat(code).map(j => j.b.id), () => {
+        const off = kind === 'hl' && ok.every(j => j.out === j.mid) && code.every(j => codeCovered(j.b, j.spans, c)) && eq.every(b => b.hl === c);
+        change('format', ok.concat(code).map(j => j.b.id).concat(eq.map(b => b.id)), () => {
+          for (const b of eq) { if (off) delete b.hl; else b.hl = c; Store.saveBlock(state.docId, b, 0); }
           for (const j of ok) { const out = off ? j.bare : j.out; if (out !== j.mid) { j.b.text = j.b.text.slice(0, j.sp.s) + out + j.b.text.slice(j.sp.e); Store.saveBlock(state.docId, j.b, 0); } }
           for (const j of code) { setCodeHl(j.b, j.spans, c, !off); Store.saveBlock(state.docId, j.b, 0); }
-        }); sel.removeAllRanges(); renderAll(); return;
+        }); sel.removeAllRanges(); renderAll(); back(); return;
       }
+      if (eqs.length && !tx.length) { toast('An equation keeps its own look. You can highlight it'); return; }
       if (jobs.some(j => j.b.type === 'code')) { toast(kind === 'hl' ? 'Select some code to highlight' : 'Code keeps its own look — only highlighting works on code'); return; }
     }
     if (blk && !sel.isCollapsed) {
@@ -2922,7 +2923,7 @@ function format(kind) {
           // the same highlight again → remove it; otherwise recolour / merge into one highlight
           const again = wrapLines(kind, w, bare); out = again === mid ? bare : again;
         }
-        change('format', [b.id], () => { b.text = b.text.slice(0, sp.s) + out + b.text.slice(sp.e); Store.saveBlock(state.docId, b, 0); }); sel.removeAllRanges(); renderAll(); return;
+        change('format', [b.id], () => { b.text = b.text.slice(0, sp.s) + out + b.text.slice(sp.e); Store.saveBlock(state.docId, b, 0); }); sel.removeAllRanges(); renderAll(); back(); return;
       }
       const txt = sel.toString().trim();
       const k = (b.text || '').indexOf(txt);
@@ -2943,6 +2944,15 @@ function format(kind) {
   const s = f.selectionStart, en = f.selectionEnd; const sel = f.value.slice(s, en);
   typeText(f, w[0] + sel + w[1]);
   if (!sel) f.setSelectionRange(s + w[0].length, s + w[0].length);
+}
+// remember which words of the notes are selected (counted in what is on the page, which a highlight doesn't change) → a function that selects them again
+function keepViewSel(sel) {
+  const nodes = v => { const w = document.createTreeWalker(v, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('.katex-mathml,button,.cmtinline') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT }), a = []; let n; while ((n = w.nextNode())) a.push(n); return a; };
+  const spot = (node, off) => { const el = node.nodeType === 1 ? node : node.parentElement, blk = el && el.closest('.blk'), v = blk && blk.querySelector('.slot .view'); if (!v || !v.contains(node)) return null;
+    const r = document.createRange(); let k = 0; for (const n of nodes(v)) { if (n === node) { k += off; break; } r.selectNodeContents(n); if (r.comparePoint(node, off) <= 0) break; k += n.data.length; } return { id: blk.dataset.id, k }; };
+  let a = null, b = null; if (sel && sel.rangeCount && !sel.isCollapsed) { const r = sel.getRangeAt(0); a = spot(r.startContainer, r.startOffset); b = spot(r.endContainer, r.endOffset); }
+  return () => { if (!a || !b) return; const at = (p, end) => { const el = $('b-' + p.id), v = el && el.querySelector('.slot .view'); if (!v) return null; let k = p.k, last = null; for (const n of nodes(v)) { if (end ? k <= n.data.length : k < n.data.length) return [n, k]; k -= n.data.length; last = [n, n.data.length]; } return last; };
+    const x = at(a), y = at(b, true); if (x && y) { try { sel.setBaseAndExtent(x[0], x[1], y[0], y[1]); } catch (e) {} } };
 }
 // text colour / size: menu of swatches and sizes; works while typing in a block or on words selected in the notes
 const STY_LIST = [['', 'Default'], ['red', 'Red'], ['orange', 'Orange'], ['green', 'Green'], ['teal', 'Teal'], ['blue', 'Blue'], ['purple', 'Purple'], ['pink', 'Pink'], ['gray', 'Gray']];
