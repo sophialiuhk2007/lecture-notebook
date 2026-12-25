@@ -3088,14 +3088,14 @@ function runFind(keep) {
   if (q) for (const b of ordered()) for (const [fld, val] of fieldsOf(b)) { const hay = cs ? val : val.toLowerCase(), nd = cs ? q : q.toLowerCase(); let i = hay.indexOf(nd); while (i >= 0) { hits.push({ id: b.id, fld, i }); i = hay.indexOf(nd, i + nd.length); } }
   state.find.hits = hits; if (!keep || state.find.i >= hits.length) state.find.i = hits.length ? 0 : -1;
   const ids = new Set(hits.map(h => h.id));
-  for (const id of ids) { const el = $('b-' + id); if (!el) continue; el.classList.add('found'); markText(el.querySelector('.view'), q, cs); markMath(el, state.blocks.get(id), hits.filter(h => h.id === id), q); }
+  for (const id of ids) { const el = $('b-' + id); if (!el) continue; el.classList.add('found'); markText(el.querySelector('.view'), q, cs); markFoundMath(el, state.blocks.get(id), hits.filter(h => h.id === id), q); }
   $('fcount').textContent = q ? (hits.length ? (state.find.i + 1) + ' of ' + hits.length : 'No matches') : '';
   showFindCur();
 }
 // source ranges of the formulas in a text, in reading order (each one is one rendered formula)
 function mathSpans(src) { return C.mathRanges(String(src || '')).map(m => [m.a, m.b]); }
 // matches inside formulas: highlight the whole formula (the text inside rendered math can't be marked letter by letter)
-function markMath(el, b, hits, q) {
+function markFoundMath(el, b, hits, q) {
   if (!b || !el) return; const view = el.querySelector('.view'); if (!view) return;
   const tops = (root) => root ? [...root.querySelectorAll('.katex')].filter(k => !k.parentElement.closest('.katex')) : [];
   const tag = (k, h) => { k.classList.add('findmath'); h.mel = k; };
