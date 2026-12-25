@@ -107,7 +107,7 @@ function parse(tk, o) {
     if (!pre && /^(?:[fghuvFGHLpq]|phi|psi|Phi|Psi)(?:'|_\w+)?$/.test(x)) { const r = tryit(() => { if (!eat('of')) return null; const y = atom(); return y == null ? null : x + '(' + bare(y) + ')'; }); if (r != null) x = r; }
     for (;;) {
       const w = tryit(() => any(T.post)); if (w != null) { x = /^[a-z]/.test(w) ? w + '(' + x + ')' : grp(x) + w; continue; }
-      const r = tryit(() => { if (eat('sub') || eat('subscript')) { const s = atom(); return s == null ? null : x + '_' + (/^\w+$/.test(s) && s.length === 1 ? s : '(' + bare(s) + ')'); }
+      const r = tryit(() => { if (!sent && at('sup') && /^\d+$/.test(low[p + 1] || '')) { p++; return grp(x) + '^(' + atom() + ')'; } if (eat('sub') || eat('subscript')) { const s = atom(); return s == null ? null : x + '_' + (/^\w+$/.test(s) && s.length === 1 ? s : '(' + bare(s) + ')'); }
         if (!eat('to', 'the')) return null; const neg = eat('minus') || eat('negative'); if (eat('power')) eat('of'); let s = (tk[p] || {}).t || ''; const ord = /^(?:\d+|[a-z])(?:th|st|nd|rd)$/i.test(s); if (own(NTH, s.toLowerCase())) { s = NTH[s.toLowerCase()]; p++; } else if (ord) { s = s.slice(0, -2); p++; } else { s = script(); if (s == null) return null; } eat('power'); return grp(x) + '^(' + (neg ? '-' : '') + bare(s) + ')'; });
       if (r == null) return x; x = r; }
   }
@@ -142,7 +142,7 @@ const okWord = (o) => (t) => /[^A-Za-z]/.test(t) ? !/[\s"]/.test(t) || /^[A-Za-z
 function read(text, o) {
   text = String(text || ''); o = Object.assign({}, o); if (!o.sentence) { if (text.length > 400 || !/[A-Za-z]{2}/.test(text)) return null; o.atom = okWord(o); }
   const tk = tokens(text); if (!tk || !tk.length || tk.length > 60) return null;
-  if (!tk.some(k => said(k.t))) return null;
+  if (!tk.some(k => said(k.t)) && !/\S sup \d/.test(text)) return null;
   return parse(tk, o);
 }
 const said = (t) => (t.replace(/"[^"]*"|\\[A-Za-z]+(\{[^{}]*\})?/g, ' ').match(/[A-Za-z]+/g) || []).some(w => SAID.has(w.toLowerCase()) || POST.some(r => r[1] === w.toLowerCase()));
@@ -166,7 +166,8 @@ const LIST = [
   ['<= ', 'less than or equal, at most, no more than'], ['>= ', 'greater than or equal, at least, no less than'], ['< ', 'less than, smaller than'], ['> ', 'greater than, more than, bigger than'], ['!= ', 'not equal, different, unequal'], [':= ', 'defined as, definition'], ['<< ', 'much less than'], ['>> ', 'much greater than'],
   ['(d‸)/(dx)', 'derivative, differentiate, rate of change'], ['(partial ‸)/(partial )', 'partial derivative'], ['partial ', 'partial, curly d'], ['nabla ', 'gradient, nabla, del'], ['^T', 'transpose'], ['^(-1)', 'inverse'], ['det(‸)', 'determinant'], ['tr(‸)', 'trace'], ['rank(‸)', 'rank'], ['log(‸)', 'logarithm, log'], ['exp(‸)', 'exponential, exp'], ['oo', 'infinity, infinite, forever'],
   ['RR', 'real numbers, reals'], ['NN', 'natural numbers, naturals'], ['ZZ', 'integers, whole numbers'], ['QQ', 'rationals, rational numbers, fractions'], ['CC', 'complex numbers'], ['emptyset', 'empty set, nothing'], ['forall ', 'for all, for every, for each, any'], ['exists ', 'there exists, there is, some'], ['in ', 'element of, member, belongs to, is in'], ['notin ', 'not in, not an element of'], ['subseteq ', 'subset of, contained in'], ['union ', 'union, or'], ['inter ', 'intersection, and, both'], ['setminus ', 'set minus, difference, without'], ['^c', 'complement, not'],
-  ['=> ', 'implies, therefore, then'], ['<=> ', 'if and only if, iff'], ['-> ', 'arrow, goes to, tends to, maps to'], ['|-> ', 'maps to, mapsto'], ['times ', 'times, multiply, cross product'], ['dot ', 'dot, dot product, multiply'], ['+- ', 'plus or minus, plus minus, margin'], ['otimes ', 'tensor product, kronecker'], ['compose ', 'composed with, composition'], ['...', 'dots, ellipsis, and so on'], ['cal(‸)', 'calligraphic, script letter, curly'], ['bold(‸)', 'bold'], ['perp ', 'perpendicular, orthogonal'],
+  ['therefore ', 'therefore, hence, so'], ['because ', 'because, since'], ['angle ', 'angle'], ['\\langle ‸ \\rangle', 'angle brackets, inner product, chevron'], ['parallel ', 'parallel'], ['divides ', 'divides, divisible'], ['|', 'given, such that, vertical bar'], ['integral.cont ', 'contour integral, closed integral'], ['integral.double ', 'double integral'], ['prec ', 'precedes, comes before'], ['succ ', 'succeeds, comes after'],
+  ['=> ', 'implies, then'], ['<=> ', 'if and only if, iff'], ['-> ', 'arrow, goes to, tends to, maps to'], ['|-> ', 'maps to, mapsto'], ['times ', 'times, multiply, cross product'], ['dot ', 'dot, dot product, multiply'], ['+- ', 'plus or minus, plus minus, margin'], ['otimes ', 'tensor product, kronecker'], ['compose ', 'composed with, composition'], ['...', 'dots, ellipsis, and so on'], ['cal(‸)', 'calligraphic, script letter, curly'], ['bold(‸)', 'bold'], ['perp ', 'perpendicular, orthogonal'],
 ].map(([ins, says]) => { const all = says.split(', '); return { ins, name: all[0], says: all, words: says.replace(/,/g, '').split(' ') }; });
 const GREEK = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon phi chi psi omega'.split(' ');
 

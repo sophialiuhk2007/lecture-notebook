@@ -119,7 +119,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <p>Phrases are only offered. After “sum from i=1 to n of x_i”, “expected value of X” or “theta”, the formula appears next to the cursor: <kbd>Tab</kbd> takes it, typing on ignores it. Select words and type <code>$</code> to make them a formula. Amounts such as $5 stay as they are.</p>
 <p>To switch both off, untick “Make formulas as I type” at the bottom of the symbols palette.</p>
 <h3>Saying it in English</h3>
-<p>Inside a formula you can also write what you would say: <code>expected value of X given Y</code>, <code>x bar minus mu all over sigma</code>, <code>integral from 0 to 1 of x^2 dx</code>, <code>partial derivative of f with respect to x</code>, <code>x sub i squared</code>, <code>for all x in A</code>, <code>2 by 2 matrix a b c d</code>. The formula is drawn as you type and your words are kept, so you can edit them later. English, short forms and LaTeX can be mixed. If the notebook does not understand a part, the words stay words. “Over” divides only what is right next to it; <code>all over</code> divides everything before it.</p>
+<p>Inside a formula you can also write what you would say: <code>expected value of X given Y</code>, <code>x bar minus mu all over sigma</code>, <code>integral from 0 to 1 of x^2 dx</code>, <code>partial derivative of f with respect to x</code>, <code>x sub i squared</code>, <code>for all x in A</code>, <code>2 by 2 matrix a b c d</code>. The formula is drawn as you type and your words are kept, so you can edit them later. English, short forms, LaTeX and Typst’s names (<code>arrow.r.long</code>, <code>plus.o</code>) can be mixed. If the notebook does not understand a part, the words stay words. “Over” divides only what is right next to it; <code>all over</code> divides everything before it.</p>
 <h3>Typing it fast</h3>
 <div class="tbl"><table>
 <tr><th>Type in a formula</th><th>You get</th></tr>
@@ -128,7 +128,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 16px 40p
 <tr><td><code>mat23</code> and a space</td><td>an empty 2×3 matrix (<code>pmat22</code> for round brackets)</td></tr>
 <tr><td>part of a name: <code>conv</code>, <code>expec</code>, <code>infin</code></td><td>a list by meaning: converges in distribution, expected value, infinity. <kbd>Tab</kbd> takes the first.</td></tr>
 </table></div>
-<p><kbd>Tab</kbd> goes to the next empty place. Brackets close themselves. The list also offers formulas this note already has. Under <b>Yours</b> in the symbols palette you can give a formula you use a lot a short name of your own.</p>
+<p><kbd>Tab</kbd> goes to the next empty place. Select part of a formula and type <kbd>/</kbd> to put it over something, <kbd>^</kbd> to raise it, or <kbd>(</kbd> to bracket it. Brackets close themselves. The list also offers formulas this note already has. Under <b>Yours</b> in the symbols palette you can give a formula you use a lot a short name of your own.</p>
 <h3>Quick keys</h3>
 <p><code>mk</code> then <kbd>Tab</kbd> or a space starts a formula, <code>dm</code> a displayed one. Inside: <code>xsr</code> → x², <code>xcb</code> → x³, <code>x1</code> → x₁, <code>Ainvs</code> → A⁻¹; <kbd>Backspace</kbd> right after undoes it. <kbd>Tab</kbd> steps out of ( ), then out of the formula.</p>
 <div class="tip">The <b>∑</b> button (<kbd>⌘;</kbd>) lists every symbol with what to type for it. Search it by meaning: “less than”, “infinity”, “average”.</div>

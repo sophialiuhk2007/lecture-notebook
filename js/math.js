@@ -645,17 +645,24 @@ const RT = {
     const v = RT.view(x), u = x._undo; if (u && v.text === u.now && v.o === u.c) { RT.edit(x, { del: v.o, ins: u.old, cut: v.text.length - v.o, at: u.o }); x._undo = null; return true; }
     if (K.emptyPair(v.before, v.after)) { RT.edit(x, { del: 1, ins: '', cut: 1, at: 0 }); return true; } return false;
   },
+  // a part of the formula is selected: / puts it over a new denominator, ^ raises it, ( puts brackets around it
+  wrapKey(x, e) {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return false; const T = x.tagName === 'TEXTAREA'; let a, b, t;
+    if (T) { a = x.selectionStart; b = x.selectionEnd; t = x.value; } else { const s = getSelection(), n = RT.inn(x); if (s.isCollapsed || !n.contains(s.anchorNode) || !n.contains(s.focusNode)) return false; t = RT.srcText(x); const at = (node, offset) => RT.srcText(x, null, { node, offset }).length; a = at(s.anchorNode, s.anchorOffset); b = at(s.focusNode, s.focusOffset); if (a > b) [a, b] = [b, a]; }
+    if (a === b) return false; const p = t.slice(a, b), r = /\n/.test(p) ? null : K.wrap(e.key, p); if (!r) return false; if (T) x.setSelectionRange(b, b); else RT.srcCaret(x, b); const u = RT.edit(x, { del: b - a, ins: r.ins, cut: 0, at: r.at }); x._undo = u; return true;
+  },
   goTo(x, o) { if (x.tagName === 'TEXTAREA') x.setSelectionRange(o, o); else RT.srcCaret(x, o); },
   // the equation block's box: true when the key was used
   eqInput(x, e) { if (x._busy) return; if (e.inputType === 'insertText' && e.data) { x._undo = null; RT.quick(x, e.data); } Menu.show(x, e.inputType === 'insertText' && e.data); },
   eqKey(x, e) {
-    if (e.isComposing) return false; if (Menu.key(x, e)) return true; if (e.metaKey || e.ctrlKey || e.altKey || x.selectionStart !== x.selectionEnd) return false;
+    if (e.isComposing) return false; if (Menu.key(x, e)) return true; if (RT.wrapKey(x, e)) return true; if (e.metaKey || e.ctrlKey || e.altKey || x.selectionStart !== x.selectionEnd) return false;
     if (e.key === 'Backspace' && RT.quickBack(x)) return true;
     if (e.key === 'Tab' && !e.shiftKey) { const to = K.next(x.value, x.selectionStart); if (to >= 0) { RT.goTo(x, to); return true; } }
     return false;
   },
   srcKey(d, sp, e) { // keys while a formula is open; true = handled
     const k = e.key, mod = MOD(e), s = getSelection(), n = s.focusNode, o = s.focusOffset; if (e.isComposing) return false; if (Menu.key(sp, e)) return true;
+    if (RT.wrapKey(sp, e)) { sp._hist.length = ++sp._hi; sp._hist.push({ t: RT.inn(sp).textContent, o: RT.view(sp).o }); RT.fire(d); RT.srcPrev(); return true; }
     if (mod && !e.altKey && /^[zy]$/i.test(k)) { // undo inside the formula first, then in the sentence
       const H = sp._hist, i = sp._hi + (k.toLowerCase() === 'y' || e.shiftKey ? 1 : -1); if (i >= H.length) return true;
       if (i < 0) { RT.closeSrc(sp, 'after'); return true; } sp._hi = i; RT.inn(sp).textContent = H[i].t; RT.srcCaret(sp, H[i].o); sp._undo = null; RT.fire(d); RT.srcPrev(); return true; }
