@@ -41,4 +41,5 @@
 .ed.ip.ip-h2{font:600 22px/1.32 var(--f-body);letter-spacing:-.005em;margin:32px 0 2px;min-height:1.7em}
 .ed.ip.ip-h3{font:600 18.5px/1.38 var(--f-body);margin:18px 0 0;min-height:1.7em}
 #blocks>:is(.blk-h1,.blk-h2,.blk-h3):first-child .ed.ip{margin-top:0}
-.ed.ip .bx:not(.k-def,.k-thm,.k-prop,.k-lem,.k-cor,.k-conj,.k-claim,.k-sum) .bh .rt.ip-title{line-height:18px;margin-block:-2px}
+.ed.ip .bx:not(.k-def,.k-thm,.k-prop,.k-lem,.k-cor,.k-conj,.k-claim,.k-sum) .bh .rt.ip-title{font-size:16.5px}
+.ed.ip .bx .bh .rt.ip-title.empty{line-height:18px;margin-block:-2px}
