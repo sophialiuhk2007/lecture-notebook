@@ -478,7 +478,7 @@ function textHtml(src) { return C.noteToHtml(src || '', km, ctxHtml); }
 function claudeHtml(src) { C.setRealTex(true); try { return textHtml(src); } finally { C.setRealTex(false); } } // Claude's own words: its LaTeX is shown as written
 function inlineHtml(src) { return textHtml(src).replace(/^<p>([\s\S]*)<\/p>$/, '$1'); }
 // ---------------------------------------------------------------- math: js/math.js
-const { eqView, eqEditor, eqRefresh, mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette } = window.NBMath({ state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks, closePops, computeNums, convertBlocks, dropBlock, insertAfter, insertBlocksAfter, oneStep, pasteBlocks, placePop, popRect, putImage, redo, revertAuto, selIds, selSource, setSel, stopEdit, toast, typeText, undo });
+const { eqView, eqEditor, eqRefresh, mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette, caretAt } = window.NBMath({ state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks, closePops, computeNums, convertBlocks, dropBlock, insertAfter, insertBlocksAfter, oneStep, pasteBlocks, placePop, popRect, putImage, redo, revertAuto, selIds, selSource, setSel, stopEdit, toast, typeText, undo });
 
 // ---------------------------------------------------------------- rendering
 function boxHead(b) {
@@ -1388,7 +1388,7 @@ const { hash, renderSide, SideReads, sideReadingMenu, fmtShort, fmtDate, markSta
   Store, setSave, change, undo,
   km, claudeHtml, inlineHtml, renderBlock, renderAll, viewHidden, barTitle, hlKeepText, wrapQuote,
   openDoc, newDoc, importTex, duplicateDoc, convertInkDoc, trashDoc, trashDocs, restoreDoc, purgeDoc, liveDocs, moveDocToCourse, courseNames, sectionNames, renameCourse, makeFolder, folderDocs, dropFolders, newTarget,
-  jumpTo, openFind, openMenu, toast, stopEdit, insertAfter, selIds, setCmtsHidden, refreshCmtCards, askMark,
+  jumpTo, openFind, openMenu, toast, stopEdit, insertAfter, selIds, setCmtsHidden, refreshCmtCards, askMark, Place,
   get SideNote() { return SideNote; }, get Panel() { return Panel; }, get Ask() { return Ask; }, convertReading: (r) => convertReading(r)
 });
 
@@ -2307,14 +2307,12 @@ function selectAcross(f, dir) {
   const ar = document.createRange(); ar.setStart(s.anchorNode, s.anchorOffset); let aq = [...ar.getClientRects()].find(x => x.height); if (!aq) { const t = s.anchorNode; aq = (t.nodeType === 1 ? t : t.parentElement).getBoundingClientRect(); }
   const fq = caretRect(); const ax = aq.left, ay = aq.top + aq.height / 2;
   stopEdit();
-  const caretAt = (x, y) => document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : (p => { if (!p) return null; const r = document.createRange(); r.setStart(p.offsetNode, p.offset); return r; })(document.caretPositionFromPoint && document.caretPositionFromPoint(x, y));
   const a = caretAt(ax, ay); if (!a) return;
   const sel = getSelection(); sel.setBaseAndExtent(a.startContainer, a.startOffset, a.startContainer, a.startOffset);
   lineStep(sel, fq ? fq.left : ax, fq ? (dir > 0 ? fq.bottom : fq.top) : ay, dir);
 }
 // move the selection's moving end one line up/down by position (skips the gaps and buttons between blocks)
 function lineStep(sel, x, y, dir) {
-  const caretAt = (x, y) => document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : (p => { if (!p) return null; const r = document.createRange(); r.setStart(p.offsetNode, p.offset); return r; })(document.caretPositionFromPoint && document.caretPositionFromPoint(x, y));
   const okNode = n => { const e = n && (n.nodeType === 1 ? n : n.parentElement); return e && e.closest('#blocks .view') && !e.closest('button,.tools,.gut,.mks,.katex-mathml'); };
   for (let k = 1; k < 60; k++) { const yy = y + dir * (k * 6); const r = caretAt(x, yy); if (r && okNode(r.startContainer)) { const q = [...r.getClientRects()].find(z => z.height); if (q && (dir > 0 ? q.top < y - 1 : q.bottom > y + 1)) continue; try { sel.extend(r.startContainer, r.startOffset); } catch (e) {} return true; } }
   return false;
@@ -6015,7 +6013,7 @@ function printoutContext(b) {
   return out.join('\n');
 }
 // every written answer comes from js/ask.js: one style, one way to gather the context, one way to show it
-const Ask = window.NBAsk({ patchHtml, eqToText, showMath, markMath, state, Store, esc, uid, now, toast, plain, textHtml, claudeHtml, inlineHtml, normClaude, openMathCut, repErr, repList, repOf, fmtShort, fmtDate, fromColor, fromName, getSample, docContextNear, blockContext, blockPlain, aiSrc, ctxClean, printoutContext, regionImages, blobOfBlock, isProofBlock,
+const Ask = window.NBAsk({ eqToText, showMath, markMath, state, Store, esc, uid, now, toast, plain, textHtml, claudeHtml, inlineHtml, normClaude, openMathCut, repErr, repList, repOf, fmtShort, fmtDate, fromColor, fromName, getSample, docContextNear, blockContext, blockPlain, aiSrc, ctxClean, printoutContext, regionImages, blobOfBlock, isProofBlock,
   pending: pendingReps, drafts: cmtDrafts, cmtCardM, keepFocus, refreshCmtCards, layoutCmts, paintCmtHl, fitCmtUI, selectCmt, remarkSpan, setCmtsHidden, ordered, selIds, selBlocks, insertAfter, undo, jumpTo, closePops, keyName: k => (isMac ? '⌘' : 'Ctrl+') + k, hideBubbles: () => { SelBub.hide(); HlBub.hide(); },
   get Panel() { return Panel; }, get Books() { return Books; } });
 const FMT = Ask.FMT;

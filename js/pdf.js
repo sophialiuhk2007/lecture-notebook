@@ -8,7 +8,7 @@
    strokes are saved into a copy of the PDF itself. Styles: css/reader.css. Tests: tests/reader.test.js. */
 window.NBPdf = function (H) {
   'use strict';
-  const $ = (id) => document.getElementById(id);
+  const $ = (id) => document.getElementById(id), patchHtml = window.NBRedraw;
   // small helpers
   const { esc, now, uid, plainData, isMac, lsGet, lsSet, cap1, fmtAgo } = H;
   // keeping things: the database, stored files, the "Saved" line

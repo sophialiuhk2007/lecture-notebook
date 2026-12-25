@@ -5,7 +5,7 @@
    The Recall sheet is its own file (js/recall.js). Styles: css/shell.css, css/detail.css. Tests: tests/shell.test.js, tests/detail.test.js. */
 window.NBOrganize = function (H) {
   'use strict';
-  const $ = (id) => document.getElementById(id);
+  const $ = (id) => document.getElementById(id), patchHtml = window.NBRedraw;
   // small helpers
   const { esc, now, uid, plainData, isMac, lsGet, lsSet } = H;
   // what a note is made of
@@ -17,7 +17,7 @@ window.NBOrganize = function (H) {
   // the notes and courses themselves
   const { openDoc, newDoc, importTex, duplicateDoc, convertInkDoc, trashDoc, trashDocs, restoreDoc, purgeDoc, liveDocs, moveDocToCourse, courseNames, sectionNames, renameCourse, makeFolder, folderDocs, dropFolders, newTarget } = H;
   // moving about, menus, comments
-  const { jumpTo, openFind, openMenu, toast, stopEdit, insertAfter, selIds, setCmtsHidden, refreshCmtCards, askMark } = H;
+  const { jumpTo, openFind, openMenu, toast, stopEdit, insertAfter, selIds, setCmtsHidden, refreshCmtCards, askMark, Place } = H;
 
 // ---------------------------------------------------------------- sidebar
 // notes by course on top (#sideBody); the open note's outline or its marks below (#noteBody)
@@ -66,19 +66,6 @@ function noteDay(d) {
   return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : (t.getFullYear() === new Date().getFullYear() ? dtf('md', { month: 'short', day: 'numeric' }) : dtf('my', { month: 'short', year: 'numeric' })).format(t);
 }
 const TWIST = '<svg class="tw" viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg>';
-// writes new HTML into a list or an answer that is already on screen: what stays is kept, so a redraw never swallows a press, drops the hover or moves the list
-const rowKey = n => n.nodeType !== 1 ? '' : [n.tagName, n.classList[0] || '', n.id, n.dataset.course || '', n.dataset.sec || '', n.dataset.doc || '', n.dataset.jump || '', n.dataset.read || ''].join('|');
-function patchKids(a, b) {
-  const had = new Map(), kept = new Set(); for (const x of a.childNodes) { const k = rowKey(x); if (had.has(k)) had.get(k).push(x); else had.set(k, [x]); }
-  let at = a.firstChild;
-  for (const n of [...b.childNodes]) { const x = (had.get(rowKey(n)) || []).shift(); if (!x) { a.insertBefore(n, at); kept.add(n); continue; } kept.add(x);
-    if (x === at) at = at.nextSibling; else a.insertBefore(x, at); if (x.isEqualNode(n)) continue;
-    if (x.nodeType !== 1) { if (n.data.startsWith(x.data)) x.appendData(n.data.slice(x.data.length)); else x.data = n.data; continue; } // (added to, not replaced: what is selected in it stays selected)
-    for (const t of [...x.attributes]) if (!n.hasAttribute(t.name)) x.removeAttribute(t.name); for (const t of n.attributes) if (x.getAttribute(t.name) !== t.value) x.setAttribute(t.name, t.value);
-    patchKids(x, n); }
-  for (const x of [...a.childNodes]) if (!kept.has(x)) x.remove();
-}
-function patchHtml(host, h) { const t = document.createElement('template'); t.innerHTML = h; patchKids(host, t.content); }
 let sideQ = '', sideTop = 0; // the search in the list now, and where the list was before it
 function renderSide() {
   const host = $('sideBody'); if (!host) return;

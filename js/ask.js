@@ -115,7 +115,7 @@ window.NBAsk = function (H) {
     const rep = live[cid] = { id: uid('r'), who: 'claude', text: '', pending: true, t: now(), at: tid, long, ac };
     T.paint();
     let fin = false, last = 0, tm = 0, laid = 0;
-    const paint = () => { tm = 0; if (fin) return; last = performance.now(); document.querySelectorAll('.rep[data-rid="' + rep.id + '"] .rb').forEach(x => H.patchHtml(x, answerHtml(rep, true))); if (last - laid > 300) { laid = last; H.layoutCmts(); } };
+    const paint = () => { tm = 0; if (fin) return; last = performance.now(); document.querySelectorAll('.rep[data-rid="' + rep.id + '"] .rb').forEach(x => window.NBRedraw(x, answerHtml(rep, true))); if (last - laid > 300) { laid = last; H.layoutCmts(); } };
     const soon = () => { if (!tm && !fin) tm = setTimeout(paint, Math.max(0, 110 - (performance.now() - last))); };
     let text = '', err = null;
     try {
