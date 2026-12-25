@@ -657,6 +657,11 @@ function wordsOf(raw, parts) {
 // The converter (tex2typst) is loaded as globalThis.TypstTex; tests load it from vendor/typst.js.
 const TY = '';
 const TY_FN = 'cases|mat|vec|sqrt|root|frac|binom|abs|norm|floor|ceil|round|bar|hat|tilde|overline|underline|dot|ddot|macron|breve|check|arrow|cal|bb|bold|italic|upright|sans|frak|mono|op|lr|attach|limits|scripts|stretch|accent|overbrace|underbrace|cancel|display|inline|text|exp|log|ln|sin|cos|tan|det|max|min|sup|inf|lim';
+// A formula typed since then is saved with this marker instead: LaTeX and the short forms mixed freely, read by js/formula.js. A formula
+// without a marker is LaTeX (typed, pasted, imported, from Claude), or the plain words of a note older than both.
+const FX = '\uE0A1';
+function fxLib() { return root.Formula || (typeof require === 'function' ? require('./formula.js') : null); }
+function fxToTex(src) { return tidyTex(fxLib().toTex(String(src).replace(/^\uE0A1/, '')).tex); }
 function tyLib() { const T = (typeof globalThis !== 'undefined' && globalThis.TypstTex) || null; if (!T) throw new Error('Typst converter not loaded'); return T; }
 // name(...) calls with balanced parentheses, rewritten by fn
 function tyCalls(s, name, fn) {
@@ -719,6 +724,7 @@ function texToTypst(tex, macros) {
 // what you type in words mode: real LaTeX stays as written, anything else goes through the word shortcuts first
 function wordsToTex(src) {
   const l = String(src == null ? '' : src).trim();
+  if (l.startsWith(FX)) return fxToTex(l);
   if (l.startsWith(TY)) { if (isTexLike(l.slice(1))) return mathToLatex(l.slice(1).trim()); try { return typstToTex(l); } catch (e) { return tyErrTex(l); } }
   if (/\\[a-zA-Z]/.test(l) && !/[a-z]{4,}\s[a-z]{3,}/.test(l.replace(/\\(?:text|mathrm|operatorname\*?|mathbf|mathit|textbf|textit|mbox)\s*\{[^{}]*\}/g, ' ').replace(/\\[a-zA-Z]+/g, ''))) return mathToLatex(l);
   return mathToLatex(rewritePhrases(l));
@@ -1260,11 +1266,12 @@ function smartSplit(raw) {
 }
 
 // Text-level parsing -> AST. Blocks: {type:'p', inl:[...]} | {type:'list', ordered, items:[[inl]]} | {type:'math', tex}
- // Typst mode (Nov 10): plain text is never guessed into math — only $ … $ is math (set by the notebook)
-let AUTO_MATH = true;
+// Math is only what stands between $ … $. (Notes from before that, on a device that used "words" or "symbols", were drawn by guessing the
+// math in plain words: the notebook turns AUTO_MATH on while it draws one of those blocks, until the block is edited.)
+let AUTO_MATH = false;
 let REAL_TEX = false; // text written by Claude: $ … $ is LaTeX exactly as written (no typing shortcuts)
 function setRealTex(v) { REAL_TEX = !!v; }
-function mathSrc(x) { return REAL_TEX && !String(x).startsWith(TY) ? tidyTex(x) : wordsToTex(x); }
+function mathSrc(x) { return REAL_TEX && !/^[\uE0A0\uE0A1]/.test(x) ? tidyTex(x) : wordsToTex(x); }
 function setAutoMath(v) { AUTO_MATH = !!v; }
 function parseInline(s, opts) {
   const out = []; let i = 0, buf = '';
@@ -1277,8 +1284,9 @@ function parseInline(s, opts) {
       if (k > i + 2 && s.slice(i + 2, k).trim()) { pushText(); out.push({ t: 'dmath', v: mathSrc(s.slice(i + 2, k).trim()), src: s.slice(i + 2, k).trim() }); i = k + 2; continue; }
     }
     if (c === '$') {
-      let j = s.indexOf('$', i + 1);
-      while (j > i && /[0-9]/.test(s[j + 1] || '')) j = s.indexOf('$', j + 1);
+      const nextD = (k) => { let j = s.indexOf('$', k); while (j > 0 && s[j - 1] === '\\' && s[j - 2] !== '\\') j = s.indexOf('$', j + 1); return j; }; // (\$ inside a formula is a dollar sign)
+      let j = nextD(i + 1);
+      while (j > i && /[0-9]/.test(s[j + 1] || '') && /^[0-9]/.test(s.slice(i + 1))) j = nextD(j + 1);
       if (j > i && /[0-9]/.test(s[i + 1] || '') && /\s$/.test(s.slice(i + 1, j))) { buf += '$'; i++; continue; } // "$5 and $10": dollars, not math
       if (j > i) {
         pushText();
@@ -1422,6 +1430,11 @@ function noteToLatex(src, ctx) {
   return blocks.map(b => b.type === 'p' ? b.lines.map(l => inlToLatex(l, ctx)).join('\\\\\n')
     : nestList(b, { open: (o, st, d) => (d ? '\n' + '  '.repeat(d) : '') + '\\begin{' + (o ? 'enumerate' : 'itemize') + '}[nosep,leftmargin=1.4em' + (st > 1 ? ',start=' + st : '') + ']\n', close: (o) => '\\end{' + (o ? 'enumerate' : 'itemize') + '}', item: (it, d, ck) => '  '.repeat(d + 1) + '\\item' + (ck === 1 ? '[$\\boxtimes$] ' : ck === 0 ? '[$\\square$] ' : ' ') + inlToLatex(it, ctx), endItem: () => '\n' })).join('\n\n');
 }
+// every formula as plain LaTeX between $ … $ (no markers), for text that leaves the notes: Claude, the clipboard, files
+function explicitTex(src) {
+  const s = String(src == null ? '' : src); if (!/[\uE0A0\uE0A1]/.test(s)) return s;
+  return s.replace(/(\$\s*)([\uE0A0\uE0A1][^$]*?)(\s*\$)/g, (m, a, x, b) => a + wordsToTex(x) + b).replace(/^[\uE0A0\uE0A1][^$]*$/, m => m.split('\n').map(l => wordsToTex(/^[\uE0A0\uE0A1]/.test(l) ? l : m[0] + l)).join('\n')).replace(/[\uE0A0\uE0A1]/g, '');
+}
 function escHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 // a correction marker: the corrected text, then a small ✎ (hover: what was written; click: keep / revert)
 function cfxHtml(n, inl) {
@@ -1468,6 +1481,6 @@ function pdfRectsFor(ps, s, e) {
   return rects.map(r => [+r[0].toFixed(1), +r[1].toFixed(1), +r[2].toFixed(1), +r[3].toFixed(1), r[4]]);
 }
 
-const API = { scriptTex, isTexLike, setAutoMath, setRealTex, TY, typstToTex, texToTypst, tyErrTex, tidyTex, slashFrac, isPureLatex, collectInline, inlText, parseInline, smartSplit, rewritePhrases, wordsToTex, lettersOf, buildTexStream, locate, texSpanFor, wrapRange, paragraphEnd, generate, parseEmbedded, mathToLatex, parseNote, noteToLatex, noteToHtml, buildPdfStream, pdfRectsFor, PREAMBLE_BLOCK };
+const API = { scriptTex, isTexLike, setAutoMath, setRealTex, TY, FX, explicitTex, typstToTex, texToTypst, tyErrTex, tidyTex, slashFrac, isPureLatex, collectInline, inlText, parseInline, smartSplit, rewritePhrases, wordsToTex, lettersOf, buildTexStream, locate, texSpanFor, wrapRange, paragraphEnd, generate, parseEmbedded, mathToLatex, parseNote, noteToLatex, noteToHtml, buildPdfStream, pdfRectsFor, PREAMBLE_BLOCK };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.AnnCore = API;
 })(typeof window !== 'undefined' ? window : globalThis);
