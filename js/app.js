@@ -103,7 +103,7 @@ const TYPES = [
 // ---------------------------------------------------------------- state
 const state = {
   sideSel: new Set(), sideAnchor: null,
-  docs: new Map(), docId: null, blocks: new Map(), order: [], editing: null, field: null, side: 'docs', view: 'all',
+  docs: new Map(), docId: null, blocks: new Map(), order: [], editing: null, field: null, side: 'outline', view: 'all',
   hlColor: lsGet('nb.hl') || 'yellow', nums: {}, backlinks: {}, unsub: null, loadedDoc: false, back: [], editingCmt: null,
   sel: new Set(), selAnchor: null, undo: [], redo: [], editBefore: null, markFilter: 'all', showDone: false, closed: JSON.parse(lsGet('nb.closed') || '{}'),
   find: { q: '', hits: [], i: -1, cs: false }, clip: null
@@ -345,17 +345,17 @@ let touchT = null;
 function touchDoc(docId) { if (state.noTouch || Store.quiet) return; /* review/study state is not an edit: the note keeps its place in Recent */ clearTimeout(touchT); touchT = setTimeout(() => { const m = state.docs.get(docId); if (m) { m.updated = now(); Store.saveDoc(m); } }, 4000); }
 function setSave(kind, msg) {
   const el = $('saveState');
-  if (kind === 'busy') { el.className = 'pill'; el.textContent = 'Saving…'; return; }
+  if (kind === 'busy') { el.className = 'savest'; el.textContent = 'Saving…'; return; }
   setTimeout(() => { if (!el.onclick) el.title = el.textContent; }, 0);
   if (kind === 'ok' && typeof Store !== 'undefined') {
     const f = Object.values(Store.failed)[0];
-    if (Store.full) { kind = 'warn'; msg = 'Not saved — browser storage is full'; }
+    if (Store.full) { kind = 'warn'; msg = 'Not saved: browser storage is full'; }
     else if (f) { kind = 'warn'; msg = Store.failMsg(f.e); }
-    else if (Object.keys(Store.pending).length) { el.className = 'pill'; el.textContent = 'Saving…'; return; }
+    else if (Object.keys(Store.pending).length) { el.className = 'savest'; el.textContent = 'Saving…'; return; }
   }
   if (kind === 'warn' && (Store.full || Object.keys(Store.failed).length)) { el.onclick = () => { Store.retryFailed(); if (Store.full) Store.persist(); }; el.style.cursor = 'pointer'; el.title = 'Click to try saving again'; } else { el.onclick = null; el.style.cursor = ''; }
-  if (kind === 'ok') { el.className = 'pill ok'; el.textContent = Store.mode === 'db' ? 'Saved' : Store.mode === 'local' ? 'Saved in this browser' : 'Not saved'; return; }
-  el.className = 'pill warn'; el.textContent = msg || 'Not saved';
+  if (kind === 'ok') { el.className = 'savest'; el.textContent = Store.mode === 'db' || Store.mode === 'local' ? 'Saved' : 'Not saved'; if (Store.mode === 'local') setTimeout(() => { if (el.textContent === 'Saved') el.title = 'Saved in this browser'; }, 1); return; }
+  el.className = 'savest warn'; el.textContent = msg || 'Not saved';
 }
 function toast(msg, action, fn) {
   document.querySelectorAll('.toast').forEach(t => t.remove());
@@ -624,7 +624,7 @@ function viewHtml(b) {
     case 'h1': case 'h2': case 'h3': return (b.text ? '<span class="secn">' + esc(n.num || '') + '</span>' + inlineHtml(b.text) : '<span class="ph">Heading</span>');
     case 'math': return b.text ? '<div class="eq"><div class="eqb">' + km(mathBlockTex(b.text), true) + '</div><div class="eqn">' + esc(n.label || '') + '</div></div>' : '<span class="ph">Equation — type it in words, e.g. sum from i=1 to n of x_i = n xbar</span>';
     case 'box': {
-      let h = '<div class="bx k-' + esc(b.kind) + (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.done ? ' answered' : '') + (RECALL.has(b.kind) ? ' recall' + (state.studyShown && state.studyShown.has(b.id) ? ' shown' : '') : '') + '">' + boxHead(b) +
+      let h = '<div class="bx k-' + esc(b.kind) + (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.done ? ' answered' : '') + '">' + boxHead(b) +
         '<div class="bb">' + (b.text ? textHtml(b.text) : '<span class="ph">' + (b.kind === 'proof' ? 'Write the proof…' : b.kind === 'sol' ? 'Write your solution…' : b.kind === 'ask' ? 'Your question…' : b.kind === 'fix' ? 'What was wrong, and the fix…' : 'Write the statement…') + '</span>') + (b.kind === 'proof' ? '<span class="qed">∎</span>' : '') + '</div>';
       const ans = b.marks && b.marks.ask && b.marks.ask.note;
       if (b.kind === 'ask' && ans) h += '<div class="bb" style="border-top:1px dashed var(--line)"><b style="font:600 12px var(--f-ui);color:var(--k-ex)">Answer</b> ' + textHtml(ans) + '</div>';
@@ -669,8 +669,8 @@ function blockEl(b) {
   let el = $('b-' + b.id);
   if (!el) {
     el = document.createElement('div'); el.id = 'b-' + b.id; el.dataset.id = b.id;
-    el.innerHTML = '<div class="gut"><button data-g="add" title="Insert a block below" aria-label="Insert below"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3v10M3 8h10"/></svg></button><button data-g="handle" title="Drag to move · click to select · Shift-click to select a range" aria-label="Move or select block"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.2"/><circle cx="10" cy="4" r="1.2"/><circle cx="6" cy="8" r="1.2"/><circle cx="10" cy="8" r="1.2"/><circle cx="6" cy="12" r="1.2"/><circle cx="10" cy="12" r="1.2"/></svg></button></div>' +
-      '<div class="tools"><span class="mks"></span><button class="more" data-g="menu" title="Block menu: turn into, mark, ask Claude, move, delete" aria-label="Block menu">⋯</button></div><div class="slot"></div><div class="cmtinline"></div><div class="aislot"></div><div class="xfolds"></div>';
+    el.innerHTML = '<div class="gut"><button data-g="add" title="Insert a block" aria-label="Insert a block"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3v10M3 8h10"/></svg></button><button data-g="handle" title="Click for the block menu · drag to move" aria-label="Block menu, drag to move"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.2"/><circle cx="10" cy="4" r="1.2"/><circle cx="6" cy="8" r="1.2"/><circle cx="10" cy="8" r="1.2"/><circle cx="6" cy="12" r="1.2"/><circle cx="10" cy="12" r="1.2"/></svg></button></div>' +
+      '<div class="tools"><span class="mks"></span><button class="more" data-g="menu" aria-label="Block menu">⋯</button></div><div class="slot"></div><div class="cmtinline"></div><div class="aislot"></div><div class="xfolds"></div>';
   }
   const hasMarks = b.marks && Object.keys(b.marks).some(k => MARKS[k]);
   el.className = 'blk blk-' + b.type + (state.editing === b.id ? ' editing' : '') + (state.sel.has(b.id) ? ' sel' : '') + (hasMarks ? ' has-marks' : '') + (b.aside ? ' aside' : '') + (viewHidden(b) ? ' hidden-by-view' : '') + Extras.cls(b);
@@ -719,9 +719,10 @@ function renderAll() {
     if (prev ? prev.nextSibling !== el : host.firstChild !== el) host.insertBefore(el, prev ? prev.nextSibling : host.firstChild);
     prev = el;
   }
-  if (state.view !== 'all' && !list.some(b => !viewHidden(b))) { if (!$('viewEmpty')) { const d = document.createElement('div'); d.id = 'viewEmpty'; d.className = 'empty'; host.appendChild(d); } $('viewEmpty').textContent = state.view === 'results' ? 'No definitions, theorems or equations yet.' : 'Nothing marked yet — use ⚑ Mark on a block.'; }
+  if (state.view !== 'all' && !list.some(b => !viewHidden(b))) { if (!$('viewEmpty')) { const d = document.createElement('div'); d.id = 'viewEmpty'; d.className = 'empty'; host.appendChild(d); } $('viewEmpty').textContent = state.view === 'results' ? 'No definitions, theorems or equations yet.' : 'Nothing is marked in this note.'; }
   else if ($('viewEmpty')) $('viewEmpty').remove();
   renderSelbar(); renderCmts(); renderSide(); updateDocStat();
+  { const z = list[list.length - 1]; $('addEnd').hidden = isInkDoc() || state.view !== 'all' || !!(z && z.type === 'p' && !(z.text || '').trim()); }
   if (state.find.q && !$('findbar').hidden) runFind(true);
   cvWarm();
 }
@@ -739,12 +740,22 @@ function cvWarm() {
   idle(step);
 }
 function updateDocStat() {
-  const list = ordered(); const nb = list.filter(b => b.type === 'box' && KINDS[b.kind] && KINDS[b.kind].num).length;
-  const words = list.reduce((s, b) => s + plain(b.text || '').split(/\s+/).filter(Boolean).length, 0);
-  if (isInkDoc()) { const n = list.filter(b => b.type === 'page').length; $('dstat').textContent = '· ' + n + (n === 1 ? ' page' : ' pages'); return; }
-  $('dstat').textContent = '· ' + list.length + ' blocks · ' + nb + ' results · ' + words + ' words';
+  const m = state.docs.get(state.docId) || {}, t = new Date(m.created || NaN), out = [];
+  if (!isNaN(t)) out.push(new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: t.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }).format(t));
+  if (isInkDoc()) { const n = ordered().filter(b => b.type === 'page').length; out.push(n + (n === 1 ? ' page' : ' pages')); }
+  $('dstat').textContent = out.join(' · ');
 }
-
+// the note a first visit opens with: one line over it that starts your own
+function starterBar() {
+  const m = state.docs.get(state.docId), el = $('starter'), on = !!(m && m.starter && !lsGet('nb.starterDone')); el.hidden = !on;
+  if (on && !el.firstChild) { el.innerHTML = '<span>When you have had a look around, start your own.</span><button class="btn go" data-st="new">New note</button><button class="ib" data-st="x" aria-label="Dismiss" title="Dismiss">✕</button>'; el.onclick = e => { const k = e.target.closest('[data-st]'); if (!k) return; lsSet('nb.starterDone', '1'); starterBar(); if (k.dataset.st === 'new') newDoc(''); }; }
+}
+// the open note's name in the top bar (the window's title too)
+function barTitle() {
+  const m = state.docs.get(state.docId), b = $('barTitle'); b.hidden = !m; if (!m) return; const t = m.title || 'Untitled';
+  b.querySelector('span').textContent = m.course || ''; b.querySelector('b').textContent = t; b.setAttribute('aria-label', t + ', go to the top'); document.title = t + ' · Lecture Notebook'; starterBar();
+}
+$('barTitle').onclick = () => $('scroll').scrollTo({ top: 0, behavior: 'smooth' });
 // ---------------------------------------------------------------- editors
 function editorHtml(b) {
   const ta = (ph, cls) => '<textarea data-field="text" rows="1" spellcheck="' + (b.type === 'code' || b.type === 'math' ? 'false' : 'true') + '" placeholder="' + esc(ph) + '" class="' + (cls || 'ip-text') + '">' + esc(b.text || '') + '</textarea>';
@@ -837,6 +848,8 @@ function startEdit(id, opts) {
   if (tidyBlank(b) && !b.id.startsWith('~')) Store.saveBlock(state.docId, b, 0);
   state.editing = id; state.editBefore = snap([id]);
   const el = $('b-' + id); if (el) { const sl = el.querySelector('.slot');
+    // the block's real size: not the 80px guess for one that was never drawn, nor the room kept for the block type it just was (both left a gap below it)
+    sl.style.minHeight = sl.style.paddingTop = sl.style.paddingBottom = ''; el.style.contentVisibility = 'visible'; setTimeout(() => { el.style.contentVisibility = ''; }, 0);
     // sizes on screen include the page zoom (Aa −/+), CSS sizes don't: convert, or a zoomed page gets a gap below the block you click
     const zk = (el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1) || 1;
     const h0 = sl.getBoundingClientRect().height / zk; const er0 = el.getBoundingClientRect(), so0 = sl.getBoundingClientRect().top - er0.top; const kv = b.type === 'math' && sl.querySelector('.view .katex'), kr0 = kv && kv.getBoundingClientRect(); sl.innerHTML = ''; renderBlock(b);
@@ -1141,25 +1154,21 @@ function clearSel() { if (!state.sel.size) return; state.sel = new Set(); docume
 function selIds() { return state.order.filter(id => state.sel.has(id)); }
 function renderSelbar() {
   const bar = $('selbar'); const n = state.sel.size;
-  if (!n || state.editing) { bar.hidden = true; document.body.classList.remove('hasSelbar'); return; }
+  if (n < 2 || state.editing) { bar.hidden = true; document.body.classList.remove('hasSelbar'); return; } // one block: its own menu has everything
   bar.hidden = false; document.body.classList.add('hasSelbar');
-  bar.innerHTML = '<span class="cnt">' + n + ' selected</span><button data-s="turn">Turn into ▾</button><button data-s="mark">⚑ Mark ▾</button><button data-s="up" title="Move up (⌥↑)">↑</button><button data-s="down" title="Move down (⌥↓)">↓</button><button data-s="photo" title="Add a whiteboard photo about these blocks — Claude writes an aside with what it adds">📷 Photo</button><button data-s="dup">Duplicate</button><button data-s="copy">Copy</button><button data-s="clean">✦ Clean up</button><button data-s="del">Delete</button><button data-s="more" class="sbmore" aria-label="More actions" title="More">⋯</button><button data-s="x" aria-label="Clear selection">✕</button>';
+  bar.innerHTML = '<span class="cnt">' + n + ' blocks</span><button data-s="ask">Ask</button><button data-s="mark">Mark</button><button data-s="turn">Turn into</button><button data-s="copy">Copy</button><button data-s="del">Delete</button><button data-s="more" aria-label="More actions" title="More">⋯</button><button data-s="x" aria-label="Clear selection" title="Clear selection (Esc)">✕</button>';
 }
 $('selbar').addEventListener('mousedown', e => e.preventDefault());
 $('selbar').addEventListener('click', e => {
   const b = e.target.closest('[data-s]'); if (!b) return; const ids = selIds();
   switch (b.dataset.s) {
-    case 'turn': openMenu(b, (ids.length > 1 ? [{ head: 'Combine into one box' }].concat(['prob', 'sol', 'proof', 'thm', 'lem', 'claim', 'def', 'ex', 'rmk'].map(k => ({ html: '⧉ One ' + esc(KINDS[k].label) + '<small>merge the ' + ids.length + ' blocks</small>', fn: () => combineBlocks(ids, k) }))).concat([{ sep: 1 }, { head: 'Turn each into' }]) : []).concat(TYPES.filter(t => !['image', 'ink', 'divider'].includes(t[0])).map(t => ({ html: esc(t[1]) + '<small>' + esc(t[2]) + '</small>', fn: () => convertBlocks(ids, t[0]) }))).concat(ids.some(canBeComment) ? [{ sep: 1 }, { html: '💬 Comment' + (ids.length > 1 ? 's' : '') + '<small>in the margin, in ' + (ids.length > 1 ? 'their' : 'its') + ' colour</small>', fn: () => blocksToComments(ids) }] : [])); break;
+    case 'ask': askHere(); break;
+    case 'turn': openMenu(b, turnItems(ids)); break;
     case 'mark': openMarkMenu(b, ids); break;
-    case 'up': moveBlocks(ids, -1); break; case 'down': moveBlocks(ids, 1); break;
-    case 'dup': duplicateBlocks(ids); break;
     case 'copy': copyBlocks(ids); break;
-    case 'clean': cleanUp(ids); break;
-    case 'photo': photoAside({ ids, quote: '' }); break;
     case 'del': deleteBlocks(ids); break;
+    case 'more': openBlockMenu(ids[0], b); break;
     case 'x': clearSel(); break;
-    case 'more': { const hid = x => getComputedStyle(bar.querySelector('[data-s="' + x + '"]') || b).display === 'none'; const bar = $('selbar');
-      openMenu(b, [['copy', '⧉ Copy'], ['up', '↑ Move up'], ['down', '↓ Move down'], ['photo', '📷 Whiteboard photo'], ['dup', '⿻ Duplicate'], ['clean', '✦ Clean up']].filter(([k]) => hid(k)).map(([k, h]) => ({ html: esc(h), fn: () => bar.querySelector('[data-s="' + k + '"]').click() }))); break; }
   }
 });
 function copyBlocks(ids, cut) {
@@ -1210,7 +1219,6 @@ function pasteBlocks(afterId, list) {
 
 // ---------------------------------------------------------------- docs
 function openDoc(id) {
-  if (state.sideFolder) { state.sideFolder = null; setTimeout(renderSide, 0); }
   if (state.docId === id) return;
   if (state.courseDoc) commitCourse();
   Store.flushAll(); stopEdit(); clearSel();
@@ -1246,9 +1254,19 @@ function openDoc(id) {
     if (first) { const hash = location.hash.match(/^#b-(.+)$/); if (hash) jumpTo(hash[1], true); maybeDailyVersion(id); }
     if (!meta.fromCache && !meta.hasPendingWrites && state.joinChecked !== id) { state.joinChecked = id; setTimeout(() => joinTextBlocks(id), 0); }
   });
-  renderSide(); Panel.onDocChange();
+  renderSide(); Panel.onDocChange(); updateDocStat();
+  if (document.body.classList.contains('recallmode')) setNoteView('recall'); // stays in Recall while you step through notes
   const cb0 = $('cflBar'); if (cb0) cb0.remove();
 }
+// Notes | Recall: the two views of a note (js/recall.js draws the second one)
+function setNoteView(v) {
+  const on = v === 'recall' && !!state.docId && !isInkDoc(); if (state.editing) stopEdit(); clearSel(); state.noteView = on ? 'recall' : 'notes';
+  document.body.classList.toggle('recallmode', on);
+  document.querySelectorAll('#viewSeg [data-nv]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.nv === 'recall') === on)));
+  if (window.RecallView) { if (on) window.RecallView.show(state.docId); else window.RecallView.hide(); }
+  if (!on) layoutCmts();
+}
+$('viewSeg').addEventListener('click', e => { const b = e.target.closest('[data-nv]'); if (b) setNoteView(b.dataset.nv); });
 // the block you're typing in was changed in another tab / on another device: ask which version to keep (instead of silently overwriting theirs)
 function editConflict(theirs) {
   const id = theirs.id, cur = state.blocks.get(id); if (!cur) return;
@@ -1346,11 +1364,10 @@ function newDoc(course, opts) {
   opts = opts || {};
   const cur = state.docs.get(state.docId);
   course = course !== undefined ? course : ((cur && cur.course) || '');
-  const same = [...state.docs.values()].filter(d => !d.trashed && !d.folder && (d.course || '') === course);
+  const same = [...state.docs.values()].filter(d => !d.trashed && !d.folder && !d.starter && (d.course || '') === course);
   const top = Math.max(0, ...same.map(d => { const k = /\blecture\s+(\d+)/i.exec(d.title || ''); return k ? +k[1] : 0; }));
   const n = top ? top + 1 : same.length + 1; // after the highest "Lecture N" in this course
-  const d = new Date();
-  const title = opts.blank ? '' : 'Lecture ' + n + ' — ' + d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const title = opts.blank ? '' : 'Lecture ' + n;
   const m = { id: uid('d'), title, course, created: now(), updated: now() };
   const sec = opts.section !== undefined ? opts.section : (cur && !cur.trashed && (cur.course || '') === course ? cur.section : ''); if (sec) m.section = sec;
   if (opts.ink) { m.kind = 'ink'; m.bg = lsGet('nb.pagebg') || 'lines'; }
@@ -1389,16 +1406,14 @@ function makeFolder(course, section) {
   const exists = section ? sectionNames(course).includes(section) : courseNames().includes(course);
   if (!exists) { const m = { id: uid('f'), folder: true, title: '', course, created: now(), updated: now() }; if (section) m.section = section; state.docs.set(m.id, m); Store.saveDoc(m); }
   state.closed[g] = false; if (section) state.closed['§' + g + '/' + section] = false; lsSet('nb.closed', JSON.stringify(state.closed));
-  state.sideFolder = { course, section }; renderSide();
-  toast(exists ? (section ? 'Section “' + section + '” is already there' : course + ' is already there') : (section ? 'Section “' + section + '” made' : 'Course “' + course + '” made') + ' — + Lecture adds a note to it');
+  renderSide();
+  toast(exists ? (section ? 'Section “' + section + '” is already there' : course + ' is already there') : (section ? 'Section “' + section + '” made' : 'Course “' + course + '” made')); const g1 = $('sideBody').querySelector('.folder[data-course="' + CSS.escape(g) + '"]'); if (g1) g1.scrollIntoView({ block: 'nearest' });
 }
 function dropFolders(course, section) { // section undefined: the whole course
   folderDocs().filter(d => (d.course || '') === course && (section === undefined || (d.section || '') === section)).forEach(d => purgeDoc(d.id));
-  const f = state.sideFolder; if (f && f.course === course && (section === undefined || f.section === section)) state.sideFolder = null;
 }
-// where + Lecture / ✎ Handwritten / ⤒ LaTeX put a new note: the course or section last clicked in the list, else the note you're in
+// where a new note goes: the course and section of the note you're in
 function newTarget() {
-  const f = state.sideFolder; if (f) return { course: f.course, section: f.section || '' };
   const cur = state.docs.get(state.docId); return cur && !cur.trashed && !cur.folder ? { course: cur.course || '', section: cur.section || '' } : { course: '', section: '' };
 }
 function liveDocs() { return [...state.docs.values()].filter(d => !d.trashed && !d.folder).sort((a, b) => (b.updated || '').localeCompare(a.updated || '')); }
@@ -1406,7 +1421,7 @@ function moveDocToCourse(id, course, section) { const m = state.docs.get(id); if
 async function duplicateDoc(id) {
   const m = state.docs.get(id); if (!m) return;
   const blocks = await Store.blocksOf(id);
-  const n = Object.assign(clone(m), { id: uid('d'), title: 'Copy of ' + (m.title || 'Untitled'), created: now(), updated: now() }); delete n.trashed; delete n.example; delete n.typed; delete n.from;
+  const n = Object.assign(clone(m), { id: uid('d'), title: 'Copy of ' + (m.title || 'Untitled'), created: now(), updated: now() }); delete n.trashed; delete n.example; delete n.starter; delete n.typed; delete n.from;
   state.docs.set(n.id, n); Store.saveDoc(n);
   if (Store.mode === 'db') for (const b of blocks) Store.saveBlock(n.id, b, 0); // (in this browser the whole set is written once, below)
   if (Store.mode !== 'db') { Store.local.docs[n.id].blocks = Object.fromEntries(blocks.map(b => [b.id, b])); Store.persist(); }
@@ -1430,9 +1445,22 @@ $('dcourse').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preve
 $('dtitle').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const f = state.order[0]; if (f) startEdit(f, { at: 'start' }); else insertAfter(null, 'p'); } });
 
 // ---------------------------------------------------------------- sidebar
-function setSide(t) { state.side = t; ['docs', 'outline', 'qs'].forEach(k => $({ docs: 'tDocs', outline: 'tOutline', qs: 'tQs' }[k]).setAttribute('aria-selected', k === t)); renderSide(); }
-$('tDocs').onclick = () => setSide('docs'); $('tOutline').onclick = () => setSide('outline'); $('tQs').onclick = () => setSide('qs');
-$('docSearch').addEventListener('input', () => { if (state.side !== 'docs') setSide('docs'); else renderSide(); });
+// notes by course on top (#sideBody); the open note's outline or its marks below (#noteBody)
+function setSide(t) { state.side = t; $('tOutline').setAttribute('aria-selected', t === 'outline'); $('tQs').setAttribute('aria-selected', t === 'qs'); foldNoteSide(false); renderNoteSide(); }
+function foldNoteSide(on) { $('sideNote').classList.toggle('folded', on); $('sideNoteFold').setAttribute('aria-expanded', !on); $('sideNoteFold').setAttribute('aria-label', on ? 'Unfold' : 'Fold'); lsSet('nb.sideNote', on ? '0' : '1'); }
+$('tOutline').onclick = () => setSide('outline'); $('tQs').onclick = () => setSide('qs');
+$('sideNoteFold').onclick = () => foldNoteSide(!$('sideNote').classList.contains('folded'));
+$('docSearch').addEventListener('input', () => renderSide());
+$('docSearch').addEventListener('keydown', e => { if (e.key === 'Escape' && $('docSearch').value) { e.preventDefault(); e.stopPropagation(); $('docSearch').value = ''; renderSide(); } });
+$('newNoteBtn').onclick = () => { const tg = newTarget(); newDoc(tg.course, { section: tg.section }); };
+$('newMoreBtn').onclick = e => openMenu(e.currentTarget, [
+  { html: 'Handwritten note<small>pages for a pen</small>', fn: () => { const tg = newTarget(); newDoc(tg.course, { section: tg.section, ink: true }); } },
+  { html: 'Course', fn: newCourse },
+  { sep: 1 }, { html: 'Import LaTeX<small>.tex file or pasted</small>', fn: () => importTex() }]);
+function newCourse() {
+  const host = $('sideBody'), row = document.createElement('div'), slot = document.createElement('span'); row.className = 'newcourse'; row.append(slot); host.prepend(row); host.scrollTop = 0;
+  inlineInput(slot, '', v => makeFolder(v)); row.querySelector('input').placeholder = 'Course name';
+}
 function collectMarks() {
   const out = [];
   for (const b of ordered()) {
@@ -1443,54 +1471,75 @@ function collectMarks() {
   return out;
 }
 function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+// courses in the order you dragged them into; the ones never moved follow by name, notes without a course last
+function courseOrder() { try { return JSON.parse(lsGet('nb.courseOrder') || '[]'); } catch (e) { return []; } }
+function sortCourses(names) {
+  const o = courseOrder(), at = g => { const i = o.indexOf(g); return i < 0 ? 1e6 : i; };
+  return names.sort((a, b) => a === 'No course' ? 1 : b === 'No course' ? -1 : at(a) - at(b) || a.localeCompare(b, undefined, { numeric: true }));
+}
+function moveCourse(g, to) { // to: -1 / 1 for one step, or the course it goes in front of ('' = the end)
+  const names = sortCourses([...new Set([...state.docs.values()].filter(d => !d.trashed && d.course).map(d => d.course))]); const i = names.indexOf(g); if (i < 0) return;
+  names.splice(i, 1);
+  if (typeof to === 'number') names.splice(Math.max(0, Math.min(names.length, i + to)), 0, g); else { const j = names.indexOf(to); names.splice(j < 0 ? names.length : j, 0, g); }
+  lsSet('nb.courseOrder', JSON.stringify(names)); renderSide();
+}
+// the day a note was made; left out when the title already says it
+function noteDay(d) {
+  if (/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}[\/.]\d{1,2}\b/i.test(d.title || '')) return '';
+  const t = new Date(d.created || d.updated || NaN); if (isNaN(t)) return '';
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+  return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : (t.getFullYear() === new Date().getFullYear() ? dtf('md', { month: 'short', day: 'numeric' }) : dtf('my', { month: 'short', year: 'numeric' })).format(t);
+}
+const TWIST = '<svg class="tw" viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg>';
 function renderSide() {
   const host = $('sideBody'); if (!host) return;
-  const marks = collectMarks(); const open = marks.filter(x => !x.m.done).length;
+  $('courseList').innerHTML = courseNames().map(c => '<option value="' + esc(c) + '">').join(''); barTitle();
+  renderNoteSide();
+  if (host.querySelector('.inlinein')) return; // a name is being typed: the list is redrawn when it is done
+  const q = $('docSearch').value.trim().toLowerCase();
+  const docs = liveDocs().filter(d => !q || ((d.title || '') + ' ' + (d.course || '')).toLowerCase().includes(q));
+  const groups = new Map();
+  for (const d of docs) { const g = d.course || 'No course'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(d); }
+  for (const f of folderDocs()) { const g = f.course || 'No course'; if (!groups.has(g) && (!q || (g + ' ' + (f.section || '')).toLowerCase().includes(q))) groups.set(g, []); } // empty courses
+  if (q) for (const d of liveDocs()) { const g = d.course || 'No course'; if (!groups.has(g) && sideReadMatch(g, q)) groups.set(g, []); } // a course whose readings match
+  const ae0 = document.activeElement, refocus = ae0 && host.contains(ae0) ? sideKey(ae0) : null;
+  let h = '';
+  const names = sortCourses([...groups.keys()]);
+  const rowOf = (d) => '<div class="docrow" draggable="true" data-doc="' + esc(d.id) + '"' + (d.id === state.docId && !Panel.page ? ' aria-current="true"' : '') + '><button class="docitem" data-open="' + esc(d.id) + '" title="' + esc((d.title || 'Untitled') + (d.updated ? '\nEdited ' + fmtDate(d.updated) : '')) + '"><b>' + esc(d.title || 'Untitled') + '</b><span>' + esc([d.kind === 'ink' ? 'Handwritten' : '', noteDay(d)].filter(Boolean).join(' · ')) + '</span></button><button class="more" data-dm="' + esc(d.id) + '" aria-label="Note options">⋯</button></div>';
+  const curDoc = state.docs.get(state.docId) || {};
+  const none = (g, sec) => q ? '' : '<button class="fempty" data-first="' + esc(g) + '"' + (sec ? ' data-sec="' + esc(sec) + '"' : '') + '>Add the first note</button>';
+  for (const g of names) {
+    const list = groups.get(g).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+    const curCourse = (curDoc.course || 'No course'); const closed = !q && (state.closed[g] !== undefined ? state.closed[g] : (g !== curCourse && names.length > 1));
+    h += '<div class="folder" data-course="' + esc(g) + '"><div class="fhead' + (closed ? ' closed' : '') + '" data-course="' + esc(g) + '"' + (g === 'No course' ? '' : ' draggable="true"') + ' tabindex="0" role="button" aria-expanded="' + !closed + '">' + TWIST + '<b>' + esc(g) + '</b><span class="n">' + list.length + '</span><button data-fa="new" title="New note in ' + esc(g) + '" aria-label="New note in ' + esc(g) + '">+</button><button data-fa="menu" title="Course options" aria-label="Course options">⋯</button></div>' +
+      (closed ? '' : (() => {
+        // sections inside a course (like OneNote): notes without a section first, then each section with its notes
+        let out = list.filter(d => !d.section).map(rowOf).join('');
+        const secs = [...new Set(list.filter(d => d.section).map(d => d.section).concat(q ? [] : folderDocs().filter(f => (f.course || 'No course') === g && f.section).map(f => f.section)))].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+        for (const sname of secs) {
+          const sl = list.filter(d => d.section === sname); const key = '§' + g + '/' + sname;
+          const sc = !q && (state.closed[key] !== undefined ? state.closed[key] : !(curDoc.section === sname && curCourse === g));
+          out += '<div class="sec" data-course="' + esc(g) + '" data-sec="' + esc(sname) + '"><div class="shead' + (sc ? ' closed' : '') + '" data-course="' + esc(g) + '" data-sec="' + esc(sname) + '" tabindex="0" role="button" aria-expanded="' + !sc + '">' + TWIST + '<b>' + esc(sname) + '</b><span class="n">' + sl.length + '</span><button data-sa="new" title="New note in ' + esc(sname) + '" aria-label="New note in ' + esc(sname) + '">+</button><button data-sa="menu" title="Section options" aria-label="Section options">⋯</button></div>' + (sc ? '' : '<div class="secbody">' + (sl.map(rowOf).join('') || none(g, sname)) + '</div>') + '</div>';
+        }
+        return (out + sideReadRows(g, q)) || none(g);
+      })()) + '</div>';
+  }
+  const trash = [...state.docs.values()].filter(d => d.trashed && !d.folder);
+  if (trash.length && !q) h += '<div class="folder trash"><div class="fhead' + (state.closed.__trash !== false ? ' closed' : '') + '" data-course="__trash" tabindex="0" role="button" aria-expanded="' + (state.closed.__trash === false) + '">' + TWIST + '<b>Trash</b><span class="n">' + trash.length + '</span></div>' +
+    (state.closed.__trash !== false ? '' : trash.map(d => '<div class="docrow" data-doc="' + esc(d.id) + '"><button class="docitem" data-restore="' + esc(d.id) + '" title="Put it back"><b>' + esc(d.title || 'Untitled') + '</b><span>Restore</span></button><button class="more" data-purge="' + esc(d.id) + '" title="Delete forever" aria-label="Delete forever">✕</button></div>').join('') + '<button class="fempty" id="emptyTrash">Empty trash</button>') + '</div>';
+  if (q.length >= 2) { h = (docs.length ? '' : '<div class="hint" style="padding:4px 8px">No titles match.</div>') + h + '<div id="ftsHits" class="fts"><div class="hint">Searching inside notes…</div></div>'; }
+  // several notes selected (Ctrl/⌘-click, Shift-click): highlight them and offer bulk moves
+  const SS = state.sideSel; for (const id of [...SS]) { const m = state.docs.get(id); if (!m || m.trashed) SS.delete(id); }
+  if (SS.size) h = '<div class="ssbar" role="toolbar" aria-label="Selected notes"><b>' + SS.size + ' selected</b><button class="lnk" data-ss="move">Move</button><button class="lnk" data-ss="trash">Trash</button><button class="lnk muted" data-ss="clear" title="Clear selection (Esc)" aria-label="Clear selection">✕</button></div>' + h;
+  host.innerHTML = h;
+  if (SS.size) host.querySelectorAll('.docrow[data-doc]').forEach(r => r.classList.toggle('msel', SS.has(r.dataset.doc)));
+  if (refocus) { const x = host.querySelector(refocus); if (x) x.focus({ preventScroll: true }); }
+  if (q.length >= 2) Search.schedule($('docSearch').value.trim());
+}
+function renderNoteSide() {
+  const host = $('noteBody'); const marks = collectMarks(); const open = marks.filter(x => !x.m.done).length;
   $('qCount').hidden = !open; $('qCount').textContent = open;
-  $('courseList').innerHTML = courseNames().map(c => '<option value="' + esc(c) + '">').join('');
-  if (state.side === 'docs') {
-    const q = $('docSearch').value.trim().toLowerCase();
-    const docs = liveDocs().filter(d => !q || ((d.title || '') + ' ' + (d.course || '')).toLowerCase().includes(q));
-    const groups = new Map();
-    for (const d of docs) { const g = d.course || 'No course'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(d); }
-    for (const f of folderDocs()) { const g = f.course || 'No course'; if (!groups.has(g) && (!q || (g + ' ' + (f.section || '')).toLowerCase().includes(q))) groups.set(g, []); } // empty courses
-    const SF = state.sideFolder;
-    if (q) for (const d of liveDocs()) { const g = d.course || 'No course'; if (!groups.has(g) && sideReadMatch(g, q)) groups.set(g, []); } // a course whose readings match
-    const ae0 = document.activeElement, refocus = ae0 && host.contains(ae0) ? sideKey(ae0) : null;
-    let h = '<div class="newrow"><button class="btn go" id="newLecBtn" title="New typed notes, titled with today’s date — in the course or section you clicked in the list, or the one you’re in">+ Lecture</button><button class="btn" id="newInkBtn" title="Handwritten notes on pages, for a stylus">✎ Handwritten</button><button class="btn" id="newCourseBtn">+ Course</button><button class="btn" id="importTexBtn" title="Import a LaTeX file (.tex) — e.g. a problem set — as a new note you can work in">⤒ LaTeX</button></div>';
-    const names = [...groups.keys()].sort((a, b) => a === 'No course' ? 1 : b === 'No course' ? -1 : a.localeCompare(b));
-    const rowOf = (d) => '<div class="docrow" draggable="true" data-doc="' + esc(d.id) + '"' + (d.id === state.docId && !Panel.page ? ' aria-current="true"' : '') + '><button class="docitem" data-open="' + esc(d.id) + '" title="' + esc((d.title || 'Untitled') + (d.updated ? ' — edited ' + fmtDate(d.updated) : '')) + '"><b>' + (d.kind === 'ink' ? '<span class="inkico" title="Handwritten">✎</span> ' : '') + esc(d.title || 'Untitled') + '</b><span>' + esc(fmtShort(d.updated)) + (d.example ? ' · ex.' : '') + '</span></button><button class="more" data-dm="' + esc(d.id) + '" aria-label="Note options">⋯</button></div>';
-    const curDoc = state.docs.get(state.docId) || {};
-    for (const g of names) {
-      const list = groups.get(g).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
-      const curCourse = (curDoc.course || 'No course'); const closed = !q && (state.closed[g] !== undefined ? state.closed[g] : (g !== curCourse && names.length > 1));
-      h += '<div class="folder"><div class="fhead' + (closed ? ' closed' : '') + (SF && !SF.section && (SF.course || 'No course') === g ? ' fsel' : '') + '" data-course="' + esc(g) + '" tabindex="0" role="button" aria-expanded="' + !closed + '"><span class="tw">▼</span><b>' + esc(g) + '</b><span class="n">' + list.length + '</span><button data-fa="new" title="New lecture in ' + esc(g) + '" aria-label="New lecture">+</button><button data-fa="menu" title="Course options" aria-label="Course options">⋯</button></div>' +
-        (closed ? '' : (() => {
-          // sections inside a course (like OneNote): notes without a section first, then each section with its notes
-          let out = list.filter(d => !d.section).map(rowOf).join('');
-          const secs = [...new Set(list.filter(d => d.section).map(d => d.section).concat(q ? [] : folderDocs().filter(f => (f.course || 'No course') === g && f.section).map(f => f.section)))].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
-          for (const sname of secs) {
-            const sl = list.filter(d => d.section === sname); const key = '§' + g + '/' + sname;
-            const sc = !q && (state.closed[key] !== undefined ? state.closed[key] : !(curDoc.section === sname && curCourse === g));
-            out += '<div class="sec"><div class="shead' + (sc ? ' closed' : '') + (SF && SF.section === sname && (SF.course || 'No course') === g ? ' fsel' : '') + '" data-course="' + esc(g) + '" data-sec="' + esc(sname) + '" tabindex="0" role="button" aria-expanded="' + !sc + '"><span class="tw">▼</span><b>' + esc(sname) + '</b><span class="n">' + sl.length + '</span><button data-sa="new" title="New page in ' + esc(sname) + '" aria-label="New page">+</button><button data-sa="menu" title="Section options" aria-label="Section options">⋯</button></div>' + (sc ? '' : '<div class="secbody">' + (sl.length ? sl.map(rowOf).join('') : '<div class="fempty">No notes yet</div>') + '</div>') + '</div>';
-          }
-          const rr = sideReadRows(g, q); return out || rr ? out + rr : '<div class="fempty">No notes yet</div>';
-        })()) + '</div>';
-    }
-    const trash = [...state.docs.values()].filter(d => d.trashed && !d.folder);
-    if (trash.length) h += '<div class="folder trash"><div class="fhead' + (state.closed.__trash !== false ? ' closed' : '') + '" data-course="__trash" tabindex="0" role="button" aria-expanded="' + (state.closed.__trash === false) + '"><span class="tw">▼</span><b>Trash</b><span class="n">' + trash.length + '</span></div>' +
-      (state.closed.__trash !== false ? '' : trash.map(d => '<div class="docrow" data-doc="' + esc(d.id) + '"><button class="docitem" data-restore="' + esc(d.id) + '" title="Restore"><b>' + esc(d.title || 'Untitled') + '</b><span>deleted ' + esc(fmtDate(d.trashed)) + ' · click to restore</span></button><button class="more" data-purge="' + esc(d.id) + '" title="Delete forever" aria-label="Delete forever">✕</button></div>').join('') + '<div style="padding:4px 10px"><button class="lnk muted" id="emptyTrash">Empty trash</button></div>') + '</div>';
-    if (q.length >= 2) { h = (docs.length ? '' : '<div class="hint" style="padding:4px 8px">No titles match.</div>') + h + '<div id="ftsHits" class="fts"><div class="hint">Searching inside notes…</div></div>'; }
-    // several notes selected (Ctrl/⌘-click, Shift-click): highlight them and offer bulk moves
-    const SS = state.sideSel; for (const id of [...SS]) { const m = state.docs.get(id); if (!m || m.trashed) SS.delete(id); }
-    if (SS.size) h = h.replace('</div>', '</div><div class="ssbar" role="toolbar" aria-label="Selected notes"><b>' + SS.size + ' selected</b><button class="lnk" data-ss="move">Move…</button><button class="lnk" data-ss="trash">Trash</button><button class="lnk muted" data-ss="clear" title="Clear selection (Esc)" aria-label="Clear selection">✕</button></div>');
-    host.innerHTML = h;
-    if (SS.size) {
-      host.querySelectorAll('.docrow[data-doc]').forEach(r => r.classList.toggle('msel', SS.has(r.dataset.doc)));
-    }
-    if (refocus) { const x = host.querySelector(refocus); if (x) x.focus({ preventScroll: true }); }
-    if (q.length >= 2) Search.schedule($('docSearch').value.trim());
-  } else if (state.side === 'outline') {
+  if (state.side === 'outline') {
     const items = ordered().filter(b => /^h[123]$/.test(b.type) || (b.type === 'box' && KINDS[b.kind] && (KINDS[b.kind].num || ['ask', 'fix', 'sum', 'outline'].includes(b.kind))) || b.type === 'math' || b.type === 'image' || b.type === 'ink');
     const line = t => String(t || '').replace(/@\[[^\]]+\]/g, '').split(/\n/).find(x => x.trim()) || ''; // first line, math and formatting rendered (ellipsis by CSS)
     host.innerHTML = items.length ? '<div class="ol">' + items.map(b => {
@@ -1499,21 +1548,22 @@ function renderSide() {
       if (b.type === 'math') return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label) + '</em><span class="olt">' + olHtml(String(b.text || '').trim(), 1) + '</span></a>';
       if (b.type === 'image' || b.type === 'ink') return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label) + '</em><span class="olt">' + olHtml(line((b.img && b.img.cap) || (b.ink && b.ink.cap) || '')) + '</span></a>';
       return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label || KINDS[b.kind].label) + '</em><span class="olt">' + olHtml(line(b.title || b.text)) + '</span></a>';
-    }).join('') + '</div>' : '<div class="empty">Headings, numbered results, equations and figures show up here.</div>';
-    olHere();
-  } else {
-    const f = state.markFilter;
-    const shown = marks.filter(x => (f === 'all' || x.k === f) && (state.showDone || !x.m.done));
-    let h = '<div class="chips">' + [['all', 'All']].concat(Object.entries(MARKS).map(([k, v]) => [k, v.icon + ' ' + v.label])).map(([k, l]) => '<button data-mf="' + k + '" aria-pressed="' + (f === k) + '">' + esc(l) + ' ' + marks.filter(x => (k === 'all' || x.k === k) && !x.m.done).length + '</button>').join('') + '</div>';
-    h += '<label class="hint" style="display:block;margin:0 0 8px 2px"><input type="checkbox" id="showDone"' + (state.showDone ? ' checked' : '') + '> show done</label>';
-    h += shown.length ? '<div class="mlist">' + shown.map(x => {
-      const snip = x.inline || plain(x.b.title ? x.b.title + ': ' + (x.b.text || '') : x.b.text || (state.nums[x.b.id] || {}).label || '');
-      const key = x.key || x.k;
-      return '<div class="mi' + (x.m.done ? ' done' : '') + '" data-mb="' + x.b.id + '" data-mk="' + esc(key) + '" data-inline="' + (x.key ? 1 : 0) + '"><input type="checkbox" data-mdone="1"' + (x.m.done ? ' checked' : '') + ' aria-label="Done" title="Done"><div class="mt"><span class="mk m-' + x.k + '" style="cursor:default">' + MARKS[x.k].icon + ' ' + esc(MARKS[x.k].label) + '</span> <span class="hint">' + esc((state.nums[x.b.id] || {}).label || '') + '</span><div class="snip">' + inlineHtml(snip.slice(0, 160) || '—') + '</div>' +
-        '<textarea data-mnote="1" placeholder="' + (x.k === 'ask' ? 'Answer (from your teacher)…' : 'Note…') + '">' + esc(x.m.note || '') + '</textarea>' + (() => { const ak = x.b.id + '|' + key; const live = ak in MAI_LIVE; return '<div class="maians view' + (live ? ' ph' : '') + '" data-maians="' + esc(ak) + '"' + (live || x.m.ai ? '' : ' hidden') + '>' + (live ? esc(MAI_LIVE[ak] || 'Claude is thinking…') : x.m.ai ? '<b class="maih">✦ Claude</b> ' + claudeHtml(x.m.ai) : '') + '</div>'; })() + '<div class="qrow"><button class="lnk" data-mjump="1">Show in notes</button>' + (x.k === 'ask' || x.k === 'check' || x.k === 'error' ? '<button class="lnk" data-mai="1">✦ Ask Claude</button>' : '') + (!x.key && !x.box ? '<button class="lnk muted" data-mrm="1">Remove mark</button>' : '') + '</div></div></div>';
-    }).join('') + '</div>' : '<div class="empty">Nothing here. Select a block and press <b>⚑ Mark</b> (' + (isMac ? '⌘' : 'Ctrl') + '⇧K) to add a to-do, double-check, question for your teacher, “try it myself”, important, or possible error. Writing <code>??like this??</code> also makes a question.</div>';
-    host.innerHTML = h;
+    }).join('') + '</div>' : '<div class="empty">Headings and results you add show up here.</div>';
+    olHere(); return;
   }
+  if (host.contains(document.activeElement) && document.activeElement.matches('[data-mnote]')) return; // an answer is being typed there
+  const f = state.markFilter !== 'all' && !marks.some(x => x.k === state.markFilter) ? 'all' : state.markFilter;
+  const shown = marks.filter(x => (f === 'all' || x.k === f) && (state.showDone || !x.m.done));
+  const kinds = Object.keys(MARKS).filter(k => marks.some(x => x.k === k));
+  let h = kinds.length > 1 ? '<div class="chips">' + [['all', 'All']].concat(kinds.map(k => [k, MARKS[k].label])).map(([k, l]) => '<button data-mf="' + k + '" aria-pressed="' + (f === k) + '">' + esc(l) + ' ' + marks.filter(x => (k === 'all' || x.k === k) && !x.m.done).length + '</button>').join('') + '</div>' : '';
+  if (marks.some(x => x.m.done)) h += '<label class="hint showdone"><input type="checkbox" id="showDone"' + (state.showDone ? ' checked' : '') + '> Show done</label>';
+  h += shown.length ? '<div class="mlist">' + shown.map(x => {
+    const snip = x.inline || plain(x.b.title ? x.b.title + ': ' + (x.b.text || '') : x.b.text || (state.nums[x.b.id] || {}).label || '');
+    const key = x.key || x.k;
+    return '<div class="mi' + (x.m.done ? ' done' : '') + '" data-mb="' + x.b.id + '" data-mk="' + esc(key) + '" data-inline="' + (x.key ? 1 : 0) + '"><input type="checkbox" data-mdone="1"' + (x.m.done ? ' checked' : '') + ' aria-label="Done" title="Done"><div class="mt"><span class="mk m-' + x.k + '" style="cursor:default">' + esc(MARKS[x.k].label) + '</span> <span class="hint">' + esc((state.nums[x.b.id] || {}).label || '') + '</span><div class="snip">' + inlineHtml(snip.slice(0, 160) || '…') + '</div>' +
+      '<textarea data-mnote="1" rows="1" placeholder="' + (x.k === 'ask' ? 'The answer' : 'Note') + '">' + esc(x.m.note || '') + '</textarea>' + (() => { const ak = x.b.id + '|' + key; const live = ak in MAI_LIVE; return '<div class="maians view' + (live ? ' ph' : '') + '" data-maians="' + esc(ak) + '"' + (live || x.m.ai ? '' : ' hidden') + '>' + (live ? esc(MAI_LIVE[ak] || 'Claude is thinking…') : x.m.ai ? '<b class="maih">Claude</b> ' + claudeHtml(x.m.ai) : '') + '</div>'; })() + '<div class="qrow"><button class="lnk" data-mjump="1">Show in notes</button>' + (x.k === 'ask' || x.k === 'check' || x.k === 'error' ? '<button class="lnk" data-mai="1">Ask Claude</button>' : '') + (!x.key && !x.box ? '<button class="lnk muted" data-mrm="1">Remove</button>' : '') + '</div></div></div>';
+  }).join('') + '</div>' : '<div class="empty">' + (marks.length ? 'All done.' : 'Things to come back to. Mark a block as a to-do, a question for your teacher or important with ' + (isMac ? '⌘⇧K' : 'Ctrl+Shift+K') + '.') + '</div>';
+  host.innerHTML = h;
 }
 // a course's PDF readings in the left list, under its notes (user, Nov 12: "readings should show up in the left panel too");
 // the lists are read once per course and kept here (Panel.saveReadings refreshes them)
@@ -1526,10 +1576,10 @@ const SideReads = {
     if (!this.busy.has(key)) { this.busy.add(key);
       let sync = true; (async () => { let rs = [];
         try { if (Store.mode === 'db') { const d = await Store.db.doc('courses/' + key).get(); rs = (d.exists && plainData(d).readings) || []; } else rs = JSON.parse(lsGet('nb.read.' + key) || '[]'); } catch (e) {}
-        this.m.set(key, rs); this.busy.delete(key); if (rs.length && state.side === 'docs' && !sync) setTimeout(renderSide, 0); })(); sync = false; } // (read at once in this browser: no second render)
+        this.m.set(key, rs); this.busy.delete(key); if (rs.length && !sync) setTimeout(renderSide, 0); })(); sync = false; } // (read at once in this browser: no second render)
     return this.m.get(key) || [];
   },
-  set(key, rs) { this.m.set(key, rs); if (state.side === 'docs') renderSide(); }
+  set(key, rs) { this.m.set(key, rs); renderSide(); }
 };
 // does any reading of course g match the search q? (decides whether a course with no matching notes is listed while searching)
 function sideReadMatch(g, q) { return SideReads.get(g).some(r => r.kind !== 'link' && (r.title || '').toLowerCase().includes(q)); }
@@ -1552,18 +1602,18 @@ function olHtml(t, math) {
 }
 // "you are here": the outline entry for the part of the note at the top of the screen
 function olHere() {
-  if (state.side !== 'outline') return; const host = $('sideBody'), sc = $('scroll'); if (!host || !sc) return;
+  if (state.side !== 'outline') return; const host = $('noteBody'), sc = $('scroll'); if (!host || !sc) return;
   const as = [...host.querySelectorAll('.ol a[data-jump]')]; if (!as.length) return;
   const top = sc.getBoundingClientRect().top + 90; let cur = null;
   for (const a of as) { const el = $('b-' + a.dataset.jump); if (!el) continue; if (el.getBoundingClientRect().top <= top) cur = a; else break; }
-  cur = cur || as[0];
+  cur = cur || as[0]; if (!cur.classList.contains('here')) { const r = cur.getBoundingClientRect(), hr = host.getBoundingClientRect(); if (r.top < hr.top || r.bottom > hr.bottom) host.scrollTop += r.top - hr.top - hr.height / 3; } // the list follows the page
   as.forEach(a => { const on = a === cur; a.classList.toggle('here', on); if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); });
 }
 { let raf = 0; $('scroll').addEventListener('scroll', () => { if (state.side !== 'outline' || raf) return; raf = requestAnimationFrame(() => { raf = 0; olHere(); }); }, { passive: true }); }
 function sideReadRows(g, q) {
   const rs = SideReads.get(g).filter(r => r.kind !== 'link' && (!q || (r.title || '').toLowerCase().includes(q))); if (!rs.length) return '';
   const cur = Panel.reader && Panel.reader.r && Panel.reader.r.id;
-  return rs.map(r => '<div class="docrow rdrow"' + (r.id === cur ? ' aria-current="true"' : '') + '><button class="docitem" data-sread="' + esc(r.id) + '" data-scourse="' + esc(g) + '" title="Open “' + esc(r.title) + '” in the reader"><b><span class="pdftag">PDF</span>' + esc(r.title || 'Reading') + '</b><span>' + (r.pages ? r.pages + ' p.' : '') + '</span></button><button class="more" data-srm="' + esc(r.id) + '" data-scourse="' + esc(g) + '" aria-label="Reading options" title="Rename or remove this reading">⋯</button></div>').join('');
+  return rs.map(r => '<div class="docrow rdrow"' + (r.id === cur ? ' aria-current="true"' : '') + '><button class="docitem" data-sread="' + esc(r.id) + '" data-scourse="' + esc(g) + '" title="Open “' + esc(r.title) + '” in the reader"><b>' + esc(r.title || 'Reading') + '</b><span>PDF' + (r.pages ? ' · ' + r.pages + ' p.' : '') + '</span></button><button class="more" data-srm="' + esc(r.id) + '" data-scourse="' + esc(g) + '" aria-label="Reading options">⋯</button></div>').join('');
 }
 async function changeSideReadings(g, change) {
   const c = g === 'No course' ? '' : g, key = Panel.slug(c); let old = null, rs = null;
@@ -1584,10 +1634,10 @@ function sideReadingMenu(btn) {
   const title = r.title || 'Reading', row = btn.closest('.docrow'), item = row && row.querySelector('.docitem');
   const isOpen = () => Panel.reader && Panel.reader.r && Panel.reader.r.id === id;
   openMenu(btn, [
-    { html: '◫ Open beside my notes', fn: () => Panel.openReading(g, id, true) },
+    { html: 'Open beside my notes', fn: () => Panel.openReading(g, id, true) },
     { html: 'Rename', fn: () => item && inlineInput(item, title, v => { changeSideReadings(g, rs => rs.map(x => x.id === id ? Object.assign({}, x, { title: v }) : x)); if (isOpen()) Panel.reader.r.title = v; }) },
     { sep: 1 },
-    { html: '<span style="color:var(--k-warn)">Remove from this course</span><small>its comments and marks go with it</small>', fn: () => toast('Remove “' + title + '” from ' + (g === 'No course' ? 'your readings' : g) + '?', 'Remove', async () => {
+    { html: 'Remove from this course<small>with its highlights and comments</small>', danger: 1, fn: () => toast('Remove “' + title + '” from ' + (g === 'No course' ? 'your readings' : g) + '?', 'Remove', async () => {
       if (isOpen()) Panel.closeReader();
       if (await changeSideReadings(g, rs => rs.filter(x => x.id !== id))) toast('Removed “' + title + '”'); }) }
   ]);
@@ -1602,27 +1652,25 @@ function fmtDate(s) { if (!s) return ''; const d = new Date(s); if (isNaN(d)) re
 function inlineInput(anchor, value, cb) {
   const inp = document.createElement('input'); inp.className = 'inlinein'; inp.value = value || '';
   anchor.replaceWith(inp); inp.focus(); inp.select();
-  let done = false; const fin = (ok) => { if (done) return; done = true; const v = inp.value.trim(); if (ok && v) cb(v); renderSide(); };
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); });
+  let done = false; const fin = (ok) => { if (done) return; done = true; const v = inp.value.trim(); inp.remove(); if (ok && v) cb(v); renderSide(); };
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); });
   inp.addEventListener('blur', () => fin(true));
 }
 // bulk moves for several selected notes
-function moveMenu(anchor, ids) {
-  const docs = ids.map(id => state.docs.get(id)).filter(Boolean); if (!docs.length) return;
-  const n = docs.length; const course = docs[0].course || ''; const sameCourse = docs.every(d => (d.course || '') === course);
-  const secs = sectionNames(course);
-  const go = (c, sec) => { for (const d of docs) { d.course = c; if (sec) d.section = sec; else delete d.section; if (d.id === state.docId) $('dcourse').value = c; } Store.saveDocs(docs); state.sideSel.clear(); renderSide(); Panel.onDocChange(); toast('Moved ' + n + ' note' + (n > 1 ? 's' : '') + (sec ? ' to “' + sec + '”' : c ? ' to ' + c : '')); };
-  openMenu(anchor, [{ head: 'Move ' + n + ' note' + (n > 1 ? 's' : '') + ' to section' + (course ? ' in ' + course : '') }]
-    .concat(secs.map(x => ({ html: '§ ' + esc(x), fn: () => go(course, x) })))
-    .concat([{ html: '+ New section…', fn: () => { const row = anchor.closest('.docrow'); inlineInput((row && row.querySelector('.docitem')) || anchor, '', v => go(course, v)); } }])
-    .concat(docs.some(d => d.section) ? [{ html: 'No section (just ' + esc(course || 'No course') + ')', fn: () => go(course, '') }] : [])
-    .concat([{ head: 'Move to course' }]).concat(courseNames().filter(c => !sameCourse || c !== course).map(c => ({ html: esc(c), fn: () => go(c, '') })))
-    .concat([{ sep: 1 }, { html: '<span style="color:var(--k-warn)">Move ' + n + ' to Trash</span>', fn: () => { state.sideSel.clear(); trashDocs(docs.map(d => d.id)); } }]));
+// where notes can go: another course, or a section of the one they are in
+function moveItems(docs, row) {
+  const course = docs[0].course || '', same = docs.every(d => (d.course || '') === course);
+  const go = (c, sec) => { for (const d of docs) { d.course = c; if (sec) d.section = sec; else delete d.section; if (d.id === state.docId) $('dcourse').value = c; } Store.saveDocs(docs); state.sideSel.clear(); renderSide(); Panel.onDocChange(); toast('Moved ' + (docs.length > 1 ? docs.length + ' notes' : '“' + (docs[0].title || 'Untitled') + '”') + ' to ' + (sec || c || 'No course')); };
+  const ask = cb => { const it = row && row.isConnected && row.querySelector('.docitem'), slot = it || $('sideBody').insertBefore(document.createElement('span'), $('sideBody').firstChild); inlineInput(slot, '', cb); };
+  const others = sortCourses(courseNames().filter(c => !same || c !== course)), secs = same ? sectionNames(course).filter(x => !docs.every(d => d.section === x)) : [];
+  return (others.length ? [{ head: 'Course' }] : []).concat(others.map(c => ({ html: esc(c), fn: () => go(c, '') })),
+    same && !course ? [] : [{ html: 'No course', fn: () => go('', '') }], [{ html: 'New course…', fn: () => ask(v => go(v, '')) }],
+    same ? [{ head: 'Section' }].concat(secs.map(x => ({ html: esc(x), fn: () => go(course, x) })), docs.some(d => d.section) ? [{ html: 'No section', fn: () => go(course, '') }] : [], [{ html: 'New section…', fn: () => ask(v => go(course, v)) }]) : []);
 }
 $('sideBody').addEventListener('click', e => {
   const t = e.target;
   const ss = t.closest('[data-ss]');
-  if (ss) { const k = ss.dataset.ss; if (k === 'clear') { state.sideSel.clear(); renderSide(); } else if (k === 'move') moveMenu(ss, [...state.sideSel]); else if (k === 'trash') { const ids = [...state.sideSel]; state.sideSel.clear(); trashDocs(ids); } return; }
+  if (ss) { const k = ss.dataset.ss; if (k === 'clear') { state.sideSel.clear(); renderSide(); } else if (k === 'move') openMenu(ss, moveItems([...state.sideSel].map(id => state.docs.get(id)).filter(Boolean))); else if (k === 'trash') { const ids = [...state.sideSel]; state.sideSel.clear(); trashDocs(ids); } return; }
   const rowSel = t.closest('.docrow[data-doc] [data-open]');
   if (rowSel && (e.ctrlKey || e.metaKey || e.shiftKey)) { // Ctrl/⌘-click toggles a note; Shift-click selects a range
     e.preventDefault(); const id = rowSel.dataset.open; const SS = state.sideSel;
@@ -1634,29 +1682,23 @@ $('sideBody').addEventListener('click', e => {
     renderSide(); return;
   }
   if (rowSel && state.sideSel.size) { state.sideSel.clear(); state.sideAnchor = rowSel.dataset.open; } else if (rowSel) state.sideAnchor = rowSel.dataset.open;
-  if (t.closest('#newLecBtn')) { const tg = newTarget(); newDoc(tg.course, { section: tg.section }); return; } // the course / section picked in the list, else the note you're in
-  if (t.closest('#newInkBtn')) { const tg = newTarget(); newDoc(tg.course, { section: tg.section, ink: true }); return; }
-  if (t.closest('#importTexBtn')) { importTex(); return; }
-  if (t.closest('#newCourseBtn')) { inlineInput(t.closest('#newCourseBtn'), '', v => makeFolder(v)); return; }
+  const f1 = t.closest('[data-first]'); if (f1) { newDoc(f1.dataset.first === 'No course' ? '' : f1.dataset.first, { section: f1.dataset.sec || '' }); return; }
   if (t.closest('#emptyTrash')) { const tr = [...state.docs.values()].filter(d => d.trashed && !d.folder); toast('Delete ' + tr.length + ' note' + (tr.length > 1 ? 's' : '') + ' forever?', 'Delete', () => tr.forEach(d => purgeDoc(d.id))); return; }
   const op = t.closest('[data-open]'); if (op) { openDoc(op.dataset.open); return; }
   const rs = t.closest('[data-restore]'); if (rs) { restoreDoc(rs.dataset.restore); return; }
   const pg = t.closest('[data-purge]'); if (pg) { const m = state.docs.get(pg.dataset.purge); toast('Delete “' + ((m && m.title) || 'Untitled') + '” forever?', 'Delete', () => purgeDoc(pg.dataset.purge)); return; }
   const dm = t.closest('[data-dm]');
-  if (dm && state.sideSel.size > 1 && state.sideSel.has(dm.dataset.dm)) { moveMenu(dm, [...state.sideSel]); return; }
+  if (dm && state.sideSel.size > 1 && state.sideSel.has(dm.dataset.dm)) { openMenu(dm, moveItems([...state.sideSel].map(id => state.docs.get(id)).filter(Boolean))); return; }
   if (dm) {
-    const id = dm.dataset.dm; const m = state.docs.get(id);
+    const id = dm.dataset.dm, m = state.docs.get(id), row = dm.closest('.docrow');
     openMenu(dm, [
-      { html: '⧉ Open side by side<small>read it in the right panel next to the note you’re on</small>', fn: () => SideNote.show(id) },
-      { html: 'Rename', fn: () => { const row = document.querySelector('.docrow[data-doc="' + id + '"] .docitem'); inlineInput(row, m.title, v => { m.title = v; Store.saveDoc(m); if (id === state.docId) $('dtitle').value = v; }); } },
-      { head: 'Move to section' }].concat(sectionNames(m.course || '').filter(x => x !== m.section).map(x => ({ html: '§ ' + esc(x), fn: () => moveDocToCourse(id, m.course || '', x) })))
-      .concat([{ html: '+ New section…', fn: () => { const row = document.querySelector('.docrow[data-doc="' + id + '"] .docitem'); inlineInput(row, '', v => moveDocToCourse(id, m.course || '', v)); } }])
-      .concat(m.section ? [{ html: 'Take out of “' + esc(m.section) + '”', fn: () => moveDocToCourse(id, m.course || '', '') }] : [])
-      .concat([{ head: 'Move to course' }]).concat(courseNames().filter(c => c !== m.course).map(c => ({ html: esc(c), fn: () => moveDocToCourse(id, c) })))
-      .concat([{ html: '+ New course…', fn: () => { const row = document.querySelector('.docrow[data-doc="' + id + '"] .docitem'); inlineInput(row, '', v => moveDocToCourse(id, v)); } }, { sep: 1 },
-        { html: 'Duplicate', fn: () => duplicateDoc(id) }]).concat(m.kind === 'ink' ? [{ html: '✦ Convert to typed notes', fn: () => { if (state.docId !== id) openDoc(id); setTimeout(convertInkDoc, 400); } }] : [])
-        .concat(m.typed && state.docs.get(m.typed) ? [{ html: 'Open typed version', fn: () => openDoc(m.typed) }] : m.from && state.docs.get(m.from) ? [{ html: 'Open handwritten original', fn: () => openDoc(m.from) }] : [])
-        .concat([{ html: '<span style="color:var(--k-warn)">Move to Trash</span>', fn: () => trashDoc(id) }]));
+      { html: 'Rename', fn: () => inlineInput(row.querySelector('.docitem'), m.title, v => { m.title = v; Store.saveDoc(m); if (id === state.docId) $('dtitle').value = v; }) },
+      { html: 'Move to', sub: () => moveItems([m], row) },
+      { html: 'Duplicate', fn: () => duplicateDoc(id) },
+      { html: 'Open beside this note', fn: () => SideNote.show(id) }]
+      .concat(m.kind === 'ink' ? [{ html: 'Convert to typed notes', fn: () => { if (state.docId !== id) openDoc(id); setTimeout(convertInkDoc, 400); } }] : [],
+        m.typed && state.docs.get(m.typed) ? [{ html: 'Open typed version', fn: () => openDoc(m.typed) }] : m.from && state.docs.get(m.from) ? [{ html: 'Open handwritten original', fn: () => openDoc(m.from) }] : [],
+        [{ sep: 1 }, { html: 'Move to Trash', danger: 1, fn: () => trashDoc(id) }]));
     return;
   }
   const sh = t.closest('.shead');
@@ -1665,16 +1707,14 @@ $('sideBody').addEventListener('click', e => {
     const inSec = () => liveDocs().filter(d => (d.course || 'No course') === g && d.section === sname);
     if (sa && sa.dataset.sa === 'new') { newDoc(course, { section: sname }); return; }
     if (sa && sa.dataset.sa === 'menu') {
-      openMenu(sa, [{ html: 'New page in this section', fn: () => newDoc(course, { section: sname }) },
-        { html: 'New handwritten page', fn: () => newDoc(course, { section: sname, ink: true }) },
-        { html: 'Rename section', fn: () => inlineInput(sh.querySelector('b'), sname, v => { const ds = [...state.docs.values()].filter(d => (d.course || 'No course') === g && d.section === sname); ds.forEach(d => { d.section = v; }); Store.saveDocs(ds); const k0 = '§' + g + '/' + sname; if (k0 in state.closed) { state.closed['§' + g + '/' + v] = state.closed[k0]; delete state.closed[k0]; lsSet('nb.closed', JSON.stringify(state.closed)); } }) },
-        { html: 'Ungroup (keep the notes in ' + esc(g) + ')', fn: () => { const ds = inSec(); ds.forEach(d => { delete d.section; }); Store.saveDocs(ds); dropFolders(course, sname); renderSide(); } },
-        inSec().length ? { html: '<span style="color:var(--k-warn)">Move section to Trash</span>', fn: () => { const ds = inSec(); toast('Move ' + ds.length + ' note' + (ds.length > 1 ? 's' : '') + ' in “' + sname + '” to Trash?', 'Move', () => { trashDocs(ds.map(d => d.id)); dropFolders(course, sname); }); } }
-          : { html: '<span style="color:var(--k-warn)">Remove this empty section</span>', fn: () => { dropFolders(course, sname); renderSide(); toast('Removed “' + sname + '”'); } }]);
+      openMenu(sa, [{ html: 'Rename', fn: () => inlineInput(sh.querySelector('b'), sname, v => { const ds = [...state.docs.values()].filter(d => (d.course || 'No course') === g && d.section === sname); ds.forEach(d => { d.section = v; }); Store.saveDocs(ds); const k0 = '§' + g + '/' + sname; if (k0 in state.closed) { state.closed['§' + g + '/' + v] = state.closed[k0]; delete state.closed[k0]; lsSet('nb.closed', JSON.stringify(state.closed)); } }) },
+        { html: 'New handwritten note', fn: () => newDoc(course, { section: sname, ink: true }) },
+        { html: 'Ungroup<small>keeps the notes</small>', fn: () => { const ds = inSec(); ds.forEach(d => { delete d.section; }); Store.saveDocs(ds); dropFolders(course, sname); renderSide(); } }, { sep: 1 },
+        inSec().length ? { html: 'Move section to Trash', danger: 1, fn: () => { const ds = inSec(); toast('Move ' + ds.length + ' note' + (ds.length > 1 ? 's' : '') + ' in “' + sname + '” to Trash?', 'Move', () => { trashDocs(ds.map(d => d.id)); dropFolders(course, sname); }); } }
+          : { html: 'Remove section', danger: 1, fn: () => { dropFolders(course, sname); renderSide(); toast('Removed “' + sname + '”'); } }]);
       return;
     }
-    const picked = sh.classList.contains('fsel'); state.sideFolder = { course, section: sname }; // + Lecture / ✎ Handwritten / ⤒ LaTeX now put new notes here
-    const key = '§' + g + '/' + sname; if (picked || t.closest('.tw') || sh.classList.contains('closed')) state.closed[key] = !sh.classList.contains('closed'); /* the first click on an open one only picks it */ lsSet('nb.closed', JSON.stringify(state.closed)); renderSide(); return;
+    state.closed['§' + g + '/' + sname] = !sh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); renderSide(); return;
   }
   const fh = t.closest('.fhead');
   if (fh) {
@@ -1682,17 +1722,21 @@ $('sideBody').addEventListener('click', e => {
     if (fa && fa.dataset.fa === 'new') { const last = liveDocs().filter(d => (d.course || 'No course') === g).sort((a, b) => (b.created || '').localeCompare(a.created || ''))[0]; newDoc(g === 'No course' ? '' : g, { section: (last && last.section) || '' }); return; }
     if (fa && fa.dataset.fa === 'menu') {
       const course = g === 'No course' ? '' : g, all = liveDocs().filter(d => (d.course || 'No course') === g);
-      openMenu(fa, [{ html: '+ New section', fn: () => inlineInput(fh.querySelector('b'), '', v => makeFolder(course, v)) }, { html: 'Rename course', fn: () => inlineInput(fh.querySelector('b'), g, v => renameCourse(g, v)) },
-        { html: 'Readings for this course', fn: () => Panel.open('read', g) },
-        all.length ? { html: '<span style="color:var(--k-warn)">Move all to Trash</span>', fn: () => { const ds = liveDocs().filter(d => (d.course || 'No course') === g); toast('Move ' + ds.length + ' note' + (ds.length > 1 ? 's' : '') + ' to Trash?', 'Move', () => { trashDocs(ds.map(d => d.id)); dropFolders(course); }); } }
-          : { html: '<span style="color:var(--k-warn)">Remove this empty course</span>', fn: () => { dropFolders(course); renderSide(); toast('Removed “' + g + '”'); } }]);
+      const names = sortCourses(courseNames()), at = names.indexOf(g);
+      openMenu(fa, [{ html: 'Rename', fn: () => inlineInput(fh.querySelector('b'), g, v => renameCourse(g, v)) }, { html: 'New section', fn: () => inlineInput(fh.querySelector('b'), '', v => makeFolder(course, v)) },
+        { html: 'Readings', fn: () => Panel.open('read', g) }]
+        .concat(at > 0 ? [{ html: 'Move up', fn: () => moveCourse(g, -1) }] : [], at >= 0 && at < names.length - 1 ? [{ html: 'Move down', fn: () => moveCourse(g, 1) }] : [], [{ sep: 1 },
+          all.length ? { html: 'Move all notes to Trash', danger: 1, fn: () => { const ds = liveDocs().filter(d => (d.course || 'No course') === g); toast('Move ' + ds.length + ' note' + (ds.length > 1 ? 's' : '') + ' to Trash?', 'Move', () => { trashDocs(ds.map(d => d.id)); dropFolders(course); }); } }
+            : { html: 'Remove course', danger: 1, fn: () => { dropFolders(course); renderSide(); toast('Removed “' + g + '”'); } }]));
       return;
     }
-    if (g === '__trash') state.closed.__trash = state.closed.__trash === false ? true : false; else { if (fh.classList.contains('fsel') || t.closest('.tw') || fh.classList.contains('closed')) state.closed[g] = !fh.classList.contains('closed'); state.sideFolder = { course: g === 'No course' ? '' : g, section: '' }; }
-    lsSet('nb.closed', JSON.stringify(state.closed)); renderSide(); return;
+    state.closed[g] = !fh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); renderSide(); return;
   }
+});
+$('noteBody').addEventListener('click', e => {
+  const t = e.target;
   const j = t.closest('[data-jump]'); if (j) { jumpTo(j.dataset.jump); $('side').classList.remove('open'); return; }
-  const mf = t.closest('[data-mf]'); if (mf) { state.markFilter = mf.dataset.mf; renderSide(); return; }
+  const mf = t.closest('[data-mf]'); if (mf) { state.markFilter = mf.dataset.mf; renderNoteSide(); return; }
   const mi = t.closest('.mi'); if (!mi) return;
   const b = state.blocks.get(mi.dataset.mb); if (!b) return;
   if (t.closest('[data-mjump]')) { jumpTo(b.id); $('side').classList.remove('open'); }
@@ -1704,31 +1748,47 @@ function markState(b, mi) {
   if (mi.dataset.inline === '1') { b.qa = b.qa || {}; return (b.qa[key] = b.qa[key] || {}); }
   b.marks = b.marks || {}; return (b.marks[key] = b.marks[key] || {});
 }
-$('sideBody').addEventListener('change', e => {
-  if (e.target.id === 'showDone') { state.showDone = e.target.checked; renderSide(); return; }
+$('noteBody').addEventListener('change', e => {
+  if (e.target.id === 'showDone') { state.showDone = e.target.checked; renderNoteSide(); return; }
   const mi = e.target.closest('.mi'); if (!mi || !e.target.matches('[data-mdone]')) return;
   const b = state.blocks.get(mi.dataset.mb); change('mark done', [b.id], () => { markState(b, mi).done = e.target.checked; Store.saveBlock(state.docId, b, 0); }); renderAll();
 });
-$('sideBody').addEventListener('input', e => {
+$('noteBody').addEventListener('input', e => {
   const mi = e.target.closest('.mi'); if (!mi || !e.target.matches('[data-mnote]')) return;
   const b = state.blocks.get(mi.dataset.mb); markState(b, mi).note = e.target.value;
   Store.saveBlock(state.docId, b, 800); const el = $('b-' + b.id); if (el) el.querySelector('.slot').dataset.sig = '';
   clearTimeout(state.qaT); state.qaT = setTimeout(() => { if (b.id !== state.editing) renderBlock(b); }, 900);
 });
-// drag notes between courses
-$('sideBody').addEventListener('dragstart', e => { const r = e.target.closest('.docrow[draggable]'); if (r) { const ids = state.sideSel.has(r.dataset.doc) ? [...state.sideSel] : [r.dataset.doc]; e.dataTransfer.setData('text/x-nbdoc', ids.join(',')); e.dataTransfer.effectAllowed = 'move'; } });
-$('sideBody').addEventListener('dragover', e => { const f = e.target.closest('.fhead,.shead'); if (f && f.dataset.course !== '__trash' && [...e.dataTransfer.types].includes('text/x-nbdoc')) { e.preventDefault(); document.querySelectorAll('.fhead.drop,.shead.drop').forEach(x => x.classList.remove('drop')); f.classList.add('drop'); } });
-$('sideBody').addEventListener('dragleave', e => { const f = e.target.closest('.fhead,.shead'); if (f) f.classList.remove('drop'); });
-$('sideBody').addEventListener('drop', e => { const f = e.target.closest('.fhead,.shead'); const id = e.dataTransfer.getData('text/x-nbdoc'); if (f && id) { e.preventDefault(); e.stopPropagation(); const ids = id.split(','); ids.forEach(x => moveDocToCourse(x, f.dataset.course === 'No course' ? '' : f.dataset.course, f.dataset.sec || '')); if (ids.length > 1) { state.sideSel.clear(); renderSide(); toast('Moved ' + ids.length + ' notes'); } } });
+// double-click a course to rename it (the first click folded it, the second put it back)
+$('sideBody').addEventListener('dblclick', e => { const fh = e.target.closest('.fhead'); if (!fh || e.target.closest('button') || fh.dataset.course === '__trash') return; const g = fh.dataset.course; inlineInput(fh.querySelector('b'), g === 'No course' ? '' : g, v => renameCourse(g, v)); });
+// drag notes onto any part of a course or section; drag a course heading to reorder courses
+{ const side = $('sideBody'), NOTE = 'text/x-nbdoc', CRS = 'text/x-nbcourse'; const clear = () => side.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
+  const spot = e => { const ty = [...e.dataTransfer.types], f = e.target.closest('.folder:not(.trash)'); return !f ? null : ty.includes(NOTE) ? e.target.closest('.sec') || f : ty.includes(CRS) ? f : null; };
+  side.addEventListener('dragstart', e => {
+    const r = e.target.closest('.docrow[draggable]'), fh = e.target.closest('.fhead[draggable]');
+    if (r) e.dataTransfer.setData(NOTE, (state.sideSel.has(r.dataset.doc) ? [...state.sideSel] : [r.dataset.doc]).join(',')); else if (fh) e.dataTransfer.setData(CRS, fh.dataset.course); else return;
+    e.dataTransfer.effectAllowed = 'move';
+  });
+  side.addEventListener('dragover', e => { const f = spot(e); if (!f) return; e.preventDefault(); if (!f.classList.contains('drop')) { clear(); f.classList.add('drop'); } });
+  side.addEventListener('dragleave', e => { if (!side.contains(e.relatedTarget)) clear(); });
+  side.addEventListener('dragend', clear);
+  side.addEventListener('drop', e => {
+    const f = spot(e); clear(); if (!f) return; e.preventDefault(); e.stopPropagation(); const c = f.dataset.course === 'No course' ? '' : f.dataset.course;
+    const crs = e.dataTransfer.getData(CRS); if (crs) { if (crs !== f.dataset.course) moveCourse(crs, c); return; }
+    const ds = e.dataTransfer.getData(NOTE).split(',').map(id => state.docs.get(id)).filter(d => d && ((d.course || '') !== c || (d.section || '') !== (f.dataset.sec || ''))); if (!ds.length) return;
+    ds.forEach(d => moveDocToCourse(d.id, c, f.dataset.sec || '')); state.sideSel.clear(); renderSide(); toast('Moved ' + (ds.length > 1 ? ds.length + ' notes' : '“' + (ds[0].title || 'Untitled') + '”') + ' to ' + (f.dataset.sec || c || 'No course'));
+  }); }
 $('sideBtn').onclick = () => toggleSide();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.sideSel.size && !document.querySelector('.menu,.modal')) { state.sideSel.clear(); renderSide(); } });
 
 // ---------------------------------------------------------------- marks
+function markItems(ids) {
+  ids = ids && ids.length ? ids : (state.editing ? [state.editing] : selIds()); const first = state.blocks.get(ids[0]), cur = (first && first.marks) || {};
+  return Object.entries(MARKS).map(([k, v]) => ({ html: esc(v.label) + '<small class="key">' + v.key + '</small>', on: !!cur[k], key: v.key, fn: () => toggleMark(ids, k) }));
+}
 function openMarkMenu(anchor, ids) {
-  ids = ids && ids.length ? ids : (state.editing ? [state.editing] : selIds());
-  if (!ids.length) { toast('Click a block (or select some) first'); return; }
-  const first = state.blocks.get(ids[0]); const cur = (first && first.marks) || {};
-  openMenu(anchor, Object.entries(MARKS).map(([k, v]) => ({ html: '<span class="mk m-' + k + '" style="cursor:inherit">' + v.icon + '</span> ' + esc(v.label) + (cur[k] ? ' ✓' : '') + '<small>' + v.key + '</small>', key: v.key, fn: () => toggleMark(ids, k) })));
+  if (!(ids && ids.length) && !state.editing && !state.sel.size) { toast('Click a block (or select some) first'); return; }
+  openMenu(anchor, markItems(ids));
 }
 function toggleMark(ids, k) {
   const on = !ids.every(id => { const b = state.blocks.get(id); return b && b.marks && b.marks[k]; });
@@ -1739,7 +1799,7 @@ function toggleMark(ids, k) {
 }
 function openMarkChip(chip, bid) {
   const b = state.blocks.get(bid); const k = chip.dataset.mk; const m = b.marks[k];
-  openMenu(chip, [{ head: MARKS[k].label }, { html: m.done ? 'Mark as not done' : '✓ Mark as done', fn: () => { change('mark done', [bid], () => { m.done = !m.done; Store.saveBlock(state.docId, b, 0); }); renderAll(); } },
+  openMenu(chip, [{ head: MARKS[k].label }, { html: m.done ? 'Mark as not done' : 'Mark as done', fn: () => { change('mark done', [bid], () => { m.done = !m.done; Store.saveBlock(state.docId, b, 0); }); renderAll(); } },
     { html: 'Add a note…', fn: () => { setSide('qs'); state.markFilter = k; renderSide(); $('side').classList.add('open'); const ta = document.querySelector('.mi[data-mb="' + bid + '"][data-mk="' + k + '"] textarea'); if (ta) ta.focus(); } },
     { html: 'Remove mark', fn: () => toggleMark([bid], k) }]);
 }
@@ -1831,50 +1891,31 @@ function keepHighlights(b, c) {
   toast('Kept only the highlighted parts', 'Undo', () => { const bb = b.pdf ? b : state.blocks.get(b.id); const cc = bb && (bb.comments || []).find(x => x.id === c.id); b = bb; if (!cc) return; cc.text = before.text; cc.replies = before.replies; cc.hl = before.hl; saveCmtOwner(b); refreshCmtCards(b); });
 }
 // hide / show all comments (cards, the column and the underlines); remembered
-$('cmtTog').addEventListener('click', () => setCmtsHidden(!document.body.classList.contains('nocmts')));
 function setCmtsHidden(on) {
-  document.body.classList.toggle('nocmts', !!on); lsSet('nb.hideCmts', on ? '1' : '');
-  const n = ordered().reduce((a, b) => a + (b.comments || []).filter(c => !c.resolved).length, 0);
-  updCmtPill();
-  const tg = $('cmtTog'); if (tg) { tg.setAttribute('aria-pressed', on ? 'true' : 'false'); tg.title = on ? 'Show comments' + (n ? ' (' + n + ')' : '') : 'Hide comments'; tg.setAttribute('aria-label', on ? 'Show comments' : 'Hide comments'); }
+  document.body.classList.toggle('nocmts', !!on); lsSet('nb.hideCmts', on ? '1' : ''); updCmtTog();
   document.querySelectorAll('#inkdocbar [data-pa="cmts"]').forEach(x => x.setAttribute('aria-pressed', String(!on)));
-  setTimeout(() => { if (typeof TZ !== 'undefined') TZ.refit(); if (typeof PZ !== 'undefined' && PZ.full) { PZ.layout(); PZ.repaint(); } layoutCmts(); fitCmtPill(); }, 30);
+  setTimeout(() => { if (typeof TZ !== 'undefined') TZ.refit(); if (typeof PZ !== 'undefined' && PZ.full) { PZ.layout(); PZ.repaint(); } layoutCmts(); }, 30);
 }
-// “Show resolved (n)” in the Comments header
-function updResolvedTog() { const bt = $('resCmts'); if (!bt) return; let n = 0; for (const b of ordered()) for (const c of (b.comments || [])) if (c.resolved && !viewHidden(b)) n++;
-  bt.hidden = !n && !state.showResolved; const t = state.showResolved ? 'Hide resolved' : 'Show resolved (' + n + ')'; if (bt.textContent !== t) bt.textContent = t; }
-// the 💬 pill: Hide / Show comments for the note, or for the PDF reading open as a page
-function updCmtPill() {
-  const sb = $('showCmts'); if (!sb) return; const pdf = document.body.classList.contains('pdfpage') && typeof Panel !== 'undefined' && Panel.reader;
-  let shown, n = 0;
-  if (pdf) { shown = lsGet('nb.pcmts') !== '0'; try { n = Ann.cmtList().filter(b => b.kind !== 'new' && !b.resolved).length; } catch (e) {} }
-  else { shown = !document.body.classList.contains('nocmts'); n = ordered().reduce((a, b) => a + (b.comments || []).filter(c => !c.resolved).length, 0); }
-  const t = shown ? 'Hide comments' : 'Show comments' + (n ? ' (' + n + ')' : ''); const sp = sb.querySelector('span'); if (sp.textContent !== t) sp.textContent = t;
-  sb.title = (shown ? 'Hide' : 'Show') + (pdf ? ' this reading’s comments' : ' the comments and their underlines'); sb.setAttribute('aria-pressed', String(shown));
+// how many comments wait behind “Show comments”; the line under the title says so while they are hidden
+function cmtCount(resolved) { let n = 0; for (const b of ordered()) for (const c of (b.comments || [])) if (!!c.resolved === !!resolved) n++; return n; }
+function updCmtTog() {
+  const n = document.body.classList.contains('nocmts') ? cmtCount() : 0, sb = $('showCmts'); sb.hidden = !n; sb.textContent = 'Show ' + n + (n === 1 ? ' comment' : ' comments');
 }
-$('showCmts').onclick = () => { if (document.body.classList.contains('pdfpage') && Panel.reader) { Ann.toggleCmts(lsGet('nb.pcmts') === '0'); updCmtPill(); } else setCmtsHidden(!document.body.classList.contains('nocmts')); };
-if (lsGet('nb.hideCmts') === '1') { document.body.classList.add('nocmts'); const tg = $('cmtTog'); if (tg) { tg.title = 'Show comments'; tg.setAttribute('aria-pressed', 'true'); tg.setAttribute('aria-label', 'Show comments'); } }
-setTimeout(updCmtPill, 0);
-function fitCmtPill() {
-  const row = $('cmtPill'), b = $('showCmts'); if (!row || !b) return; row.classList.remove('inrow'); if (document.body.classList.contains('pdfpage')) { document.body.style.setProperty('--pillrow', '0px'); return; }
-  const r = b.getBoundingClientRect(); if (!r.width) return;
-  const hit = [...document.querySelectorAll('#sheet .paper, #cmts')].some(el => { if (!el.offsetParent) return false; const q = el.getBoundingClientRect(); return q.width && r.left < q.right + 6 && r.right > q.left - 6; });
-  if (hit) row.classList.add('inrow'); document.body.style.setProperty('--pillrow', hit ? row.offsetHeight + 'px' : '0px');
-}
-{ let raf = 0; const go = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; fitCmtPill(); }); };
-  window.__fitPill = go; window.addEventListener('resize', go); if (window.ResizeObserver) { const ro = new ResizeObserver(go); ro.observe($('scroll')); ro.observe($('sheet')); } setTimeout(go, 300); }
+$('showCmts').onclick = () => setCmtsHidden(false);
+if (lsGet('nb.hideCmts') === '1') document.body.classList.add('nocmts');
 // re-underline the other blocks a cross-block comment covers
 function remarkSpan(c, host) { for (const x of (c && c.span) || []) { if (x.b === host) continue; const el = $('b-' + x.b), bb = state.blocks.get(x.b); if (el && bb) markAnchors(el, bb); } }
+let hadCmts = false;
 function renderCmts() {
   const host = $('cmtList'); const items = [];
   const spm = document.body.classList.contains('spinemode');
   if (spm) { for (const [b, c] of Spine.cmts()) items.push({ b, c }); Spine.markCmts(); } // Spine view: only the threads on the spine
   else for (const b of ordered()) for (const c of (b.comments || [])) if ((!c.resolved || state.showResolved) && !viewHidden(b) && !Extras.shut(b)) items.push({ b, c });
   const ae = document.activeElement; const foc = ae && ae.matches && ae.matches('.cmt textarea') && host.contains(ae) ? { cid: ae.closest('.cmt').dataset.cid, sel: ae.matches('[data-creply]') ? '[data-creply]' : ae.matches('[data-repedit]') ? '[data-repedit]' : '[data-ctext]', a: ae.selectionStart, b: ae.selectionEnd } : null;
-  const drawn = setCmtHtml(host, items.length ? items.map(({ b, c }) => cmtCardM(b, c)).join('') : '<div class="empty" style="padding:0">Select text and press 💬 to comment — you can ask Claude right in the comment.</div>');
+  const drawn = setCmtHtml(host, items.map(({ b, c }) => cmtCardM(b, c)).join(''));
+  updCmtTog(); if (document.body.classList.toggle('hascmts', items.length > 0) !== hadCmts) { hadCmts = !hadCmts; if (typeof TZ !== 'undefined') TZ.refit(); } // the margin column takes room only when it holds something
   layoutCmts();
   if (foc && (!state.editingCmt || foc.cid === state.editingCmt)) { const ta = host.querySelector('.cmt[data-cid="' + foc.cid + '"] textarea' + foc.sel); if (ta) { ta.focus(); try { ta.setSelectionRange(foc.a, foc.b); } catch (e) {} } }
-  updResolvedTog();
   if (drawn && state.editingCmt && !(foc && foc.cid === state.editingCmt)) { const visible = getComputedStyle($('cmts')).display !== 'none'; const ta = (visible ? host : document).querySelector((visible ? '' : '.cmtinline ') + '.cmt.active textarea'); if (ta) ta.focus(); }
 }
 // a redraw that changes nothing leaves the cards alone while you select (or are about to select) words in them, so the selection survives
@@ -1901,7 +1942,7 @@ function fitCmtUI(root) {
   });
 }
 function layoutCmts() {
-  fitCmtUI(); paintCmtHl(); if (window.__fitPill) window.__fitPill();
+  fitCmtUI(); paintCmtHl();
   markLongCmts();
   const host = $('cmtList'); const base = host.getBoundingClientRect().top;
   const cards = [...host.querySelectorAll('.cmt')].filter(c => $('b-' + c.dataset.cb)); const want = [], hs = [];
@@ -1944,7 +1985,7 @@ document.addEventListener('click', e => {
   const an = t.closest('.blk .cmta, #spine .cmta');
   if (an) { if (state.activeCmt !== an.dataset.cid && !(getSelection && !getSelection().isCollapsed)) { e.stopPropagation(); e.preventDefault(); selectCmt(an.dataset.cid); } return; }
   const card = t.closest('.cmt'); if (card) { selectCmt(card.dataset.cid, !t.closest('button,input,textarea,label,a')); return; }
-  if (state.activeCmt && !t.closest('.menu,.pop,.modal,.selbub,.toast')) selectCmt(null);
+  if (state.activeCmt && !t.closest('.menu,.pop,.modal,.fmtbar,.toast')) selectCmt(null);
 }, true);
 function addComment(bid, quote, text, who, span) {
   const b = state.blocks.get(bid); if (!b) return;
@@ -1989,7 +2030,7 @@ document.addEventListener('click', e => {
   // Cancel only throws away a comment you just started (never an existing thread, even one with no words of its own)
   if (k === 'cancel') { state.editingCmt = null; if (freshCmts.has(c.id) && !c.text && !(c.replies || []).length && !pendingReps[c.id]) { b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); } freshCmts.delete(c.id); }
   if (k === 'resolve') { const bid = b.id, cid = c.id, was = !!c.resolved; c.resolved = !was; Store.saveBlock(state.docId, b, 0);
-    if (!was) toast('Comment resolved' + (state.showResolved ? '' : ' — Export → “Show resolved comments” brings it back'), 'Undo', () => { const bb = state.blocks.get(bid); const cc = bb && (bb.comments || []).find(x => x.id === cid); if (!cc) return; cc.resolved = false; Store.saveBlock(state.docId, bb, 0); refreshCmtCards(bb); updResolvedTog(); }); }
+    if (!was) toast('Comment resolved' + (state.showResolved ? '' : '. ⋯ › Show › Resolved comments brings it back'), 'Undo', () => { const bb = state.blocks.get(bid); const cc = bb && (bb.comments || []).find(x => x.id === cid); if (!cc) return; cc.resolved = false; Store.saveBlock(state.docId, bb, 0); refreshCmtCards(bb); updResolvedTog(); }); }
   if (k === 'del') { const bid = b.id, at = b.comments.indexOf(c); b.comments = b.comments.filter(x => x !== c); freshCmts.delete(c.id); if (state.editingCmt === c.id) state.editingCmt = null; Store.saveBlock(state.docId, b, 0);
     toast('Comment deleted', 'Undo', () => { const bb = state.blocks.get(bid); if (!bb || (bb.comments || []).some(x => x.id === c.id)) return; bb.comments = (bb.comments || []).slice(); bb.comments.splice(Math.min(at, bb.comments.length), 0, c); Store.saveBlock(state.docId, bb, 0); refreshCmtCards(bb); if (c.span) remarkSpan(c, bid); }); }
   if (k === 'retry') { const rk = act.dataset.rk; const r = repOf(c, rk); if (!r) return; c.replies = (c.replies || []).filter(x => x !== r); Store.saveBlock(state.docId, b, 0);
@@ -2018,6 +2059,7 @@ document.addEventListener('keydown', e => {
 // ---------------------------------------------------------------- refs: jump, preview, arrows
 function jumpTo(id, instant) {
   const el = $('b-' + id); if (!el) return;
+  if (document.body.classList.contains('recallmode')) setNoteView('notes');
   Spine.leaveFor(id); Extras.reveal(id);
   if (el.classList.contains('hidden-by-view')) setView('all');
   const sc = $('scroll');
@@ -2178,16 +2220,23 @@ function selQuoteFor(id) {
   const sb = selBlock(window.getSelection()); if (!sb || sb.id !== id) return '';
   return selSource(sb.range).trim();
 }
+// the format bar: next to the words you select; on a touch screen it sits above the keyboard while you type
+const COARSE = matchMedia('(pointer:coarse)');
 const SelBub = {
-  el: null, t: 0,
-  ensure() { if (this.el) return this.el; const d = document.createElement('div'); d.className = 'selbub'; d.hidden = true; d.innerHTML = '<button data-sb="explain">✦ Explain</button><button data-sb="comment">💬 Comment</button>'; document.body.appendChild(d);
-    d.addEventListener('mousedown', e => e.preventDefault());
-    d.addEventListener('click', e => { const k = e.target.closest('[data-sb]'); if (!k) return; const id = d.dataset.id, q = d._q, span = d._span; this.hide();
-      if (d._sp) { getSelection().removeAllRanges(); Spine.comment(d._sp, q, k.dataset.sb === 'explain'); return; } // words in the spine: a thread beside them (Explain = Claude answers in it)
-      if (k.dataset.sb === 'explain') { getSelection().removeAllRanges(); aiPanel(id, 'explain', q); }
-      else { getSelection().removeAllRanges(); addComment(id, q, '', 'me', span); } });
-    return (this.el = d); },
-  hide() { if (this.el) this.el.hidden = true; },
+  t: 0,
+  soon(ms) { clearTimeout(this.t); this.t = setTimeout(() => this.check(), ms); },
+  paint(dock) {
+    const el = $('fmtbar'); if (dock === undefined) dock = el.classList.contains('dock');
+    const B = (f, h, t, x) => '<button data-f="' + f + '" title="' + t + '" aria-label="' + t.replace(/ \(.*/, '') + '"' + (x || '') + '>' + h + '</button>', on = k => { try { return state.editing && document.queryCommandState(k) ? ' aria-pressed="true"' : ''; } catch (e) { return ''; } };
+    const svg = d => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">' + d + '</svg>';
+    const h = (dock ? B('insert', svg('<path d="M8 3v10M3 8h10"/>'), 'Insert a block') + '<i></i>' : '') +
+      B('bold', '<b>B</b>', 'Bold (' + KEY + 'B)', on('bold')) + B('italic', '<em>I</em>', 'Italic (' + KEY + 'I)', on('italic')) + B('hl', '<span class="hlsw" style="background:var(--hl-' + state.hlColor + ')">a</span>', 'Highlight (' + KEY + SHIFT + 'H)') + B('math', '<em class="fx">fx</em>', 'Formula (' + KEY + SHIFT + 'E)') +
+      (dock ? B('ul', svg('<path d="M6 4h8M6 8h8M6 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/>'), 'Bulleted list') : '') + '<i></i>' +
+      B('comment', svg('<path d="M2.5 3h11v8H8l-3 2.5V11H2.5z"/>'), 'Comment (' + KEY + SHIFT + 'M)') + B('ask', 'Ask', 'Ask about this (' + KEY + 'J)', ' class="txt"') +
+      (dock ? '<i></i>' + B('undo', svg('<path d="M5 4 2 7l3 3"/><path d="M2 7h7.5a3.5 3.5 0 0 1 0 7H7"/>'), 'Undo') + B('redo', svg('<path d="m11 4 3 3-3 3"/><path d="M14 7H6.5a3.5 3.5 0 0 0 0 7H9"/>'), 'Redo') : '') + B('more', '⋯', 'More formatting');
+    if (el._h !== h) { const x = el.scrollLeft; el.innerHTML = h; el._h = h; el.scrollLeft = x; }
+  },
+  hide() { $('fmtbar').hidden = true; document.body.classList.remove('fmtdock'); },
   // remember which comment / reply and which words are selected
   capture() {
     const sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
@@ -2200,28 +2249,32 @@ const SelBub = {
     return true;
   },
   check() {
-    const sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return this.hide();
+    const el = $('fmtbar'), f = state.field && document.body.contains(state.field) ? state.field : null, typing = !!(state.editing && f && RT.is(f) && f.contains(document.activeElement));
+    if (document.body.classList.contains('pdfpage') || document.querySelector('.modal')) return this.hide();
+    const sel = window.getSelection(), some = !!(sel && !sel.isCollapsed && sel.rangeCount);
+    if (COARSE.matches && typing) { // docked: always there while you type
+      this.paint(true); el.classList.add('dock'); el.hidden = false; document.body.classList.add('fmtdock');
+      const vv = window.visualViewport; el.style.left = ''; el.style.top = ''; el.style.bottom = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px' : ''; return;
+    }
+    if (!some) return this.hide();
     const n = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
-    if (n && n.closest('.cmt,.ai,.drawbox')) return this.hide();
-    // Nov 26, user: "sometimes highlighting would automatically popup if want to have comments sometimes wouldn't" — it never showed in a
-    // block open for typing, and a double-click (or a click before dragging) opens the block. Now it shows there too, and on the spine.
-    let list, sp = null; const f = state.field && document.body.contains(state.field) ? state.field : null;
-    const spq = typeof Spine !== 'undefined' && document.body.classList.contains('spinemode') ? Spine.selQuote() : null;
-    if (spq) { list = [{ id: '', q: spq.q }]; sp = spq.cid; }
-    else if (f && state.editing && RT.is(f) && f.contains(sel.anchorNode) && f.contains(sel.focusNode)) {
-      const q0 = selSource(sel.getRangeAt(0)).replace(/(^|\n)[ \u00a0]*(?:[-•◦▪☐☑]|\d+[.)])\s+/g, '$1').replace(/[\u200b\uFEFF]/g, '').trim(); // without the bullets
-      list = q0 ? [{ id: state.editing, q: q0 }] : [];
-    } else { list = selBlocks(sel); if (list.some(x => state.editing === x.id)) list = []; }
-    if (!list.length) return this.hide();
-    const q = list.map(x => x.q).join(' … '); if (!q) return this.hide();
-    const d = this.ensure(); d.dataset.id = list[0].id; d._sp = sp; d._q = q; d._span = list.length > 1 ? list.map(x => ({ b: x.id, q: x.q })) : null; d.hidden = false;
-    const r = sel.getRangeAt(0).getBoundingClientRect(); const w = d.offsetWidth, h = d.offsetHeight;
-    d.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
-    d.style.top = (r.top - h - 8 < 56 ? r.bottom + 8 : r.top - h - 8) + 'px';
+    if (!n || n.closest('.cmt,.ai,.drawbox,math-field')) return this.hide();
+    const inside = typing && f.contains(sel.anchorNode) && f.contains(sel.focusNode);
+    const list = inside ? [state.editing] : selBlocks(sel).filter(x => x.q && state.editing !== x.id);
+    if (!list.length || !sel.toString().replace(/[\s\u200b\uFEFF]/g, '')) return this.hide();
+    el.classList.remove('dock'); document.body.classList.remove('fmtdock'); this.paint(false); el.hidden = false; el.style.bottom = '';
+    const r = sel.getRangeAt(0).getBoundingClientRect(), sc = $('scroll').getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    if (r.bottom < sc.top || r.top > sc.bottom) { el.hidden = true; return; } // scrolled away
+    el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    const above = r.top - h - 8, below = r.bottom + 8; el.style.top = (COARSE.matches && below + h < innerHeight - 8 ? below : above >= sc.top + 4 ? above : below + h < innerHeight - 8 ? below : sc.top + 8) + 'px'; // (the phone's own copy menu sits above the words)
   }
 };
-document.addEventListener('selectionchange', () => { clearTimeout(SelBub.t); SelBub.t = setTimeout(() => SelBub.check(), 160); });
-document.addEventListener('scroll', () => { clearTimeout(SelBub.t); SelBub.t = setTimeout(() => SelBub.check(), 60); }, true);
+if (window.visualViewport) ['resize', 'scroll'].forEach(k => visualViewport.addEventListener(k, () => { if (!$('fmtbar').hidden) SelBub.soon(30); }));
+$('blocks').addEventListener('focusin', () => { if (COARSE.matches) SelBub.soon(30); });
+$('blocks').addEventListener('focusout', () => { if (COARSE.matches) SelBub.soon(200); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !state.editing && !$('fmtbar').hidden && !document.querySelector('.menu,.pop,.modal')) { getSelection().removeAllRanges(); SelBub.hide(); } });
+document.addEventListener('selectionchange', () => SelBub.soon(160));
+document.addEventListener('scroll', e => { if (e.target !== $('fmtbar')) SelBub.soon(60); }, true);
 
 // long Claude messages scroll inside the card; fade the bottom edge until scrolled to the end
 function markLongCmts(root) {
@@ -2436,8 +2489,8 @@ blocksEl.addEventListener('click', e => {
   const g = e.target.closest('[data-g]');
   if (g) {
     if (g.dataset.g === 'add') { openInsertMenu(g, id); return; }
-    if (g.dataset.g === 'menu') { if (!state.sel.has(id) && state.editing !== id) setSel([id]); openBlockMenu(id, g); return; }
-    if (g.dataset.g === 'handle') { if (state.editing) stopEdit(); selectClick(id, e); return; }
+    if (g.dataset.g === 'menu') { if (state.editing && state.editing !== id) stopEdit(); /* (else leaving that block a moment later would close this menu) */ if (!state.sel.has(id) && state.editing !== id) setSel([id]); openBlockMenu(id, g); return; }
+    if (g.dataset.g === 'handle') { if (state.editing) stopEdit(); if (e.shiftKey || e.metaKey || e.ctrlKey) { selectClick(id, e); return; } if (!state.sel.has(id)) setSel([id], id); openBlockMenu(id, g); return; }
   }
   const mk = e.target.closest('.mk[data-mk]'); if (mk && blk.contains(mk) && mk.closest('.tools')) { openMarkChip(mk, id); return; }
   if (e.target.closest('[data-merge]')) { mergeAside([id]); return; }
@@ -2460,7 +2513,7 @@ function selectClick(id, e) {
 }
 document.addEventListener('mousedown', e => {
   if (!state.sel.size) return;
-  if (e.target.closest('.blk,.selbar,.menu,.pop,.bar,.modal,.side,.rpanel')) return;
+  if (e.target.closest('.blk,.selbar,.fmtbar,.menu,.pop,.bar,.modal,.side,.rpanel,.toast')) return;
   clearSel();
 });
 
@@ -2472,7 +2525,7 @@ blocksEl.addEventListener('focusout', e => {
   setTimeout(() => {
     const ae = document.activeElement;
     if (state.editing !== blk.dataset.id) return;
-    if (ae && (blk.contains(ae) || ae.closest('.pop,.menu,.modal,.bar,.cmt,.selbar,.rpanel'))) return;
+    if (ae && (blk.contains(ae) || ae.closest('.pop,.menu,.modal,.bar,.cmt,.selbar,.fmtbar,.rpanel'))) return;
     if (document.querySelector('.modal') || state.inkActive) return;
     const eb = state.blocks.get(state.editing); if (eb && eb.type === 'ink') return; // sketches end on Done or a click elsewhere
     const keep = ae && ae.closest('#side') ? [...document.querySelectorAll('.menu[data-side]')] : []; // a ⋯ menu just opened in the notes list stays open
@@ -2557,12 +2610,12 @@ blocksEl.addEventListener('keydown', e => {
   const blk = f.closest('.blk'); const id = blk.dataset.id; const b = state.blocks.get(id);
   const mod = MOD(e);
   if (mod && e.key === 'Enter') { if (f.tagName === 'MATH-FIELD') return; e.preventDefault(); insertAfter(id, 'p'); return; }
-  if (e.key === 'Escape') { e.preventDefault(); if (document.querySelector('.pop.ac,.pop.pal,.menu')) { closePops(); return; } stopEdit(true); return; } // a menu open: Esc closes it first
+  if (e.key === 'Escape') { e.preventDefault(); if (document.querySelector('.pop.ac,.pop.pal,.pop.ins,.menu')) { closePops(); return; } stopEdit(true); return; } // a menu open: Esc closes it first
   if (mod && !e.shiftKey && !e.altKey && ['b', 'i', 'u'].includes(e.key.toLowerCase())) { e.preventDefault(); format({ b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()]); return; }
   if (mod && e.shiftKey && (e.code === 'Digit8' || e.code === 'Digit7' || e.code === 'Digit9')) { e.preventDefault(); format(e.code === 'Digit8' ? 'ul' : e.code === 'Digit7' ? 'ol' : 'task'); return; } // like Google Docs
   if (mod && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); format('hl'); return; }
   if (mod && e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); format('comment'); return; }
-  if (mod && e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openMarkMenu(document.querySelector('[data-f="mark"]'), [id]); return; }
+  if (mod && e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openMarkMenu(null, [id]); return; }
   if (mod && e.key === ';') { e.preventDefault(); openPalette(); return; }
   if (mod && e.key.toLowerCase() === 'a' && isTA(f) && f.selectionStart === 0 && f.selectionEnd === f.value.length) { e.preventDefault(); stopEdit(); setSel(state.order.slice(), state.order[0]); return; }
   if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveBlocks([id], e.key === 'ArrowUp' ? -1 : 1); return; }
@@ -2830,7 +2883,7 @@ document.addEventListener('keydown', e => {
   if (mod && k === 'c') { e.preventDefault(); copyBlocks(ids); return; }
   if (mod && k === 'x') { e.preventDefault(); copyBlocks(ids, true); return; }
   if (mod && k === 'd') { e.preventDefault(); duplicateBlocks(ids); return; }
-  if (mod && e.shiftKey && k === 'k') { e.preventDefault(); openMarkMenu(document.querySelector('[data-f="mark"]'), ids); return; }
+  if (mod && e.shiftKey && k === 'k') { e.preventDefault(); openMarkMenu(null, ids); return; }
   if (e.key === 'Enter') { e.preventDefault(); startEdit(ids[0]); return; }
   if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveBlocks(ids, e.key === 'ArrowUp' ? -1 : 1); return; }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -3087,7 +3140,9 @@ function pasteBlocksInto(d, bs) {
 }
 
 // ---------------------------------------------------------------- view filter + find & replace
-function setView(v) { state.view = v; document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v)); if (state.editing) stopEdit(); renderAll(); }
+const VIEWS = { all: 'Everything', main: 'Without asides', results: 'Results only', marked: 'Marked only' };
+function setView(v) { state.view = v; if (state.editing) stopEdit(); renderAll(); $('viewNote').hidden = v === 'all'; $('viewNote').firstElementChild.textContent = 'Showing ' + VIEWS[v].toLowerCase(); }
+$('viewNote').addEventListener('click', e => { if (e.target.closest('button')) setView('all'); });
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
 function openFind(focusId) {
   // the words you selected become the search (read before the block closes: closing it re-renders and loses the selection)
@@ -3182,7 +3237,7 @@ function doReplace(all) {
   change(all ? 'replace all' : 'replace', ids, () => { for (const h of hits.slice().sort((a, b) => b.i - a.i)) { const b = state.blocks.get(h.id); replaceIn(b, h.fld, h.i, q.length, rep); } ids.forEach(id => Store.saveBlock(state.docId, state.blocks.get(id), 0)); });
   renderAll(); toast(all ? 'Replaced ' + hits.length : 'Replaced 1');
 }
-$('findBtn').onclick = openFind; $('fClose').onclick = closeFind;
+$('fClose').onclick = closeFind;
 $('findIn').addEventListener('input', () => runFind());
 $('findIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); } if (e.key === 'Escape') closeFind(); });
 $('replIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doReplace(e.metaKey || e.ctrlKey); } if (e.key === 'Escape') closeFind(); });
@@ -3207,11 +3262,6 @@ function format(kind) {
       mfHistory(am, dir, () => { if (atom && atom._done && rt) { atom._done('after'); RT.undo(rt, dir); } }); return; } }
   if (kind === 'undo') { if (f && document.activeElement === f) { if (RT.is(f)) RT.undo(f, -1); else document.execCommand('undo'); } else undo(); return; }
   if (kind === 'redo') { if (f && document.activeElement === f) { if (RT.is(f)) RT.undo(f, 1); else document.execCommand('redo'); } else redo(); return; }
-  if (kind === 'photo') { photoAside(); return; }
-  if (kind === 'insert') { openInsertMenu(document.querySelector('[data-f="insert"]'), state.editing || selIds().pop() || state.order[state.order.length - 1]); return; }
-  if (kind === 'symbols') { openPalette(); return; }
-  if (kind === 'hlmenu') { openHlMenu(); return; }
-  if (kind === 'sty') { openStyleMenu(); return; }
   if (kind === 'ul' || kind === 'ol' || kind === 'task') {
     if (f && RT.is(f)) { RT.list(f, kind); return; }
     const ids = selIds().filter(id => { const b = state.blocks.get(id); return b && (b.type === 'p' || b.type === 'box'); });
@@ -3220,10 +3270,7 @@ function format(kind) {
       b.text = lines.map(l => { if (!l.trim()) return l; const ind = l.match(/^ */)[0]; const body = l.replace(/^ *(?:[-•◦▪☐☑]|\+|\d+[.)])\s+/, '').replace(/^ */, ''); if (all) return ind + body; n++; return ind + (kind === 'ul' ? '• ' : kind === 'task' ? '☐ ' : n + '. ') + body; }).join('\n'); Store.saveBlock(state.docId, b, 0); } });
     renderAll(); return;
   }
-  if (kind === 'mark') { openMarkMenu(document.querySelector('[data-f="mark"]')); return; }
-  if (kind === 'claude') { openClaudeMenu(document.querySelector('[data-f="claude"]')); return; }
   if (kind === 'comment') {
-    { const spq = document.body.classList.contains('spinemode') ? Spine.selQuote() : null; if (spq) { getSelection().removeAllRanges(); Spine.comment(spq.cid, spq.q); return; } }
     const sel = window.getSelection(); let quote = '', bid = state.editing || selIds()[0];
     if (f && f.selectionEnd > f.selectionStart) quote = f.value.slice(f.selectionStart, f.selectionEnd);
     let span = null;
@@ -3293,12 +3340,10 @@ function format(kind) {
 }
 // text colour / size: menu of swatches and sizes; works while typing in a block or on words selected in the notes
 const STY_LIST = [['', 'Default'], ['red', 'Red'], ['orange', 'Orange'], ['green', 'Green'], ['teal', 'Teal'], ['blue', 'Blue'], ['purple', 'Purple'], ['pink', 'Pink'], ['gray', 'Gray']];
-function openStyleMenu() {
-  const items = [{ head: 'Text colour' }].concat(STY_LIST.map(([c, n]) => ({ html: '<span class="dot" style="background:' + (STY_HEX[c] || 'var(--ink)') + '"></span> ' + n, fn: () => applyStyle({ c }) })))
-    .concat([{ sep: 1 }, { head: 'Size' }, { html: '<span style="font-size:12px">Small</span>', fn: () => applyStyle({ s: 'sm' }) }, { html: 'Normal', fn: () => applyStyle({ s: '' }) }, { html: '<span style="font-size:17px">Large</span>', fn: () => applyStyle({ s: 'lg' }) }, { html: '<span style="font-size:20px">Huge</span>', fn: () => applyStyle({ s: 'xl' }) },
-      { sep: 1 }, { html: 'x<sup>2</sup> Superscript <small>⌘.</small>', fn: () => format('sup') }, { html: 'x<sub>2</sub> Subscript <small>⌘,</small>', fn: () => format('sub') },
-      { sep: 1 }, { html: 'Clear colour & size', fn: () => applyStyle({ clear: true }) }]);
-  openMenu(document.querySelector('[data-f="sty"]'), items);
+function styleItems() {
+  return STY_LIST.map(([c, n]) => ({ html: '<span class="dot" style="background:' + (STY_HEX[c] || 'var(--ink)') + '"></span> ' + n, fn: () => applyStyle({ c }) }))
+    .concat([{ sep: 1 }, { html: '<span style="font-size:12px">Small</span>', fn: () => applyStyle({ s: 'sm' }) }, { html: 'Normal', fn: () => applyStyle({ s: '' }) }, { html: '<span style="font-size:17px">Large</span>', fn: () => applyStyle({ s: 'lg' }) }, { html: '<span style="font-size:20px">Huge</span>', fn: () => applyStyle({ s: 'xl' }) },
+      { sep: 1 }, { html: 'Clear colour and size', fn: () => applyStyle({ clear: true }) }]);
 }
 function applyStyle(o) {
   const f = state.field && document.body.contains(state.field) ? state.field : null;
@@ -3404,65 +3449,137 @@ function wrapFor(kind) {
   const c = state.hlColor;
   return { sup: ['^{', '}^'], sub: ['~{', '}~'], bold: ['*', '*'], italic: ['_', '_'], underline: ['__', '__'], hl: [c === 'yellow' ? '==' : '=={' + c + '}', '=='], math: ['$', '$'], code: ['`', '`'], ask: ['??', '??'] }[kind] || ['', ''];
 }
-$('fmt').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
-$('fmt').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) format(b.dataset.f); });
-function openHlMenu() {
-  openMenu(document.querySelector('[data-f="hlmenu"]'), ['yellow', 'green', 'pink', 'blue'].map(c => ({ html: '<span class="dot hl-' + c + '"></span> ' + c[0].toUpperCase() + c.slice(1) + (state.hlColor === c ? '<small>current</small>' : ''), fn: () => { state.hlColor = c; lsSet('nb.hl', c); document.querySelector('[data-f="hl"] .dot').style.background = 'var(--hl-' + c + ')'; format('hl'); } })));
+function hlItems() { return ['yellow', 'green', 'pink', 'blue'].map(c => ({ html: '<span class="dot hl-' + c + '"></span> ' + c[0].toUpperCase() + c.slice(1), on: state.hlColor === c, fn: () => { state.hlColor = c; lsSet('nb.hl', c); SelBub.paint(); format('hl'); } })); }
+$('fmtbar').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
+$('fmtbar').addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (!b) return; const k = b.dataset.f;
+  if (k === 'ask') { askHere(); return; }
+  if (k === 'more') { openMenu(b, moreFormat()); return; }
+  if (k === 'insert') { openInsertMenu(b, state.editing || state.order[state.order.length - 1]); return; }
+  format(k); SelBub.soon(0);
+});
+function moreFormat() {
+  const f = (kind, html, key) => ({ html: html + (key ? '<small class="key">' + key + '</small>' : ''), fn: () => format(kind) });
+  return [f('underline', 'Underline', KEY + 'U'), { html: 'Highlight colour', sub: hlItems }, { html: 'Text colour and size', sub: styleItems },
+    f('sup', 'Superscript', KEY + '.'), f('sub', 'Subscript', KEY + ','), f('code', 'Code', '`code`'), { sep: 1 },
+    f('ul', 'Bulleted list', KEY + SHIFT + '8'), f('ol', 'Numbered list', KEY + SHIFT + '7'), f('task', 'Checklist', KEY + SHIFT + '9'), { sep: 1 },
+    { html: 'Symbols<small class="key">' + KEY + ';</small>', fn: openPalette }, f('ref', 'Link to a result', '@'), { html: 'Mark<small class="key">' + KEY + SHIFT + 'K</small>', sub: () => markItems() }];
 }
-document.querySelector('[data-f="hl"] .dot').style.background = 'var(--hl-' + state.hlColor + ')';
-
 // ---------------------------------------------------------------- menus / popups
 function closePops(keepMenu) { document.querySelectorAll('.pop' + (keepMenu ? '.ac' : '')).forEach(p => p.remove()); if (!keepMenu) document.querySelectorAll('.menu').forEach(p => p.remove()); state.ac = null; }
+// where a menu or popup hangs: the button it was opened from; else the selected words, the block you're in, or the ⋯ button
+function popRect(anchor) {
+  const ok = r => r && (r.width || r.height || !anchor || !anchor.nodeType) && r.bottom > 0 && r.top < innerHeight ? r : null;
+  if (anchor) { const r = ok(anchor.getBoundingClientRect()); if (r && (!anchor.nodeType || anchor.isConnected)) return r; }
+  const s = getSelection(); if (s && s.rangeCount && $('blocks').contains(s.anchorNode)) { const r = s.getRangeAt(0).getBoundingClientRect(); if ((r.width || r.height) && r.bottom > 0 && r.top < innerHeight) return r; }
+  const el = $('b-' + (state.editing || selIds()[0])); if (el) { const r = el.getBoundingClientRect(), top = Math.max(60, r.top), bottom = Math.min(top + 30, innerHeight); if (r.bottom > 60 && r.top < innerHeight) return { left: r.left + 40, right: r.right, top, bottom, width: 1, height: 1 }; }
+  return $('barMore').getBoundingClientRect();
+}
+// below the anchor when it fits, else above, else on the roomier side with its own scrolling; never past an edge of the window
+function placePop(m, r) {
+  m.style.maxHeight = ''; const vv = window.visualViewport, H = vv ? vv.offsetTop + vv.height : innerHeight, w = m.offsetWidth, h = m.offsetHeight, under = H - 8 - (r.bottom + 4), over = r.top - 4 - 8;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + w > innerWidth - 8 ? r.right - w : r.left)) + 'px';
+  if (h <= under || under >= over) { m.style.top = Math.max(8, r.bottom + 4) + 'px'; if (h > under) m.style.maxHeight = Math.max(140, under) + 'px'; }
+  else { m.style.top = Math.max(8, r.top - h - 4) + 'px'; if (h > over) m.style.maxHeight = Math.max(140, over) + 'px'; }
+  const b = m.getBoundingClientRect(); if (b.bottom > H - 4) m.style.top = Math.max(8, H - 8 - b.height) + 'px';
+}
+// items: { html, fn, key?, danger?, on? (a tick), sub? (() => items, opens in place) } | { head } | { sep } | { row: html, act: k => … } (buttons data-r that keep the menu open)
+let menuShut = null; // the button whose menu a press on it just closed: the click that follows doesn't open it again
 function openMenu(anchor, items) {
+  if (menuShut && menuShut.a === anchor && Date.now() - menuShut.t < 500) { menuShut = null; return null; }
   closePops();
   const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu'); if (anchor && anchor.closest && anchor.closest('#side')) m.dataset.side = '1';
-  m.innerHTML = items.map((it, k) => it.head ? '<div class="mh">' + esc(it.head) + '</div>' : it.sep ? '<hr>' : '<button role="menuitem" data-k="' + k + '">' + it.html + '</button>').join('');
-  { const IC = /^\s*((?:\p{Extended_Pictographic}|\p{So}|\p{Sm}|[@＋⧉•?])\uFE0F?)\s+/u, bs = [...m.querySelectorAll('button')], hit = bs.filter(b => b.firstChild && b.firstChild.nodeType === 3 && IC.test(b.firstChild.data));
-    if (hit.length >= 2) bs.forEach(b => { const t = b.firstChild, g = t && t.nodeType === 3 && t.data.match(IC); if (!g && t && t.nodeType === 1) return; const i = document.createElement('i'); i.className = 'mic'; i.setAttribute('aria-hidden', 'true'); if (g) { i.textContent = g[1]; t.data = t.data.slice(g[0].length); } b.prepend(i); }); }
-  document.body.appendChild(m);
-  const r = anchor.getBoundingClientRect();
-  m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left)) + 'px';
-  let y = r.bottom + 4; if (y + m.offsetHeight > window.innerHeight - 8) y = Math.max(8, r.top - m.offsetHeight - 4); m.style.top = y + 'px';
-  m.addEventListener('mousedown', e => e.preventDefault());
-  const pick = (k) => { const it = items[k]; m.remove(); document.removeEventListener('keydown', keys, true); it.fn(); };
-  m.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) pick(+b.dataset.k); });
-  let idx = -1; const btns = [...m.querySelectorAll('button')];
-  const keys = (e) => {
-    if (!document.body.contains(m)) { document.removeEventListener('keydown', keys, true); return; }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); idx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length; btns.forEach((b, i) => b.classList.toggle('on', i === idx)); }
-    else if (e.key === 'Enter' && idx >= 0) { e.preventDefault(); e.stopPropagation(); pick(+btns[idx].dataset.k); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); m.remove(); document.removeEventListener('keydown', keys, true); } // (only the menu closes, not the block you're typing in)
-    else { const it = items.findIndex(x => x.key && x.key === e.key); if (it >= 0) { e.preventDefault(); e.stopPropagation(); pick(it); } }
+  document.body.appendChild(m); const rect = popRect(anchor), trail = []; let idx = -1, btns = [];
+  const draw = () => {
+    idx = -1;
+    m.innerHTML = (trail.length ? '<button role="menuitem" class="mback" data-back="1">' + esc(trail[trail.length - 1].name) + '</button>' : '') + items.map((it, k) => it.head ? '<div class="mh">' + esc(it.head) + '</div>' : it.sep ? '<hr>' : it.row ? '<div class="mrowx" data-k="' + k + '">' + it.row() + '</div>' :
+      '<button role="menuitem' + (it.on === undefined ? '' : 'checkbox" aria-checked="' + !!it.on) + '" data-k="' + k + '" class="' + (it.danger ? 'danger' : '') + (it.sub ? ' msub' : '') + (it.on ? ' ticked' : '') + '"' + (it.sub ? ' aria-haspopup="true"' : '') + '>' + it.html + '</button>').join('');
+    { const IC = /^\s*((?:\p{Extended_Pictographic}|\p{So}|\p{Sm}|[@＋⧉•?])\uFE0F?)\s+/u, bs = [...m.querySelectorAll('button[data-k]')], hit = bs.filter(b => b.firstChild && b.firstChild.nodeType === 3 && IC.test(b.firstChild.data));
+      if (hit.length >= 2) bs.forEach(b => { const t = b.firstChild, g = t && t.nodeType === 3 && t.data.match(IC); if (!g && t && t.nodeType === 1) return; const i = document.createElement('i'); i.className = 'mic'; i.setAttribute('aria-hidden', 'true'); if (g) { i.textContent = g[1]; t.data = t.data.slice(g[0].length); } b.prepend(i); }); }
+    btns = [...m.querySelectorAll('button')]; m.scrollTop = 0; placePop(m, rect);
   };
-  document.addEventListener('keydown', keys, true);
-  const off = (ev) => { if (!document.body.contains(m)) { document.removeEventListener('pointerdown', off, true); document.removeEventListener('mousedown', off, true); return; } if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('mousedown', off, true); document.removeEventListener('keydown', keys, true); } };
-  setTimeout(() => { document.addEventListener('pointerdown', off, true); document.addEventListener('mousedown', off, true); }, 0);
+  m.addEventListener('mousedown', e => e.preventDefault());
+  const shut = () => { m.remove(); document.removeEventListener('keydown', keys, true); document.removeEventListener('pointerdown', off, true); document.removeEventListener('mousedown', off, true); };
+  const into = k => { const it = items[k], name = new DOMParser().parseFromString(it.html.replace(/<small>[\s\S]*?<\/small>/g, ''), 'text/html').body.textContent.trim(); trail.push({ items, name }); items = it.sub(); draw(); };
+  const back = () => { const k = trail.pop(); items = k.items; draw(); };
+  const pick = (k) => { const it = items[k]; if (it.sub) { into(k); return; } shut(); it.fn(); };
+  m.addEventListener('click', e => { if (e.target.closest('[data-back]')) { back(); return; } const rb = e.target.closest('[data-r]'); if (rb) { const h = rb.closest('.mrowx'), it = items[+h.dataset.k]; it.act(rb.dataset.r); if (m.isConnected) { h.innerHTML = it.row(); btns = [...m.querySelectorAll('button')]; } return; } const b = e.target.closest('button[data-k]'); if (b) pick(+b.dataset.k); });
+  const keys = (e) => {
+    if (!m.isConnected) { shut(); return; }
+    const stop = () => { e.preventDefault(); e.stopPropagation(); };
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { stop(); idx = idx < 0 ? (e.key === 'ArrowDown' ? (trail.length ? 1 : 0) : btns.length - 1) : (idx + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length; btns.forEach((b, i) => b.classList.toggle('on', i === idx)); if (btns[idx]) btns[idx].scrollIntoView({ block: 'nearest' }); }
+    else if ((e.key === 'Enter' || (e.key === 'ArrowRight' && btns[idx] && btns[idx].matches('.msub'))) && idx >= 0) { stop(); btns[idx].click(); }
+    else if (e.key === 'ArrowLeft' && trail.length) { stop(); back(); }
+    else if (e.key === 'Escape') { stop(); if (trail.length) back(); else shut(); } // (only the menu closes, not the block you're typing in)
+    else if (e.key === 'Tab') { stop(); shut(); }
+    else { const it = items.findIndex(x => x.key && x.key === e.key); if (it >= 0) { stop(); pick(it); } }
+  };
+  const off = (ev) => { if (!m.isConnected) { shut(); return; } if (!m.contains(ev.target)) { shut(); if (anchor && anchor.nodeType && anchor.contains(ev.target)) menuShut = { a: anchor, t: Date.now() }; } };
+  draw(); document.addEventListener('keydown', keys, true);
+  setTimeout(() => { if (m.isConnected) { document.addEventListener('pointerdown', off, true); document.addEventListener('mousedown', off, true); } }, 0);
   return m;
 }
+const KEY = isMac ? '⌘' : 'Ctrl+', SHIFT = isMac ? '⇧' : 'Shift+', ALT = isMac ? '⌥' : 'Alt+';
+// every kind of block, the six you use most first; typing narrows it down, names that start with what you typed on top
+const COMMON = ['p', 'h2', 'math', 'box:def', 'box:thm', 'box:ex'];
+function typeList(q) {
+  q = (q || '').trim().toLowerCase(); const often = COMMON.concat(['box:proof', 'h1', 'h3', 'box:sol', 'box:prob', 'box:lem']);
+  const at = t => { const i = often.indexOf(t[0]); return i < 0 ? 50 + TYPES.indexOf(t) : i; }, starts = t => t[1].toLowerCase().startsWith(q) || t[2].toLowerCase().startsWith(q);
+  return TYPES.filter(t => !q || t[1].toLowerCase().includes(q) || t[2].toLowerCase().includes(q) || t[0].includes(q)).sort((x, y) => (q ? starts(y) - starts(x) : 0) || at(x) - at(y));
+}
+// put a new block after this one; an empty text block becomes the new block instead
+function insertType(id, type) {
+  const b = state.blocks.get(id); if (state.editing) stopEdit();
+  const cur = state.blocks.get(id); if (cur && b.type === 'p' && !(cur.text || '').trim() && !(cur.comments || []).length) { if (type === 'p') startEdit(id); else convertBlocks([id], type); return; }
+  insertAfter(id, type);
+}
 function openInsertMenu(anchor, afterId) {
-  openMenu(anchor, [{ head: 'Insert below' }].concat(TYPES.map(t => ({ html: esc(t[1]) + '<small>' + esc(t[2]) + '</small>', fn: () => { if (state.editing) stopEdit(); insertAfter(afterId, t[0]); } })))
-    .concat([{ sep: 1 }, { html: '📄 PDF printout<small>pages you can draw on</small>', fn: () => { if (state.editing) stopEdit(); pickPrintout(afterId); } }, { html: '⤒ LaTeX file / snippet<small>e.g. a problem set — becomes blocks</small>', fn: () => { if (state.editing) stopEdit(); importTex(afterId); } }, { html: '✦ Interactive explanation<small>Claude builds it</small>', fn: () => askWidget(afterId) }]));
+  if (menuShut && menuShut.a === anchor && Date.now() - menuShut.t < 500) { menuShut = null; return; }
+  closePops(); const rect = popRect(anchor), p = document.createElement('div'); p.className = 'pop ins'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Insert');
+  p.innerHTML = '<input type="search" placeholder="Search" aria-label="Search kinds of block"><div class="inslist" role="listbox"></div>'; document.body.appendChild(p);
+  const inp = p.querySelector('input'), host = p.querySelector('.inslist'); let list = [], idx = 0;
+  const more = [['PDF pages', 'to write on', () => { if (state.editing) stopEdit(); pickPrintout(afterId); }], ['LaTeX', 'a .tex file or pasted', () => { if (state.editing) stopEdit(); importTex(afterId); }], ['Interactive demo', 'Claude builds it', () => askWidget(afterId)]];
+  const shut = () => { p.remove(); document.removeEventListener('pointerdown', off, true); };
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase(); idx = 0;
+    list = typeList(q).map(t => ({ l: !q && t[0] === 'h2' ? 'Heading' : t[1], m: t[0] === 'p' ? '' : t[2], fn: () => insertType(afterId, t[0]), t: t[0] })).concat(more.filter(x => !q || x[0].toLowerCase().includes(q)).map(x => ({ l: x[0], m: x[1], fn: x[2] })));
+    host.innerHTML = list.map((it, k) => (!q && k === COMMON.length ? '<hr>' : '') + '<button role="option" data-k="' + k + '"' + (k === 0 ? ' class="on"' : '') + '>' + esc(it.l) + '<small>' + esc(it.m) + '</small></button>').join('') || '<div class="hint">No match</div>';
+  };
+  const pick = k => { const it = list[k]; if (!it) return; shut(); it.fn(); };
+  const off = ev => { if (!p.isConnected) { shut(); return; } if (!p.contains(ev.target)) { shut(); if (anchor && anchor.nodeType && anchor.contains(ev.target)) menuShut = { a: anchor, t: Date.now() }; } };
+  inp.addEventListener('input', draw);
+  inp.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const bs = host.querySelectorAll('button'); if (!bs.length) return; idx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length; bs.forEach((b, k) => b.classList.toggle('on', k === idx)); bs[idx].scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter') { e.preventDefault(); pick(idx); }
+    else if (e.key === 'Escape') { e.preventDefault(); shut(); if (state.editing) startEdit(state.editing); }
+  });
+  host.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) pick(+b.dataset.k); });
+  p.addEventListener('mousedown', e => { if (e.target !== inp) e.preventDefault(); });
+  draw(); placePop(p, rect); setTimeout(() => document.addEventListener('pointerdown', off, true), 0);
+  if (!COARSE.matches) inp.focus({ preventScroll: true }); // (on a phone the list matters more than the keyboard)
+}
+// Ask about the selected words, else the selected blocks or the block you're in, else the whole note
+// the one way into Ask: about the selected words, else the block you are in, else the whole note (js/ask.js decides which)
+function askHere() { if (typeof Ask !== 'undefined') { Ask.open(); return; } SelBub.hide(); if (Panel.tab !== 'chat') Panel.toggle('chat'); else { const t = document.querySelector('#rpanel textarea'); if (t) t.focus(); } }
+function turnItems(ids) {
+  const one = ids.length < 2;
+  return (one ? [] : [{ html: 'Join into one box', sub: () => ['prob', 'sol', 'proof', 'thm', 'lem', 'claim', 'def', 'ex', 'rmk'].map(k => ({ html: esc(KINDS[k].label), fn: () => combineBlocks(ids, k) })) }, { sep: 1 }])
+    .concat(typeList('').filter(t => !['image', 'divider'].concat(one ? [] : ['ink']).includes(t[0])).map(t => ({ html: esc(t[1]) + (t[0] === 'p' ? '' : '<small>' + esc(t[2]) + '</small>'), fn: () => convertBlocks(ids, t[0]) })), ids.some(canBeComment) ? [{ sep: 1 }, { html: ids.length > 1 ? 'Comments in the margin' : 'Comment in the margin', fn: () => blocksToComments(ids) }] : []);
 }
 function openBlockMenu(id, anchor) {
   const b = state.blocks.get(id); const ids = state.sel.has(id) && state.sel.size > 1 ? selIds() : [id];
-  const items = [{ head: ids.length > 1 ? ids.length + ' blocks' : ((state.nums[id] || {}).label || 'Block') }];
-  items.push({ html: '✎ Edit', fn: () => startEdit(id) });
-  items.push({ html: 'Turn into…', fn: () => openMenu(anchor, TYPES.filter(t => !['image', 'divider'].includes(t[0])).map(t => ({ html: esc(t[1]) + '<small>' + esc(t[2]) + '</small>', fn: () => convertBlocks(ids, t[0]) })).concat(ids.some(canBeComment) ? [{ sep: 1 }, { html: '💬 Comment<small>in the margin, in its colour</small>', fn: () => blocksToComments(ids) }] : [])) });
-  items.push({ html: '⚑ Mark…<small>' + (isMac ? '⌘' : 'Ctrl') + '⇧K</small>', fn: () => openMarkMenu(anchor, ids) });
-  items.push({ html: '💬 Comment', fn: () => addComment(id, '', '', 'me') });
-  if (ids.some(canBeComment)) items.push({ html: '💬 Turn into a comment<small>keeps its colour</small>', fn: () => blocksToComments(ids) });
-  items.push({ html: '📷 Add whiteboard photo → aside', fn: () => photoAside({ ids, quote: '' }) });
-  items.push(b.aside ? { html: '⤵ Merge into main notes', fn: () => mergeAside(ids) } : { html: '◌ Make it an aside<small>review addition</small>', fn: () => makeAside(ids) });
-  items.push(Extras.menuItem(ids));
-  items.push({ html: '@ Copy a reference to this', fn: () => copyText('@[' + id + ']', 'Reference copied — paste it in another block') });
-  items.push({ sep: 1 }, { head: 'Ask Claude' });
-  for (const it of claudeItems(id, ids)) items.push(it);
-  items.push({ sep: 1 });
-  items.push({ html: 'Move up<small>⌥↑</small>', fn: () => moveBlocks(ids, -1) }, { html: 'Move down<small>⌥↓</small>', fn: () => moveBlocks(ids, 1) });
-  items.push({ html: 'Duplicate<small>' + (isMac ? '⌘' : 'Ctrl') + 'D</small>', fn: () => duplicateBlocks(ids) });
-  items.push({ html: 'Copy as LaTeX', fn: () => copyText(ids.map(x => blockLatex(state.blocks.get(x), {})).join('\n\n'), 'LaTeX copied') });
-  items.push({ html: '<span style="color:var(--k-warn)">Delete</span><small>⌫</small>', fn: () => deleteBlocks(ids) });
-  openMenu(anchor, items);
+  openMenu(anchor, [
+    { html: 'Ask<small class="key">' + KEY + 'J</small>', fn: askHere },
+    { html: 'Comment<small class="key">' + KEY + SHIFT + 'M</small>', fn: () => addComment(id, '', '', 'me') },
+    { html: 'Mark<small class="key">' + KEY + SHIFT + 'K</small>', sub: () => markItems(ids) }, { sep: 1 },
+    { html: 'Turn into', sub: () => turnItems(ids) },
+    { html: 'Copy', sub: () => [{ html: ids.length > 1 ? 'Blocks' : 'Block', fn: () => copyBlocks(ids) }, { html: 'LaTeX', fn: () => copyText(ids.map(x => blockLatex(state.blocks.get(x), {})).join('\n\n'), 'LaTeX copied') }].concat(ids.length > 1 ? [] : [{ html: 'A link to this block<small>paste it in your notes</small>', fn: () => copyText('@[' + id + ']', 'Link copied. Paste it in another block.') }]) },
+    { html: 'Duplicate<small class="key">' + KEY + 'D</small>', fn: () => duplicateBlocks(ids) },
+    { html: 'Move up<small class="key">' + ALT + '↑</small>', fn: () => moveBlocks(ids, -1) }, { html: 'Move down<small class="key">' + ALT + '↓</small>', fn: () => moveBlocks(ids, 1) }, { sep: 1 },
+    { html: 'Claude tools', sub: () => claudeItems(id, ids) },
+    { html: 'Set aside', sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Make it an aside<small>added after lecture</small>', fn: () => makeAside(ids) }, Extras.menuItem(ids), { html: 'Whiteboard photo as an aside', fn: () => photoAside({ ids, quote: '' }) }] }, { sep: 1 },
+    { html: 'Delete<small class="key">⌫</small>', danger: 1, fn: () => deleteBlocks(ids) }]);
 }
 function claudeItems(id, ids) {
   const b = state.blocks.get(id); const items = [];
@@ -3490,34 +3607,20 @@ function claudeItems(id, ids) {
   items.push({ html: '✦ Clean up ' + (multi ? 'these blocks' : 'this block') + '<small>keeps a raw copy</small>', fn: () => cleanUp(multi ? ids : [id]) });
   return items;
 }
-function openClaudeMenu(anchor) {
-  const id = state.editing || selIds()[0];
-  const items = [];
-  if (id) { items.push({ head: 'This block' }); for (const it of claudeItems(id, state.sel.size > 1 ? selIds() : [id])) items.push(it); items.push({ sep: 1 }); }
-  items.push({ head: 'These notes' });
-  items.push({ html: '✦ Clean up all notes<small>keeps a raw copy</small>', fn: () => cleanUp(state.order.slice()) });
-  items.push({ html: '✦ Make outline<small>how one idea leads to the next — added at the top</small>', fn: () => makeOutline() });
-  if (Spine.available(state.docId)) items.push({ html: '✦ ' + (Spine.data ? 'Rewrite' : 'Write') + ' the spine<small>the core ideas in plain sentences, math folded</small>', fn: () => Spine.make(state.docId) });
-  items.push({ html: '✦ Write a section…<small>from your request + the reading you have open</small>', fn: () => writeSection() });
-  items.push({ html: '✦ Create a visual…<small>of any idea here, like your slides</small>', fn: () => askVisual([], false) });
-  items.push({ html: '✦ Create an animated visual…<small>built up step by step</small>', fn: () => askVisual([], true) });
-  items.push({ html: '✦ Summarize this lecture<small>adds a Summary box</small>', fn: summarizeDoc });
-  items.push({ html: '✦ Ask about these notes…<small>chat</small>', fn: () => Panel.open('chat') });
-  items.push({ html: 'Version history<small>restore raw copies</small>', fn: openVersions });
-  if (!window.__web) items.push({ sep: 1 }, { html: '⚙ Claude model…<small>' + esc(chosenModelLabel()) + '</small>', fn: openModelChoice });
-  openMenu(anchor, items);
+// what Claude can do with the whole note
+function noteToolItems() {
+  return [{ html: 'Clean up these notes<small>keeps a copy</small>', fn: () => cleanUp(state.order.slice()) },
+    { html: 'Make an outline<small>at the top</small>', fn: () => makeOutline() },
+    { html: 'Summarize<small>adds a Summary box</small>', fn: summarizeDoc },
+    { html: 'Write a section<small>from your request</small>', fn: () => writeSection() },
+    { html: 'Draw a visual', fn: () => askVisual([], false) }, { html: 'Draw an animated visual', fn: () => askVisual([], true) }];
 }
 function slashMenu(b, f) {
   if (b.type !== 'p') return;
   const m = f.value.match(/^\/(\w*)$/);
   if (!m) { if (state.ac && state.ac.kind === 'slash') closePops(true); return; }
-  const q = m[1].toLowerCase();
-  const list = TYPES.filter(t => !q || t[1].toLowerCase().includes(q) || t[2].toLowerCase().includes(q) || t[0].includes(q));
-  // best match first: names that start with what you typed, and among those the ones used most (/pro → Proof before Proposition)
-  const OFTEN = ['box:proof', 'math', 'box:thm', 'box:def', 'h2', 'h1', 'h3', 'box:sol', 'box:prob', 'box:lem', 'box:ex'];
-  const rank = t => (t[1].toLowerCase().startsWith(q) || t[2].toLowerCase().startsWith(q) ? 0 : 100) + (OFTEN.includes(t[0]) ? OFTEN.indexOf(t[0]) : 50);
-  if (q) list.sort((x, y) => rank(x) - rank(y));
-  showAc(f, list.map(t => ({ label: t[1], meta: t[2], fn: () => { b.text = ''; f.value = ''; if (t[0] === 'p') { refreshPreview(b); return; } convertBlocks([b.id], t[0]); } })), 'slash');
+  const q = m[1];
+  showAc(f, typeList(q).map(t => ({ label: !q && t[0] === 'h2' ? 'Heading' : t[1], meta: t[0] === 'p' ? '' : t[2], fn: () => { b.text = ''; f.value = ''; if (t[0] === 'p') { refreshPreview(b); return; } convertBlocks([b.id], t[0]); } })), 'slash');
 }
 function autoComplete(f) {
   const pos = f.selectionStart; const before = f.value.slice(0, pos);
@@ -3536,11 +3639,10 @@ function showAc(f, items, kind) {
   document.querySelectorAll('.pop.ac').forEach(p => p.remove());
   if (!items.length) return;
   const p = document.createElement('div'); p.className = 'pop ac';
-  p.innerHTML = items.map((it, k) => '<button data-k="' + k + '"' + (k === 0 ? ' class="on"' : '') + '><em>' + esc(it.meta) + '</em><span>' + esc(it.label) + '</span></button>').join('');
+  p.innerHTML = items.map((it, k) => '<button data-k="' + k + '"' + (k === 0 ? ' class="on"' : '') + '><span>' + esc(it.label) + '</span><em>' + esc(it.meta) + '</em></button>').join('');
   document.body.appendChild(p);
-  const r = f.getBoundingClientRect();
-  p.style.left = Math.min(window.innerWidth - p.offsetWidth - 8, r.left) + 'px';
-  let y = r.bottom + 4; if (y + p.offsetHeight > window.innerHeight - 8) y = r.top - p.offsetHeight - 4; p.style.top = Math.max(8, y) + 'px';
+  const r = f.getBoundingClientRect(), c = RT.is(f) && getSelection().rangeCount ? getSelection().getRangeAt(0).getClientRects()[0] : null; // at the caret: a long block's own bottom can be far away
+  placePop(p, c ? { left: r.left, right: r.right, top: c.top, bottom: c.bottom } : r);
   p.addEventListener('mousedown', e => e.preventDefault());
   p.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; p.remove(); state.ac = null; items[+b.dataset.k].fn(); });
   state.ac = { el: p, items, idx: 0, kind };
@@ -3579,8 +3681,7 @@ function openPalette() {
   const drawGrid = () => { p.querySelector('.grid').innerHTML = items().map((it, k) => '<button data-k="' + k + '" title="types: ' + esc(it[1]) + '"><span class="g">' + km(it[0], false) + '</span><span class="w">' + esc(it[1].trim()) + '</span></button>').join('') || '<span class="hint">No match</span>'; };
   p.innerHTML = '<input class="psearch" placeholder="Search symbols: lam, sum, chi, iid…" aria-label="Search symbols"><div class="ptabs">' + tabs.map(t => '<button data-t="' + t + '" aria-selected="' + (t === cur) + '">' + t + '</button>').join('') + '</div><div class="grid"></div><div class="hint" style="margin-top:6px">Inserts the plain words — you can type them yourself next time.</div><div class="fmode" role="group" aria-label="Clicking a formula"><span class="hint">Formulas:</span> <button data-fm="typst" aria-pressed="' + (fmode() === 'typst') + '">Typst + math above</button><button data-fm="words" aria-pressed="' + (fmode() === 'words') + '">Your words + math above</button><button data-fm="symbols" aria-pressed="' + (fmode() === 'symbols') + '">Symbols in place</button><div class="hint fmhint" style="flex-basis:100%;margin:0">' + FM_HINT[fmode()] + '</div></div>';
   document.body.appendChild(p); drawGrid();
-  const anchor = document.querySelector('[data-f="symbols"]').getBoundingClientRect();
-  p.style.left = Math.max(8, Math.min(window.innerWidth - p.offsetWidth - 8, anchor.left)) + 'px'; p.style.top = (anchor.bottom + 6) + 'px';
+  placePop(p, popRect(null));
   const srch = p.querySelector('.psearch');
   srch.addEventListener('input', () => { q = srch.value.trim(); drawGrid(); });
   srch.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = p.querySelector('.grid button'); if (b) b.click(); } if (e.key === 'Escape') p.remove(); });
@@ -3598,7 +3699,7 @@ function openPalette() {
     typeText(fld, (before && !/[\s(]$/.test(before) && /^[A-Za-z]/.test(ins) ? ' ' : '') + ins);
     if (q) p.remove();
   });
-  setTimeout(() => document.addEventListener('mousedown', function off(ev) { if (!p.contains(ev.target) && !ev.target.closest('[data-f="symbols"]')) { p.remove(); document.removeEventListener('mousedown', off); } }), 0);
+  setTimeout(() => document.addEventListener('mousedown', function off(ev) { if (!p.contains(ev.target)) { p.remove(); document.removeEventListener('mousedown', off); } }), 0);
   if (!state.field) srch.focus();
 }
 
@@ -6339,7 +6440,7 @@ function placeInkBar() {
   const toHome = () => { if (bar.parentElement !== home.parentElement || bar.previousElementSibling !== home) home.after(bar); bar.classList.remove('inhdr'); };
   if (!isInkDoc()) { toHome(); return; }
   if (typeof PZ !== 'undefined' && PZ.full) { toHome(); PZ.layout(); return; } // full screen hides the top bar: the tools sit above the page
-  const slot = $('fmt'); if (bar.parentElement !== hdr) slot.after(bar); bar.classList.add('inhdr');
+  if (bar.parentElement !== hdr) $('barTitle').after(bar); bar.classList.add('inhdr');
   if (hdr.scrollWidth > hdr.clientWidth + 1 || hdr.offsetHeight > 54) toHome();
   if (typeof PZ !== 'undefined') PZ.layout();
 }
@@ -7197,11 +7298,10 @@ const Drive = {
   render() {
     const b = $('driveBtn'); if (!b) return;
     if (!this.mcp || (this.mcp.hidden && this.mcp.hidden())) { b.hidden = true; return; }
-    b.hidden = false;
-    const st = this.status; const ago = this.lastAt ? fmtAgo(this.lastAt) : '';
+    const st = this.status; b.hidden = st !== 'error' && st !== 'busy'; // quiet while all is well; ⋯ › Google Drive opens the same menu const ago = this.lastAt ? fmtAgo(this.lastAt) : '';
     b.className = 'ib drive' + (st === 'error' ? ' warn' : st === 'busy' ? ' busy' : this.cfg.auto ? ' on' : '');
     const nf = (this.failed || []).length;
-    b.title = this.progress ? 'Drive: ' + this.progress.replace('backing up ', '') : st === 'busy' ? 'Drive: saving…' : st === 'error' ? 'Drive: ' + (nf ? nf + ' not backed up' : 'error') + ' — click for details' : this.cfg.auto ? 'Drive: backed up' + (ago ? ' ' + ago : '') : 'Drive backup off';
+    b.title = this.progress ? 'Drive: ' + this.progress.replace('backing up ', '') : st === 'busy' ? 'Drive: saving…' : st === 'error' ? 'Drive: ' + (nf ? nf + ' not backed up' : 'error') + '. Click for details.' : this.cfg.auto ? 'Drive: backed up' + (ago ? ' ' + ago : '') : 'Drive backup off';
     b.innerHTML = '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 15h8.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 5.2 9 3 3 0 0 0 6 15z"/>' + (st === 'error' ? '<path d="M10 8v3M10 13h.01"/>' : this.cfg.auto && st !== 'busy' ? '<path d="M7.8 11.2l1.6 1.6 3-3.2"/>' : '') + '</svg>';
   },
   menu() {
@@ -7212,7 +7312,7 @@ const Drive = {
     else if (this.status === 'error') items.push({ html: '<span class="dsub warn" title="' + esc(this.msg) + '">' + esc(n ? n + ' note' + (n > 1 ? 's' : '') + ' not backed up' : this.msg) + '</span>', fn: () => {} });
     for (const f of (this.failed || []).slice(0, 4)) items.push({ html: '<span class="dfail" title="' + esc(f.why) + '">↳ ' + esc(f.title) + '</span>', fn: () => openDoc(f.id) });
     if (n > 4) items.push({ html: '<span class="dsub">+' + (n - 4) + ' more</span>', fn: () => {} });
-    items.push({ html: (this.cfg.auto ? '✓ ' : '') + 'Auto backup<small>' + (this.cfg.auto ? esc(ago) : 'off') + '</small>', fn: () => this.setAuto(!this.cfg.auto) });
+    items.push({ html: 'Back up automatically<small>' + (this.cfg.auto ? esc(ago) : 'off') + '</small>', on: !!this.cfg.auto, fn: () => this.setAuto(!this.cfg.auto) });
     items.push({ html: 'Back up now', fn: () => this.backupAll(true) });
     items.push({ html: 'Load from Drive…', fn: () => this.openLoad() });
     if (this.cfg.folderUrl) items.push({ html: 'Open folder ↗', fn: () => window.open(this.cfg.folderUrl, '_blank', 'noopener') });
@@ -7291,7 +7391,7 @@ function fmtAgo(s) { const d = (Date.now() - new Date(s).getTime()) / 1000; retu
   Store.deleteBlock = (d, id) => { db(d, id); Drive.mark(d); };
 })();
 $('driveBtn').addEventListener('click', () => Drive.menu());
-window.__nbDrive = Drive; // the web edition's ⚙ Settings turns backups on/off and starts them
+window.__nbDrive = Drive; // the web edition's Settings turns backups on/off and starts them
 setInterval(() => Drive.render(), 60000);
 
 // ---------------------------------------------------------------- search inside every note (sidebar search box)
@@ -7714,7 +7814,7 @@ function combineBlocks(ids, kind) {
 Object.assign(window.__nb || (window.__nb = {}), { texToBlocks, combineBlocks, importTex, docLatex: (o) => docLatex(o) });
 
 // ---------------------------------------------------------------- asides (things added while reviewing)
-function toggleAsideMode() { state.asideMode = !state.asideMode; $('asideBtn').setAttribute('aria-pressed', state.asideMode); $('paper').classList.toggle('asidemode', state.asideMode); toast(state.asideMode ? 'Aside mode on — ' + (isMac ? '⌘' : 'Ctrl+') + '↵ for a new aside block' : 'Aside mode off'); }
+function toggleAsideMode() { state.asideMode = !state.asideMode; $('paper').classList.toggle('asidemode', state.asideMode); toast(state.asideMode ? 'New blocks are asides until you turn this off' : 'New blocks are part of the notes again', state.asideMode ? 'Turn off' : '', toggleAsideMode); }
 function mergeAside(ids) { change('merge into notes', ids, () => { for (const id of ids) { const b = state.blocks.get(id); if (b) { delete b.aside; Store.saveBlock(state.docId, b, 0); } } }); renderAll(); toast('Merged into the main notes', 'Undo', undo); }
 function makeAside(ids) { change('make aside', ids, () => { for (const id of ids) { const b = state.blocks.get(id); if (b) { b.aside = { t: now() }; Store.saveBlock(state.docId, b, 0); } } }); renderAll(); }
 
@@ -8138,7 +8238,7 @@ async function makeOutline(scopeIds) {
   });
   sortOrder(); for (const id of made) Store.saveBlock(state.docId, state.blocks.get(id), 0);
   const before = {}; made.forEach(id => before[id] = null); record('outline', before, made); renderAll(); jumpTo(made[0]);
-  if (Panel.tab === 'outline') Panel.render(); setTimeout(outlineBtn, 400);
+  if (Panel.tab === 'outline') Panel.render();
   toast((proof ? 'Proof outline' : 'Outline') + ' added — click a link to jump to that part; Ctrl+Z undoes it');
 }
 function modal(html, cls) {
@@ -8614,7 +8714,7 @@ Object.assign(window.__nb || (window.__nb = {}), { exportNotesPdf, nRasterAll })
 var TZ = {
   z: Math.max(0.5, Math.min(2.5, +(lsGet('nb.tzoom') || 1) || 1)), steps: [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5],
   pw: 0,
-  apply() { const ink = isInkDoc(); document.body.style.setProperty('--tz', ink ? '1' : String(TZ.z)); if (TZ.z !== 1 && !ink && TZ.pw) { document.body.style.setProperty('--pw', TZ.pw + 'px'); document.body.classList.add('tzfix'); } else { document.body.classList.remove('tzfix'); document.body.style.removeProperty('--pw'); if (TZ.z === 1) TZ.pw = 0; } const l = $('tzl'); if (l) l.textContent = Math.round(TZ.z * 100) + '%'; },
+  apply() { const ink = isInkDoc(); document.body.style.setProperty('--tz', ink ? '1' : String(TZ.z)); if (TZ.z !== 1 && !ink && TZ.pw) { document.body.style.setProperty('--pw', TZ.pw + 'px'); document.body.classList.add('tzfix'); } else { document.body.classList.remove('tzfix'); document.body.style.removeProperty('--pw'); if (TZ.z === 1) TZ.pw = 0; } },
   set(z, cx, cy) {
     z = Math.max(0.5, Math.min(2.5, Math.round(z * 100) / 100)); if (z === TZ.z || isInkDoc()) return;
     const sc = $('scroll'), paper = $('paper'), r = sc.getBoundingClientRect();
@@ -8637,7 +8737,6 @@ var TZ = {
   step(d) { const s = TZ.steps; let i = s.findIndex(v => v >= TZ.z - 0.001); if (i < 0) i = s.length - 1; if (d > 0) i = s[i] > TZ.z + 0.001 ? i : i + 1; else i = i - 1; TZ.set(s[Math.max(0, Math.min(s.length - 1, i))]); }
 };
 TZ.apply();
-$('tzoom').addEventListener('click', e => { const b = e.target.closest('[data-tz]'); if (!b) return; const k = b.dataset.tz; if (k === '0') TZ.set(1); else TZ.step(k === '+' ? 1 : -1); });
 // Ctrl/⌘ + scroll wheel, and trackpad pinch (which arrives as Ctrl + wheel)
 $('scroll').addEventListener('wheel', e => { if (isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); TZ.set(TZ.z * Math.exp(-Math.max(-20, Math.min(20, e.deltaY)) * 0.01), e.clientX, e.clientY); }, { passive: false });
 // Ctrl/⌘ +, −, 0
@@ -8860,7 +8959,6 @@ const Ann = {
   renderCmts() {
     const host = Panel.rq('.reader .rcmts'); const list = this.cmtList(); const n = list.filter(b => b.kind !== 'new' && !b.resolved).length;
     const pcn = Panel.rq('.pcnt'); const btn = pcn && pcn.closest('[data-pcb="toggle"]'); if (btn) { pcn.textContent = n ? String(n) : ''; btn.setAttribute('aria-pressed', String(Panel.page ? lsGet('nb.pcmts') !== '0' : !!(host && !host.hidden))); }
-    updCmtPill();
     if (host && Panel.page) this.renderPg(host, list);
     else if (host) {
       const want = lsGet('nb.pcmts') !== '0' && (list.length > 0 || !!(this.data && this.data.box.some(b => b.resolved))); if (host.hidden === want) host.hidden = !want;
@@ -9196,93 +9294,6 @@ document.addEventListener('click', e => {
 document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('[data-pcb="sel"]')) e.preventDefault(); }, true); // (keeps the PDF's selection)
 Object.defineProperty(window.__nb, 'Ann', { get: () => Ann });
 
-// ---------------------------------------------------------------- review (flashcards)
-function deckItems(filter) {
-  let items = ordered().filter(b => (b.type === 'box' && (RECALL.has(b.kind) || b.kind === 'pencil') && (b.text || '').trim()) || (b.marks && (b.marks.pencil || b.marks.star) && (b.text || '').trim()));
-  if (filter === 'again') items = items.filter(b => !b.rev || b.rev.s === 'again');
-  if (filter === 'star') items = items.filter(b => b.marks && b.marks.star);
-  return items;
-}
-function openReview() {
-  if (state.editing) stopEdit();
-  let filter = 'all'; let items = deckItems(filter); let i = 0, shown = false, order = items.map((_, k) => k); const redo = new Set();
-  if (!items.length) { toast('Nothing to review yet — definitions, theorems, exercises and ★ / ✎ marked blocks become flashcards'); return; }
-  const m = modal('<div class="dh"><b>Review</b><select aria-label="Which cards"><option value="all">All cards</option><option value="again">Not yet learned</option><option value="star">★ Important only</option></select><label class="hint"><input type="checkbox" class="shuf"> shuffle</label><span class="grow"></span><span class="prog hint"></span><button class="btn" data-x="cancel">Close</button></div><div class="dbar"><i></i></div><div class="card"></div><div class="df"></div>', 'deck');
-  const sectionOf = (b) => { const k = state.order.indexOf(b.id); for (let j = k - 1; j >= 0; j--) { const p = state.blocks.get(state.order[j]); if (/^h[123]$/.test(p.type)) return plain(p.text); } return ''; };
-  // the proof right after a result ("*Proof.* …" paragraph or a Proof box) belongs on the back of its card
-  const proofAfter = (b) => { const k = state.order.indexOf(b.id); const nx = k >= 0 && state.blocks.get(state.order[k + 1]); return nx && isProofBlock(nx) && !(b.type === 'box' && (b.kind === 'proof' || b.kind === 'sol')) ? nx : null; };
-  const restart = (ids) => { order = ids; i = 0; shown = false; redo.clear(); draw(); };
-  const draw = () => {
-    if (!items.length) { m.querySelector('.card').innerHTML = '<p class="hint">No cards in this set.</p>'; m.querySelector('.df').innerHTML = ''; return; }
-    if (i >= order.length) { // end of the deck: say so instead of silently starting again
-      const again = [...redo]; m.querySelector('.prog').textContent = items.filter(x => x.rev && x.rev.s === 'got').length + ' learned';
-      m.querySelector('.dbar i').style.width = '100%';
-      m.querySelector('.card').innerHTML = '<div class="front">Done<b>' + (again.length ? again.length + ' to redo' : 'All cards done') + '</b></div><p class="hint">' + order.length + ' card' + (order.length === 1 ? '' : 's') + ' this round.</p>';
-      m.querySelector('.df').innerHTML = (again.length ? '<button class="btn go" data-d="redo">↻ Redo those ' + again.length + '</button>' : '') + '<button class="btn" data-d="restart">Start over</button><button class="btn' + (again.length ? '' : ' go') + '" data-x="cancel">Close</button>';
-      return;
-    }
-    const b = items[order[i]]; const n = state.nums[b.id] || {};
-    const front = b.type === 'box' ? ((KINDS[b.kind] || {}).label === 'Exercise' ? 'Try it: ' : '') + (n.label || '') : (b.marks.pencil ? 'Try it yourself' : 'Recall');
-    m.querySelector('.prog').textContent = (i + 1) + ' / ' + order.length + ' · ' + items.filter(x => x.rev && x.rev.s === 'got').length + ' learned';
-    m.querySelector('.dbar i').style.width = Math.round((i + 1) / order.length * 100) + '%';
-    const pf = shown && proofAfter(b);
-    m.querySelector('.card').innerHTML = '<div class="front">' + esc(front) + (sectionOf(b) ? ' · ' + esc(sectionOf(b)) : '') + '<b>' + (b.title ? inlineHtml(b.title) : b.type === 'box' ? 'State it from memory' : inlineHtml(plain(b.text).split(/\s+/).slice(0, 6).join(' ') + '…')) + '</b></div>' +
-      (shown ? '<div class="back view">' + viewHtml(b) + (pf ? '<div class="view" style="margin-top:8px">' + viewHtml(pf) + '</div>' : '') + '</div><div class="aislot"></div>' : '<p class="hint">Say or write the statement (and why it’s true), then reveal.</p>');
-    m.querySelector('.df').innerHTML = shown ? '<span class="hint"><kbd>1</kbd> again · <kbd>2</kbd> got it</span><button class="btn" data-d="explain">✦ Explain</button><button class="btn" data-d="again">↻ Again</button><button class="btn go" data-d="got">✓ Got it</button>'
-      : '<span class="hint"><kbd>Space</kbd> reveal</span><button class="btn" data-d="skip">Skip</button><button class="btn go" data-d="show">Reveal</button>';
-  };
-  // rating is study state, not an edit: saved without moving the note to the top of Recent
-  const rate = (s) => { const b = items[order[i]]; b.rev = { s, t: now(), n: ((b.rev && b.rev.n) || 0) + 1 }; Store.quiet = true; try { Store.saveBlock(state.docId, b, 0); } finally { Store.quiet = false; } if (s === 'again') redo.add(order[i]); else redo.delete(order[i]); i++; shown = false; draw(); };
-  m.addEventListener('click', e => {
-    const d = e.target.closest('[data-d]'); if (!d) return;
-    if (d.dataset.d === 'show') { shown = true; draw(); }
-    if (d.dataset.d === 'skip') { i++; shown = false; draw(); }
-    if (d.dataset.d === 'got' || d.dataset.d === 'again') rate(d.dataset.d);
-    if (d.dataset.d === 'redo') restart([...redo]);
-    if (d.dataset.d === 'restart') restart(items.map((_, k) => k));
-    if (d.dataset.d === 'explain') { const b = items[order[i]]; const sl = m.querySelector('.card .aislot'); if (b && sl) aiPanel(b.id, 'explain', '', sl); } // explained right on the card: the deck keeps its place
-  });
-  m.querySelector('select').onchange = (e) => { filter = e.target.value; items = deckItems(filter); restart(items.map((_, k) => k)); };
-  m.querySelector('.shuf').onchange = (e) => { const o = items.map((_, k) => k); if (e.target.checked) for (let k = o.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [o[k], o[j]] = [o[j], o[k]]; } restart(o); };
-  const keys = (e) => { if (!document.body.contains(m)) { document.removeEventListener('keydown', keys); renderAll(); return; } if (e.target.closest('select,input,textarea')) return; if (i >= order.length) { if (e.key === 'Escape') m.remove(); return; } if (e.key === ' ' && !shown) { e.preventDefault(); shown = true; draw(); } else if (shown && e.key === '1') rate('again'); else if (shown && e.key === '2') rate('got'); else if (e.key === 'Escape') { m.remove(); } };
-  document.addEventListener('keydown', keys);
-  draw();
-}
-$('reviewBtn').onclick = openReview;
-// ---- study mode: every definition/theorem/… body is blurred until you click it (or press Space for the next one); the bar counts progress
-const Study = {
-  on: false,
-  boxes() { return [...document.querySelectorAll('#blocks .blk:not(.vhide) .bx.recall')].filter(x => x.offsetParent); },
-  bar() {
-    let bar = $('studybar'); if (!this.on) { if (bar) bar.remove(); return; }
-    if (!bar) { bar = document.createElement('div'); bar.id = 'studybar'; bar.className = 'studybar'; $('blocks').before(bar); }
-    const all = this.boxes(), n = all.filter(x => x.classList.contains('shown')).length;
-    bar.innerHTML = '<b>Study</b><span>' + n + ' / ' + all.length + ' revealed</span><span class="meter"><i style="width:' + (all.length ? Math.round(n / all.length * 100) : 0) + '%"></i></span><span class="hint">click a box or press <kbd>Space</kbd></span><button class="lnk" data-st="hide">Hide all again</button><button class="lnk" data-st="off">Done</button>';
-  },
-  toggle(on) {
-    this.on = on == null ? !this.on : !!on; state.studyShown = state.studyShown || new Set(); if (!this.on) state.studyShown.clear();
-    if (this.on && state.editing) stopEdit();
-    $('paper').classList.toggle('study', this.on); $('studyBtn').setAttribute('aria-pressed', this.on);
-    if (!this.on) document.querySelectorAll('#blocks .bx.recall.shown').forEach(x => x.classList.remove('shown'));
-    this.bar(); if (this.on && !this.boxes().length) toast('No definitions or theorems in these notes to study');
-  },
-  reveal(bx) { const blk = bx.closest('.blk'); if (!blk) return; bx.classList.add('shown'); state.studyShown.add(blk.id.replace(/^b-/, '')); this.bar(); },
-  next() { const hid = this.boxes().filter(x => !x.classList.contains('shown')); if (!hid.length) { toast('All revealed'); return; } const top = $('paper').getBoundingClientRect().top; const x = hid.find(x => x.getBoundingClientRect().bottom > Math.max(0, top) + 40) || hid[0]; this.reveal(x); x.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
-};
-$('studyBtn').onclick = () => Study.toggle();
-// a click on a hidden box reveals it (and doesn't start editing)
-document.addEventListener('click', e => {
-  if (!Study.on || !e.target.closest) return;
-  const sb = e.target.closest('[data-st]'); if (sb) { if (sb.dataset.st === 'off') Study.toggle(false); else { state.studyShown.clear(); document.querySelectorAll('#blocks .bx.recall.shown').forEach(x => x.classList.remove('shown')); Study.bar(); } return; }
-  const bx = e.target.closest('#blocks .bx.recall:not(.shown)'); if (!bx) return;
-  e.preventDefault(); e.stopPropagation(); Study.reveal(bx);
-}, true);
-['mousedown', 'dblclick'].forEach(n => document.addEventListener(n, e => { if (Study.on && e.target.closest && e.target.closest('#blocks .bx.recall:not(.shown)')) { e.preventDefault(); e.stopPropagation(); } }, true));
-document.addEventListener('keydown', e => {
-  if (!Study.on || e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || state.editing || document.querySelector('.modal')) return;
-  const t = e.target; if (t && t.closest && (t.closest('input,textarea,select,[contenteditable="true"],math-field') || (t.closest('button') && !t.closest('#studyBtn,#studybar')))) return;
-  e.preventDefault(); e.stopPropagation(); Study.next();
-}, true);
 
 // ---------------------------------------------------------------- right panel: readings + chat
 // the PDF reader (PDF.js's viewer): colours, and a quiet stand-in for its translations (the buttons are icons)
@@ -9445,8 +9456,8 @@ const Panel = {
   sync() {
     const any = !!(this.tab || this.scr), rp = $('rpanel'); rp.hidden = !any; document.querySelector('.body').classList.toggle('withpanel', any);
     rp.classList.toggle('hasmain', !!this.tab); rp.classList.toggle('hasscr', !!this.scr);
-    $('readBtn').setAttribute('aria-pressed', this.tab === 'read'); $('chatBtn').setAttribute('aria-pressed', this.tab === 'chat'); $('scrBtn').setAttribute('aria-pressed', !!this.scr); $('splitBtn').setAttribute('aria-pressed', this.tab === 'note'); if (this.tab !== 'note') SideNote.stop();
-    setTimeout(layoutCmts, 50); setTimeout(outlineBtn, 0);
+    $('readBtn').setAttribute('aria-pressed', this.tab === 'read'); $('chatBtn').setAttribute('aria-pressed', this.tab === 'chat'); if (this.tab !== 'note') SideNote.stop();
+    setTimeout(layoutCmts, 50);
     if (this.tab) $('rtitle').textContent = this.tab === 'read' ? 'Readings' + (this.curCourse() ? ' · ' + this.curCourse() : '') : this.tab === 'outline' ? 'Outline' : this.tab === 'note' ? 'Side by side' : 'Ask Claude';
   },
   open(tab, course) {
@@ -9459,7 +9470,7 @@ const Panel = {
   closeScr() { Scratch.flush(); this.scr = false; document.body.classList.remove('scrfull'); const fb = $('scrFull'); if (fb) fb.textContent = '⛶ Full screen'; this.sync(); },
   toggle(tab) { if (tab === 'scratch') return this.scr ? this.closeScr() : this.openScr(); if (this.tab === tab) this.close(); else this.open(tab); },
   curCourse() { const m = state.docs.get(state.docId); return this.course != null ? this.course : (m && m.course) || ''; },
-  onDocChange() { if (this.page) this.closeReader(); Scratch.flush(); const R0 = this.reader; this.course = null; if (R0 && R0.ckey && R0.ckey !== this.slug(this.curCourse())) this.course = R0.course; /* a reading stays on its course while it's open */ this.chat = null; if (this.tab) { this.loadCourse(); this.render(); } if (this.scr) Scratch.render($('rbody2')); setTimeout(outlineBtn, 300); },
+  onDocChange() { if (this.page) this.closeReader(); Scratch.flush(); const R0 = this.reader; this.course = null; if (R0 && R0.ckey && R0.ckey !== this.slug(this.curCourse())) this.course = R0.course; /* a reading stays on its course while it's open */ this.chat = null; if (this.tab) { this.loadCourse(); this.render(); } if (this.scr) Scratch.render($('rbody2')); },
   async loadCourse() {
     const c = this.curCourse(); const key = this.slug(c);
     if (this._loaded === key) return this._loadP; this._loaded = key; this.readings = []; this._readsOk = false;
@@ -9827,7 +9838,7 @@ const Panel = {
   pgMode() {
     const on = !!(this.page && this.reader); const B = document.body; const was = B.classList.contains('pdfpage');
     if (on && !was) { if (state.editing) stopEdit(); clearSel(); this._nsTop = $('scroll').scrollTop; this._nsDoc = state.docId; } // (the note stays loaded underneath, untouched)
-    B.classList.toggle('pdfpage', on); $('pgread').hidden = !on; $('pgbar').hidden = !on; updCmtPill(); setTimeout(fitCmtPill, 30);
+    B.classList.toggle('pdfpage', on); $('pgread').hidden = !on; $('pgbar').hidden = !on;
     if (on) lsSet('nb.lastRead', JSON.stringify({ c: this.reader.course || '', r: this.reader.r.id }));
     else { $('pgread').innerHTML = ''; $('pgbar').innerHTML = ''; if (was) { lsSet('nb.lastRead', ''); if (this._nsDoc === state.docId) $('scroll').scrollTop = this._nsTop || 0; if (B.classList.contains('readfull')) Ann.full(false); setTimeout(layoutCmts, 30); } }
   },
@@ -10459,8 +10470,6 @@ async function convertReading(r, again) {
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] }); addEventListener('resize', sync); }
 $('readBtn').onclick = () => Panel.toggle('read');
 $('chatBtn').onclick = () => Panel.toggle('chat');
-$('scrBtn').onclick = () => Panel.toggle('scratch');
-$('splitBtn').onclick = () => { if (Panel.tab === 'note') Panel.close(); else SideNote.show(); };
 $('rclose').onclick = () => Panel.close();
 $('rclose2').onclick = () => { scrFull(false); Panel.closeScr(); };
 // scratch paper: fill the whole window, or go back to the side panel
@@ -10491,16 +10500,6 @@ $('rbody').addEventListener('click', e => {
   const j = e.target.closest('[data-ojump]'); if (j) { jumpTo(j.dataset.ojump); return; }
   if (e.target.closest('[data-omake]')) makeOutline();
 });
-// floating "Outline" button: shows once you scroll past the outline
-function outlineBtn() {
-  const btn = $('outlineFab'); if (!btn) return;
-  const ob = !isInkDoc() && ordered().find(b => b.kind === 'outline'); const el = ob && $('b-' + ob.id);
-  let show = !!el && Panel.tab !== 'outline';
-  if (show) { const r = el.getBoundingClientRect(), sc = $('scroll').getBoundingClientRect(); show = r.bottom < sc.top + 10 || r.top > sc.bottom - 10; }
-  btn.hidden = !show;
-}
-$('outlineFab').onclick = () => Panel.toggle('outline');
-$('scroll').addEventListener('scroll', () => { clearTimeout(outlineBtn.t); outlineBtn.t = setTimeout(outlineBtn, 80); }, { passive: true });
 const rpClick = e => {
   const P = Panel;
   if (e.target.closest('#addPdf')) { $('pdfIn').click(); return; }
@@ -11194,7 +11193,7 @@ async function backupNotebookFile() {
   if (!m.isConnected) return;
   if (!saved.length) { say('Nothing was saved.'); }
   else say((stop ? 'Stopped after ' : 'Done: ') + pl(saved.length, 'file') + ' saved, with ' + pl(notes, 'note') + ' and ' + files + ' pictures/PDFs' + (failed ? ' (' + failed + ' couldn’t be downloaded and are missing)' : '') + '.');
-  if (saved.length) ch.innerHTML = '<div class="hint">' + saved.map(esc).join('<br>') + '</div><div class="hint" style="margin-top:4px">To open them on the website: <b>Export → Restore from a backup file</b>, and pick ' + (saved.length > 1 ? '<b>all ' + saved.length + ' files at once</b>' : 'this file') + '.</div>';
+  if (saved.length) ch.innerHTML = '<div class="hint">' + saved.map(esc).join('<br>') + '</div><div class="hint" style="margin-top:4px">To open them on the website: <b>⋯ › Settings › Restore from a file</b>, and pick ' + (saved.length > 1 ? '<b>all ' + saved.length + ' files at once</b>' : 'this file') + '.</div>';
   const c = m.querySelector('[data-x="cancel"]'); c.textContent = 'Close'; c.removeAttribute('data-x'); c.onclick = () => m.remove();
 }
 window.__nbBackupFile = backupNotebookFile;
@@ -11228,88 +11227,66 @@ async function copyText(t, msg, html) {
   catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); const h = ev => { if (!ev.clipboardData) return; ev.clipboardData.setData('text/plain', t); if (html) ev.clipboardData.setData('text/html', html); ev.preventDefault(); ev.stopImmediatePropagation(); };
     document.addEventListener('copy', h, true); try { document.execCommand('copy'); toast(msg || 'Copied'); } catch (e2) { toast('Couldn’t copy'); } document.removeEventListener('copy', h, true); ta.remove(); }
 }
-$('exportBtn').onclick = () => {
-  openMenu($('exportBtn'), [
-    { html: '⤓ Download PDF…<small>sharp text and math, choose page size</small>', fn: () => exportNotesPdfDialog() },
-    { sep: 1 },
-    { html: 'Download LaTeX (.zip)<small>notes.tex + images</small>', fn: () => exportZip() },
-    { html: 'Download LaTeX without asides & comments', fn: () => exportZip({ noAsides: true, comments: false, marks: false }) },
-    { html: 'Copy LaTeX', fn: () => copyText(docLatex({}), 'LaTeX copied — paste into Overleaf') },
-    { html: 'Download LaTeX for handing in<small>plain amsthm style, no colours, asides or comments</small>', fn: () => exportZip({ plain: true, noAsides: true, comments: false, marks: false }) },
-    { html: 'Copy LaTeX for handing in', fn: () => copyText(docLatex({ plain: true, noAsides: true, comments: false, marks: false }), 'LaTeX copied — paste into Overleaf') },
-    { sep: 1 },
-    { html: 'Version history<small>raw copies</small>', fn: openVersions },
-    { html: (state.showResolved ? 'Hide' : 'Show') + ' resolved comments', fn: () => { state.showResolved = !state.showResolved; renderAll(); } },
-    { sep: 1 },
-    { html: 'Help & shortcuts<small>? or ' + (isMac ? '⌘/' : 'Ctrl+/') + '</small>', fn: () => toggleHelp(true) }
-  ].concat(window.__web ? window.__web.menu() : [{ sep: 1 }, { html: '⤓ Back up whole notebook to a file<small>.zip — open it on the website or another account</small>', fn: backupNotebookFile }, { html: '⚙ Claude model…<small>' + esc(chosenModelLabel()) + '</small>', fn: openModelChoice }]));
-};
-
+function exportItems() {
+  if (isInkDoc()) return [{ html: 'PDF', fn: () => exportInkPdf() }];
+  const plainTex = { plain: true, noAsides: true, comments: false, marks: false };
+  return [{ html: 'PDF', fn: () => exportNotesPdfDialog() }, { sep: 1 },
+    { html: 'LaTeX files<small>.zip</small>', fn: () => exportZip() }, { html: 'LaTeX, no asides or comments<small>.zip</small>', fn: () => exportZip({ noAsides: true, comments: false, marks: false }) }, { html: 'Copy LaTeX', fn: () => copyText(docLatex({}), 'LaTeX copied. Paste it into Overleaf.') },
+    { head: 'To hand in' }, { html: 'Plain LaTeX files<small>.zip</small>', fn: () => exportZip(plainTex) }, { html: 'Copy plain LaTeX', fn: () => copyText(docLatex(plainTex), 'LaTeX copied. Paste it into Overleaf.') }];
+}
+// what the page shows: a filter, comments, and whether new blocks are asides
+function showItems() {
+  const res = cmtCount(true), hid = document.body.classList.contains('nocmts');
+  return Object.entries(VIEWS).map(([k, l]) => ({ html: l, on: state.view === k, fn: () => setView(k) }))
+    .concat([{ sep: 1 }, { html: 'Comments', on: !hid, fn: () => setCmtsHidden(!hid) }], res || state.showResolved ? [{ html: 'Resolved comments' + (res ? '<small>' + res + '</small>' : ''), on: !!state.showResolved, fn: () => { state.showResolved = !state.showResolved; renderAll(); } }] : [],
+      [{ sep: 1 }, { html: 'Write new blocks as asides', on: !!state.asideMode, fn: toggleAsideMode }]);
+}
+function moreItems() {
+  const typed = !isInkDoc() && !document.body.classList.contains('pdfpage'), web = window.__web, drive = Drive.mcp && !(Drive.mcp.hidden && Drive.mcp.hidden());
+  return (typed ? [{ row: () => '<button data-r="undo">Undo</button><button data-r="redo">Redo</button>', act: k => format(k) },
+    { row: () => '<span>Zoom</span><button data-r="-" aria-label="Zoom out">−</button><button data-r="0" title="Back to 100%" class="zl">' + Math.round(TZ.z * 100) + '%</button><button data-r="+" aria-label="Zoom in">+</button>', act: k => { if (k === '0') TZ.set(1); else TZ.step(k === '+' ? 1 : -1); } },
+    { html: 'Find and replace<small class="key">' + KEY + 'F</small>', fn: openFind }, { html: 'Show', sub: showItems }] : [])
+    .concat([{ html: 'Open another note beside', on: Panel.tab === 'note' || undefined, fn: () => { if (Panel.tab === 'note') Panel.close(); else SideNote.show(); } }, { html: 'Scratch paper', on: Panel.scr ? true : undefined, fn: () => Panel.toggle('scratch') }, { sep: 1 }],
+      typed ? [{ html: 'Claude tools', sub: noteToolItems }] : [], [{ html: 'Export', sub: exportItems }, { html: 'Version history', fn: openVersions }, { sep: 1 }],
+      drive ? [{ html: 'Google Drive backup', fn: () => Drive.menu() }] : [],
+      web ? [{ html: 'Settings', fn: () => web.settings() }] : [{ html: 'Back up everything<small>.zip</small>', fn: backupNotebookFile }, { html: 'Claude model<small>' + esc(chosenModelLabel()) + '</small>', fn: openModelChoice }],
+      [{ html: 'Help<small class="key">?</small>', fn: () => toggleHelp(true) }]);
+}
+$('barMore').addEventListener('mousedown', e => e.preventDefault());
+$('barMore').onclick = () => openMenu($('barMore'), moreItems());
 // phone / small iPad: the notes drawer sits over a dim backdrop; a tap on it only closes the drawer (it doesn't reach the page underneath)
 { const side = $('side'), dim = document.createElement('div'); dim.className = 'sidedim'; dim.setAttribute('aria-hidden', 'true'); side.after(dim);
   const shut = e => { e.preventDefault(); e.stopPropagation(); if (!side.classList.contains('open') && !dim.classList.contains('hold')) return; side.classList.remove('open'); dim.classList.add('hold'); clearTimeout(dim._t); dim._t = setTimeout(() => dim.classList.remove('hold'), 450); };
   dim.addEventListener('pointerdown', shut); dim.addEventListener('touchstart', shut, { passive: false }); dim.addEventListener('mousedown', shut); dim.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
   side.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-sread]')) side.classList.remove('open'); }, true); }
-// phone top bar: what doesn't fit goes under ⋯
-$('barMore').addEventListener('mousedown', e => e.preventDefault());
-// keep the top bar on one row: try every button, then move the least-used ones into ⋯ until the row fits
-// (handwritten notes and phones have their own layouts for the bar)
-function fitBar() {
-  const bd = document.body, hdr = document.querySelector('header.bar'); if (!hdr) return;
-  bd.classList.remove('bfit1', 'bfit2', 'bfit3', 'bfit4');
-  if (bd.classList.contains('inkdoc')) { const ib = $('inkdocbar'); if (ib && ib.classList.contains('inhdr') && (hdr.scrollWidth > hdr.clientWidth + 1 || hdr.offsetHeight > 54)) placeInkBar(); }
-  if (bd.classList.contains('inkdoc') || bd.classList.contains('inkfull') || innerWidth <= 560) return;
-  const wraps = () => { let lo = Infinity, hi = -Infinity; for (const c of hdr.children) { if (!c.offsetParent || !c.offsetWidth) continue; const t = c.offsetTop + c.offsetHeight / 2; lo = Math.min(lo, t); hi = Math.max(hi, t); } return hi - lo > 12; }; // (centres: the spacer and dividers sit lower than the buttons' tops)
-  for (const k of ['bfit1', 'bfit2', 'bfit3', 'bfit4']) { if (!wraps()) return; bd.classList.remove('bfit1', 'bfit2', 'bfit3', 'bfit4'); bd.classList.add(k); }
-}
-{ let fbT = 0; const fitSoon = () => { clearTimeout(fbT); fbT = setTimeout(fitBar, 30); };
-  window.addEventListener('resize', fitSoon);
-  try { new ResizeObserver(fitSoon).observe(document.documentElement); } catch (e) {}
-  try { new MutationObserver(fitSoon).observe(document.querySelector('header.bar'), { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true, childList: true });
-    let bodySig = ''; new MutationObserver(() => { const sg = document.body.className.replace(/\bbfit\d\b/g, '').trim(); if (sg !== bodySig) { bodySig = sg; fitSoon(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSoon); setTimeout(fitSoon, 0); }
-$('barMore').onclick = () => {
-  // only what isn't on the bar right now (hidden by the window's width or by fitBar) goes in ⋯
-  const onBar = (el) => !!(el && el.offsetWidth > 0 && el.getClientRects().length);
-  const F = (f, h) => onBar(document.querySelector('#fmt [data-f="' + f + '"]')) ? null : { html: h, fn: () => format(f) };
-  const C = (id, h) => onBar($(id)) ? null : { html: h, fn: () => $(id).click() };
-  const reanchor = () => setTimeout(() => { const m = document.querySelector('.menu'), r = $('barMore').getBoundingClientRect(); if (m) { m.style.left = Math.max(8, innerWidth - m.offsetWidth - 8) + 'px'; m.style.top = (r.bottom + 4) + 'px'; } }, 0);
-  const fmtItems = [F('bold', '<b>B</b> Bold'), F('italic', '<i>I</i> Italic'), F('underline', '<u>U</u> Underline'), F('hl', '▮ Highlight'), F('ul', '• Bulleted list'), F('task', '☑ Check-off list'), F('ol', '№ Numbered list'), F('symbols', '∑ Symbols'), F('ref', '@ Refer to…'), F('mark', '⚑ Mark…'), F('comment', '💬 Comment')].filter(Boolean);
-  const tools = [C('findBtn', '⌕ Find & replace'), C('scrBtn', '✎ Scratch paper'), C('splitBtn', '◫ Side by side'), C('asideBtn', '◌ Aside mode' + ($('asideBtn').getAttribute('aria-pressed') === 'true' ? '<small>on</small>' : '')), C('reviewBtn', '▤ Review flashcards'), C('cmtTog', (document.body.classList.contains('nocmts') ? '💬 Show' : '💬 Hide') + ' comments'), C('helpBtn', '? Help & shortcuts')].filter(Boolean);
-  const more = [(!$('driveBtn').hidden && !onBar($('driveBtn'))) ? { html: '☁ Google Drive backup', fn: () => Drive.menu() } : null,
-    (window.__web && window.__web.settings && !onBar($('setBtn'))) ? { html: '⚙ Settings', fn: () => window.__web.settings() } : null,
-    $('outlineFab').hidden ? null : C('outlineFab', '☰ Outline'),
-    onBar($('exportBtn')) ? null : { html: '⤓ Export…', fn: () => { $('exportBtn').onclick(); reanchor(); } }].filter(Boolean);
-  const items = [];
-  if (fmtItems.length) items.push({ head: 'Format' }, ...fmtItems);
-  for (const grp of [tools, more]) if (grp.length) { if (items.length) items.push({ sep: 1 }); items.push(...grp); }
-  if (!items.length) items.push({ html: '<span class="hint">Everything is on the bar</span>', fn: () => {} });
-  openMenu($('barMore'), items);
-};
 // ---------------------------------------------------------------- help
 function renderHelp() {
   const M = isMac ? '⌘' : 'Ctrl+';
   const ex = ['sum from i=1 to n of x_i', 'sum of x_j from j=1 to n', 'integral from 0 to infinity of e^-x dx', 'lim as n goes to infinity of a_n', 'x geq 0, y leq 1, a != b',
     'P(X less than or equal to t)', 'x_i, x^(n+1), x*, dga/dt', 'sqrt(n) (xbar - mu)/sigma', 'X ~ N(mu, sigma^2), X, Y iid Expo(lambda)', 'X_n ->^d Z, Y_n ->^P c', 'chi square_2, theta hat, sigma squared', 'E[X | Y], Var(X), Cov(X, Y)', 'A union B, x in A, A subset of B', '[[1, 2], [3, 4]]', 'X::{n x p} beta::{p x 1}'];
   const T = (rows) => '<table>' + rows.map(r => '<tr><td>' + esc(r[0]) + '</td><td>' + r[1] + '</td></tr>').join('') + '</table>';
-  $('help').innerHTML = '<div style="display:flex;align-items:center"><h2>How to take notes fast</h2><span class="grow"></span><button class="lnk" id="helpTour">✦ Take the tour</button><a class="lnk" href="guide.html" target="_blank" rel="noopener" style="margin:0 10px">User guide ↗</a><button class="lnk muted" id="helpClose">Close</button></div>' +
+  $('help').innerHTML = '<div style="display:flex;align-items:center"><h2>Help</h2><span class="grow"></span>' + (starterNote() ? '<button class="lnk" id="helpStart">Open “Start here”</button>' : '') + '<a class="lnk" href="guide.html" target="_blank" rel="noopener" style="margin:0 14px">User guide</a><button class="ib" id="helpClose" aria-label="Close">✕</button></div>' +
+    '<h3>Keys</h3>' + T([[M + 'J', 'ask about the selected words, the block you’re in, or the note'], [M + 'Z / ' + M + '⇧Z', 'undo / redo (text inside a block, or whole-block changes outside)'], [M + 'F', 'find & replace (' + M + 'G / ' + M + '⇧G next / previous)'], [M + '/', 'in code: comment / uncomment the line or the selected lines (also on selected code blocks); elsewhere this help'], ['? · ' + M + '/', 'this help'], [M + 'A', 'select all blocks (press twice inside a block)'], ['Shift-click / ' + M + 'click', 'select several blocks'], ['⌫ · ' + M + 'C · ' + M + 'X · ' + M + 'V · ' + M + 'D', 'delete · copy · cut · paste · duplicate selected blocks'], [M + '↵', 'new block below'], [M + 'B / I / U', 'bold / italic / underline'], [M + '⇧H', 'highlight'], [M + '⇧K', 'mark (to-do, double-check, ask, try it, important, possible error)'], [M + '⇧M', 'comment'], [M + ';', 'symbols & stats shortcuts'], ['⌥↑ / ⌥↓', 'move block(s)'], [M + '\\\\', 'show or hide the notes list'], ['Right-click a block', 'block menu']].map(r => [r[0], esc(r[1])])) +
+    '<h3>After the lecture</h3><p><b>Recall</b>, at the top, is a short sheet of the note in your own words. <b>Marks</b> (' + M + '⇧K) keep to-dos, questions for your teacher and things to double-check; they are listed on the left, next to the outline. To keep what you add later apart from the lecture, turn on <b>⋯ › Show › Write new blocks as asides</b>; the same menu hides asides or shows only the results.</p>' +
+    '<h3>Handwritten notes</h3><p>The arrow next to <b>New note</b> makes a note of paper pages for a pen. A new page appears as you reach the bottom. <b>Convert to typed notes</b> makes a typed copy and leaves the handwriting untouched.</p>' +
+    '<h3>Readings</h3><p><b>Reading</b> keeps each course’s PDFs next to your notes. Select text to highlight it, comment on it, quote it into your notes or ask about it.</p>' +
+    '<details><summary>Typing math and text, in detail</summary>' +
     '<h3>Editing</h3><p>Click any block and type right there — you always see the rendered version. Plain text — paragraphs with inline math, lists, $$ display math — is one block, so you can select and copy across paragraphs freely; <b>Enter</b> starts a new paragraph, ' + M + '↵ a new block, and headings, boxes, numbered equations, pictures and tables are their own blocks. <b>Formulas are typed in Typst</b>: type <b>mk</b> and a space (or Tab) to start one (<b>dm</b> for a displayed one), or put it between <b>$ … $</b> (<b>$ … $</b> with spaces inside = displayed). Shortcuts inside: <b>xsr</b> → x^2, <b>cb</b> → ^3, <b>invs</b> → ^(-1), <b>sq</b> → sqrt( ), <b>text</b> → "…", <b>x1</b> → x_1; <b>Backspace</b> right after one undoes it; <b>Tab</b> steps out of ( ) or "…", then out of the formula. Examples: <b>bar(X)_n stretch(->)^P mu</b>, <b>sum_(i=1)^n x_i</b>, <b>(a+b)/2</b>, <b>sqrt(n)</b>, <b>x in RR</b>, <b>"iid"</b> for words, <b>cases(1 &amp; x >= 0, 0 &amp; x &lt; 0)</b>, <b>mat(a, b; c, d)</b>. Letters next to each other are one name, so write <b>a b</b> for a·b; <b>xbar</b> and <b>thetahat</b> still work. <b>Click a formula</b> — or arrow / Backspace into it — and its Typst comes back (a <b>drag</b> that starts on a formula selects instead, so you can copy it with the words around it), with the finished math floating above as you edit (half-typed Typst keeps the last good math, faded; Typst that can’t be read shows in red until you fix it); <b>Esc</b>, <b>Enter</b> or moving out turns it back into math. Formulas written earlier open as Typst when that gives exactly the same formula, otherwise as they were written. Outside a formula your words stay words — nothing is guessed into math — but shortcuts turn them into plain symbols: <b>expected value of X</b> → E[X], <b>variance of X</b> → Var(X), <b>covariance of X and Y</b> → Cov(X, Y), <b>sum from i=1 to n</b> → Σ with i=1 below and n above, <b>integral from 0 to 1</b>, <b>limit as n goes to infinity</b> → lim with n→∞ below; <b>_</b> and <b>^</b> in a sentence make real subscripts and superscripts up to the space (<b>x_i^2</b>, <b>lim_(n->oo)</b>, <b>e^(-x)</b>); or, like Google Docs, <b>Ctrl/⌘ .</b> turns superscript on and off and <b>Ctrl/⌘ ,</b> subscript (also on selected words, or the x² / x₂ buttons); words selected while just reading delete with <b>Backspace</b>; <b>e(</b> → E[ (its <b>)</b> becomes ]), <b>p(</b> → P(, <b>exp(…)</b> → e to that power, <b>given</b> → | (not “given that”); and the symbols palette’s words: <b>x in A</b> → x ∈ A, <b>A union B</b>, <b>inter</b>, <b>notin</b>, <b>subseteq</b>, <b>RR</b> → ℝ, Greek names → letters, <b>xbar</b> → x̄, <b>theta hat</b> → θ̂, <b>partial f</b> → ∂f, <b>grad f</b> → ∇f, <b>x inverse</b>, <b>abs(x)</b>, <b>norm(f)</b>, <b>sqrt(n)</b>, <b>cal(F)</b> → ℱ, <b>max over x</b>, <b>X ~ N</b> → ∼, <b>-></b> <b>&lt;=</b> <b>>=</b> <b>!=</b> <b>&lt;=></b> <b>+-</b> → → ≤ ≥ ≠ ⇔ ±. Ordinary words (“in the”, “the union of”, “partial derivative”) stay as they are. Two formulas with only a space between them join into one. In Typst, <b>grad</b> is ∇. Equation blocks are typed in Typst too, with the math above the box; turning a paragraph into an equation keeps just its formula (words around it become "…"), and an equation turned back into text becomes a displayed formula. (Prefer your own words, or editing the symbols in place? Switch at the bottom of the symbols palette, ' + M + ';.) <b>Select words and type $</b> to make them math (<b>$$</b> right after = displayed); select and type <b>*</b> <b>_</b> <b>=</b> <b>`</b> for bold, italic, highlight, code. ' + M + '⇧E inserts an empty formula. In a matrix, ' + M + '↵ adds a row and ' + M + '⇧↵ a column. <b>Esc</b> leaves the block (it stays selected); <b>Enter</b> edits it again.</p>' +
+    '</details>' +
     '<h3>Math without LaTeX</h3>' + T(ex.map(x => [x, inlineHtml(x)])) +
     '<h3>Start a block with…</h3>' + T([['def:  thm:  prop:  lem:  cor:', 'Definition / Theorem / … box'], ['pf:', 'Proof (title “of Theorem 3” links it)'], ['ex:  rmk:  intu:  motiv:  warn:  exercise:', 'Example, Remark, Intuition, Motivation, Watch out, Exercise (thm. def. pf. work with a full stop too; Backspace right after undoes it)'], ['fix:', 'Correction (something in lecture was wrong)'], ['ask:', 'Question for your teacher'], ['#  ##  ###', 'Headings'], ['$$', 'Numbered equation'], ['|', 'Table'], ['draw:', 'Drawing: pen, boxes, circles, arrows, text boxes (double-click to type in a shape; hold the pen still to snap a stroke to a shape)'], ['```python', 'Code'], ['---', 'Divider'], ['[todo] [check] [ask] [try] [star] [error]', 'add a mark'], ['/', 'menu of every block type']].map(r => [r[0], esc(r[1])])) +
     '<h3>Referring back</h3><p>Just write <b>“by Theorem 3”</b>, <b>“Def 2”</b>, <b>“eq (1)”</b> or <b>“§2”</b> — when you leave the block it becomes a live link that follows renumbering. Or type <b>@</b> and pick. Hover a link to see an arrow to it.</p>' +
-    '<h3>Inside text</h3>' + T([['*bold*  _italic_  __underline__', '<b>bold</b> <i>italic</i> <u>underline</u>'], ['==highlight==  =={g}green==', '<mark class="hl hl-yellow">highlight</mark> <mark class="hl hl-green">green</mark>'], ['??why??', '<span class="ask">why</span> question for teacher'], ['`code`', '<code>code</code>'], ['- item / 1. item', 'lists (Enter continues, Tab indents)']]) +
-    '<h3>Keys</h3>' + T([[M + 'Z / ' + M + '⇧Z', 'undo / redo (text inside a block, or whole-block changes outside)'], [M + 'F', 'find & replace (' + M + 'G / ' + M + '⇧G next / previous)'], [M + '/', 'in code: comment / uncomment the line or the selected lines (also on selected code blocks); elsewhere this help'], ['? · ' + M + '/', 'this help'], [M + 'A', 'select all blocks (press twice inside a block)'], ['Shift-click / ' + M + 'click', 'select several blocks'], ['⌫ · ' + M + 'C · ' + M + 'X · ' + M + 'V · ' + M + 'D', 'delete · copy · cut · paste · duplicate selected blocks'], [M + '↵', 'new block below'], [M + 'B / I / U', 'bold / italic / underline'], [M + '⇧H', 'highlight'], [M + '⇧K', 'mark (to-do, double-check, ask, try it, important, possible error)'], [M + '⇧M', 'comment'], [M + ';', 'symbols & stats shortcuts'], ['⌥↑ / ⌥↓', 'move block(s)'], ['Right-click a block', 'block menu']].map(r => [r[0], esc(r[1])])) +
-    '<h3>Reviewing</h3><p><b>Asides</b> keep what you add while reviewing (whiteboard photos, extra steps) separate: turn on <b>Aside</b> in the toolbar, then add blocks; they’re labeled with the date. Or highlight the part of your notes it’s about and choose <b>📷 Add whiteboard photo</b> (✦ Claude menu, the block ⋯ menu or the selection bar): Claude writes an aside with only what the board adds, next to the photo. <b>All</b> shows your notes with asides; <b>Main</b> hides the asides so you see just the lecture; <b>Merge</b> moves an aside into your notes. Photos of the board can also be <b>✦ Transcribed</b> into typed notes or <b>✦ Redrawn</b> as an editable diagram. <b>Review</b> turns definitions, theorems and ✎/★ blocks into flashcards. <b>✦ Claude</b> explains, gives intuition, builds interactive demos, checks proofs, cleans up rough notes (your raw copy is saved in Version history), and reads your handwriting or photos.</p>' +
-    '<h3>Handwritten notes</h3><p><b>✎ Handwritten</b> (left sidebar) makes a note of paper pages for your stylus — pen, highlighter, shapes and text, palm rejection, a new page appears as you reach the bottom. Point at a page number for <b>＋</b> (page after) and the <b>bin</b> (delete the page; undo brings it back); <b>⋯ → Delete pages…</b> removes a range. <b>⤓ Save as PDF</b> gives <b>📄 PDF printout</b> pages back at the PDF’s own page size. <b>✦ Convert to typed notes</b> creates a linked typed copy (math, boxes, your diagrams kept as drawings); the handwriting stays untouched.</p>' +
-    '<h3>Readings & chat</h3><p><b>📖 Readings</b> keeps each course’s PDFs next to your notes — select text to quote it in, or to <b>highlight</b> it. In the reader’s toolbar, <b>✎ Pen</b> writes on the page, <b>▭ Box</b> lets you drag a box around any part (a formula, a figure) and either write a <b>comment</b> on it or <b>ask Claude</b> about it — Claude gets a picture of the box, so formulas drawn as images are readable, and the answer stays on the box and in the chat — and <b>⌫ Erase</b> removes a mark (' + M + 'Z undoes). <b>⛶ Full screen</b> fills the window with the reading and puts the Claude chat beside it (Esc to go back). Your marks are kept with the reading, for every note in that course. <b>Ask</b> is a chat with Claude that sees these notes, the block you’re on, your open reading page, and this course’s readings — it looks up the pages that match your question; name the slides, the book or a page (“p. 114”) to have it read more. Readings belong to a course, so the note needs that course set. Formulas that are pictures in a PDF don’t come through as text.</p>';
+    '<h3>Inside text</h3>' + T([['*bold*  _italic_  __underline__', '<b>bold</b> <i>italic</i> <u>underline</u>'], ['==highlight==  =={g}green==', '<mark class="hl hl-yellow">highlight</mark> <mark class="hl hl-green">green</mark>'], ['??why??', '<span class="ask">why</span> question for teacher'], ['`code`', '<code>code</code>'], ['- item / 1. item', 'lists (Enter continues, Tab indents)']]);
   $('helpClose').onclick = () => { $('help').hidden = true; };
-  $('helpTour').onclick = () => { $('help').hidden = true; window.__web.tour(); };
+  if ($('helpStart')) $('helpStart').onclick = () => { const m = starterNote(); toggleHelp(false); if (m.trashed) restoreDoc(m.id); openDoc(m.id); };
 }
+function starterNote() { return [...state.docs.values()].find(d => d.starter); }
 function toggleHelp(show) { const h = $('help'); if (show == null) show = h.hidden; if (show) renderHelp(); h.hidden = !show; }
-$('helpBtn').onclick = () => toggleHelp();
-$('asideBtn').onclick = toggleAsideMode;
-$('addbar').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (!b) return; const last = state.order[state.order.length - 1] || null; if (state.editing) stopEdit(); if (b.dataset.add === 'more') openInsertMenu(b, last); else insertAfter(last, b.dataset.add); });
-
+// a click on “Keep writing”, or on the empty page under the last block, carries on writing there
+function writeAtEnd() { const z = state.order[state.order.length - 1], b = z && state.blocks.get(z); if (b && b.type === 'p' && !(b.text || '').trim()) startEdit(z); else insertAfter(z || null, 'p'); }
+$('addEnd').addEventListener('mousedown', e => e.preventDefault());
+$('addEnd').onclick = writeAtEnd;
+$('scroll').addEventListener('click', e => { if (e.target !== $('paper') && e.target !== $('blocks') && e.target !== $('sheet') && e.target !== $('scroll')) return; if (isInkDoc() || state.sel.size || !state.loadedDoc || state.view !== 'all' || document.body.matches('.recallmode,.pdfpage') || !getSelection().isCollapsed) return; const z = $('addEnd').hidden ? $('blocks').lastElementChild : $('addEnd'); if (z && e.clientY > z.getBoundingClientRect().bottom) writeAtEnd(); });
 // drag the left edge of the right panel to resize it (width remembered per browser)
 (function () {
   const body = document.querySelector('.body'), g = $('rgrip'); if (!g || !body) return;

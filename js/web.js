@@ -5,7 +5,7 @@
      • pictures and PDFs are stored there too;
      • AI features use the visitor's own API key for Claude (Anthropic) or OpenAI (kept only in this browser, sent only to that provider);
      • Google Drive backup uses the visitor's own Google sign-in (access only to the files this app creates);
-     • ⚙ Settings connects both; "Back up notebook" / "Restore from backup" move everything as one file. */
+     • ⋯ › Settings connects both; "Back up notebook" / "Restore from backup" move everything as one file. */
 (function () {
   'use strict';
   if (window.claude) return; // running on claude.ai: use the real thing
@@ -80,20 +80,17 @@
   // Each provider keeps its own key and model in this browser; the key is sent only to that provider's API.
   const PROV = 'nb.web.provider';
   const P = {
-    anthropic: { name: 'Claude', co: 'Anthropic', key: 'nb.web.anthropicKey', model: 'nb.web.model', def: 'claude-opus-5-5', ph: 'sk-ant-…',
-      keyUrl: 'https://console.anthropic.com/settings/keys', keySite: 'console.anthropic.com → API keys', sub: 'A claude.ai Pro/Max subscription' },
+    anthropic: { name: 'Claude', co: 'Anthropic', key: 'nb.web.anthropicKey', model: 'nb.web.model', def: 'claude-opus-5-5', ph: 'sk-ant-…' },
     openai: { name: 'OpenAI', co: 'OpenAI', key: 'nb.web.openaiKey', model: 'nb.web.oaModel', def: '', ph: 'sk-…',
-      keyUrl: 'https://platform.openai.com/api-keys', keySite: 'platform.openai.com → API keys', sub: 'A ChatGPT Plus/Pro subscription',
       oa: true, base: 'https://api.openai.com/v1/', auth: (k) => ({ Authorization: 'Bearer ' + k }) },
     // Harvard's HUIT API Portal: OpenAI behind Harvard's gateway (the free Community Developer tier included). The portal shows
     // a Key and a Secret for your app; requests carry the Key in an "api-key" header (the Secret isn't used).
     harvard: { name: 'Harvard OpenAI', co: 'Harvard’s HUIT API gateway', key: 'nb.web.huitKey', model: 'nb.web.huitModel', def: '', ph: 'The Key from the HUIT API Portal (not the Secret)',
-      keyUrl: 'https://portal.apis.huit.harvard.edu/', keySite: 'portal.apis.huit.harvard.edu → your app → API Keys', sub: '',
       oa: true, get base() { return huitBase(); }, auth: (k) => ({ 'api-key': k }),
       fallbackModels: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1', 'o4-mini'],
       prefer: ['gpt-5-mini', 'gpt-4.1-mini', 'gpt-4o-mini'] }, // inexpensive defaults: the community product has $10 a month
   };
-  // Harvard's address (v1 was retired on 10/1/26); ⚙ Settings → AI → Harvard → Gateway address can point it elsewhere
+  // Harvard's address (v1 was retired on 10/1/26); Settings › AI › Gateway address can point it elsewhere
   // (e.g. the Community Developer product's own address, or a relay that lets web pages call it)
   // the free "OpenAI for Community Developers" product ($10/month, FAS & HUIT); pay-as-you-go OpenAI Direct is …/ais-openai-direct/v2
   const normBase = (u) => { u = String(u || '').trim().replace(/\/+(chat\/completions|models)\/?$/, ''); return u ? u.replace(/\/*$/, '/') : ''; };
@@ -108,7 +105,7 @@
   const oaHdrs = (pv, key) => Object.assign({ 'content-type': 'application/json' }, P[pv].auth(key));
   // the gateway's "this key may not use this" (e.g. access to the OpenAI API not approved yet)
   // Harvard's gateway sends its "no" without the header that lets a web page read it, so a refusal looks like a network error
-  const GW_MSG = 'Harvard’s gateway doesn’t accept calls from web pages, so this page can’t reach it directly. Set up the small relay described in the README (“Harvard relay”) and paste its address under ⚙ Settings → AI → Harvard OpenAI → Gateway address.';
+  const GW_MSG = 'Harvard’s gateway doesn’t accept calls from web pages, so this page can’t reach it directly. Set up the small relay described in the README (“Harvard relay”) and paste its address under ⋯ › Settings → Harvard OpenAI → Gateway address.';
   const gwDenied = (t) => /Invalid ApiKey|FailedToResolveAPIKey|InvalidApiKeyForGivenResource|not approved/i.test(t || '');
   // models that answer chat (not speech, images, embeddings, search…); dated snapshots left out to keep the list short
   const OA_CHAT = (id) => /^(gpt-|o\d|chatgpt-)/.test(id) && !/(audio|realtime|tts|transcribe|search|image|embedding|instruct|codex|moderation|computer-use|-\d{4}-\d{2}-\d{2}$)/.test(id);
@@ -132,12 +129,12 @@
     ? ((P[pv].prefer || []).find(id => ms.some(m => m.id === id))) || ((ms.find(m => /^gpt-\d/.test(m.id) && !/mini|nano/.test(m.id)) || ms.find(m => /^gpt-\d/.test(m.id)) || ms[0] || {}).id || '')
     : ((ms.find(m => m.id === P.anthropic.def) || ms.find(m => /opus/i.test(m.id)) || ms.find(m => /sonnet/i.test(m.id)) || ms[0] || {}).id || P.anthropic.def);
   const TIER_EFFORT = { quick: 'low', default: 'medium', complex: 'high' };
-  // ⚙ Settings → AI → Effort: 'auto' = by task (quick look-ups low, answers medium, big jobs high); otherwise this for every answer
+  // Settings › AI › Effort: 'auto' = by task (quick look-ups low, answers medium, big jobs high); otherwise this for every answer
   // (the handwriting / PDF conversion dialogs have their own model + effort pickers, which win when they're used)
   const EFF = 'nb.web.effort';
   const effortChoices = (pv) => [['auto', 'Automatic (by task)'], ['low', 'Low — fastest, cheapest'], ['medium', 'Medium'], ['high', 'High — most careful']].concat(P[pv].oa ? [] : [['xhigh', 'Extra high'], ['max', 'Max — slowest, costliest']]);
   const IMG_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-  const noKey = () => ({ code: 'not_granted', webMsg: 'Connect an AI first: ⚙ Settings → AI (Claude or OpenAI, with your own API key).' });
+  const noKey = () => ({ code: 'not_granted', webMsg: 'Connect an AI first: ⋯ › Settings (Claude or OpenAI, with your own API key).' });
   const plainMsgs = (input) => (typeof input === 'string' ? [{ role: 'user', content: input }] : input).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', text: String(m.content || '') }));
   // read a streamed (server-sent events) answer; onData gets each event's JSON
   async function readSSE(r, onData) {
@@ -180,7 +177,7 @@
       } catch (e) {
         if (!e || e.status == null) throw e;
         last = e; const t = String(e.body || '');
-        if (e.status === 401 || e.status === 403) { ls.set(P.anthropic.key, ''); throw { code: 'not_granted', webMsg: 'Your Anthropic API key was not accepted — reconnect in ⚙ Settings → AI.' }; }
+        if (e.status === 401 || e.status === 403) { ls.set(P.anthropic.key, ''); throw { code: 'not_granted', webMsg: 'Your Anthropic API key was not accepted — reconnect in ⋯ › Settings.' }; }
         if (e.status === 429 || e.status === 529) throw { code: 'rate_limited', message: t };
         if (e.status === 400 && /credit balance|billing/i.test(t)) throw { code: 'upstream_error', webMsg: 'Your Anthropic account is out of credit — add credit at console.anthropic.com.' };
         if (e.status === 400 || e.status === 404) continue; // a model or option this account can't use: try the next plan
@@ -201,7 +198,7 @@
     return { text, stop };
   }
   async function sampleOA(pv, key, input, o, effort) {
-    const PV = P[pv], keyBad = { code: 'not_granted', webMsg: pv === 'harvard' ? 'Harvard’s gateway didn’t accept that key — paste the Key (not the Secret) in ⚙ Settings → AI, and check the portal shows your app’s OpenAI access as approved.' : 'Your OpenAI API key was not accepted — reconnect in ⚙ Settings → AI.' };
+    const PV = P[pv], keyBad = { code: 'not_granted', webMsg: pv === 'harvard' ? 'Harvard’s gateway didn’t accept that key — paste the Key (not the Secret) in ⋯ › Settings, and check the portal shows your app’s OpenAI access as approved.' : 'Your OpenAI API key was not accepted — reconnect in ⋯ › Settings.' };
     let chosen = chosenModel(pv);
     if (!chosen) { try { chosen = pickDefault(pv, await listModels(pv, key)); if (chosen) ls.set(PV.model, chosen); } catch (e) { if (e.code === 'bad_key') throw keyBad; throw { code: 'upstream_error', webMsg: 'Couldn’t reach ' + PV.co + ' — check your connection.' }; } }
     const msgs = plainMsgs(input).map(m => ({ role: m.role, content: m.text }));
@@ -225,7 +222,7 @@
         if (e.status === 401 || e.status === 403) { if (pv !== 'harvard') ls.set(PV.key, ''); throw keyBad; }
         if (e.status === 429 && /insufficient_quota|billing|quota/i.test(t)) throw { code: 'upstream_error', webMsg: pv === 'harvard' ? 'You’ve used up this period’s allowance on Harvard’s OpenAI access (the Community Developer tier is about $10 a month) — try again later.' : 'Your OpenAI account is out of credit — add credit at platform.openai.com.' };
         if (e.status === 429) throw { code: 'rate_limited', message: t };
-        if (e.status === 404 && /model/i.test(t)) { ls.set(PV.model, ''); throw { code: 'upstream_error', webMsg: 'That model isn’t available to your key — pick another in ⚙ Settings → AI.' }; }
+        if (e.status === 404 && /model/i.test(t)) { ls.set(PV.model, ''); throw { code: 'upstream_error', webMsg: 'That model isn’t available to your key — pick another in ⋯ › Settings.' }; }
         if (e.status === 400) continue; // an option this model doesn't take: try the next plan
         throw { code: 'upstream_error', message: t };
       }
@@ -240,7 +237,7 @@
     return P[pv].oa ? sampleOA(pv, key, input, o, effort) : sampleClaude(key, input, o, effort);
   }
   // the notebook's own "Model" pickers (e.g. handwriting → typed notes) list Claude models; with OpenAI they use your OpenAI model
-  W.aiModels = () => { const pv = provider(); return P[pv].oa ? [['', 'Your ' + P[pv].name + ' model (' + (chosenModel(pv) || 'set in ⚙ Settings') + ')']] : null; };
+  W.aiModels = () => { const pv = provider(); return P[pv].oa ? [['', 'Your ' + P[pv].name + ' model (' + (chosenModel(pv) || 'set in ⋯ › Settings') + ')']] : null; };
   sample.limits = async () => ({ maxInputBytes: 30000000, images: { maxPerCall: 20, maxBytes: 5 * 1024 * 1024, mediaTypes: IMG_TYPES }, modelTiers: ['quick', 'default', 'complex'] });
   sample.json = async (input, o) => { const r = await sample(input, o); const t = r.text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ''); try { return JSON.parse(t); } catch (e) { throw { code: 'invalid_json', text: r.text }; } };
 
@@ -257,7 +254,7 @@
   const needSignIn = { code: 'approval_required', webMsg: 'Google Drive needs you to sign in again — click “Back up now” in the Drive menu.' };
   function signIn(interactive) {
     if (tokOk()) return Promise.resolve(tok.t);
-    if (!clientId()) return Promise.reject({ code: 'server_not_connected', webMsg: 'Google Drive isn’t set up on this site — see ⚙ Settings.' });
+    if (!clientId()) return Promise.reject({ code: 'server_not_connected', webMsg: 'Google Drive isn’t set up on this site — see ⋯ › Settings.' });
     const active = interactive || (navigator.userActivation ? navigator.userActivation.isActive : false);
     if (!active) return Promise.reject(needSignIn); // a sign-in window may only open from a click
     return loadGis().then(() => new Promise((res, rej) => {
@@ -315,64 +312,48 @@
   };
 
   // ---------------------------------------------------------------- dialogs (their own styles, so they work before the notebook loads)
-  const css = document.createElement('style');
-  css.textContent = '.wdlg{position:fixed;inset:0;z-index:2000;background:rgba(20,24,30,.38);display:flex;align-items:flex-start;justify-content:center;padding:max(12px,5vh) 12px 12px;overflow:auto}' +
-    '.wdlg>div{background:var(--panel,#fff);color:var(--ink,#1b2430);border:1px solid var(--line,#d9dee4);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25);width:min(460px,100%);box-sizing:border-box;padding:12px 14px;font:13px/1.45 var(--f-ui,system-ui,sans-serif)}' +
-    '.wdlg h3{margin:0;font-size:15px}.wdlg h4{margin:0;font-size:14px;display:flex;align-items:center;gap:8px}.wdlg p{margin:4px 0}' +
-    '.wdlg .sec{border:1px solid var(--line,#d9dee4);border-radius:9px;margin-top:8px;padding:0}.wdlg .sec>summary{list-style:none;display:flex;align-items:center;gap:8px;padding:8px 11px;cursor:pointer;color:inherit;font-size:13.5px;user-select:none;border-radius:9px}' +
-    '.wdlg .sec>summary::-webkit-details-marker{display:none}.wdlg .sec>summary:hover{background:var(--panel-2,#f4f6f8)}.wdlg .sec>summary .chev{margin-left:auto;color:var(--muted,#667);font-size:11px;transition:transform .15s}.wdlg .sec[open]>summary .chev{transform:rotate(90deg)}' +
-    '.wdlg .sec .sb{padding:2px 11px 10px}' +
-    '.wdlg .st{font:500 11px var(--f-ui,system-ui);padding:1px 7px;border-radius:99px;background:var(--panel-2,#f4f6f8);color:var(--muted,#5c6773);white-space:nowrap}.wdlg .st.on{color:var(--k-ex,#2e7d32);background:color-mix(in srgb,var(--k-ex,#2e7d32) 12%,transparent)}' +
-    '.wdlg input,.wdlg select{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line,#c9ced6);border-radius:7px;background:var(--panel-2,#f4f6f8);color:inherit;font:12.5px var(--f-mono,ui-monospace,monospace);margin:4px 0}' +
-    '.wdlg select{font-family:var(--f-ui,system-ui)}.wdlg label.ck{display:flex;gap:7px;align-items:center;margin:6px 0 0;font-size:12.5px}.wdlg label.ck input{width:auto;margin:0}' +
-    '.wdlg .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.wdlg .g2 label{font-size:11.5px;color:var(--muted,#667);min-width:0}@media (max-width:420px){.wdlg .g2{grid-template-columns:1fr}}' +
-    '.wdlg .row{display:flex;gap:6px;justify-content:flex-end;align-items:center;margin-top:6px;flex-wrap:wrap}.wdlg .row.l{justify-content:flex-start}.wdlg .row .msg{flex:1 1 140px;margin:0}' +
-    '.wdlg button{padding:5px 10px;border-radius:7px;border:1px solid var(--line,#c9ced6);background:var(--panel,#fff);color:inherit;cursor:pointer;font:12.5px var(--f-ui,system-ui)}.wdlg button:hover{background:var(--panel-2,#f4f6f8)}' +
-    '.wdlg button.go{background:var(--accent,#2f5d8a);color:var(--accent-ink,#fff);border-color:var(--accent,#2f5d8a)}.wdlg button:disabled{opacity:.55;cursor:default}.wdlg button.x{border:0;padding:4px 7px;font-size:14px}' +
-    '.wdlg .msg{font-size:12px;color:var(--muted,#667)}.wdlg .msg:empty{display:none}.wdlg .msg.err{color:var(--k-warn,#b3261e)}.wdlg .msg.ok{color:var(--k-ex,#2e7d32)}' +
-    '.wdlg .prov{display:flex;gap:4px;flex-wrap:wrap;margin:2px 0 4px}.wdlg .prov label{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line,#c9ced6);border-radius:99px;padding:3px 10px;font-size:12px;cursor:pointer;margin:0}.wdlg .prov input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}' +
-    '.wdlg .prov label:has(input:checked){background:var(--accent,#2f5d8a);border-color:var(--accent,#2f5d8a);color:var(--accent-ink,#fff)}.wdlg .prov label:has(input:focus-visible){outline:2px solid var(--accent,#2f5d8a);outline-offset:2px}.wdlg .prov i{font-style:normal;font-size:10px;opacity:.8}' +
-    '.wdlg ol.steps{margin:4px 0 2px;padding-left:18px;font-size:12px;color:var(--muted,#667)}.wdlg ol.steps li{margin:2px 0}.wdlg code{font:11.5px var(--f-mono,monospace)}.wdlg small,.wdlg .hint{color:var(--muted,#667);font-size:11.5px;display:block;line-height:1.4}.wdlg a{color:var(--accent,#2f5d8a)}.wdlg details.sub{margin-top:4px}.wdlg details.sub>summary{cursor:pointer;color:var(--muted,#667);font-size:11.5px}';
-  document.head.appendChild(css);
-  const dialog = (html) => { const d = document.createElement('div'); d.className = 'wdlg'; d.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>'; document.body.appendChild(d);
-    const close = () => { d.remove(); document.removeEventListener('keydown', esc, true); }; const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const dialog = (html) => { const d = document.createElement('div'); d.className = 'wdlg'; d.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>'; document.body.appendChild(d); const from = document.activeElement;
+    const close = () => { d.remove(); document.removeEventListener('keydown', esc, true); if (from && from.isConnected && from !== document.body) from.focus({ preventScroll: true }); };
+    const esc = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+      if (e.key === 'Tab') { const f = [...d.querySelectorAll('a[href],button,input,select,textarea,summary')].filter(x => !x.disabled && x.getClientRects().length); if (!f.length) return; const i = f.indexOf(document.activeElement); if (i < 0 || (e.shiftKey ? i === 0 : i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } } // Tab stays in the dialog
+    };
     document.addEventListener('keydown', esc, true); d.addEventListener('mousedown', e => { if (e.target === d) close(); }); d.close = close; return d; };
 
-  // ⚙ Settings: AI (Claude or OpenAI) and Google Drive in one place
+  // light or dark: the device's choice unless Settings says otherwise (set before anything is drawn)
+  const THEME = 'nb.theme', applyTheme = () => { const t = ls.get(THEME); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+  applyTheme();
+  // Settings: AI, backup and appearance on one page
   W.settings = (focus) => {
     const pv = provider(), PV = P[pv], hasKey = !!getKey(pv), D = window.__nbDrive, gOn = !!ls.get(GON), cid = clientId();
     if (cid) loadGis().catch(() => {}); // loaded before the Connect click, so the sign-in pop-up opens straight from it
-    // sections fold away; each opens on its own when it still needs setting up, and remembers how you left it
-    let remembered = {}; try { remembered = JSON.parse(ls.get('nb.web.setOpen') || '{}'); } catch (e) {}
-    const openSec = (k, need) => (focus === k || (k in remembered ? remembered[k] : need)) ? ' open' : '';
-    const help = pv === 'harvard' ? 'Paste the <b>Key</b> (not the Secret) from the <a href="' + PV.keyUrl + '" target="_blank" rel="noopener">HUIT API Portal</a>. Uses your Harvard allowance' + (CFG.harvardRelay ? '; nothing else to set up.' : '.')
-      : 'Key from <a href="' + PV.keyUrl + '" target="_blank" rel="noopener">' + PV.keySite.split(' → ')[0] + '</a>, billed to your ' + PV.co + ' account (' + PV.sub.replace(/^A /, 'a ') + ' can’t be used here).';
     const L = (u, t) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + '</a>';
-    const howTo = pv === 'anthropic' ? ['Open ' + L('https://console.anthropic.com/', 'console.anthropic.com') + ' and sign in (or sign up).', '<b>Billing</b>: add a little credit — you pay only for what you use.', '<b>API keys → Create key</b>, copy it (it starts with <code>sk-ant-</code>) and paste it above.']
-      : pv === 'openai' ? ['Open ' + L('https://platform.openai.com/', 'platform.openai.com') + ' and sign in.', '<b>Settings → Billing</b>: add a little credit.', '<b>API keys → Create new secret key</b>, copy it (<code>sk-…</code>) and paste it above.']
-      : ['Open the ' + L('https://portal.apis.huit.harvard.edu/', 'HUIT API Portal') + ' and sign in with HarvardKey.', 'Register an app with <b>OpenAI for Community Developers</b> (free, $10 a month; FAS &amp; HUIT).', 'Open the app’s API keys and copy the <b>Key</b> (not the Secret); paste it above.'];
+    const howTo = pv === 'anthropic' ? ['Sign in at ' + L('https://console.anthropic.com/', 'console.anthropic.com') + ' and add a little credit under Billing. A Claude subscription can’t be used here.', 'Under API keys, create a key and copy it.']
+      : pv === 'openai' ? ['Sign in at ' + L('https://platform.openai.com/', 'platform.openai.com') + ' and add a little credit under Billing. A ChatGPT subscription can’t be used here.', 'Under API keys, create a secret key and copy it.']
+      : ['Sign in to the ' + L('https://portal.apis.huit.harvard.edu/', 'HUIT API Portal') + ' with HarvardKey and register an app with OpenAI for Community Developers (free, $10 a month).', 'Open the app’s API keys and copy the Key, not the Secret.'];
+    const status = (on, t, k) => '<span class="st' + (on ? ' on' : '') + '" ' + k + '>' + t + '</span>';
+    const keyIn = '<input data-k="key" type="password" placeholder="' + PV.ph + '" autocomplete="off" spellcheck="false" value="' + (hasKey ? '••••••••••••' : '') + '" aria-label="' + PV.co + ' API key">';
+    const gateway = pv === 'harvard' ? '<label>Gateway address<input data-k="hbase" spellcheck="false" placeholder="' + HUIT_DEFAULT + '" value="' + escH(ls.get('nb.web.huitBase')) + '"></label><small>' + (CFG.harvardRelay ? 'Leave this empty unless you use another Harvard product or your own relay.' : 'Harvard doesn’t accept calls from web pages, so paste your relay’s address (see “Harvard relay” in the README).') + '</small>' : '';
+    const modelRow = '<div class="g2"><label>Model<select data-k="model" aria-label="Model">' + (chosenModel(pv) ? '<option value="' + escH(chosenModel(pv)) + '">' + escH(chosenModel(pv)) + '</option>' : '<option value="">Chosen when you connect</option>') + '</select></label>' +
+      '<label title="Higher thinks longer, answers more slowly and costs more">Effort<select data-k="effort" aria-label="Effort">' + (() => { const cur = ls.get(EFF) || 'auto', ch = effortChoices(pv), v = ch.some(c => c[0] === cur) ? cur : 'high'; return ch.map(([k, l]) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + l + '</option>').join(''); })() + '</select></label></div>';
+    const theme = ls.get(THEME) || '';
     const d = dialog(
-      '<div style="display:flex;align-items:center;gap:8px"><h3>⚙ Settings</h3><span class="hint" style="display:inline">stored only in this browser</span><span style="flex:1"></span><a class="hint" style="display:inline;font-size:12px" href="guide.html" target="_blank" rel="noopener">Guide ↗</a><button class="x" data-x="close" aria-label="Close">✕</button></div>' +
-      '<details class="sec" data-sec="ai"' + openSec('ai', !hasKey) + '><summary><b>✦ AI</b><span class="st' + (hasKey ? ' on' : '') + '" data-cst>' + (hasKey ? PV.name + (chosenModel(pv) ? ' · ' + escH(chosenModel(pv)) : '') : 'Not connected') + '</span><span class="chev">▶</span></summary><div class="sb">' +
-      '<div class="prov" role="radiogroup" aria-label="AI provider">' + ['anthropic', 'openai', 'harvard'].map(k => '<label><input type="radio" name="nbprov" value="' + k + '"' + (k === pv ? ' checked' : '') + '>' + (k === 'anthropic' ? 'Claude' : k === 'openai' ? 'OpenAI' : 'Harvard OpenAI') + (getKey(k) ? ' <i>✓</i>' : '') + '</label>').join('') + '</div>' +
-      '<small>' + help + ' The key is sent only to ' + PV.co + '.</small>' +
-      '<input data-k="key" type="password" placeholder="' + PV.ph + '" autocomplete="off" spellcheck="false" value="' + (hasKey ? '••••••••••••' : '') + '" aria-label="' + PV.co + ' API key">' +
-      (hasKey ? '' : '<details class="sub"><summary>How do I get a key?</summary><ol class="steps">' + howTo.map(x => '<li>' + x + '</li>').join('') + '</ol></details>') +
-      '<div class="g2"><label>Model<select data-k="model" aria-label="Model">' + (chosenModel(pv) ? '<option value="' + escH(chosenModel(pv)) + '">' + escH(chosenModel(pv)) + '</option>' : '<option value="">(connect first)</option>') + '</select></label>' +
-      '<label title="How hard the model thinks before answering: higher is slower and uses more of your credit">Effort<select data-k="effort" aria-label="Effort">' + (() => { const cur = ls.get(EFF) || 'auto', ch = effortChoices(pv), v = ch.some(c => c[0] === cur) ? cur : 'high'; return ch.map(([k, l]) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + l + '</option>').join(''); })() + '</select></label></div>' +
-      (pv === 'harvard' ? '<details class="sub"' + (ls.get('nb.web.huitBase') ? ' open' : '') + '><summary>Advanced: gateway address</summary><small>' + (CFG.harvardRelay ? 'This site already relays to Harvard’s Community Developers product. Change this only for another product (e.g. pay-as-you-go OpenAI Direct) or your own relay.' : 'Harvard doesn’t accept calls from web pages: paste your relay’s address (README → “Harvard relay”).') + '</small><input data-k="hbase" spellcheck="false" placeholder="' + HUIT_DEFAULT + '" value="' + escH(ls.get('nb.web.huitBase')) + '"></details>' : '') +
-      '<div class="row"><div class="msg" data-k="cmsg"></div>' + (hasKey ? '<button data-x="rmkey">Disconnect</button>' : '') + '<button class="go" data-x="savekey">' + (hasKey ? 'Save' : 'Connect') + '</button></div>' +
-      (hasKey ? '' : '<small style="margin-top:4px">Optional: everything except the ✦ tools works without an AI.</small>') + '</div></details>' +
-      '<details class="sec" data-sec="drive"' + openSec('drive', !gOn) + '><summary><b>☁ Google Drive</b><span class="st' + (gOn ? ' on' : '') + '" data-gst>' + (gOn ? (D && D.cfg && D.cfg.auto ? 'Connected · auto backup' : 'Connected') : 'Not connected') + '</span><span class="chev">▶</span></summary><div class="sb">' +
-      '<small>' + (gOn ? 'Backs up to “Lecture Notebook backups” in your Drive and keeps loaded notes in sync.' : 'Sign in with Google once: your notes back up to a “Lecture Notebook backups” folder in <b>your</b> Drive, and you can load them on any device.') + ' The app sees only the files it creates.</small>' +
-      (cid ? '' : '<small class="msg err">Needs a Google OAuth client ID: paste one under Advanced (README → “Google Drive”).</small>') +
-      (gOn ? '<label class="ck"><input type="checkbox" data-k="auto"' + (D && D.cfg && D.cfg.auto ? ' checked' : '') + '> Back up automatically and keep loaded notes in sync</label>' : '') +
-      '<div class="row"><div class="msg" data-k="gmsg"></div>' + (gOn ? '<button data-x="gout">Disconnect</button><button data-x="gload">Load from Drive…</button><button class="go" data-x="gnow">Back up now</button>' : '<button class="go" data-x="gin"' + (cid ? '' : ' disabled') + '>Connect Google Drive</button>') + '</div>' +
-      '<details class="sub"' + (cid ? '' : ' open') + '><summary>Advanced</summary><small>Google OAuth client ID (a “Web application” client whose JavaScript origin is this site).</small><input data-k="cid" placeholder="1234-abc.apps.googleusercontent.com" spellcheck="false" value="' + escH(ls.get(GID)) + '"' + (CFG.googleClientId ? ' title="Leave empty to use this site’s own: ' + escH(CFG.googleClientId) + '"' : '') + '><div class="row"><button data-x="savecid">Save client ID</button></div></details></div></details>' +
-      '<details class="sec" data-sec="file"' + openSec('file', false) + '><summary><b>⤓ Backup file</b><span class="st">everything in this browser</span><span class="chev">▶</span></summary><div class="sb">' +
-      '<small>A .zip with every note, drawing, picture and PDF (big notebooks: several parts), to keep or to move to another browser. To restore, pick all the parts at once.</small>' +
-      '<div class="row l"><button data-x="backup">⤓ Back up to a file</button><button data-x="restore">⤒ Restore from a file</button></div></div></details>');
-    d.querySelectorAll('details.sec').forEach(x => x.addEventListener('toggle', () => { remembered[x.dataset.sec] = x.open; ls.set('nb.web.setOpen', JSON.stringify(remembered)); }));
+      '<div class="wh"><h3>Settings</h3><button class="x" data-x="close" aria-label="Close">✕</button></div>' +
+      '<section data-sec="ai"><h4>AI ' + status(hasKey, hasKey ? PV.name + (chosenModel(pv) ? ' · ' + escH(chosenModel(pv)) : '') : 'Not connected', 'data-cst') + '</h4>' +
+      '<p>Answers your questions and tidies your notes, using your own account. Everything else works without it.</p>' +
+      '<div class="prov" role="radiogroup" aria-label="AI provider">' + ['anthropic', 'openai', 'harvard'].map(k => '<label><input type="radio" name="nbprov" value="' + k + '"' + (k === pv ? ' checked' : '') + '>' + (k === 'anthropic' ? 'Claude' : k === 'openai' ? 'OpenAI' : 'Harvard OpenAI') + '</label>').join('') + '</div>' +
+      (hasKey ? modelRow + '<details class="sub"><summary>Change the key</summary>' + keyIn + gateway + '<div class="row"><button data-x="rmkey">Disconnect</button><button data-x="savekey">Save key</button></div></details>'
+        : '<ol class="steps">' + howTo.map(x => '<li>' + x + '</li>').join('') + '<li>Paste it here. It is kept in this browser and sent only to ' + PV.co + '.</li></ol><div class="keyrow">' + keyIn + '<button class="go" data-x="savekey">Connect</button></div><details class="sub"><summary>Advanced</summary>' + modelRow + gateway + '</details>') +
+      '<div class="msg" data-k="cmsg" role="status"></div></section>' +
+      '<section data-sec="drive"><h4>Backup ' + status(gOn, gOn ? 'Google Drive' : 'This browser only', 'data-gst') + '</h4>' +
+      '<p>' + (gOn ? 'Your notes are copied to “Lecture Notebook backups” in your Drive.' : 'Notes are saved in this browser. Connect Google Drive to keep a copy there and open your notes on other devices. The app sees only the files it makes.') + '</p>' +
+      (cid ? '' : '<p class="msg err">This site has no Google sign-in set up yet. Add a client ID under Advanced.</p>') +
+      (gOn ? '<label class="ck"><input type="checkbox" data-k="auto"' + (D && D.cfg && D.cfg.auto ? ' checked' : '') + '> Back up as I write</label>' : '') +
+      '<div class="row l">' + (gOn ? '<button data-x="gnow">Back up now</button><button data-x="gload">Load from Drive</button><button data-x="gout">Disconnect</button>' : '<button data-x="gin"' + (cid ? '' : ' disabled') + '>Connect Google Drive</button>') + '<button data-x="backup">Save to a file</button><button data-x="restore">Restore from a file</button></div>' +
+      '<div class="msg" data-k="gmsg" role="status"></div>' +
+      '<details class="sub"' + (cid ? '' : ' open') + '><summary>Advanced</summary><label>Google client ID<input data-k="cid" placeholder="1234-abc.apps.googleusercontent.com" spellcheck="false" value="' + escH(ls.get(GID)) + '"></label><small>' + (CFG.googleClientId ? 'Leave this empty to use the site’s own.' : 'See “Google Drive” in the README.') + '</small><div class="row"><button data-x="savecid">Save</button></div></details></section>' +
+      '<section data-sec="look"><h4>Appearance</h4><div class="prov" role="radiogroup" aria-label="Appearance">' + [['', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => '<label><input type="radio" name="nbtheme" value="' + k + '"' + (k === theme ? ' checked' : '') + '>' + l + '</label>').join('') + '</div></section>' +
+      '<p class="wf"><a href="guide.html" target="_blank" rel="noopener">User guide</a><span>Settings and keys stay in this browser. Clearing this site’s data deletes notes that aren’t backed up.</span></p>');
     const $q = (k) => d.querySelector('[data-k="' + k + '"]');
     const inp = $q('key'), sel = $q('model'), cmsg = $q('cmsg'), gmsg = $q('gmsg');
     const say = (el, t, cls) => { el.className = 'msg' + (cls ? ' ' + cls : ''); el.textContent = t || ''; };
@@ -387,13 +368,13 @@
       if (a === 'savekey') {
         if (pv === 'harvard' && $q('hbase')) { const hb = $q('hbase').value.trim(); if (hb && !/^https:\/\/\S+$/.test(hb)) { say(cmsg, 'The gateway address should start with https://', 'err'); return; } ls.set('nb.web.huitBase', hb); }
         let k = inp.value.trim(); if (!k || k.startsWith('••')) k = getKey(pv); if (!k) { say(cmsg, 'Paste your ' + PV.co + ' API key first.', 'err'); inp.focus(); return; }
-        if (pv === 'harvard' && /^sk-/.test(k)) { say(cmsg, 'That looks like an ' + (/^sk-ant-/.test(k) ? 'Anthropic' : 'OpenAI') + ' key — for Harvard, paste the Key from the HUIT API Portal, or choose ' + (/^sk-ant-/.test(k) ? 'Claude' : 'OpenAI') + ' above.', 'err'); return; }
-        if (pv === 'openai' && /^sk-ant-/.test(k)) { say(cmsg, 'That looks like an Anthropic (Claude) key — choose Claude above, or paste an OpenAI key.', 'err'); return; }
-        if (pv === 'anthropic' && /^sk-(proj-|svcacct-)/.test(k)) { say(cmsg, 'That looks like an OpenAI key — choose OpenAI above, or paste an Anthropic key.', 'err'); return; }
+        if (pv === 'harvard' && /^sk-/.test(k)) { say(cmsg, 'That looks like an ' + (/^sk-ant-/.test(k) ? 'Anthropic' : 'OpenAI') + ' key. For Harvard, paste the Key from the HUIT API Portal, or choose ' + (/^sk-ant-/.test(k) ? 'Claude' : 'OpenAI') + ' above.', 'err'); return; }
+        if (pv === 'openai' && /^sk-ant-/.test(k)) { say(cmsg, 'That looks like a Claude key. Choose Claude above, or paste an OpenAI key.', 'err'); return; }
+        if (pv === 'anthropic' && /^sk-(proj-|svcacct-)/.test(k)) { say(cmsg, 'That looks like an OpenAI key. Choose OpenAI above, or paste a Claude key.', 'err'); return; }
         x.disabled = true; say(cmsg, 'Checking the key…');
         try { const ms = await listModels(pv, k); ls.set(PV.key, k); const keep = ms.some(m => m.id === sel.value) ? sel.value : ''; fillModels(ms); if (keep) sel.value = keep; ls.set(PV.model, sel.value || pickDefault(pv, ms));
-          d.querySelector('[data-cst]').textContent = PV.name + (sel.value ? ' · ' + sel.value : ''); d.querySelector('[data-cst]').classList.add('on'); inp.value = '••••••••••••'; say(cmsg, 'Connected — using ' + (sel.options[sel.selectedIndex] || {}).text + '.', 'ok'); }
-        catch (er) { say(cmsg, er.code === 'gw_opaque' ? GW_MSG : er.code === 'bad_key' ? (pv === 'harvard' ? 'Harvard’s gateway didn’t accept that key. Check you copied the Key (not the Secret), and that the portal shows your app’s OpenAI access as approved (not “Partially active”).' : 'That key was not accepted — check it was copied in full.') : 'Couldn’t reach ' + PV.co + ' — check your connection.', 'err'); }
+          const nm = (sel.options[sel.selectedIndex] || {}).text; d.close(); W.settings(); const m2 = document.querySelector('.wdlg [data-k="cmsg"]'); if (m2) say(m2, 'Connected. Using ' + nm + '.', 'ok'); return; }
+        catch (er) { say(cmsg, er.code === 'gw_opaque' ? GW_MSG : er.code === 'bad_key' ? (pv === 'harvard' ? 'Harvard’s gateway didn’t accept that key. Check you copied the Key (not the Secret), and that the portal shows your app’s OpenAI access as approved (not “Partially active”).' : 'That key was not accepted. Check it was copied in full.') : 'Couldn’t reach ' + PV.co + ' — check your connection.', 'err'); }
         x.disabled = false; return;
       }
       if (a === 'gin' || a === 'gnow' || a === 'gload') {
@@ -412,10 +393,11 @@
     d.addEventListener('change', (e) => {
       if (e.target === $q('effort')) { ls.set(EFF, e.target.value === 'auto' ? '' : e.target.value); say(cmsg, 'Effort: ' + e.target.options[e.target.selectedIndex].text + '.', 'ok'); }
       if (e.target === sel && getKey(pv)) { ls.set(PV.model, sel.value); say(cmsg, 'Using ' + sel.options[sel.selectedIndex].text + '.', 'ok'); }
+      if (e.target.name === 'nbtheme') { ls.set(THEME, e.target.value); applyTheme(); return; }
       if (e.target.name === 'nbprov') { ls.set(PROV, e.target.value); d.close(); W.applyAiName(); W.settings(); }
       if (e.target === $q('auto')) { const D2 = window.__nbDrive; if (D2) D2.setAuto(e.target.checked); }
     });
-    setTimeout(() => { const f = focus === 'drive' ? d.querySelector('[data-x="gin"],[data-x="gnow"]') : (!hasKey ? inp : null); if (f) f.focus(); }, 30);
+    setTimeout(() => { const s = focus && d.querySelector('[data-sec="' + focus + '"]'); if (s) s.scrollIntoView({ block: 'nearest' }); const f = focus === 'drive' ? d.querySelector('[data-x="gin"],[data-x="gnow"]') : d.querySelector('[name="nbprov"]:checked'); if (f && d.isConnected) f.focus({ preventScroll: true }); }, 30);
   };
   W.keyDialog = () => W.settings();
 
@@ -503,115 +485,24 @@
     };
     f.click();
   };
-  W.menu = () => [{ sep: 1 },
-    { html: '✦ Take the tour<small>a 1-minute walk through the notebook</small>', fn: () => W.tour() },
-    { html: '📘 User guide<small>every feature, opens in a new tab</small>', fn: () => window.open('guide.html', '_blank', 'noopener') },
-    { html: '⚙ Settings<small>' + (getKey() ? P[provider()].name + ' connected' : 'connect Claude or OpenAI') + ' · ' + (ls.get(GON) ? 'Drive connected' : 'connect Google Drive') + '</small>', fn: () => W.settings() },
-    { html: '⤓ Back up whole notebook<small>.zip with every note, drawing, picture and PDF</small>', fn: () => W.backup() },
-    { html: '⤒ Restore from a backup file', fn: () => W.restore() },
-    { html: 'About this web edition<small>notes stay in this browser on this device</small>', fn: () => W.about() }];
-  W.about = () => { const d = dialog('<h3>Lecture Notebook — web edition</h3><p>Your notes are saved in this browser, on this device. Nothing is uploaded unless you connect Google Drive or use AI (Claude or OpenAI).</p><p>Clearing this site’s data deletes the notes here, so turn on Google Drive backup in ⚙ Settings, or use <b>Back up whole notebook</b> now and then.</p><p>AI features use your own API key from Claude (Anthropic) or OpenAI; Google Drive backup uses your own Google account. Both are set up in ⚙ Settings.</p><div class="row"><button class="go" data-x="ok">OK</button></div>'); d.addEventListener('click', e => { if (e.target.closest('[data-x]')) d.close(); }); };
-
-  // ---------------------------------------------------------------- first visit: two demo notes
+  // ---------------------------------------------------------------- first visit: one note that teaches by doing
   async function seed() {
     const t = new Date().toISOString(); const put2 = async (p, v) => { mem.set(p, freeze(v)); index(p, true); await put('docs', p, v); };
-    // each browser's demo notes get their own ids, so two browsers' copies never count as the same note (Drive backups)
-    const sfx = hexId().slice(0, 8), d1 = 'demo-welcome-' + sfx, d2 = 'demo-ink-' + sfx;
-    await put2('docs/' + d1, { id: d1, title: 'Welcome — try the notebook', course: 'Demo', created: t, updated: t });
+    const d1 = 'start-' + hexId().slice(0, 8), key = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘J' : 'Ctrl+J'; // its own id in each browser, so two browsers' copies never count as the same note (Drive backups)
+    await put2('docs/' + d1, { id: d1, title: 'Start here', course: '', created: t, updated: t, starter: true });
     const B = [
-      ['h2', 'Typing math the easy way'],
-      ['p', 'Write math in plain words and it turns into symbols — for example sum from i=1 to n of x_i or X ~ N(mu, sigma^2). Real LaTeX works too: $\\int_0^1 f(x)\\,dx$.'],
-      ['box:def', 'A random vector $X$ is *Multivariate Normal* if $t\'X$ is Normal for every constant vector $t$.', 'Multivariate Normal'],
-      ['box:thm', 'The distribution of a random vector $X$ is determined by the distributions of all the linear combinations $t\'X$.', 'Cramér–Wold'],
-      ['math', 'Var(t\'X) = t\' Sigma t >= 0'],
-      ['p', 'Select some text and press 💬 to comment, or ✦ Claude to ask about it. Any block can also become a comment: right-click it (or its ⋯) → 💬 Turn into a comment.'],
-      ['p', 'Optional extras: AI help (your own Claude, OpenAI or Harvard key) and Google Drive backup, both under ⚙ Settings at the top right. For a walk-through: Export → ✦ Take the tour.'],
-      ['h2', 'Handwriting'],
-      ['p', 'Open “Handwriting demo” in the sidebar to write with a stylus or mouse, or press ✎ at the top for scratch paper next to your notes.'],
+      ['p', 'This is a real note, so change anything you like. Three things to try, in the order you will use them.'],
+      ['h2', 'Write, during the lecture'],
+      ['p', '☐ Click this line and type something.\n☐ Put a formula between dollar signs: $\\bar X_n \\to \\mu$.\n☐ On an empty line, press / and pick Definition. Typing def: does the same.'],
+      ['box:thm', 'Let $X_1, X_2, \\dots$ be iid with mean $\\mu$ and finite variance. Then for every $\\varepsilon > 0$, $P(|\\bar X_n - \\mu| > \\varepsilon) \\to 0$.', 'Weak law of large numbers'],
+      ['h2', 'Ask, when something is unclear'],
+      ['p', '☐ Select “finite variance” in the theorem above and choose Ask (' + key + '). The answer opens beside your note, and you can keep writing.\n☐ Ask needs your own AI account. Connect one under ⋯, Settings.'],
+      ['h2', 'Recall, after the lecture'],
+      ['p', '☐ Choose Recall at the top of the page. It is a short sheet of this note in your own words: what the theorem says, and why it is true.'],
     ];
-    let pos = 1024; for (const [type, text, title] of B) { const id = 'b' + d1.slice(5).replace(/-/g, '') + pos; const b = { id, type: type.startsWith('box:') ? 'box' : type, text, pos, created: t }; if (type.startsWith('box:')) { b.kind = type.slice(4); b.title = title; } if (pos === 1024 * 6) b.comments = [{ id: 'c1', quote: 'comment', text: 'Comments sit in the margin. Reply, resolve, or ask Claude from here.', who: 'me', created: t, replies: [] }]; await put2('docs/' + d1 + '/blocks/' + id, b); pos += 1024; }
-    await put2('docs/' + d2, { id: d2, title: 'Handwriting demo', course: 'Demo', created: t, updated: t, kind: 'ink', bg: 'lines' });
-    await put2('docs/' + d2 + '/blocks/bink1', { id: 'bink1', type: 'page', text: '', pos: 1024, created: t, ink: { w: 850, h: 1100, bg: 'lines', strokes: [], shapes: [] } });
+    let pos = 1024; for (const [type, text, title] of B) { const id = 'b' + d1.slice(6) + pos; const b = { id, type: type.startsWith('box:') ? 'box' : type, text, pos, created: t }; if (type.startsWith('box:')) { b.kind = type.slice(4); b.title = title; } await put2('docs/' + d1 + '/blocks/' + id, b); pos += 1024; }
     try { localStorage.setItem('nb.last', d1); } catch (e) {}
   }
-
-  // ---------------------------------------------------------------- first visit: a welcome card, and a guided tour (also in Export → ✦ Take the tour)
-  const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; if (el.closest('[hidden]')) return false; const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight + 4000; };
-  const STEPS = [
-    { sel: ['#side .newrow', '#sideBtn'], t: 'Your notes', b: 'Every note lives in this list. <b>+ Lecture</b> starts typed notes, <b>Handwritten</b> gives you pages for a stylus or mouse, and <b>Course</b> groups notes (and readings) by class.', alt: 'Tap ☰ to show your notes list.' },
-    { sel: ['#scroll .blk'], t: 'Just type', b: 'A note is a list of blocks: click and type. Start a line with <code>def:</code>, <code>thm:</code>, <code>pf:</code> or <code>ex:</code> for a boxed definition, theorem, proof or example; <code>#</code> for a heading. Math: type <code>mk</code> and a space, or put it between <code>$ … $</code>.' },
-    { sel: ['#fmt [data-f="insert"]'], t: 'Insert anything', b: '<b>＋ Insert</b> (or type <code>/</code> on an empty line) adds equations, tables, pictures, theorem boxes, code, drawings and more.' },
-    { sel: ['#scroll [data-g="handle"]'], t: 'Move and select blocks', b: 'Each block has a <b>⠿</b> handle on its left: drag it to move the block, click to select it (Shift-click for a range), then copy, cut, duplicate or delete. Copied blocks paste back as the same blocks.' },
-    { sel: ['#fmt [data-f="comment"]'], t: 'Comments', b: 'Select some text and press <b>💬</b> to comment in the margin. Right-click a block → <b>Turn into a comment</b> to move a side thought out of the way.' },
-    { sel: ['#fmt [data-f="claude"]'], t: '✦ AI help', b: 'Select something and press ✦ to have it explained, turned into an interactive, cleaned up, or a proof checked. Needs an AI key in ⚙ Settings, which is optional.' },
-    { sel: ['#readBtn'], t: 'Readings', b: '📖 keeps the course’s PDFs next to your notes: highlight, comment and quote them into your notes.' },
-    { sel: ['#chatBtn'], t: 'Ask about your notes', b: '<b>Ask</b> opens a chat that knows the note you are reading.' },
-    { sel: ['#studyBtn', '#reviewBtn'], t: 'Study and review', b: '<b>Study</b> hides definitions and theorems so you can test yourself; <b>Review</b> turns them into flashcards.' },
-    { sel: ['#exportBtn'], t: 'Export and back up', b: 'Download a PDF or Overleaf-ready LaTeX, and <b>Back up whole notebook</b> to one file. Your notes are saved in this browser automatically.' },
-    { sel: ['#setBtn'], t: '⚙ Settings', b: 'Connect an AI (Claude, OpenAI or Harvard’s) and Google Drive backup here. Both are optional; the notebook works without them.' },
-    { sel: ['#helpBtn'], t: 'Help any time', b: '<b>?</b> lists every shortcut. The full user guide (and this tour) are in the Export menu.' },
-  ];
-  css.textContent += '.wtour{position:fixed;inset:0;z-index:2100;pointer-events:none}.wtour .dim{position:fixed;inset:0;background:rgba(15,20,28,.42);pointer-events:none}.wtour .ring{position:fixed;border-radius:9px;box-shadow:0 0 0 3px var(--accent,#2f5d8a);transition:all .2s ease;pointer-events:none}.wtour .ring.none{display:none}' +
-    '.wtour .card{position:fixed;pointer-events:auto;width:min(330px,calc(100vw - 24px));box-sizing:border-box;background:var(--panel,#fff);color:var(--ink,#1b2430);border:1px solid var(--line,#d9dee4);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.28);padding:12px 14px;font:13px/1.5 var(--f-ui,system-ui,sans-serif);transition:top .2s ease,left .2s ease}' +
-    '.wtour h4{margin:0 0 4px;font-size:14.5px}.wtour p{margin:0}.wtour code{font:12px var(--f-mono,monospace);background:var(--panel-2,#f4f6f8);padding:0 3px;border-radius:4px}.wtour .alt{display:block;margin-top:4px;color:var(--muted,#667);font-size:12px}' +
-    '.wtour .nav{display:flex;align-items:center;gap:6px;margin-top:10px}.wtour .nav .n{color:var(--muted,#667);font-size:11.5px;margin-right:auto}' +
-    '.wtour button{padding:5px 11px;border-radius:7px;border:1px solid var(--line,#c9ced6);background:var(--panel,#fff);color:inherit;cursor:pointer;font:12.5px var(--f-ui,system-ui)}.wtour button:hover{background:var(--panel-2,#f4f6f8)}' +
-    '.wtour button.go{background:var(--accent,#2f5d8a);color:var(--accent-ink,#fff);border-color:var(--accent,#2f5d8a)}.wtour button.skip{border:0;color:var(--muted,#667);padding:5px 6px}' +
-    '.wdlg .welcome ul{margin:8px 0 4px;padding-left:20px}.wdlg .welcome li{margin:4px 0}.wdlg .welcome .big{display:flex;flex-direction:column;gap:6px;margin-top:12px}.wdlg .welcome .big button{padding:8px 12px;font-size:13.5px;text-align:left}';
-  W.tour = (startAt) => {
-    document.querySelectorAll('.wtour').forEach(x => x.remove());
-    const o = document.createElement('div'); o.className = 'wtour'; o.innerHTML = '<div class="dim"></div><div class="ring"></div><div class="card" role="dialog" aria-modal="false" aria-live="polite"></div>'; document.body.appendChild(o);
-    const ring = o.querySelector('.ring'), dim = o.querySelector('.dim'), card = o.querySelector('.card');
-    const steps = STEPS.filter(s => s.sel.some(q => document.querySelector(q)) || document.querySelector('#barMore'));
-    let i = Math.max(0, Math.min(steps.length, +startAt || 0));
-    const target = (s) => { for (const q of s.sel) { const el = [...document.querySelectorAll(q)].find(vis); if (el) return { el }; } const m = document.getElementById('barMore'); return vis(m) ? { el: m, more: true } : { el: null }; };
-    const place = () => {
-      dim.style.clipPath = '';
-      if (i >= steps.length) { ring.className = 'ring none'; card.style.left = Math.max(12, (innerWidth - card.offsetWidth) / 2) + 'px'; card.style.top = Math.max(12, (innerHeight - card.offsetHeight) / 2) + 'px'; return; }
-      const tg = target(steps[i]); if (!tg.el) { ring.className = 'ring none'; card.style.left = Math.max(12, (innerWidth - card.offsetWidth) / 2) + 'px'; card.style.top = Math.max(12, (innerHeight - card.offsetHeight) / 2) + 'px'; return; }
-      const r = tg.el.getBoundingClientRect();
-      if (r.top < 0 || r.bottom > innerHeight) { tg.el.scrollIntoView({ block: 'center' }); return requestAnimationFrame(place); }
-      const big = r.height > innerHeight * 0.5, pad = 5;
-      const hx = r.left - pad, hy = r.top - pad, hw = r.width + pad * 2, hh = (big ? Math.min(r.height, innerHeight * 0.5) : r.height) + pad * 2;
-      ring.className = 'ring'; Object.assign(ring.style, { left: hx + 'px', top: hy + 'px', width: hw + 'px', height: hh + 'px' });
-      dim.style.clipPath = 'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ' + hx + 'px ' + hy + 'px, ' + (hx + hw) + 'px ' + hy + 'px, ' + (hx + hw) + 'px ' + (hy + hh) + 'px, ' + hx + 'px ' + (hy + hh) + 'px, ' + hx + 'px ' + hy + 'px)';
-      const cw = card.offsetWidth, ch = card.offsetHeight; let top = r.bottom + 12; if (top + ch > innerHeight - 8) top = r.top - ch - 12; if (top < 8) top = Math.min(innerHeight - ch - 8, Math.max(8, r.top + 12));
-      let left = r.left + r.width / 2 - cw / 2; if (r.width > 400) left = r.left + 24; card.style.left = Math.max(12, Math.min(innerWidth - cw - 12, left)) + 'px'; card.style.top = top + 'px';
-    };
-    const show = () => {
-      if (i >= steps.length) {
-        card.innerHTML = '<h4>You’re ready ✓</h4><p>Your notes save in this browser as you type. Want AI help or backups on other devices? Set them up whenever you like.</p><div class="nav"><span class="n"></span><button data-t="guide">User guide ↗</button><button data-t="set">⚙ Settings</button><button class="go" data-t="end">Start writing</button></div>';
-      } else {
-        const s = steps[i], tg = target(s);
-        const note = !tg.el ? '' : tg.more ? '<span class="alt">On a narrow window this is in the ⋯ menu.</span>' : (s.alt && tg.el.id === 'sideBtn') ? '<span class="alt">' + s.alt + '</span>' : '';
-        card.innerHTML = '<h4>' + s.t + '</h4><p>' + s.b + '</p>' + note + '<div class="nav"><span class="n">' + (i + 1) + ' of ' + steps.length + '</span><button class="skip" data-t="end">Skip</button>' + (i ? '<button data-t="back">Back</button>' : '') + '<button class="go" data-t="next">' + (i === steps.length - 1 ? 'Finish' : 'Next') + '</button></div>';
-      }
-      place(); const f = card.querySelector('.go'); if (f) f.focus({ preventScroll: true });
-    };
-    const end = () => { o.remove(); removeEventListener('resize', place); removeEventListener('scroll', place, true); document.removeEventListener('keydown', key, true); };
-    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); if (i < steps.length) { i++; show(); } } else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); if (i > 0) { i--; show(); } } };
-    card.addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; const a = b.dataset.t;
-      if (a === 'next') { i++; show(); } else if (a === 'back') { i--; show(); } else if (a === 'end') end();
-      else if (a === 'set') { end(); W.settings(); } else if (a === 'guide') { window.open('guide.html', '_blank', 'noopener'); } });
-    addEventListener('resize', place); addEventListener('scroll', place, true); document.addEventListener('keydown', key, true);
-    ls.set('nb.web.welcomed', '1'); show();
-  };
-  W.welcome = () => {
-    ls.set('nb.web.welcomed', '1');
-    const d = dialog('<div class="welcome"><div style="display:flex;align-items:center;gap:8px"><h3>Welcome to Lecture Notebook 👋</h3><span style="flex:1"></span><button class="x" data-w="close" aria-label="Close">✕</button></div>' +
-      '<ul><li>Take lecture notes with real math, theorem boxes, handwriting and PDFs side by side.</li><li><b>No account needed:</b> notes save in this browser as you type.</li><li><b>Optional:</b> AI help with your own key, and Google Drive backup to use your notes on other devices.</li></ul>' +
-      '<div class="big"><button class="go" data-w="tour">✦ Show me around <span style="opacity:.8">(1 minute)</span></button><button data-w="set">⚙ Set up AI &amp; Google Drive</button><button data-w="close">Just start writing</button></div>' +
-      '<small style="margin-top:10px">Everything is explained in the <a href="guide.html" target="_blank" rel="noopener">user guide</a>. The tour is in Export → ✦ Take the tour any time.</small></div>');
-    d.addEventListener('click', (e) => { const b = e.target.closest('[data-w]'); if (!b) return; d.close(); if (b.dataset.w === 'tour') setTimeout(() => W.tour(), 60); else if (b.dataset.w === 'set') W.settings(); });
-    setTimeout(() => { const b = d.querySelector('.go'); if (b) b.focus(); }, 30);
-  };
-  // once the notebook is on screen (and only on a first visit)
-  if (!ls.get('nb.web.welcomed') && !/[?&]nowelcome\b/.test(location.search)) {
-    const t0 = Date.now(); const wait = () => { const ready = document.querySelector('#scroll .blk') && !/Loading/.test((document.getElementById('saveState') || {}).textContent || '');
-      if (ls.get('nb.web.welcomed')) return; if (ready || Date.now() - t0 > 8000) { if (document.body && !document.querySelector('.wdlg,.wtour')) W.welcome(); } else setTimeout(wait, 250); };
-    if (document.readyState === 'complete') setTimeout(wait, 400); else addEventListener('load', () => setTimeout(wait, 400));
-  }
-
   // ---------------------------------------------------------------- what the notebook asks for
   window.claude = { web: true, use: async (name) => {
     if (name === 'db') { try { await init(); return db; } catch (e) { console.warn('Browser storage unavailable; notes will not be saved', e); return null; } }

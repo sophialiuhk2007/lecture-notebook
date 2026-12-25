@@ -13,78 +13,46 @@
 <link rel="stylesheet" href="css/katex.css">
 <link rel="stylesheet" href="css/pdf_viewer.css">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
 </head>
 <body>
 <script src="config.js"></script>
 <script src="js/web.js"></script>
 <div class="app">
   <header class="bar">
-    <button class="ib" id="sideBtn" aria-label="Hide notes list"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg></button>
-    <div class="brand"><span>Lecture Notebook</span></div>
-    <span class="vsep"></span>
-    <div class="fmt" id="fmt" aria-label="Toolbar">
-      <button class="ib" data-f="undo" title="Undo (⌘Z)" aria-label="Undo"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4 2 7l3 3"/><path d="M2 7h7.5a4 4 0 0 1 0 8H7"/></svg></button>
-      <button class="ib" data-f="redo" title="Redo (⌘⇧Z)" aria-label="Redo"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m11 4 3 3-3 3"/><path d="M14 7H6.5a4 4 0 0 0 0 8H9"/></svg></button>
-      <span class="vsep"></span>
-      <button class="ib" data-f="insert" title="Insert a block: text, equation, table, image, theorem… (/)">＋<span class="lbl"> Insert</span></button>
-      <span class="vsep wide"></span>
-      <button class="ib" data-f="bold" title="Bold (⌘B)"><b>B</b></button>
-      <button class="ib" data-f="italic" title="Italic (⌘I)"><i>I</i></button>
-      <button class="ib" data-f="underline" title="Underline (⌘U)"><u>U</u></button>
-      <button class="ib narrowpad" data-f="sup" title="Superscript (⌘. — press again to go back)" aria-label="Superscript">x<sup style="font-size:.65em">2</sup></button>
-      <button class="ib narrowpad" data-f="sub" title="Subscript (⌘, — press again to go back)" aria-label="Subscript">x<sub style="font-size:.65em">2</sub></button>
-      <button class="ib" data-f="hl" title="Highlight (⌘⇧H)"><span class="dot" style="background:var(--hl-yellow)"></span></button>
-      <button class="ib narrowpad" data-f="hlmenu" title="Highlight color" aria-label="Highlight color">▾</button>
-      <button class="ib" data-f="sty" title="Text colour and size" aria-label="Text colour and size"><span class="aIc">A<i></i></span><span class="car">▾</span></button>
-      <button class="ib" data-f="ul" title="Bulleted list — or type - and a space · ⌘/Ctrl+Shift+8 · Tab / Shift+Tab to nest" aria-label="Bulleted list"><svg width="17" height="15" viewBox="0 0 17 15" fill="currentColor"><circle cx="2.2" cy="3" r="1.4"/><circle cx="2.2" cy="7.5" r="1.4"/><circle cx="2.2" cy="12" r="1.4"/><rect x="6" y="2.3" width="10" height="1.4" rx=".7"/><rect x="6" y="6.8" width="10" height="1.4" rx=".7"/><rect x="6" y="11.3" width="10" height="1.4" rx=".7"/></svg></button>
-      <button class="ib" data-f="task" title="Check-off list — or type [] and a space · ⌘/Ctrl+Shift+9 · click a box to tick it" aria-label="Check-off list"><svg width="16" height="15" viewBox="0 0 16 15" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1" y="1.5" width="5" height="5" rx="1"/><path d="m2.2 4 1.2 1.2L5.4 2.7"/><rect x="1" y="8.5" width="5" height="5" rx="1"/><path d="M8.5 4h6.5M8.5 11h6.5"/></svg></button>
-      <button class="ib" data-f="ol" title="Numbered list — or type 1. and a space · ⌘/Ctrl+Shift+7 · Tab / Shift+Tab to nest" aria-label="Numbered list"><svg width="17" height="15" viewBox="0 0 17 15" fill="currentColor"><text x="0" y="5" font-size="5.2" font-family="sans-serif">1</text><text x="0" y="9.6" font-size="5.2" font-family="sans-serif">2</text><text x="0" y="14.2" font-size="5.2" font-family="sans-serif">3</text><rect x="6" y="2.3" width="10" height="1.4" rx=".7"/><rect x="6" y="6.8" width="10" height="1.4" rx=".7"/><rect x="6" y="11.3" width="10" height="1.4" rx=".7"/></svg></button>
-      <span class="vsep"></span>
-      <button class="ib" data-f="symbols" title="Symbols & stats shortcuts (⌘;)">∑</button>
-      <button class="ib" data-f="ref" title="Refer back to a theorem, definition, equation (type @, or just write “Theorem 3”)">@<span class="lbl"> Ref</span></button>
-      <button class="ib" data-f="mark" title="Mark: to-do, double-check, ask teacher, try it, important, possible error (⌘⇧K)">⚑<span class="lbl"> Mark</span></button>
-      <button class="ib wide" data-f="comment" title="Comment (⌘⇧M)">💬</button>
-      <button class="ib claude" data-f="claude" title="Ask Claude: explain, make interactive, clean up, check a proof…">✦<span class="lbl"> Claude</span></button>
+    <button class="ib" id="sideBtn" aria-label="Hide notes list"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
+    <button class="bartitle" id="barTitle" title="Go to the top of this note"><span></span><b></b></button>
+    <span class="savest" id="saveState" role="status">Loading…</span>
+    <div class="seg" id="viewSeg" role="group" aria-label="View">
+      <button data-nv="notes" aria-pressed="true">Notes</button><button data-nv="recall" aria-pressed="false" title="A condensed sheet of this note, in your own words">Recall</button>
     </div>
     <div class="pgbar epbar" id="pgbar" hidden aria-label="PDF tools"></div>
     <span class="grow"></span>
-    <div class="seg wide" role="group" aria-label="Show">
-      <button data-view="all" aria-pressed="true" title="Everything, including your review asides">All</button><button data-view="main" aria-pressed="false" title="Hide review asides — just the lecture">Main</button><button data-view="results" aria-pressed="false" title="Only headings, definitions, theorems and equations — a cheat sheet">Results</button><button data-view="marked" aria-pressed="false" title="Only blocks you marked">Marked</button>
-    </div>
-    <button class="ib" id="cmtTog" aria-pressed="false" title="Hide comments" aria-label="Hide comments"><svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 2.5h13v8.5H8l-3.5 3v-3h-2z"/><path class="cslash" d="M2 15 16 1"/></svg></button>
-    <button class="ib" id="findBtn" title="Find & replace (⌘F)" aria-label="Find"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg></button>
-    <button class="ib" id="asideBtn" aria-pressed="false" title="Aside mode: new blocks are marked as things you added while reviewing">◌<span class="lbl"> Aside</span></button>
-    <button class="ib" id="reviewBtn" title="Review with flashcards">Review</button>
-    <button class="ib" id="studyBtn" aria-pressed="false" title="Study: definitions and theorems are hidden — click one or press Space to reveal it">Study</button>
-    <button class="ib" id="readBtn" aria-pressed="false" title="This course’s readings, next to your notes">📖</button>
-    <button class="ib" id="chatBtn" aria-pressed="false" title="Ask Claude about these notes">Ask</button>
-    <button class="ib" id="splitBtn" aria-pressed="false" title="Side by side — read another note in the right panel" aria-label="Side by side"><svg width="17" height="15" viewBox="0 0 17 15" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1.5" width="15" height="12" rx="2"/><path d="M8.5 1.5v12"/></svg></button>
-    <button class="ib" id="scrBtn" aria-pressed="false" title="Scratch paper — draw or type next to your notes, then insert it if you want">✎</button>
-    <button class="ib" id="setBtn" title="Settings — connect Claude and Google Drive" aria-label="Settings" onclick="window.__web && window.__web.settings()">⚙</button>
-    <button class="ib" id="helpBtn" title="Help & shortcuts" aria-label="Help">?</button>
     <button class="ib drive" id="driveBtn" hidden aria-label="Google Drive backup"></button>
-    <span class="pill" id="saveState">Loading…</span>
-    <button class="ib solid" id="exportBtn" aria-haspopup="true">Export</button>
-    <button class="ib barmore" id="barMore" aria-haspopup="true" aria-label="More: formatting, find, export…" title="More">⋯</button>
+    <button class="ib askbtn" id="chatBtn" aria-pressed="false" title="Ask about the selected words, this block or the whole note (⌘J)">Ask</button>
+    <button class="ib" id="readBtn" aria-pressed="false" title="This course’s readings, next to your notes">Reading</button>
+    <button class="ib" id="barMore" aria-haspopup="true" aria-label="More" title="More">⋯</button>
   </header>
   <div class="body">
-    <aside class="side" id="side">
+    <aside class="side" id="side" aria-label="Notes">
       <div class="sidehead">
-        <input id="docSearch" type="search" placeholder="Search titles and inside notes" aria-label="Search notes">
-        <div class="tabs" role="tablist">
-          <button role="tab" id="tDocs" aria-selected="true">Notes</button>
-          <button role="tab" id="tOutline" aria-selected="false">Outline</button>
-          <button role="tab" id="tQs" aria-selected="false">Marks<span class="cnt" id="qCount" hidden>0</span></button>
-        </div>
+        <input id="docSearch" type="search" placeholder="Search all notes" aria-label="Search all notes">
+        <div class="newsplit"><button class="btn go" id="newNoteBtn">New note</button><button class="btn go" id="newMoreBtn" aria-haspopup="true" aria-label="More kinds of note" title="Handwritten note, course, import"><svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m1 1 4 4 4-4"/></svg></button></div>
       </div>
       <div class="sidebody" id="sideBody"></div>
+      <div class="sidenote" id="sideNote">
+        <div class="tabs" role="tablist" aria-label="In this note">
+          <button role="tab" id="tOutline" aria-controls="noteBody" aria-selected="true">Outline</button>
+          <button role="tab" id="tQs" aria-controls="noteBody" aria-selected="false">Marks<span class="cnt" id="qCount" hidden>0</span></button>
+          <span class="grow"></span>
+          <button class="fold" id="sideNoteFold" aria-expanded="true" aria-label="Fold the outline"><svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m1 1 4 4 4-4"/></svg></button>
+        </div>
+        <div class="sidebody" id="noteBody" role="tabpanel"></div>
+      </div>
     </aside>
-    <main class="scroll" id="scroll"><div class="cmtpill" id="cmtPill"><button class="showcmts" id="showCmts" title="Show the comments and their underlines">💬 <span>Show comments</span></button></div>
-
-  <button class="ofab" id="outlineFab" hidden title="Open the outline next to your notes">☰ Outline</button>
-  <div class="seg tzoom" id="tzoom" role="group" aria-label="Zoom"><button data-tz="-" title="Zoom out (Ctrl −)" aria-label="Zoom out">−</button><button data-tz="0" id="tzl" title="Reset zoom (Ctrl 0)">100%</button><button data-tz="+" title="Zoom in (Ctrl +)" aria-label="Zoom in">+</button></div>
+    <main class="scroll" id="scroll">
       <div class="findbar" id="findbar" hidden>
-        <input id="findIn" placeholder="Find in these notes" aria-label="Find">
+        <input id="findIn" placeholder="Find in this note" aria-label="Find">
         <span class="fcount" id="fcount"></span>
         <button class="ib" id="fPrev" aria-label="Previous match">↑</button><button class="ib" id="fNext" aria-label="Next match">↓</button>
         <button class="ib" id="fCase" aria-pressed="false" title="Match case">Aa</button>
@@ -94,19 +62,17 @@
       </div>
       <div class="sheet" id="sheet">
         <div class="paper" id="paper">
-          <textarea class="dtitle" id="dtitle" rows="1" placeholder="Untitled notes" aria-label="Title" spellcheck="false"></textarea>
-          <div class="dmeta"><span>Course</span><input id="dcourse" placeholder="e.g. Stats 101" aria-label="Course" list="courseList"><datalist id="courseList"></datalist><span id="dstat"></span><span id="dlink"></span><span class="svtog" id="svtog" hidden role="group" aria-label="View"><button data-sv="spine" aria-pressed="false">Spine</button><button data-sv="notes" aria-pressed="true">Notes</button></span></div>
+          <textarea class="dtitle" id="dtitle" rows="1" placeholder="Untitled note" aria-label="Title" spellcheck="false"></textarea>
+          <div class="dmeta"><span id="dstat"></span><input id="dcourse" placeholder="Add a course" aria-label="Course" title="Course" list="courseList"><datalist id="courseList"></datalist><span id="dlink"></span><button class="lnk muted" id="showCmts" hidden></button></div>
+          <div class="viewnote" id="viewNote" hidden><span></span><button class="lnk">Show everything</button></div>
+          <div class="starter" id="starter" hidden></div>
           <i id="inkhome" hidden></i><div class="inkdocbar" id="inkdocbar" hidden></div>
           <div class="spine" id="spine" hidden></div><div class="blocks" id="blocks"><div class="loading">Opening your notebook…</div></div>
-          <div class="addbar" id="addbar">
-            <span class="lbl">Add</span>
-            <button class="btn" data-add="p">Text</button><button class="btn" data-add="h2">Heading</button><button class="btn" data-add="math">Equation</button>
-            <button class="btn" data-add="box:def">Definition</button><button class="btn" data-add="box:thm">Theorem</button><button class="btn" data-add="box:proof">Proof</button>
-            <button class="btn" data-add="box:ex">Example</button><button class="btn" data-add="table">Table</button><button class="btn" data-add="image">Image</button><button class="btn" data-add="code">Code</button><button class="btn" data-add="more">More…</button>
-          </div>
+          <section id="recall" aria-label="Recall" hidden></section>
+          <button class="addend" id="addEnd" tabindex="-1">Keep writing</button>
           <svg id="arrows" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--accent);stroke:none"/></marker></defs><g id="arrowg"></g></svg>
         </div>
-        <aside class="cmts" id="cmts" aria-label="Comments"><div class="mh">Comments</div><div id="cmtList"></div></aside>
+        <aside class="cmts" id="cmts" aria-label="Comments"><div class="mh"></div><div id="cmtList"></div></aside>
       </div>
       <div class="pgread" id="pgread" hidden></div>
     </main>
@@ -114,7 +80,8 @@
     <div class="help" id="help" hidden></div>
   </div>
 </div>
-<div class="selbar" id="selbar" hidden></div>
+<div class="selbar" id="selbar" role="toolbar" aria-label="Selected blocks" hidden></div>
+<div class="fmtbar" id="fmtbar" role="toolbar" aria-label="Formatting" hidden></div>
 <input type="file" id="fileIn" accept="image/*" hidden>
 
 <script src="vendor/katex.min.js"></script>
