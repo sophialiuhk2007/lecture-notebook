@@ -545,7 +545,7 @@
     { sel: ['#scroll [data-g="handle"]'], t: 'Move and select blocks', b: 'Each block has a <b>⠿</b> handle on its left: drag it to move the block, click to select it (Shift-click for a range), then copy, cut, duplicate or delete. Copied blocks paste back as the same blocks.' },
     { sel: ['#fmt [data-f="comment"]'], t: 'Comments', b: 'Select some text and press <b>💬</b> to comment in the margin. Right-click a block → <b>Turn into a comment</b> to move a side thought out of the way.' },
     { sel: ['#fmt [data-f="claude"]'], t: '✦ AI help', b: 'Select something and press ✦ to have it explained, turned into an interactive, cleaned up, or a proof checked. Needs an AI key in ⚙ Settings, which is optional.' },
-    { sel: ['#readBtn'], t: 'Readings', b: '📖 keeps the course’s PDFs next to your notes: highlight, comment and quote them into your notes.' },
+    { sel: ['#readBtn'], t: 'Readings', b: 'Your slides and book chapters beside your notes. Drop a PDF anywhere on the page to add it.' },
     { sel: ['#chatBtn'], t: 'Ask about your notes', b: '<b>Ask</b> opens a chat that knows the note you are reading.' },
     { sel: ['#studyBtn', '#reviewBtn'], t: 'Study and review', b: '<b>Study</b> hides definitions and theorems so you can test yourself; <b>Review</b> turns them into flashcards.' },
     { sel: ['#exportBtn'], t: 'Export and back up', b: 'Download a PDF or Overleaf-ready LaTeX, and <b>Back up whole notebook</b> to one file. Your notes are saved in this browser automatically.' },
