@@ -58,6 +58,11 @@ const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { 
     await g.click('.pdfbub [data-pb=quote]'); await g.waitForTimeout(300); const b = (await blocks(g)).find(b => b.kind === 'read'); assert(b, 'quote box'); assert.match(b.text, /^Slutsky lets us replace/); assert.strictEqual(b.pg.p, 1);
     await g.evaluate(() => __nb.Panel.goPage(20)); await g.waitForFunction(() => __nb.Panel.reader.page === 20); await g.click('#rclose'); await g.click('#b-' + b.id + ' .pgmk'); await g.waitForFunction(() => __nb.Panel.reader && __nb.Panel.reader.page === 1 && !document.getElementById('epLayer').hidden);
   });
+  await test('words put in a note of another course: the message names the note', async g => {
+    await note(g); await add(g, F.slides); await ready(g); const said = () => g.locator('.toast').last().innerText(), quote = async () => { await drag(g, 0, [62, 137], [420, 137]); await g.click('.pdfbub [data-pb=quote]'); await g.waitForTimeout(400); };
+    await quote(); assert.match(await said(), /In your notes/); const rid = await g.evaluate(() => __nb.Panel.reader.r.id);
+    await note(g, 'Other'); await g.evaluate(r => __nb.Panel.openReading('Stats', r, true), rid); await ready(g); await quote(); assert.match(await said(), /Added to “.+” \(Other\)/);
+  });
   await test('quoted words keep their dollar signs', async g => {
     await note(g); await add(g, F.slides); await ready(g); await drag(g, 0, [62, 137], [420, 137]); await g.click('.pdfbub [data-pb=quote]'); await g.waitForTimeout(400);
     const id = (await blocks(g)).find(b => b.kind === 'read').id, t = await g.locator('#b-' + id + ' .view').innerText(); assert.match(t, /It costs \$5 for x_i \* y_i on page 1/); assert.strictEqual(await g.locator('#b-' + id + ' .katex').count(), 0);
@@ -112,7 +117,7 @@ const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { 
     await note(g); await add(g, F.slides); await ready(g); await g.evaluate(() => __nb.Panel.goPage(12)); await g.waitForFunction(() => __nb.Panel.reader.page === 12); await g.click('#blocks .blk:last-child'); await g.keyboard.type('First idea'); await g.keyboard.press('Control+Enter'); await g.keyboard.type('Second idea'); await g.waitForTimeout(300);
     const L = (await blocks(g)).filter(b => /idea/.test(b.text)); assert.deepStrictEqual(L.map(b => b.pg.p), [12, 12]); assert.deepStrictEqual(await g.locator('.pgmk').allInnerTexts(), ['p. 12'], 'only where the page changes'); await shot(g, 'follow');
     await g.evaluate(() => __nb.Panel.goPage(3)); await g.waitForFunction(() => __nb.Panel.reader.page === 3); await g.click('.pgmk'); await g.waitForFunction(() => __nb.Panel.reader.page === 12); await g.waitForTimeout(700);
-    await g.click('.rdbar [data-rd=more]'); await shot(g, 'more'); await g.click('.menu >> text=Note the page'); assert.strictEqual(await g.locator('.pgmk').count(), 0); await g.click('#blocks .blk:last-child'); await g.keyboard.press('Control+Enter'); await g.keyboard.type('Third'); await g.waitForTimeout(200); assert(!(await blocks(g)).find(b => b.text === 'Third').pg);
+    await g.click('.rdbar [data-rd=more]'); await shot(g, 'more'); await g.click('.menu >> text=Page numbers'); assert.strictEqual(await g.locator('.pgmk').count(), 0); await g.click('#blocks .blk:last-child'); await g.keyboard.press('Control+Enter'); await g.keyboard.type('Third'); await g.waitForTimeout(200); assert(!(await blocks(g)).find(b => b.text === 'Third').pg);
   });
   const ai = async g => {
     await g.evaluate(() => { localStorage['nb.web.anthropicKey'] = 'sk-ant-test'; }); await g.reload(); await g.waitForFunction(() => window.__nb && __nb.state.docId);

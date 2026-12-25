@@ -86,7 +86,7 @@ const Ann = {
   pcCard(b) {
     this.norm(b); const o = this.owner();
     const head = '<div class="pch"><button class="lnk" data-pcgo="' + esc(b.id) + '" title="Show it on the page">p. ' + b.p + '</button><span class="grow"></span>' +
-      (b.kind !== 'new' ? '<button class="lnk muted" data-c="tonotes" title="Put this comment and its answers in your notes">Put in notes</button>' : '') + '<button class="lnk muted" data-c="del" title="Delete the comment and its mark">Delete</button></div>';
+      (b.kind !== 'new' ? '<button class="lnk muted" data-c="tonotes" title="Put in notes" aria-label="Put in notes">' + Panel.IC.note + '</button>' : '') + '<button class="lnk muted" data-c="del" title="Delete" aria-label="Delete">' + Panel.IC.del + '</button></div>';
     const asked = (b.replies || []).some(r => r.who === 'claude') || !!pendingReps[b.id];
     return cmtCard(o, b).replace('<div class="cmt', '<div class="cmt pcmt' + (asked ? ' ai-p' : '')).replace(/^(<div class="cmt[^>]*>)/, '$1' + head);
   },
@@ -139,7 +139,7 @@ const Ann = {
     const sz = Panel.epPageSize(R, b.p - 1); const W = sz ? sz.width : 612;
     try { Panel.epScroll(R).scrollToPage({ pageNumber: b.p, pageCoordinates: { x: b.r[0] * W, y: b.r[1] * W }, alignY: 30, behavior: 'smooth' }); } catch (e) { Panel.goPage(b.p); }
   },
-  toggleCmts(on) { lsSet(Panel.page ? 'nb.pcmts' : 'nb.pcmtsP', on ? '1' : '0'); if (on && !this.cmtList().length) toast('No comments on this reading yet. Select words or part of a page to add one.'); this.closePop(); this.renderCmts(); },
+  toggleCmts(on) { lsSet(Panel.page ? 'nb.pcmts' : 'nb.pcmtsP', on ? '1' : '0'); if (on && !this.cmtList().length) toast('No comments on this reading yet'); this.closePop(); this.renderCmts(); },
   // a card was clicked: go to its mark on the page
   goMark(id) { const b = this.data && this.data.box.find(x => x.id === id); const R = Panel.reader; if (!b || !R) return; if (Panel.page) { this.pgAct = id; this.pgShow(b); this.layoutPg(); } else Panel.goPage(b.p);
     document.querySelectorAll('.pcmt[data-cid="' + id + '"]').forEach(c => { c.classList.add('hot'); setTimeout(() => c.classList.remove('hot'), 1200); });
@@ -525,8 +525,8 @@ const Panel = {
     if (this.tab === 'outline') { // the note's outline next to the note, so you can keep your place
       const obs = ordered().filter(b => b.kind === 'outline'); const maps = ordered().filter(b => b.type === 'ink' && b.ink && /^Outline map/.test(b.ink.cap || ''));
       host.innerHTML = '<div class="rpad routline">' + (obs.length ? obs.map(b => { const k = state.order.indexOf(b.id); const nx = state.blocks.get(state.order[k + 1]); const map = nx && maps.includes(nx) ? nx : null;
-        return '<div class="view">' + viewHtml(b) + '</div>' + (map ? '<div class="view rmap"><div class="drawbox" data-omap="' + esc(map.id) + '"><canvas></canvas><svg class="dsvg" xmlns="http://www.w3.org/2000/svg"></svg></div></div>' : '') + '<button class="lnk muted" data-ojump="' + esc(b.id) + '">Show in the note ↓</button>'; }).join('<hr>')
-        : '<p class="hint">This note has no outline yet.</p><button class="btn go" data-omake="1">✦ Make outline</button>') + '</div>';
+        return '<div class="view">' + viewHtml(b) + '</div>' + (map ? '<div class="view rmap"><div class="drawbox" data-omap="' + esc(map.id) + '"><canvas></canvas><svg class="dsvg" xmlns="http://www.w3.org/2000/svg"></svg></div></div>' : '') + '<button class="lnk muted" data-ojump="' + esc(b.id) + '">↓ In the note</button>'; }).join('<hr>')
+        : '<button class="btn go" data-omake="1">✦ Make outline</button>') + '</div>';
       host.querySelectorAll('[data-omap]').forEach(bx => { const m = state.blocks.get(bx.dataset.omap); if (m) Ink.paint(bx, m.ink); });
       return;
     }
@@ -597,7 +597,7 @@ const Panel = {
   },
   renderHist(host) {
     const f0 = host.querySelector('.hsearch'); const foc = !!(f0 && document.activeElement === f0);
-    host.innerHTML = '<div class="chat"><div class="chead"><button class="ib" data-cx="back" title="Back to the chat (Esc)" aria-label="Back to the chat">‹</button><b class="ctitle">History</b></div><div class="hwrap"><input class="hsearch" type="search" placeholder="Search chats" aria-label="Search chats" spellcheck="false" value="' + esc(this.histQ || '') + '"><div class="hlist"><p class="hint">Loading your chats…</p></div></div></div>';
+    host.innerHTML = '<div class="chat"><div class="chead"><button class="ib" data-cx="back" title="Back to the chat (Esc)" aria-label="Back to the chat">‹</button><b class="ctitle">History</b></div><div class="hwrap"><input class="hsearch" type="search" placeholder="Search chats" aria-label="Search chats" spellcheck="false" value="' + esc(this.histQ || '') + '"><div class="hlist"><p class="hint">Loading…</p></div></div></div>';
     const inp = host.querySelector('.hsearch'); if (foc) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
     Chats.load().then(() => { if (this.cview === 'hist' && host.contains(inp)) this.fillHist(host); });
   },
@@ -609,7 +609,7 @@ const Panel = {
     let list = [...Chats.all.values()].filter(c => c.msgs.length && !(state.docs.get(c.doc) || {}).trashed);
     if (q) list = list.filter(c => (Chats.title(c) + ' ' + c.msgs.map(x => x.text).join(' ')).toLowerCase().includes(q));
     list.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
-    if (!list.length) { L.innerHTML = '<p class="hint">' + (q ? 'No chats match. Try a different word.' : 'No saved chats yet. Conversations are saved here as you go, and you can pick one up where you left off.') + '</p>'; return; }
+    if (!list.length) { L.innerHTML = '<p class="hint">' + (q ? 'No match' : 'No chats yet') + '</p>'; return; }
     const day = d => { const t = new Date(d); if (isNaN(t)) return 'Earlier'; const s = new Date(); s.setHours(0, 0, 0, 0); const n = Math.round((s - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : n < 7 ? 'This week' : 'Earlier'; };
     let out = '', g0 = '';
     for (const c of list) {
@@ -621,29 +621,29 @@ const Panel = {
     L.innerHTML = out;
   },
   renderPrefs(host) {
-    const sw = (k, t, h) => '<label class="prow"><span><b>' + t + '</b><small>' + h + '</small></span><input type="checkbox" class="pswitch" data-cp="' + k + '"' + (ChatPrefs.get(k) ? ' checked' : '') + '></label>';
+    const sw = (k, t, h) => '<label class="prow" title="' + esc(h) + '"><span><b>' + t + '</b></span><input type="checkbox" class="pswitch" data-cp="' + k + '"' + (ChatPrefs.get(k) ? ' checked' : '') + '></label>';
     const tv = ChatPrefs.get('title'); const opt = (v, t) => '<option value="' + v + '"' + (tv === v ? ' selected' : '') + '>' + t + '</option>';
     host.innerHTML = '<div class="chat"><div class="chead"><button class="ib" data-cx="back" title="Back to the chat (Esc)" aria-label="Back to the chat">‹</button><b class="ctitle">Chat settings</b></div><div class="hwrap">' +
-      '<div class="pcard"><h4>Context</h4><p class="hint">What goes with each message.</p>' +
-      sw('follow', 'Follow what I’m reading', 'Attach the reading you have open (the page you are on) to each message, and let Claude highlight passages in it.') +
-      sw('sel', 'Attach selected text', 'Text you select or highlight in the reading goes with the next message, quoted.') +
-      sw('area', 'Attach boxed areas as pictures', 'An area you box with ▭ Box goes with the next message as a picture. Its comment card stays as it is.') + '</div>' +
-      '<div class="pcard"><h4>Chat</h4><p class="hint">How you send, and what each answer shows.</p>' +
+      '<div class="pcard"><h4>Goes with each message</h4>' +
+      sw('follow', 'The page I’m reading', 'Attach the reading you have open (the page you are on) to each message, and let Claude highlight passages in it.') +
+      sw('sel', 'Text I select', 'Text you select or highlight in the reading goes with the next message, quoted.') +
+      sw('area', 'Areas I box', 'An area you box with ▭ Box goes with the next message as a picture. Its comment card stays as it is.') + '</div>' +
+      '<div class="pcard"><h4>Chat</h4>' +
       sw('enter', 'Press Enter to send', 'On: Shift+Enter adds a line. Off: Enter adds a line; ⌘/Ctrl+Enter sends.') +
       sw('scroll', 'Scroll to the newest message on send', 'Off: the chat stays where you are reading.') +
-      '<label class="prow col"><b>Name new chats by</b><select data-cp="title">' + opt('summary', 'Claude’s own summary') + opt('reading', 'The reading open at the first question') + opt('question', 'The first question’s text') + '</select><small>When the chosen source has no title yet, the next one names the chat: Claude’s summary, then the reading, then the question. A title you renamed yourself never changes.</small></label></div>' +
+      '<label class="prow col"><b>Name new chats by</b><select data-cp="title">' + opt('summary', 'Claude’s own summary') + opt('reading', 'The reading open at the first question') + opt('question', 'The first question’s text') + '</select></label></div>' +
       '</div></div>';
   },
   // the buttons in the chat's header, History and settings
   chatAct(k, el) {
     const busy = () => this.chat && this.chat.some(x => x.live);
-    if (k === 'new') { if (busy()) { toast('Claude is still answering — Stop it first, or wait a moment'); return; } const c = Chats.fresh(state.docId); this.chat = c.msgs; this.chatDoc = state.docId; this.cview = 'chat'; this.render(); const t = $('chatIn'); if (t) t.focus(); return; }
+    if (k === 'new') { if (busy()) { toast('Claude is still answering'); return; } const c = Chats.fresh(state.docId); this.chat = c.msgs; this.chatDoc = state.docId; this.cview = 'chat'; this.render(); const t = $('chatIn'); if (t) t.focus(); return; }
     if (k === 'hist' || k === 'prefs') { this.cview = k; this.render(); if (k === 'hist') { const s = document.querySelector('.hsearch'); if (s && !matchMedia('(hover:none)').matches) s.focus(); } return; }
     if (k === 'back') { this.cview = 'chat'; this.render(); return; }
     if (k === 'unchip') { const ch = el.dataset.ch; if (ch === 'read') this.noRead = true; else this.ctx[ch] = null; this.paintChips(); return; }
     if (k === 'gomark') { Ann.goBox(el.dataset.bid); return; }
     const c = k === 'rename' ? this.chat && this.chat._c : Chats.all && Chats.all.get(el.dataset.hk); if (!c) return;
-    if (k === 'open') { if (this.chat !== c.msgs && busy()) { toast('Claude is still answering — Stop it first, or wait a moment'); return; } this.chat = c.msgs; this.chatDoc = state.docId; this.cview = 'chat'; this.render(); return; }
+    if (k === 'open') { if (this.chat !== c.msgs && busy()) { toast('Claude is still answering'); return; } this.chat = c.msgs; this.chatDoc = state.docId; this.cview = 'chat'; this.render(); return; }
     if (k === 'hdel') {
       if (c.msgs.some(x => x.live)) { toast('Claude is still answering in that chat'); return; }
       Chats.remove(c); if (this.chat === c.msgs) { const n = Chats.fresh(state.docId); this.chat = n.msgs; this.chatDoc = state.docId; }
@@ -664,7 +664,7 @@ const Panel = {
   stopChat() { const ac = this.aborts && this.chat && this.aborts.get(this.chat); if (ac) ac.abort(); },
   async send(q, opts) {
     q = (q || '').trim(); if (!q) return; const mode = opts && 'mode' in opts ? opts.mode : this.chk ? 'check' : ''; 
-    if (this.chat && this.chat.some(x => x.live)) { toast('Claude is still answering — Stop it first, or wait a moment'); return; }
+    if (this.chat && this.chat.some(x => x.live)) { toast('Claude is still answering'); return; }
     // what goes with this message (the chips above the Ask box): the reading you have open, text you selected in it, an area you boxed
     const R0 = this.reader, rid0 = R0 && R0.r ? R0.r.id : null, noCtx = !!(opts && opts.noCtx);
     const useRead = !!(R0 && !noCtx && ChatPrefs.get('follow') && !this.noRead);
@@ -838,7 +838,7 @@ const Panel = {
     return '<div class="rpad rdlist">' + L.map(r => { const link = r.kind === 'link'; const pg = +lsGet('nb.rp.' + r.id) || 0;
       return '<div class="ritem"><button class="docitem" data-r="' + esc(r.id) + '"><b>' + esc(r.title) + '</b><span>' + (r.missing ? 'PDF not here' : esc(link ? r.url.replace(/^https?:\/\//, '') : [pg > 1 ? 'p. ' + pg : '', r.pages ? (pg > 1 ? 'of ' : '') + r.pages + (pg > 1 ? '' : ' pages') : ''].join(' ').trim())) + '</span></button>' +
         (r.missing ? '<button class="btn" data-rup="' + esc(r.id) + '">Add the PDF again</button>' : '') + '<button class="more" data-srm="' + esc(r.id) + '" data-scourse="' + esc(g || 'No course') + '" aria-label="Options for ' + esc(r.title) + '">⋯</button></div>'; }).join('') +
-      '<div class="rdadd' + (L.length ? '' : ' big') + '">' + (L.length ? '' : '<p>Read the slides or a textbook chapter beside your notes.</p>') + '<button class="btn' + (L.length ? '' : ' go') + '" id="addPdf">Add a PDF</button><span class="hint">or drop one anywhere on the page</span><button class="lnk muted" id="addLink">Add a web link</button></div></div>';
+      '<div class="rdadd' + (L.length ? '' : ' big') + '">' + (L.length ? '' : '<div class="rdpic" aria-hidden="true"></div>') + '<button class="btn' + (L.length ? '' : ' go') + '" id="addPdf">Add a PDF</button><button class="ib" id="addLink" title="Add a web link" aria-label="Add a web link">' + this.IC.link + '</button></div></div>';
   },
   // a reading picked in the left list opens in the main area, in place of the note; `panel`: in the right panel, beside the note
   async openReading(course, rid, panel, page) {
@@ -878,11 +878,11 @@ const Panel = {
       this.pgHook(R); const n = this.epDoc(R).pageCount; R.pdf = { numPages: n };
       if (r.pages !== n) { r.pages = n; this.saveReadings(); } this.rdBar(); if (R.page > n) R.page = n;
       const t = await this.pageText(R.page - 1); if (this.reader === R) R.scan = !t.raw.trim(); // (a scanned page or a picture: no words to select)
-    } catch (e) { console.error('reader', e); this.epSay(R, e && /password/i.test(String(e.message || e.reason && e.reason.message || '')) ? 'This PDF is locked with a password. Save an unlocked copy and add that.' : 'This PDF couldn’t be opened. The file may be damaged.'); }
+    } catch (e) { console.error('reader', e); this.epSay(R, e && /password/i.test(String(e.message || e.reason && e.reason.message || '')) ? 'This PDF is locked. Add an unlocked copy.' : 'This PDF couldn’t be opened.'); }
   },
   epMissing(R) {
     const L = $('epLayer'); if (!L || this.reader !== R) return;
-    L.innerHTML = '<div class="epsay"><b>This reading’s PDF isn’t here.</b><p class="hint">' + (R.r.missing ? 'It was left out of the backup this notebook was restored from.' : 'It couldn’t be loaded.') + ' Add the file again to read it; your comments on it stay.</p><button class="btn go" data-epx="up">Add the PDF again</button></div>';
+    L.innerHTML = '<div class="epsay"><p><b>This PDF isn’t here.</b> Your comments are kept.</p><button class="btn go" data-epx="up">Add the PDF again</button></div>';
     L.querySelector('[data-epx="up"]').onclick = () => this.reuploadPdf(R.r); this.syncEp();
   },
   epSay(R, msg) { const L = $('epLayer'); if (L && this.reader === R) L.innerHTML = '<div class="epsay"><p>' + esc(msg) + '</p></div>'; },
@@ -958,7 +958,9 @@ const Panel = {
   IC: (() => { const s = (d, x) => '<svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; return {
     back: s('<path d="M11 4 6 9l5 5"/>'), find: s('<circle cx="8" cy="8" r="4.7"/><path d="m11.6 11.6 3.6 3.6"/>'), area: s('<path d="M3 6V4.2C3 3.5 3.5 3 4.2 3H6M12 3h1.8c.7 0 1.2.5 1.2 1.2V6M15 12v1.8c0 .7-.5 1.2-1.2 1.2H12M6 15H4.2c-.7 0-1.2-.5-1.2-1.2V12"/>'),
     highlight: s('<path d="m10.5 2.8 4 4-6 6h-4v-4z"/><path d="M3 16h10" stroke="var(--ehl,#FFE14D)" stroke-width="3"/>'), ink: s('<path d="m11.5 3 3.5 3.5L7 14.5H3.5V11z"/><path d="M9.5 15.5h5" stroke="var(--eink,#c8322b)" stroke-width="2"/>'),
-    big: s('<path d="M10.5 3H15v4.5M7.5 15H3v-4.5M15 3l-5 5M3 15l5-5"/>'), side: s('<rect x="2.5" y="3.5" width="13" height="11" rx="1.5"/><path d="M10 3.5v11"/>'), del: s('<path d="M3.5 5h11M7 5V3.5h4V5M5 5l.7 9.5h6.6L13 5"/>'), undo: s('<path d="M6 4.5 3 7.5l3 3"/><path d="M3 7.5h7.5a4 4 0 0 1 0 8H8"/>'), redo: s('<path d="m12 4.5 3 3-3 3"/><path d="M15 7.5H7.5a4 4 0 0 0 0 8H10"/>'), erase: s('<path d="m10 3.5 5 5-6 6H6l-3-3z"/><path d="m6.5 7 5 5"/>'), cmt: s('<path d="M3 3.5h12v8.5H8.5l-3 2.7V12H3z"/>')
+    big: s('<path d="M10.5 3H15v4.5M7.5 15H3v-4.5M15 3l-5 5M3 15l5-5"/>'), side: s('<rect x="2.5" y="3.5" width="13" height="11" rx="1.5"/><path d="M10 3.5v11"/>'), del: s('<path d="M3.5 5h11M7 5V3.5h4V5M5 5l.7 9.5h6.6L13 5"/>'), undo: s('<path d="M6 4.5 3 7.5l3 3"/><path d="M3 7.5h7.5a4 4 0 0 1 0 8H8"/>'), redo: s('<path d="m12 4.5 3 3-3 3"/><path d="M15 7.5H7.5a4 4 0 0 0 0 8H10"/>'), erase: s('<path d="m10 3.5 5 5-6 6H6l-3-3z"/><path d="m6.5 7 5 5"/>'), cmt: s('<path d="M3 3.5h12v8.5H8.5l-3 2.7V12H3z"/>'),
+    note: s('<path d="M10 3H4v12h10V9"/><path d="M15.5 2.5 9 9M9 5.2V9h3.8"/>'), under: s('<path d="M5.5 3v5a3.5 3.5 0 0 0 7 0V3M4 15h10"/>'), marker: s('<path d="M2.5 9c2-5 4 5 6.5 0s4.500 4 6.500-.5" stroke-width="4" opacity=".45"/>'), text: s('<path d="M4 5V3.500h10V5M9 3.500v11M7 14.500h4"/>'),
+    pnum: s('<path d="M3 4h7M3 8h7M3 12h5"/><rect x="12" y="6" width="4" height="5" rx="1"/>'), make: s('<path d="M3 3h5v12H3zM11 5h4M11 9h4M11 13h4"/>'), save: s('<path d="M9 3v8M5.500 8 9 11.500 12.500 8M3.500 15h11"/>'), link: s('<path d="m7.500 10.500 3-3M8 5.500l1.700-1.700a3 3 0 0 1 4.500 4.500L12.500 10M10 12.500l-1.700 1.700a3 3 0 0 1-4.500-4.500L5.500 8"/>'), pages: s('<path d="M5.500 5.500v-3h9v10h-3"/><rect x="3" y="5.500" width="8.500" height="10" rx="1"/>')
   }; })(),
   barHtml() {
     const b = (k, ic, t, x) => '<button class="ib" data-rd="' + k + '" title="' + t + '" aria-label="' + t.replace(/ \(.*$/, '') + '"' + (x || '') + '>' + ic + '</button>', I = this.IC;
@@ -988,7 +990,7 @@ const Panel = {
     let z = ''; try { z = Math.round(this.epZ(R).getState().currentZoomLevel * 100) + '%'; } catch (e) {} bar.querySelector('[data-rd="fit"]').textContent = z || '100%'; bar.classList.toggle('nodoc', !R.docId);
     for (const k of ['highlight', 'ink', 'area']) bar.querySelector('[data-rd="' + k + '"]').setAttribute('aria-pressed', String(t === k || (k === 'ink' && t === 'erase')));
     bar.style.setProperty('--ehl', this.EPC.hl[this.epColor('hl')]); bar.style.setProperty('--eink', this.EPC.ink[this.epColor('ink')]);
-    const st = document.querySelector('#epLayer .rdtool'); if (!st) return; const say = { highlight: 'Highlight', underline: 'Underline', inkHighlighter: 'Marker', ink: 'Pen', erase: 'Eraser', freeText: 'Text', area: 'Drag around part of the page' }[t]; st.hidden = !say; if (!say) { this.epCursor(R); return; }
+    const st = document.querySelector('#epLayer .rdtool'); if (!st) return; const say = { highlight: 'Highlight', underline: 'Underline', inkHighlighter: 'Marker', ink: 'Pen', erase: 'Eraser', freeText: 'Text', area: 'Drag a box' }[t]; st.hidden = !say; if (!say) { this.epCursor(R); return; }
     const b = (k, ic, l, on) => '<button class="ib" data-rd="' + k + '" title="' + l + '" aria-label="' + l + '"' + (on != null ? ' aria-pressed="' + on + '"' : '') + '>' + ic + '</button>', drawn = t !== 'area';
     const h = '<span class="rdsay">' + say + '</span>' + (drawn && t !== 'erase' ? this.colsHtml(this.epKind(t), this.epColor(this.epKind(t))) : '') + (t === 'freeText' ? this.sizeHtml(this.epFont()) : '') +
       (t === 'ink' || t === 'erase' ? b('erase', this.IC.erase, 'Eraser: drag over pen strokes', t === 'erase') : '') + (drawn ? b('undo', this.IC.undo, 'Undo') + b('redo', this.IC.redo, 'Redo') : '') + '<button class="lnk" data-rd="done">Done</button>';
@@ -997,15 +999,15 @@ const Panel = {
   colsHtml(kind, cur) { const pal = this.EPC[kind]; return '<span class="ecols" data-ek="' + kind + '">' + Object.keys(pal).map(c => '<button class="pcol" data-ec="' + c + '" aria-pressed="' + (c === cur) + '" title="' + cap1(c) + '" aria-label="' + cap1(c) + '" style="--c:' + pal[c] + '"></button>').join('') + '</span>'; },
   sizeHtml(v) { return '<span class="efs"><button class="ib" data-efs="-1" title="Smaller text" aria-label="Smaller text">A−</button><b class="efsv">' + Math.round(v) + '</b><button class="ib" data-efs="1" title="Bigger text" aria-label="Bigger text">A+</button></span>'; },
   rdMenu(btn) {
-    const R = this.reader; if (!R) return; const cm = this.page ? lsGet('nb.pcmts') !== '0' : lsGet('nb.pcmtsP') === '1'; const nc = Ann.data ? Ann.data.box.filter(b => b.kind !== 'new' && !b.resolved).length : 0;
+    const R = this.reader; if (!R) return; const cm = this.page ? lsGet('nb.pcmts') !== '0' : lsGet('nb.pcmtsP') === '1'; const nc = Ann.data ? Ann.data.box.filter(b => b.kind !== 'new' && !b.resolved).length : 0, ic = k => '<span class="mic">' + this.IC[k] + '</span>';
     openMenu(btn, [
-      { html: 'Ask about this page', fn: () => this.ask({ page: R.page }) }, { sep: true },
-      { html: 'Underline', fn: () => this.epTool('underline') }, { html: 'Marker<small>draw a see-through highlight</small>', fn: () => this.epTool('inkHighlighter') }, { html: 'Text on the page', fn: () => this.epTool('freeText') }, { sep: true },
-      { html: (cm ? 'Hide comments' : 'Show comments') + (nc ? '<small>' + nc + '</small>' : ''), fn: () => Ann.toggleCmts(!cm) },
-      { html: 'Note the page beside what I write<small>' + (this.followOn() ? 'on' : 'off') + '</small>', fn: () => { lsSet('nb.follow', this.followOn() ? '0' : '1'); pageMarks(); toast(this.followOn() ? 'New lines get a quiet page number that leads back here' : 'New lines no longer get a page number'); } }, { sep: true },
-      ...(H.pdfTools && H.pdfTools.ready() ? [{ html: 'Edit the PDF in PDF-OS…<small>pages, forms, merge, text recognition</small>', fn: () => H.pdfTools.open(R) }] : []),
-      { html: 'Make typed notes from it…', fn: () => convertReading(R.r) },
-      { html: 'Download with my marks', fn: () => this.download(R) }]);
+      { html: ic('cmt') + 'Ask about this page', fn: () => this.ask({ page: R.page }) }, { sep: true },
+      { html: ic('under') + 'Underline', fn: () => this.epTool('underline') }, { html: ic('marker') + 'Marker', fn: () => this.epTool('inkHighlighter') }, { html: ic('text') + 'Text on the page', fn: () => this.epTool('freeText') }, { sep: true },
+      { html: ic('cmt') + 'Comments' + (nc ? '<small>' + nc + '</small>' : ''), on: cm, fn: () => Ann.toggleCmts(!cm) },
+      { html: ic('pnum') + 'Page numbers in my notes', on: !!this.followOn(), fn: () => { lsSet('nb.follow', this.followOn() ? '0' : '1'); pageMarks(); } }, { sep: true },
+      ...(H.pdfTools && H.pdfTools.ready() ? [{ html: ic('pages') + 'Edit the PDF in PDF-OS…', fn: () => H.pdfTools.open(R) }] : []),
+      { html: ic('make') + 'Make typed notes…', fn: () => convertReading(R.r) },
+      { html: ic('save') + 'Download with my marks', fn: () => this.download(R) }]);
   },
   async download(R) { try { const X = R.reg.getPlugin('export').provides(); const S = X.forDocument ? X.forDocument(R.docId) : X; const by = await new Promise((res, rej) => S.saveAsCopy().wait(res, rej)); const dl = await window.claude.use('downloads'); await dl.save({ filename: (R.title || 'reading') + '.pdf', data: new Blob([by], { type: 'application/pdf' }), type: 'application/pdf' }); } catch (e) { toast('Couldn’t save the PDF.'); } },
   // the viewer lives in a layer laid over the reader's spot (moving it in the page would restart it), shown only while the reading is on screen
@@ -1333,8 +1335,8 @@ const Panel = {
     const id = insertBlocksAfter(at, [Object.assign({ type, pg: { r: R.r.id, p, q: 1 } }, x, state.asideMode ? { aside: { t: now() } } : {})], 'add from the reading')[0];
     if (empty) { const b = state.blocks.get(id), i = state.order.indexOf(at); b.pos = i > 0 ? (state.blocks.get(state.order[i - 1]).pos + a.pos) / 2 : a.pos - 1024; Store.saveBlock(state.docId, b, 0); sortOrder(); renderAll(); } // (the empty line stays under it, ready for your own words)
     else lastBlk.id = id;
-    lastBlk.d = state.docId; const el = $('b-' + id); if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
-    toast('In your notes', 'Undo', undo); return id;
+    lastBlk.d = state.docId; const nm = state.docs.get(state.docId) || {}, far = R.course != null && (nm.course || '') !== (R.course === 'No course' ? '' : R.course || ''); const el = $('b-' + id); if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+    toast(far ? 'Added to “' + (nm.title || 'Untitled') + '”' + (nm.course ? ' (' + nm.course + ')' : '') : 'In your notes', 'Undo', undo); return id;
   },
   src(R, p, p2) { return R.title + (p2 ? ', pp. ' + p + '–' + p2 : ', p. ' + p); },
   quote(R, t, p, p2) { return this.toNotes(R, 'box', { kind: 'read', title: plainSrc(this.src(R, p, p2)), text: plainSrc(t) }, p); },
@@ -1382,7 +1384,7 @@ function pageMarks() {
 $('blocks').addEventListener('mousedown', e => { if (e.target.closest('.pgmk')) { e.preventDefault(); e.stopPropagation(); } }, true);
 $('blocks').addEventListener('click', e => { const m = e.target.closest('.pgmk'); if (!m) return; e.preventDefault(); e.stopPropagation(); const b = state.blocks.get(m.closest('.blk').dataset.id); if (b && b.pg) Panel.openSource(b.pg); }, true);
 // PDFs dropped anywhere on the page are added to this course's readings and opened
-{ let n = 0; const has = e => !!(e.dataTransfer && [...e.dataTransfer.types].includes('Files')); const tip = on => { let t = $('dropTip'); if (!on) { n = 0; if (t) t.remove(); return; } if (t) return; t = document.createElement('div'); t.id = 'dropTip'; t.textContent = 'Drop a PDF to read it beside your notes'; document.body.appendChild(t); };
+{ let n = 0; const has = e => !!(e.dataTransfer && [...e.dataTransfer.types].includes('Files')); const tip = on => { let t = $('dropTip'); if (!on) { n = 0; if (t) t.remove(); return; } if (t) return; t = document.createElement('div'); t.id = 'dropTip'; t.setAttribute('aria-label', 'Drop the PDF'); t.innerHTML = '<div class="rdpic"></div>'; document.body.appendChild(t); };
   const pdf = e => { const it = [...(e.dataTransfer.items || [])]; return !it.length || it.some(x => x.type === 'application/pdf'); };
   addEventListener('dragenter', e => { if (has(e)) { n++; if (pdf(e)) tip(true); } }); addEventListener('dragleave', e => { if (has(e) && --n <= 0) tip(false); });
   addEventListener('drop', e => { tip(false); if (!has(e)) return; const inPanel = !!(e.target.closest && e.target.closest('#rpanel,#epLayer,#pgread')) && Panel.tab !== 'chat'; const f = [...e.dataTransfer.files].filter(x => x.type === 'application/pdf' || /\.pdf$/i.test(x.name) || (inPanel && /^image\//.test(x.type))); if (!f.length) return; e.preventDefault(); e.stopPropagation(); Panel.addPdf(f); }, true); }
@@ -1428,7 +1430,7 @@ const rpClick = e => {
   const P = Panel;
   if (e.target.closest('#addPdf')) { P.pickPdf(); return; }
   if (e.target.closest('#addLink')) {
-    const m = modal('<div style="width:min(440px,calc(100vw - 48px))"><b>Add a link</b><input class="inlinein" id="lkT" placeholder="Title, e.g. CS 61 lecture notes" style="margin-top:8px"><input class="inlinein" id="lkU" placeholder="https://…" style="margin-top:6px"><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" id="lkOk">Add</button></div></div>');
+    const m = modal('<div style="width:min(440px,calc(100vw - 48px))"><b>Add a link</b><input class="inlinein" id="lkT" placeholder="Title" style="margin-top:8px"><input class="inlinein" id="lkU" placeholder="https://…" style="margin-top:6px"><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" id="lkOk">Add</button></div></div>');
     $('lkT').focus(); $('lkOk').onclick = () => { let u = $('lkU').value.trim(); if (!u) return; if (!/^https?:\/\//.test(u)) u = 'https://' + u; P.readings.push({ id: uid('r'), kind: 'link', title: $('lkT').value.trim() || u, url: u, added: now() }); P.saveReadings(); P.render(); m.remove(); };
     return;
   }

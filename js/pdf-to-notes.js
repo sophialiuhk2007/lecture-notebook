@@ -34,11 +34,11 @@ async function convertReading(r, again) {
   if (again) ({ p0, p1, style, pref, into } = again);
   else {
     const st0 = lsGet('nb.cvStyle') || 'faithful';
+    const pic = n => '<svg class="cvpic" viewBox="0 0 18 22" width="18" height="22" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><rect x="1" y="1" width="16" height="20" rx="2"/><path d="' + Array.from({ length: n }, (_, i) => 'M4.500 ' + (n > 3 ? 4.800 + i * 2.500 : 6 + i * 5) + 'h9').join('') + '"/></svg>';
     const m = modal('<div class="cvdlg" style="width:min(470px,calc(100vw - 48px))"><b>✦ Convert “' + esc(r.title) + '” to notes</b>' +
-      '<p class="hint" style="margin:4px 0 10px">Claude reads the pages (text and pictures, so math and figures come through) and writes typed notes in this course. The PDF stays as it is.</p>' +
       (prevNote ? '<div class="cvrow"><span>Into</span><label><input type="radio" name="cvinto" value="cont" checked> Continue “' + esc(prevNote.title || '') + '”' + (prevNote.cvPages && prevNote.cvPages.length ? ' <span class="hint">(has ' + pageRanges(prevNote.cvPages) + ')</span>' : '') + '</label><label><input type="radio" name="cvinto" value="new"> A new note</label></div>' : '') +
       '<div class="cvrow"><span>Pages</span><input type="number" class="inlinein" data-cv="p0" min="1" max="' + N + '" value="' + (nextP && nextP <= N ? nextP : 1) + '"> – <input type="number" class="inlinein" data-cv="p1" min="1" max="' + N + '" value="' + N + '"><span class="hint">of ' + N + '</span>' + (cur > 1 ? '<button class="lnk muted" data-cv="here">from p. ' + cur + '</button>' : '') + '</div>' +
-      '<div class="cvrow"><span>Style</span><label><input type="radio" name="cvst" value="faithful"' + (st0 !== 'condensed' ? ' checked' : '') + '> Faithful lecture notes</label><label><input type="radio" name="cvst" value="condensed"' + (st0 === 'condensed' ? ' checked' : '') + '> Condensed study notes</label></div>' +
+      '<div class="cvrow"><span>Style</span><label><input type="radio" name="cvst" value="faithful"' + (st0 !== 'condensed' ? ' checked' : '') + '> ' + pic(6) + 'Full</label><label><input type="radio" name="cvst" value="condensed"' + (st0 === 'condensed' ? ' checked' : '') + '> ' + pic(3) + 'Short</label></div>' +
       '<div class="cvrow"><span>Claude</span>' + aiModelPicker() + '</div>' +
       '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:12px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-cv="go">Convert</button></div></div>');
     const q = (k) => m.querySelector('[data-cv="' + k + '"]');
@@ -70,7 +70,7 @@ async function convertReading(r, again) {
   card.innerHTML = '<b>✦ Converting “' + esc(r.title) + '”</b><p class="hint cvst">Starting…</p><div class="cvbar"><i style="width:3%"></i></div><div class="cvbtns" style="display:flex;gap:6px;justify-content:flex-end"><button class="btn" data-cv="stop">Stop</button></div>';
   document.body.appendChild(card); const cst = t => { card.querySelector('.cvst').textContent = t; };
   let stop = false, ctl = null;
-  card.querySelector('[data-cv="stop"]').onclick = (e) => { if (!stop) { stop = true; cst('Stopping after this part…'); e.target.textContent = 'Stop now'; } else if (ctl) ctl.abort(); };
+  card.querySelector('[data-cv="stop"]').onclick = (e) => { if (!stop) { stop = true; cst('Stopping…'); e.target.textContent = 'Stop now'; } else if (ctl) ctl.abort(); };
   const per = Math.max(1, Math.min(style === 'condensed' ? 3 : 2, (lim && lim.images && lim.images.maxCount) || 3)); const total = p1 - p0 + 1;
   let done = 0, made = 0, stopErr = null, stoppedAt = 0; const fails = []; const tail = []; let carry = '', notation = '';
   const pageImg = async (pg) => { const v0 = pg.getViewport({ scale: 1 }); const sc = Math.min(2.5, 1300 / v0.width); const v = pg.getViewport({ scale: sc });
