@@ -1857,7 +1857,7 @@ function cmkPreview(e) { const k = e.target.closest && e.target.closest('.cmk');
 document.addEventListener('mouseover', cmkPreview); document.addEventListener('focusin', cmkPreview);
 ['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, e => { if (e.target.closest && e.target.closest('.cmk')) e.stopPropagation(); }, true));
 const shownCmt = cid => [...document.querySelectorAll('.cmt[data-cid="' + CSS.escape(cid) + '"]')].find(x => x.offsetParent);
-function openCmt(cid, kbd) { selectCmt(cid); const c = shownCmt(cid); if (!c) return; if (kbd) { c.tabIndex = -1; c.focus({ preventScroll: true }); } if (cmtInlineOn() || kbd) c.scrollIntoView({ block: 'nearest' }); }
+function openCmt(cid, kbd) { selectCmt(cid); const c = shownCmt(cid); if (!c) return; if (kbd) { c.tabIndex = -1; c.focus({ preventScroll: true }); } if (cmtInlineOn() || kbd || document.body.classList.contains('asktab')) c.scrollIntoView({ block: 'nearest' }); }
 function closeCmt(kbd) { const h = document.querySelector('.cmt.sel'), bid = h && h.dataset.cb; if (state.editingCmt && !state.activeCmt) return; selectCmt(null); if (kbd && bid) { const k = document.querySelector('#b-' + CSS.escape(bid) + '>.cmk'); if (k) k.focus({ preventScroll: true }); } }
 document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented || !state.activeCmt || state.editingCmt || state.editing || document.querySelector('.menu,.pop,.modal,.keepbox')) return; closeCmt(!!(e.target.closest && e.target.closest('.cmt,.cmk'))); });
 // the head of an open card: which of the block's comments this is, the next one, and Close

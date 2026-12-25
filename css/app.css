@@ -153,9 +153,6 @@ hr.div{border:0;border-top:1px solid var(--line);margin:14px 0}
 /* comments margin */
 .cmts{position:relative;min-width:0}
 #cmtList{position:relative}
-.cmta{text-decoration:underline;text-decoration-color:var(--note);text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-skip-ink:none;border-radius:2px;transition:background .12s}
-.cmta .katex{border-bottom:2px solid var(--note);padding-bottom:1px}
-.cmta.res{text-decoration-style:dotted}
 .cmta.on{background:var(--note-soft)}.cmta.cai.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .cmt{transition:top .18s ease,transform .18s ease}
 .cmtinline .cmt.sel{transform:none}

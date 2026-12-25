@@ -41,7 +41,7 @@ body.inkfull .cmts{position:relative;top:auto;bottom:auto;width:auto}
 .cmta.lost{text-decoration:underline dotted 1px color-mix(in srgb,var(--ask) 70%,transparent)}
 .cmta:not(.cbox):is(.on,.sel),.cmta.cai:not(.cbox):is(.on,.sel){background:color-mix(in srgb,var(--accent) 13%,transparent);text-decoration-color:transparent}
 .cmta.lost:not(.cbox):is(.on,.sel){background:color-mix(in srgb,var(--ask) 14%,transparent)}
-.cmta .cmta:not(.cbox):is(.on,.sel){background:none}
+.cmta:is(.on,.sel) .cmta.cmta:not(.cbox):is(.on,.sel){background:none}
 body.nocmts .cmta{text-decoration:none}
 
 /* your own highlights, softer */
@@ -59,7 +59,7 @@ mark.hl.hl-blue,mark.hl.hl-b,mark.chl.hl-blue{background:color-mix(in srgb,var(-
 
 /* "used in": only while the block is pointed at or worked in; it takes no room at rest */
 .blk>.slot{position:relative}
-.backl{position:absolute;left:0;top:100%;z-index:5;margin:0;padding:4px 10px;border-radius:8px;background:var(--panel);box-shadow:var(--shadow);max-width:100%;visibility:hidden;opacity:0;transition:opacity .12s .25s,visibility 0s .37s}
+.backl{position:absolute;right:8px;top:calc(100% - 10px);z-index:5;margin:0;padding:4px 10px;border-radius:8px;background:var(--panel);box-shadow:var(--shadow);max-width:100%;visibility:hidden;opacity:0;transition:opacity .12s .25s,visibility 0s .37s}
 .blk:is(:hover,:focus-within)>.slot>.backl{visibility:visible;opacity:1;transition-delay:.5s,.5s}
 
 @media (max-width:900px){.cmk,.has-marks>.tools{right:-24px}}
