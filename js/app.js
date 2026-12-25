@@ -422,6 +422,7 @@ function undo() {
   const e = state.undo.pop(); if (!e) { toast('Nothing to undo'); return; }
   if (e.doc !== state.docId) { toast('That change was in other notes'); return; }
   if (e.ink) { applyInkOp(e, -1); state.redo.push(e); return; }
+  if (e.run) { e.run(-1); state.redo.push(e); toast('Undid: ' + e.label); return; } // a change outside the blocks (Recall)
   applySnap(e.before); state.redo.push(e); repaintInk(); toast('Undid: ' + e.label);
 }
 function redo() {
@@ -429,6 +430,7 @@ function redo() {
   const e = state.redo.pop(); if (!e) { toast('Nothing to redo'); return; }
   if (e.doc !== state.docId) return;
   if (e.ink) { applyInkOp(e, 1); state.undo.push(e); return; }
+  if (e.run) { e.run(1); state.undo.push(e); toast('Redid: ' + e.label); return; }
   applySnap(e.after); state.undo.push(e); repaintInk(); toast('Redid: ' + e.label);
 }
 
@@ -624,7 +626,7 @@ function viewHtml(b) {
     case 'h1': case 'h2': case 'h3': return (b.text ? '<span class="secn">' + esc(n.num || '') + '</span>' + inlineHtml(b.text) : '<span class="ph">Heading</span>');
     case 'math': return b.text ? '<div class="eq"><div class="eqb">' + km(mathBlockTex(b.text), true) + '</div><div class="eqn">' + esc(n.label || '') + '</div></div>' : '<span class="ph">Equation — type it in words, e.g. sum from i=1 to n of x_i = n xbar</span>';
     case 'box': {
-      let h = '<div class="bx k-' + esc(b.kind) + (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.done ? ' answered' : '') + (RECALL.has(b.kind) ? ' recall' + (state.studyShown && state.studyShown.has(b.id) ? ' shown' : '') : '') + '">' + boxHead(b) +
+      let h = '<div class="bx k-' + esc(b.kind) + (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.done ? ' answered' : '') + '">' + boxHead(b) +
         '<div class="bb">' + (b.text ? textHtml(b.text) : '<span class="ph">' + (b.kind === 'proof' ? 'Write the proof…' : b.kind === 'sol' ? 'Write your solution…' : b.kind === 'ask' ? 'Your question…' : b.kind === 'fix' ? 'What was wrong, and the fix…' : 'Write the statement…') + '</span>') + (b.kind === 'proof' ? '<span class="qed">∎</span>' : '') + '</div>';
       const ans = b.marks && b.marks.ask && b.marks.ask.note;
       if (b.kind === 'ask' && ans) h += '<div class="bb" style="border-top:1px dashed var(--line)"><b style="font:600 12px var(--f-ui);color:var(--k-ex)">Answer</b> ' + textHtml(ans) + '</div>';
@@ -1219,7 +1221,7 @@ function openDoc(id) {
   lsSet('nb.last', id);
   $('blocks').innerHTML = '<div class="loading">Opening…</div>';
   const m = state.docs.get(id) || {};
-  $('dtitle').value = m.title || ''; $('dcourse').value = m.course || ''; inkDocBar(); $('dlink').innerHTML = docLinkHtml(); Spine.onOpen(id);
+  $('dtitle').value = m.title || ''; $('dcourse').value = m.course || ''; inkDocBar(); $('dlink').innerHTML = docLinkHtml();
   $('side').classList.remove('open');
   state.unsub = Store.watchBlocks(id, (list, meta) => {
     if (state.docId !== id) return;
@@ -1247,8 +1249,18 @@ function openDoc(id) {
     if (!meta.fromCache && !meta.hasPendingWrites && state.joinChecked !== id) { state.joinChecked = id; setTimeout(() => joinTextBlocks(id), 0); }
   });
   renderSide(); Panel.onDocChange();
+  if (document.body.classList.contains('recallmode')) setNoteView('recall'); // stays in Recall while you step through notes
   const cb0 = $('cflBar'); if (cb0) cb0.remove();
 }
+// Notes | Recall: the two views of a note (js/recall.js draws the second one)
+function setNoteView(v) {
+  const on = v === 'recall' && !!state.docId && !isInkDoc(); if (state.editing) stopEdit(); clearSel(); state.noteView = on ? 'recall' : 'notes';
+  document.body.classList.toggle('recallmode', on);
+  document.querySelectorAll('#viewSeg [data-nv]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.nv === 'recall') === on)));
+  if (window.RecallView) { if (on) window.RecallView.show(state.docId); else window.RecallView.hide(); }
+  if (!on) layoutCmts();
+}
+$('viewSeg').addEventListener('click', e => { const b = e.target.closest('[data-nv]'); if (b) setNoteView(b.dataset.nv); });
 // the block you're typing in was changed in another tab / on another device: ask which version to keep (instead of silently overwriting theirs)
 function editConflict(theirs) {
   const id = theirs.id, cur = state.blocks.get(id); if (!cur) return;
@@ -1411,6 +1423,7 @@ async function duplicateDoc(id) {
   if (Store.mode === 'db') for (const b of blocks) Store.saveBlock(n.id, b, 0); // (in this browser the whole set is written once, below)
   if (Store.mode !== 'db') { Store.local.docs[n.id].blocks = Object.fromEntries(blocks.map(b => [b.id, b])); Store.persist(); }
   else await Promise.all(blocks.map(b => Store.chains[n.id + '/' + b.id]).filter(Boolean)); // open it once its blocks are stored
+  for (const [k, v] of Object.entries(await StudyDB.all(id))) StudyDB.put(n.id, k, v); // its Recall sheet and visuals come along
   openDoc(n.id); renderSide(); toast('Duplicated — you’re in the copy');
 }
 // the title wraps instead of being cut off: one-line textarea that grows (field-sizing:content; height fallback for browsers without it); never holds a newline
@@ -1765,7 +1778,7 @@ function cmtCard(b, c) {
         : '<div class="rb">' + (r.pending ? (r.text ? streamHtml(r.text) : '<span class="ph">Thinking…</span>') : repErr(r) ? (r.err && r.text ? (r.who === 'claude' ? claudeHtml : textHtml)(r.text) : '') + '<div class="rerr">' + esc(repErr(r)) + (b.pdf ? '' : ' <button class="lnk" data-c="retry" data-rk="' + rk + '">Retry</button>') + '</div>' : (r.who === 'claude' ? claudeHtml : textHtml)(r.text)) + '</div>') + '</div>'; }).join('');
   const tick = '<label class="tocl" title="Claude replies in this thread"><input type="checkbox" data-ctoc' + tc + '><span>✦ Send to Claude</span></label>';
   const fb = c.from && !b.pdf ? c.from : null;
-  return '<div class="cmt' + (c.who === 'claude' ? ' ai-c' : '') + (fb ? ' fromblk' : '') + (c.resolved ? ' resolved' : '') + (editing ? ' active' : '') + '" data-cb="' + b.id + '" data-cid="' + c.id + '"' + (c.spine ? ' data-sp="' + esc(c.spine) + '"' : '') + (fb ? ' style="--fk:' + fromColor(fb) + '"' : '') + '>' +
+  return '<div class="cmt' + (c.who === 'claude' ? ' ai-c' : '') + (fb ? ' fromblk' : '') + (c.resolved ? ' resolved' : '') + (editing ? ' active' : '') + '" data-cb="' + b.id + '" data-cid="' + c.id + '"' + (fb ? ' style="--fk:' + fromColor(fb) + '"' : '') + '>' +
     (fb ? '<div class="cfrom" title="This comment was a ' + esc(fromName(fb)) + ' block — ↩ Block puts it back"><i></i><b>' + esc(fromName(fb, true)) + '</b></div>' : '') +
     (c.spine ? '<div class="cspn">On the spine' + (c.spt ? ': ' + esc(c.spt) : '') + '</div>' : '') +
     (c.quote ? '<div class="cq">' + inlineHtml(c.quote) + '</div>' : c.region ? '<div class="cq">▭ ' + esc(b.ink && b.ink.src ? 'area on ' + b.ink.src : 'area of the drawing') + '</div>' : '') +
@@ -1867,9 +1880,7 @@ function fitCmtPill() {
 function remarkSpan(c, host) { for (const x of (c && c.span) || []) { if (x.b === host) continue; const el = $('b-' + x.b), bb = state.blocks.get(x.b); if (el && bb) markAnchors(el, bb); } }
 function renderCmts() {
   const host = $('cmtList'); const items = [];
-  const spm = document.body.classList.contains('spinemode');
-  if (spm) { for (const [b, c] of Spine.cmts()) items.push({ b, c }); Spine.markCmts(); } // Spine view: only the threads on the spine
-  else for (const b of ordered()) for (const c of (b.comments || [])) if ((!c.resolved || state.showResolved) && !viewHidden(b) && !Extras.shut(b)) items.push({ b, c });
+  for (const b of ordered()) for (const c of (b.comments || [])) if ((!c.resolved || state.showResolved) && !viewHidden(b) && !Extras.shut(b)) items.push({ b, c });
   const ae = document.activeElement; const foc = ae && ae.matches && ae.matches('.cmt textarea') && host.contains(ae) ? { cid: ae.closest('.cmt').dataset.cid, sel: ae.matches('[data-creply]') ? '[data-creply]' : ae.matches('[data-repedit]') ? '[data-repedit]' : '[data-ctext]', a: ae.selectionStart, b: ae.selectionEnd } : null;
   const drawn = setCmtHtml(host, items.length ? items.map(({ b, c }) => cmtCardM(b, c)).join('') : '<div class="empty" style="padding:0">Select text and press 💬 to comment — you can ask Claude right in the comment.</div>');
   layoutCmts();
@@ -1906,10 +1917,8 @@ function layoutCmts() {
   const host = $('cmtList'); const base = host.getBoundingClientRect().top;
   const cards = [...host.querySelectorAll('.cmt')].filter(c => $('b-' + c.dataset.cb)); const want = [], hs = [];
   cards.forEach(card => card.classList.toggle('sel', card.dataset.cid === state.activeCmt)); // first: a selected card is taller (its reply row shows)
-  const spm = document.body.classList.contains('spinemode');
   cards.forEach((card, i) => {
     const bel = $('b-' + card.dataset.cb); let an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]');
-    if (spm) an = $('spine').querySelector('.cmta[data-cid="' + card.dataset.cid + '"]') || (card.dataset.sp ? $('spc-' + card.dataset.sp) : null); // Spine view: next to the quoted words, else the idea
     want[i] = (an || bel).getBoundingClientRect().top - base - (an && an.classList.contains('cmta') ? 6 : 0); hs[i] = card.offsetHeight;
   });
   // Google-Docs style: the selected comment sits right next to its text; the others make room above and below it
@@ -1937,11 +1946,11 @@ function inkCmtRoom(host, base, end) {
 function selectCmt(cid, fromCard) {
   if (state.activeCmt === cid) return; state.activeCmt = cid || null; layoutCmts();
   const sel = getSelection(); const selecting = sel && !sel.isCollapsed; // don't yank the page while you're selecting text in a comment
-  if (cid && fromCard && !selecting) { const an = document.querySelector((document.body.classList.contains('spinemode') ? '#spine' : '.blk') + ' .cmta[data-cid="' + cid + '"]'); if (an) an.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  if (cid && fromCard && !selecting) { const an = document.querySelector('.blk .cmta[data-cid="' + cid + '"]'); if (an) an.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 }
 document.addEventListener('click', e => {
   const t = e.target; if (!t.closest) return;
-  const an = t.closest('.blk .cmta, #spine .cmta');
+  const an = t.closest('.blk .cmta');
   if (an) { if (state.activeCmt !== an.dataset.cid && !(getSelection && !getSelection().isCollapsed)) { e.stopPropagation(); e.preventDefault(); selectCmt(an.dataset.cid); } return; }
   const card = t.closest('.cmt'); if (card) { selectCmt(card.dataset.cid, !t.closest('button,input,textarea,label,a')); return; }
   if (state.activeCmt && !t.closest('.menu,.pop,.modal,.selbub,.toast')) selectCmt(null);
@@ -2018,7 +2027,8 @@ document.addEventListener('keydown', e => {
 // ---------------------------------------------------------------- refs: jump, preview, arrows
 function jumpTo(id, instant) {
   const el = $('b-' + id); if (!el) return;
-  Spine.leaveFor(id); Extras.reveal(id);
+  if (document.body.classList.contains('recallmode')) setNoteView('notes');
+  Extras.reveal(id);
   if (el.classList.contains('hidden-by-view')) setView('all');
   const sc = $('scroll');
   state.back.push(sc.scrollTop); showBack();
@@ -2183,7 +2193,6 @@ const SelBub = {
   ensure() { if (this.el) return this.el; const d = document.createElement('div'); d.className = 'selbub'; d.hidden = true; d.innerHTML = '<button data-sb="explain">✦ Explain</button><button data-sb="comment">💬 Comment</button>'; document.body.appendChild(d);
     d.addEventListener('mousedown', e => e.preventDefault());
     d.addEventListener('click', e => { const k = e.target.closest('[data-sb]'); if (!k) return; const id = d.dataset.id, q = d._q, span = d._span; this.hide();
-      if (d._sp) { getSelection().removeAllRanges(); Spine.comment(d._sp, q, k.dataset.sb === 'explain'); return; } // words in the spine: a thread beside them (Explain = Claude answers in it)
       if (k.dataset.sb === 'explain') { getSelection().removeAllRanges(); aiPanel(id, 'explain', q); }
       else { getSelection().removeAllRanges(); addComment(id, q, '', 'me', span); } });
     return (this.el = d); },
@@ -2204,17 +2213,15 @@ const SelBub = {
     const n = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
     if (n && n.closest('.cmt,.ai,.drawbox')) return this.hide();
     // Nov 26, user: "sometimes highlighting would automatically popup if want to have comments sometimes wouldn't" — it never showed in a
-    // block open for typing, and a double-click (or a click before dragging) opens the block. Now it shows there too, and on the spine.
-    let list, sp = null; const f = state.field && document.body.contains(state.field) ? state.field : null;
-    const spq = typeof Spine !== 'undefined' && document.body.classList.contains('spinemode') ? Spine.selQuote() : null;
-    if (spq) { list = [{ id: '', q: spq.q }]; sp = spq.cid; }
-    else if (f && state.editing && RT.is(f) && f.contains(sel.anchorNode) && f.contains(sel.focusNode)) {
+    // block open for typing, and a double-click (or a click before dragging) opens the block. Now it shows there too.
+    let list; const f = state.field && document.body.contains(state.field) ? state.field : null;
+    if (f && state.editing && RT.is(f) && f.contains(sel.anchorNode) && f.contains(sel.focusNode)) {
       const q0 = selSource(sel.getRangeAt(0)).replace(/(^|\n)[ \u00a0]*(?:[-•◦▪☐☑]|\d+[.)])\s+/g, '$1').replace(/[\u200b\uFEFF]/g, '').trim(); // without the bullets
       list = q0 ? [{ id: state.editing, q: q0 }] : [];
     } else { list = selBlocks(sel); if (list.some(x => state.editing === x.id)) list = []; }
     if (!list.length) return this.hide();
     const q = list.map(x => x.q).join(' … '); if (!q) return this.hide();
-    const d = this.ensure(); d.dataset.id = list[0].id; d._sp = sp; d._q = q; d._span = list.length > 1 ? list.map(x => ({ b: x.id, q: x.q })) : null; d.hidden = false;
+    const d = this.ensure(); d.dataset.id = list[0].id; d._q = q; d._span = list.length > 1 ? list.map(x => ({ b: x.id, q: x.q })) : null; d.hidden = false;
     const r = sel.getRangeAt(0).getBoundingClientRect(); const w = d.offsetWidth, h = d.offsetHeight;
     d.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
     d.style.top = (r.top - h - 8 < 56 ? r.bottom + 8 : r.top - h - 8) + 'px';
@@ -3223,7 +3230,6 @@ function format(kind) {
   if (kind === 'mark') { openMarkMenu(document.querySelector('[data-f="mark"]')); return; }
   if (kind === 'claude') { openClaudeMenu(document.querySelector('[data-f="claude"]')); return; }
   if (kind === 'comment') {
-    { const spq = document.body.classList.contains('spinemode') ? Spine.selQuote() : null; if (spq) { getSelection().removeAllRanges(); Spine.comment(spq.cid, spq.q); return; } }
     const sel = window.getSelection(); let quote = '', bid = state.editing || selIds()[0];
     if (f && f.selectionEnd > f.selectionStart) quote = f.value.slice(f.selectionStart, f.selectionEnd);
     let span = null;
@@ -3449,6 +3455,7 @@ function openBlockMenu(id, anchor) {
   items.push({ html: '✎ Edit', fn: () => startEdit(id) });
   items.push({ html: 'Turn into…', fn: () => openMenu(anchor, TYPES.filter(t => !['image', 'divider'].includes(t[0])).map(t => ({ html: esc(t[1]) + '<small>' + esc(t[2]) + '</small>', fn: () => convertBlocks(ids, t[0]) })).concat(ids.some(canBeComment) ? [{ sep: 1 }, { html: '💬 Comment<small>in the margin, in its colour</small>', fn: () => blocksToComments(ids) }] : [])) });
   items.push({ html: '⚑ Mark…<small>' + (isMac ? '⌘' : 'Ctrl') + '⇧K</small>', fn: () => openMarkMenu(anchor, ids) });
+  items.push({ html: '▤ Add to Recall<small>a card with this as its source</small>', fn: () => window.RecallView.addBlocks(ids) });
   items.push({ html: '💬 Comment', fn: () => addComment(id, '', '', 'me') });
   if (ids.some(canBeComment)) items.push({ html: '💬 Turn into a comment<small>keeps its colour</small>', fn: () => blocksToComments(ids) });
   items.push({ html: '📷 Add whiteboard photo → aside', fn: () => photoAside({ ids, quote: '' }) });
@@ -3497,7 +3504,7 @@ function openClaudeMenu(anchor) {
   items.push({ head: 'These notes' });
   items.push({ html: '✦ Clean up all notes<small>keeps a raw copy</small>', fn: () => cleanUp(state.order.slice()) });
   items.push({ html: '✦ Make outline<small>how one idea leads to the next — added at the top</small>', fn: () => makeOutline() });
-  if (Spine.available(state.docId)) items.push({ html: '✦ ' + (Spine.data ? 'Rewrite' : 'Write') + ' the spine<small>the core ideas in plain sentences, math folded</small>', fn: () => Spine.make(state.docId) });
+  items.push({ html: '✦ Suggest recall cards<small>cues and formulas to pick from</small>', fn: () => { setNoteView('recall'); window.RecallView.suggest(); } });
   items.push({ html: '✦ Write a section…<small>from your request + the reading you have open</small>', fn: () => writeSection() });
   items.push({ html: '✦ Create a visual…<small>of any idea here, like your slides</small>', fn: () => askVisual([], false) });
   items.push({ html: '✦ Create an animated visual…<small>built up step by step</small>', fn: () => askVisual([], true) });
@@ -4981,7 +4988,7 @@ const RT = {
     box.innerHTML = '<span style="display:inline-block;width:10em;height:1px"></span><span></span>'; box.lastChild.textContent = mk; host.appendChild(box);
     const em = box.firstChild.getBoundingClientRect().width / 10; const w = em ? box.lastChild.getBoundingClientRect().width / em : 0.6; box.remove();
     if (!RT._mwHook && document.fonts) { RT._mwHook = true; const reset = () => { RT._mw = {}; }; document.fonts.ready.then(reset); try { document.fonts.addEventListener('loadingdone', reset); } catch (e) {} }
-    return (c[mk] = Math.round(w * 1000) / 1000);
+    return em ? (c[mk] = Math.round(w * 1000) / 1000) : w; // (the notes are hidden: a guess, not remembered)
   },
   // the selection as note source (*bold*, __underline__, $math$ …), keeping formatting that starts before the selection
   // formulas only partly in the selection: mark them with the LaTeX of the selected part (ser / selPlain use it)
@@ -7043,18 +7050,23 @@ const Drive = {
     throw { code: 'too_big' };
   },
   // what a note says (title, course, blocks) — not when it was saved: "changed here since the last sync?"
-  csig(m, blocks) { return hash(JSON.stringify({ t: (m && m.title) || '', c: (m && m.course) || '', b: (blocks || []).filter(b => b && !(b.type === 'p' && !String(b.text || '').trim() && !(b.comments || []).length)).map(b => { const x = clone(b); delete x.updated; delete x.rv; return x; }) })); },
+  // (the Recall sheet only counts once there is one, so notes synced before it existed don't look changed)
+  csig(m, blocks, st) { return hash(JSON.stringify({ r: (st && st.recall) || undefined, t: (m && m.title) || '', c: (m && m.course) || '', b: (blocks || []).filter(b => b && !(b.type === 'p' && !String(b.text || '').trim() && !(b.comments || []).length)).map(b => { const x = clone(b); delete x.updated; delete x.rv; return x; }) })); },
   async localBlocks(id) { return id === state.docId ? ordered().map(clone) : (await Store.blocksOf(id)).map(clone); },
+  // the study data a backup carries: the Recall sheet, and what it grew from (not the visuals' versions, which can be megabytes)
+  async localStudy(id) { const o = {}; for (const k of ['recall', 'spine', 'explain']) { const v = await StudyDB.get(id, k); if (v) o[k] = v; } return Object.keys(o).length ? o : null; },
   newestFor(files, id) { const tag = '[' + id.slice(-6) + '].notebook.json'; return files.filter(f => String(f.title || '').endsWith(tag)).sort((a, b) => (b.modifiedTime || '').localeCompare(a.modifiedTime || ''))[0] || null; },
   // a linked note whose Drive copy was replaced by another browser: bring that version here
   async pullOne(id, f) {
     const x = this.cfg.files[id], m = state.docs.get(id); if (!x || !m) return null;
-    const local = await this.localBlocks(id);
-    const changedHere = x.csig ? this.csig(m, local) !== x.csig : (m.updated && x.at && new Date(m.updated).getTime() > new Date(x.at).getTime() + 5000);
+    const local = await this.localBlocks(id), st = await this.localStudy(id);
+    const changedHere = x.csig ? this.csig(m, local, st) !== x.csig : (m.updated && x.at && new Date(m.updated).getTime() > new Date(x.at).getTime() + 5000);
     const j = await this.fetchBackup(f.id);
     if (j.meta && j.meta.id !== id) return null;
     if (!changedHere) { await this.importBackup(j, 'replace', f.id); return 'updated'; }
-    if (this.csig(j.meta, j.blocks) === this.csig(m, local)) { this.cfg.files[id] = Object.assign({}, x, { fileId: f.id, csig: this.csig(m, local), at: now() }); this.saveCfg(); return 'same'; }
+    if (this.csig(j.meta, j.blocks, j.study) === this.csig(m, local, st)) { this.cfg.files[id] = Object.assign({}, x, { fileId: f.id, csig: this.csig(m, local, st), at: now() }); this.saveCfg(); return 'same'; }
+    if (this.csig(j.meta, j.blocks) === this.csig(m, local)) { // only the Recall sheets differ: join them card by card, no second copy of the note
+      await this.importStudy(id, j.study); this.cfg.files[id] = Object.assign({}, x, { fileId: f.id, csig: this.csig(j.meta, j.blocks, j.study), at: now() }); this.saveCfg(); return 'joined'; }
     // changed in both places: this note stays (and stays linked); the other version comes in as its own note
     await this.importBackup(j, 'copy', null, ' (other browser’s version)');
     this.cfg.files[id] = Object.assign({}, this.cfg.files[id], { fileId: f.id }); this.saveCfg();
@@ -7068,7 +7080,7 @@ const Drive = {
       for (const id of Object.keys(this.cfg.files)) {
         const d = state.docs.get(id); if (!d || d.trashed) continue;
         const f = this.newestFor(files, id); if (!f || f.id === this.cfg.files[id].fileId) continue;
-        const r = await this.pullOne(id, f); if (r === 'updated') up++; else if (r === 'both') both++;
+        const r = await this.pullOne(id, f); if (r === 'updated' || r === 'joined') up++; else if (r === 'both') both++;
       }
       if (up || both) toast((up ? up + ' note' + (up > 1 ? 's' : '') + ' updated from Google Drive' : '') + (up && both ? ' · ' : '') + (both ? both + ' note' + (both > 1 ? 's were' : ' was') + ' changed here and elsewhere — the other version is added as a separate note' : ''));
     } catch (e) { if (manual) toast(this.errText(e)); }
@@ -7083,16 +7095,16 @@ const Drive = {
     this.busy = true; this.status = 'busy'; this.render();
     try {
       const blocks = docId === state.docId ? ordered().map(clone) : (await Store.blocksOf(docId)).map(clone);
-      const body = { format: 'lecture-notebook', v: 1, meta: clone(m), blocks };
+      const body = { format: 'lecture-notebook', v: 1, meta: clone(m), blocks }; const st = await this.localStudy(docId); if (st) body.study = st;
       const sig = hash(JSON.stringify(body));
-      let prev = this.cfg.files[docId]; const csig = this.csig(m, blocks);
+      let prev = this.cfg.files[docId]; const csig = this.csig(m, blocks, st);
       if (!manual && prev && (prev.sig === sig || prev.csig === csig)) { this.status = 'ok'; return true; }
       await this.ensureFolder();
       if (prev && this.twoWay()) { // another browser replaced this note's Drive copy since we last synced: bring that in first
         const nf = this.newestFor(this._list || await this.folderFiles(), docId);
         if (nf && nf.id === prev.fileId && prev.csig === csig) { this.status = 'ok'; return true; } // Drive already has exactly this
         if (nf && nf.id !== prev.fileId) { const r = await this.pullOne(docId, nf); prev = this.cfg.files[docId]; if (r === 'updated' || r === 'same') { this.status = 'ok'; return true; } }
-        if (!manual && prev && prev.csig === this.csig(state.docs.get(docId), await this.localBlocks(docId))) { this.status = 'ok'; return true; }
+        if (!manual && prev && prev.csig === this.csig(state.docs.get(docId), await this.localBlocks(docId), await this.localStudy(docId))) { this.status = 'ok'; return true; }
       }
       if (!prev && this.twoWay()) { // first backup of this note from this browser: don't replace another browser's copy of it
         const base0 = this.baseOf(m), t0 = base0 + ' [' + docId.slice(-6) + '].notebook.json';
@@ -7260,6 +7272,10 @@ const Drive = {
       }
     }
   },
+  // study data from a backup; a Recall sheet that is already here keeps its cards (the later edit of each card wins)
+  async importStudy(id, st) {
+    for (const [k, v] of Object.entries(st || {})) { const cur = await StudyDB.get(id, k); StudyDB.put(id, k, k === 'recall' && cur ? window.RecallView.merge(cur, v) : v); }
+  },
   async importBackup(j, how, fileId, copyName) {
     const blocks = j.blocks.map(b => Object.assign({}, b));
     await this.fixImages(blocks, j.images);
@@ -7273,7 +7289,8 @@ const Drive = {
     }
     state.docs.set(meta.id, meta); Store.saveDoc(meta);
     for (const b of blocks) Store.saveBlock(meta.id, b, 0);
-    if (fileId && how !== 'copy' && !(how === 'add' && existing)) { this.cfg.files[meta.id] = { fileId, sig: null, csig: this.csig(meta, blocks), at: now() }; this.saveCfg(); } // linked: kept in sync from now on
+    await this.importStudy(meta.id, j.study);
+    if (fileId && how !== 'copy' && !(how === 'add' && existing)) { this.cfg.files[meta.id] = { fileId, sig: null, csig: this.csig(meta, blocks, j.study), at: now() }; this.saveCfg(); } // linked: kept in sync from now on
     if (Store.mode !== 'db' && Store.local.docs[meta.id]) { Store.local.docs[meta.id].blocks = Object.fromEntries(blocks.map(b => [b.id, clone(b)])); Store.persist(); }
     if (meta.id === state.docId) { // the open note: show the new content now (don't wait for storage to report it back)
       if (state.editing) { state.editing = null; state.field = null; }
@@ -9196,94 +9213,6 @@ document.addEventListener('click', e => {
 document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('[data-pcb="sel"]')) e.preventDefault(); }, true); // (keeps the PDF's selection)
 Object.defineProperty(window.__nb, 'Ann', { get: () => Ann });
 
-// ---------------------------------------------------------------- review (flashcards)
-function deckItems(filter) {
-  let items = ordered().filter(b => (b.type === 'box' && (RECALL.has(b.kind) || b.kind === 'pencil') && (b.text || '').trim()) || (b.marks && (b.marks.pencil || b.marks.star) && (b.text || '').trim()));
-  if (filter === 'again') items = items.filter(b => !b.rev || b.rev.s === 'again');
-  if (filter === 'star') items = items.filter(b => b.marks && b.marks.star);
-  return items;
-}
-function openReview() {
-  if (state.editing) stopEdit();
-  let filter = 'all'; let items = deckItems(filter); let i = 0, shown = false, order = items.map((_, k) => k); const redo = new Set();
-  if (!items.length) { toast('Nothing to review yet — definitions, theorems, exercises and ★ / ✎ marked blocks become flashcards'); return; }
-  const m = modal('<div class="dh"><b>Review</b><select aria-label="Which cards"><option value="all">All cards</option><option value="again">Not yet learned</option><option value="star">★ Important only</option></select><label class="hint"><input type="checkbox" class="shuf"> shuffle</label><span class="grow"></span><span class="prog hint"></span><button class="btn" data-x="cancel">Close</button></div><div class="dbar"><i></i></div><div class="card"></div><div class="df"></div>', 'deck');
-  const sectionOf = (b) => { const k = state.order.indexOf(b.id); for (let j = k - 1; j >= 0; j--) { const p = state.blocks.get(state.order[j]); if (/^h[123]$/.test(p.type)) return plain(p.text); } return ''; };
-  // the proof right after a result ("*Proof.* …" paragraph or a Proof box) belongs on the back of its card
-  const proofAfter = (b) => { const k = state.order.indexOf(b.id); const nx = k >= 0 && state.blocks.get(state.order[k + 1]); return nx && isProofBlock(nx) && !(b.type === 'box' && (b.kind === 'proof' || b.kind === 'sol')) ? nx : null; };
-  const restart = (ids) => { order = ids; i = 0; shown = false; redo.clear(); draw(); };
-  const draw = () => {
-    if (!items.length) { m.querySelector('.card').innerHTML = '<p class="hint">No cards in this set.</p>'; m.querySelector('.df').innerHTML = ''; return; }
-    if (i >= order.length) { // end of the deck: say so instead of silently starting again
-      const again = [...redo]; m.querySelector('.prog').textContent = items.filter(x => x.rev && x.rev.s === 'got').length + ' learned';
-      m.querySelector('.dbar i').style.width = '100%';
-      m.querySelector('.card').innerHTML = '<div class="front">Done<b>' + (again.length ? again.length + ' to redo' : 'All cards done') + '</b></div><p class="hint">' + order.length + ' card' + (order.length === 1 ? '' : 's') + ' this round.</p>';
-      m.querySelector('.df').innerHTML = (again.length ? '<button class="btn go" data-d="redo">↻ Redo those ' + again.length + '</button>' : '') + '<button class="btn" data-d="restart">Start over</button><button class="btn' + (again.length ? '' : ' go') + '" data-x="cancel">Close</button>';
-      return;
-    }
-    const b = items[order[i]]; const n = state.nums[b.id] || {};
-    const front = b.type === 'box' ? ((KINDS[b.kind] || {}).label === 'Exercise' ? 'Try it: ' : '') + (n.label || '') : (b.marks.pencil ? 'Try it yourself' : 'Recall');
-    m.querySelector('.prog').textContent = (i + 1) + ' / ' + order.length + ' · ' + items.filter(x => x.rev && x.rev.s === 'got').length + ' learned';
-    m.querySelector('.dbar i').style.width = Math.round((i + 1) / order.length * 100) + '%';
-    const pf = shown && proofAfter(b);
-    m.querySelector('.card').innerHTML = '<div class="front">' + esc(front) + (sectionOf(b) ? ' · ' + esc(sectionOf(b)) : '') + '<b>' + (b.title ? inlineHtml(b.title) : b.type === 'box' ? 'State it from memory' : inlineHtml(plain(b.text).split(/\s+/).slice(0, 6).join(' ') + '…')) + '</b></div>' +
-      (shown ? '<div class="back view">' + viewHtml(b) + (pf ? '<div class="view" style="margin-top:8px">' + viewHtml(pf) + '</div>' : '') + '</div><div class="aislot"></div>' : '<p class="hint">Say or write the statement (and why it’s true), then reveal.</p>');
-    m.querySelector('.df').innerHTML = shown ? '<span class="hint"><kbd>1</kbd> again · <kbd>2</kbd> got it</span><button class="btn" data-d="explain">✦ Explain</button><button class="btn" data-d="again">↻ Again</button><button class="btn go" data-d="got">✓ Got it</button>'
-      : '<span class="hint"><kbd>Space</kbd> reveal</span><button class="btn" data-d="skip">Skip</button><button class="btn go" data-d="show">Reveal</button>';
-  };
-  // rating is study state, not an edit: saved without moving the note to the top of Recent
-  const rate = (s) => { const b = items[order[i]]; b.rev = { s, t: now(), n: ((b.rev && b.rev.n) || 0) + 1 }; Store.quiet = true; try { Store.saveBlock(state.docId, b, 0); } finally { Store.quiet = false; } if (s === 'again') redo.add(order[i]); else redo.delete(order[i]); i++; shown = false; draw(); };
-  m.addEventListener('click', e => {
-    const d = e.target.closest('[data-d]'); if (!d) return;
-    if (d.dataset.d === 'show') { shown = true; draw(); }
-    if (d.dataset.d === 'skip') { i++; shown = false; draw(); }
-    if (d.dataset.d === 'got' || d.dataset.d === 'again') rate(d.dataset.d);
-    if (d.dataset.d === 'redo') restart([...redo]);
-    if (d.dataset.d === 'restart') restart(items.map((_, k) => k));
-    if (d.dataset.d === 'explain') { const b = items[order[i]]; const sl = m.querySelector('.card .aislot'); if (b && sl) aiPanel(b.id, 'explain', '', sl); } // explained right on the card: the deck keeps its place
-  });
-  m.querySelector('select').onchange = (e) => { filter = e.target.value; items = deckItems(filter); restart(items.map((_, k) => k)); };
-  m.querySelector('.shuf').onchange = (e) => { const o = items.map((_, k) => k); if (e.target.checked) for (let k = o.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [o[k], o[j]] = [o[j], o[k]]; } restart(o); };
-  const keys = (e) => { if (!document.body.contains(m)) { document.removeEventListener('keydown', keys); renderAll(); return; } if (e.target.closest('select,input,textarea')) return; if (i >= order.length) { if (e.key === 'Escape') m.remove(); return; } if (e.key === ' ' && !shown) { e.preventDefault(); shown = true; draw(); } else if (shown && e.key === '1') rate('again'); else if (shown && e.key === '2') rate('got'); else if (e.key === 'Escape') { m.remove(); } };
-  document.addEventListener('keydown', keys);
-  draw();
-}
-$('reviewBtn').onclick = openReview;
-// ---- study mode: every definition/theorem/… body is blurred until you click it (or press Space for the next one); the bar counts progress
-const Study = {
-  on: false,
-  boxes() { return [...document.querySelectorAll('#blocks .blk:not(.vhide) .bx.recall')].filter(x => x.offsetParent); },
-  bar() {
-    let bar = $('studybar'); if (!this.on) { if (bar) bar.remove(); return; }
-    if (!bar) { bar = document.createElement('div'); bar.id = 'studybar'; bar.className = 'studybar'; $('blocks').before(bar); }
-    const all = this.boxes(), n = all.filter(x => x.classList.contains('shown')).length;
-    bar.innerHTML = '<b>Study</b><span>' + n + ' / ' + all.length + ' revealed</span><span class="meter"><i style="width:' + (all.length ? Math.round(n / all.length * 100) : 0) + '%"></i></span><span class="hint">click a box or press <kbd>Space</kbd></span><button class="lnk" data-st="hide">Hide all again</button><button class="lnk" data-st="off">Done</button>';
-  },
-  toggle(on) {
-    this.on = on == null ? !this.on : !!on; state.studyShown = state.studyShown || new Set(); if (!this.on) state.studyShown.clear();
-    if (this.on && state.editing) stopEdit();
-    $('paper').classList.toggle('study', this.on); $('studyBtn').setAttribute('aria-pressed', this.on);
-    if (!this.on) document.querySelectorAll('#blocks .bx.recall.shown').forEach(x => x.classList.remove('shown'));
-    this.bar(); if (this.on && !this.boxes().length) toast('No definitions or theorems in these notes to study');
-  },
-  reveal(bx) { const blk = bx.closest('.blk'); if (!blk) return; bx.classList.add('shown'); state.studyShown.add(blk.id.replace(/^b-/, '')); this.bar(); },
-  next() { const hid = this.boxes().filter(x => !x.classList.contains('shown')); if (!hid.length) { toast('All revealed'); return; } const top = $('paper').getBoundingClientRect().top; const x = hid.find(x => x.getBoundingClientRect().bottom > Math.max(0, top) + 40) || hid[0]; this.reveal(x); x.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
-};
-$('studyBtn').onclick = () => Study.toggle();
-// a click on a hidden box reveals it (and doesn't start editing)
-document.addEventListener('click', e => {
-  if (!Study.on || !e.target.closest) return;
-  const sb = e.target.closest('[data-st]'); if (sb) { if (sb.dataset.st === 'off') Study.toggle(false); else { state.studyShown.clear(); document.querySelectorAll('#blocks .bx.recall.shown').forEach(x => x.classList.remove('shown')); Study.bar(); } return; }
-  const bx = e.target.closest('#blocks .bx.recall:not(.shown)'); if (!bx) return;
-  e.preventDefault(); e.stopPropagation(); Study.reveal(bx);
-}, true);
-['mousedown', 'dblclick'].forEach(n => document.addEventListener(n, e => { if (Study.on && e.target.closest && e.target.closest('#blocks .bx.recall:not(.shown)')) { e.preventDefault(); e.stopPropagation(); } }, true));
-document.addEventListener('keydown', e => {
-  if (!Study.on || e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || state.editing || document.querySelector('.modal')) return;
-  const t = e.target; if (t && t.closest && (t.closest('input,textarea,select,[contenteditable="true"],math-field') || (t.closest('button') && !t.closest('#studyBtn,#studybar')))) return;
-  e.preventDefault(); e.stopPropagation(); Study.next();
-}, true);
-
 // ---------------------------------------------------------------- right panel: readings + chat
 // the PDF reader (PDF.js's viewer): colours, and a quiet stand-in for its translations (the buttons are icons)
 const PV_HL = { yellow: '#FFE45C', green: '#8FE38F', blue: '#8CC8FF', pink: '#FFA3CF', purple: '#C9A7FF' };
@@ -10433,7 +10362,6 @@ async function convertReading(r, again) {
       nm.trashed = now(); Store.saveDoc(nm); if (state.docId === nm.id) { const nx = liveDocs()[0]; if (nx) openDoc(nx.id); } renderSide();
     }
     if (!left && !failList.length) { clearInterval(flushT); card.remove(); convertReading.busy = false; try { pdf.destroy(); } catch (e) {}
-      if (made && !nm.trashed) Spine.auto(nm.id); // the first-read view of new notes is written once, right after the import
       const msg = 'Notes made from “' + r.title + '”' + (fails.length ? ' (' + fails.length + ' part' + (fails.length > 1 ? 's' : '') + ' cut short — marked in the note)' : '');
       if (fresh) toast(msg, state.docId === nm.id ? 'Undo' : 'Open it', state.docId === nm.id ? () => trashDoc(nm.id) : () => openDoc(nm.id)); else if (state.docId === nm.id) toast(msg); else toast(msg, 'Open it', () => openDoc(nm.id));
       return; }
@@ -11275,7 +11203,7 @@ $('barMore').onclick = () => {
   const C = (id, h) => onBar($(id)) ? null : { html: h, fn: () => $(id).click() };
   const reanchor = () => setTimeout(() => { const m = document.querySelector('.menu'), r = $('barMore').getBoundingClientRect(); if (m) { m.style.left = Math.max(8, innerWidth - m.offsetWidth - 8) + 'px'; m.style.top = (r.bottom + 4) + 'px'; } }, 0);
   const fmtItems = [F('bold', '<b>B</b> Bold'), F('italic', '<i>I</i> Italic'), F('underline', '<u>U</u> Underline'), F('hl', '▮ Highlight'), F('ul', '• Bulleted list'), F('task', '☑ Check-off list'), F('ol', '№ Numbered list'), F('symbols', '∑ Symbols'), F('ref', '@ Refer to…'), F('mark', '⚑ Mark…'), F('comment', '💬 Comment')].filter(Boolean);
-  const tools = [C('findBtn', '⌕ Find & replace'), C('scrBtn', '✎ Scratch paper'), C('splitBtn', '◫ Side by side'), C('asideBtn', '◌ Aside mode' + ($('asideBtn').getAttribute('aria-pressed') === 'true' ? '<small>on</small>' : '')), C('reviewBtn', '▤ Review flashcards'), C('cmtTog', (document.body.classList.contains('nocmts') ? '💬 Show' : '💬 Hide') + ' comments'), C('helpBtn', '? Help & shortcuts')].filter(Boolean);
+  const tools = [C('findBtn', '⌕ Find & replace'), C('scrBtn', '✎ Scratch paper'), C('splitBtn', '◫ Side by side'), C('asideBtn', '◌ Aside mode' + ($('asideBtn').getAttribute('aria-pressed') === 'true' ? '<small>on</small>' : '')), C('cmtTog', (document.body.classList.contains('nocmts') ? '💬 Show' : '💬 Hide') + ' comments'), C('helpBtn', '? Help & shortcuts')].filter(Boolean);
   const more = [(!$('driveBtn').hidden && !onBar($('driveBtn'))) ? { html: '☁ Google Drive backup', fn: () => Drive.menu() } : null,
     (window.__web && window.__web.settings && !onBar($('setBtn'))) ? { html: '⚙ Settings', fn: () => window.__web.settings() } : null,
     $('outlineFab').hidden ? null : C('outlineFab', '☰ Outline'),
@@ -11299,7 +11227,7 @@ function renderHelp() {
     '<h3>Referring back</h3><p>Just write <b>“by Theorem 3”</b>, <b>“Def 2”</b>, <b>“eq (1)”</b> or <b>“§2”</b> — when you leave the block it becomes a live link that follows renumbering. Or type <b>@</b> and pick. Hover a link to see an arrow to it.</p>' +
     '<h3>Inside text</h3>' + T([['*bold*  _italic_  __underline__', '<b>bold</b> <i>italic</i> <u>underline</u>'], ['==highlight==  =={g}green==', '<mark class="hl hl-yellow">highlight</mark> <mark class="hl hl-green">green</mark>'], ['??why??', '<span class="ask">why</span> question for teacher'], ['`code`', '<code>code</code>'], ['- item / 1. item', 'lists (Enter continues, Tab indents)']]) +
     '<h3>Keys</h3>' + T([[M + 'Z / ' + M + '⇧Z', 'undo / redo (text inside a block, or whole-block changes outside)'], [M + 'F', 'find & replace (' + M + 'G / ' + M + '⇧G next / previous)'], [M + '/', 'in code: comment / uncomment the line or the selected lines (also on selected code blocks); elsewhere this help'], ['? · ' + M + '/', 'this help'], [M + 'A', 'select all blocks (press twice inside a block)'], ['Shift-click / ' + M + 'click', 'select several blocks'], ['⌫ · ' + M + 'C · ' + M + 'X · ' + M + 'V · ' + M + 'D', 'delete · copy · cut · paste · duplicate selected blocks'], [M + '↵', 'new block below'], [M + 'B / I / U', 'bold / italic / underline'], [M + '⇧H', 'highlight'], [M + '⇧K', 'mark (to-do, double-check, ask, try it, important, possible error)'], [M + '⇧M', 'comment'], [M + ';', 'symbols & stats shortcuts'], ['⌥↑ / ⌥↓', 'move block(s)'], ['Right-click a block', 'block menu']].map(r => [r[0], esc(r[1])])) +
-    '<h3>Reviewing</h3><p><b>Asides</b> keep what you add while reviewing (whiteboard photos, extra steps) separate: turn on <b>Aside</b> in the toolbar, then add blocks; they’re labeled with the date. Or highlight the part of your notes it’s about and choose <b>📷 Add whiteboard photo</b> (✦ Claude menu, the block ⋯ menu or the selection bar): Claude writes an aside with only what the board adds, next to the photo. <b>All</b> shows your notes with asides; <b>Main</b> hides the asides so you see just the lecture; <b>Merge</b> moves an aside into your notes. Photos of the board can also be <b>✦ Transcribed</b> into typed notes or <b>✦ Redrawn</b> as an editable diagram. <b>Review</b> turns definitions, theorems and ✎/★ blocks into flashcards. <b>✦ Claude</b> explains, gives intuition, builds interactive demos, checks proofs, cleans up rough notes (your raw copy is saved in Version history), and reads your handwriting or photos.</p>' +
+    '<h3>Reviewing</h3><p><b>Asides</b> keep what you add while reviewing (whiteboard photos, extra steps) separate: turn on <b>Aside</b> in the toolbar, then add blocks; they’re labeled with the date. Or highlight the part of your notes it’s about and choose <b>📷 Add whiteboard photo</b> (✦ Claude menu, the block ⋯ menu or the selection bar): Claude writes an aside with only what the board adds, next to the photo. <b>All</b> shows your notes with asides; <b>Main</b> hides the asides so you see just the lecture; <b>Merge</b> moves an aside into your notes. Photos of the board can also be <b>✦ Transcribed</b> into typed notes or <b>✦ Redrawn</b> as an editable diagram. <b>Recall</b> (next to Notes at the top) is the lecture on one short sheet, in your own words: build it from your headings, definitions and theorems, then test yourself. <b>✦ Claude</b> explains, gives intuition, builds interactive demos, checks proofs, cleans up rough notes (your raw copy is saved in Version history), and reads your handwriting or photos.</p>' +
     '<h3>Handwritten notes</h3><p><b>✎ Handwritten</b> (left sidebar) makes a note of paper pages for your stylus — pen, highlighter, shapes and text, palm rejection, a new page appears as you reach the bottom. Point at a page number for <b>＋</b> (page after) and the <b>bin</b> (delete the page; undo brings it back); <b>⋯ → Delete pages…</b> removes a range. <b>⤓ Save as PDF</b> gives <b>📄 PDF printout</b> pages back at the PDF’s own page size. <b>✦ Convert to typed notes</b> creates a linked typed copy (math, boxes, your diagrams kept as drawings); the handwriting stays untouched.</p>' +
     '<h3>Readings & chat</h3><p><b>📖 Readings</b> keeps each course’s PDFs next to your notes — select text to quote it in, or to <b>highlight</b> it. In the reader’s toolbar, <b>✎ Pen</b> writes on the page, <b>▭ Box</b> lets you drag a box around any part (a formula, a figure) and either write a <b>comment</b> on it or <b>ask Claude</b> about it — Claude gets a picture of the box, so formulas drawn as images are readable, and the answer stays on the box and in the chat — and <b>⌫ Erase</b> removes a mark (' + M + 'Z undoes). <b>⛶ Full screen</b> fills the window with the reading and puts the Claude chat beside it (Esc to go back). Your marks are kept with the reading, for every note in that course. <b>Ask</b> is a chat with Claude that sees these notes, the block you’re on, your open reading page, and this course’s readings — it looks up the pages that match your question; name the slides, the book or a page (“p. 114”) to have it read more. Readings belong to a course, so the note needs that course set. Formulas that are pictures in a PDF don’t come through as text.</p>';
   $('helpClose').onclick = () => { $('help').hidden = true; };
@@ -11331,7 +11259,7 @@ let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setT
 window.addEventListener('hashchange', () => { const m = location.hash.match(/^#b-(.+)$/); if (m) jumpTo(m[1]); });
 window.addEventListener('beforeunload', e => { Store.flushAll(); if (Store.mode === 'local' && !Store.full) { Store.persist(); Store.flush(); } if (Store.unsaved() && (Store.mode === 'db' || Store.full)) { e.preventDefault(); e.returnValue = ''; return ''; } });
 
-// ================================================================ study views (Nov 25): plain spine, visuals with a confusion loop, explain it back,
+// ================================================================ study tools (Nov 25): visuals with a confusion loop,
 // extras folded away, Claude's comment answers as folds. From the Format Lab results: the plain spine and a visual that changes when she
 // points at what confuses her worked best; long text answers and generated asides piling up in the reading flow did not.
 const SC_END = '</scr' + 'ipt>';
@@ -11354,22 +11282,36 @@ const STUDY_ERR = {
   invalid_json: 'The answer came back in an unexpected shape. Try again.',
   empty_completion: 'Claude ran out of time before it finished writing. Try again; if it keeps happening, try a faster model.'
 };
-const studyErr = (e) => (e && STUDY_ERR[e.code]) || (e && e.code ? sampleErr(e) : 'Something went wrong talking to Claude. Try again.');
+const studyErr = (e) => (e && e.webMsg) || (e && STUDY_ERR[e.code]) || (e && e.code ? sampleErr(e) : 'Something went wrong talking to Claude. Try again.');
 
-// ---- storage: docs/<note>/study/<key> (spine, visuals and their versions, explain-it-back answers)
+// ---- storage: docs/<note>/study/<key> (the Recall sheet, visuals and their versions; 'spine' and 'explain' from before Recall)
 const StudyDB = {
   mem: {}, cache: {},
   path(d, k) { return 'docs/' + d + '/study/' + k; },
+  busy(d, k) { const w = 'study:' + d + ':' + k; return !!(Store.pending[w] || Store.failed[w]); },
   async get(d, k) {
-    if ((d + '/' + k) in this.cache) return clone(this.cache[d + '/' + k]); // (a write still on its way is what counts)
-    if (Store.mode === 'db') { try { const x = await Store.db.doc(this.path(d, k)).get(); return x.exists ? plainData(x) : null; } catch (e) { return null; } }
+    const c = d + '/' + k;
+    if (Store.mode === 'db') { if (c in this.cache && this.busy(d, k)) return clone(this.cache[c]); // (a write still on its way is what counts)
+      try { const x = await Store.db.doc(this.path(d, k)).get(); return x.exists ? plainData(x) : null; } catch (e) { return c in this.cache ? clone(this.cache[c]) : null; } }
     const L = Store.local && Store.local.docs[d]; if (L && L.study && L.study[k]) return clone(L.study[k]);
-    return this.mem[d + '/' + k] ? clone(this.mem[d + '/' + k]) : null;
+    return this.mem[c] ? clone(this.mem[c]) : null;
+  },
+  async all(d) { // every key of a note
+    if (Store.mode !== 'db') { const L = Store.local && Store.local.docs[d]; return clone((L && L.study) || {}); }
+    const out = {}; try { for (const x of (await Store.db.collection('docs/' + d + '/study').get()).docs) out[x.id] = plainData(x); } catch (e) {}
+    for (const c of Object.keys(this.cache)) { const k = c.slice(d.length + 1); if (c.startsWith(d + '/') && this.busy(d, k)) out[k] = clone(this.cache[c]); }
+    return out;
   },
   put(d, k, v) {
     this.cache[d + '/' + k] = clone(v);
-    if (Store.mode === 'db') { Store.write('study:' + d + ':' + k, () => Store.db.doc(this.path(d, k)).set(clone(v))); return; }
-    const L = Store.local && Store.local.docs[d]; if (L) { L.study = L.study || {}; L.study[k] = clone(v); Store.persist(); } else this.mem[d + '/' + k] = clone(v);
+    if (Store.mode === 'db') Store.write('study:' + d + ':' + k, () => Store.db.doc(this.path(d, k)).set(clone(v)));
+    else { const L = Store.local && Store.local.docs[d]; if (L) { L.study = L.study || {}; L.study[k] = clone(v); Store.persist(); } else this.mem[d + '/' + k] = clone(v); }
+    Drive.mark(d);
+  },
+  // changes made in another tab or on another device: cb(key, value)
+  watch(d, cb) {
+    if (Store.mode !== 'db') return () => {};
+    return Store.db.collection('docs/' + d + '/study').onSnapshot(s => { for (const x of s.docs) if (!this.busy(d, x.id)) cb(x.id, plainData(x)); }, () => {});
   }
 };
 
@@ -11530,7 +11472,7 @@ STUDY_ERR.not_svg = 'Claude’s answer wasn’t the figure.';
 
 // ---- one visual with versions and a confusion loop
 // meta at study/vis_<key>: { cur, n, log: [{ n, from, confusion, spot, change, at }] }; bodies at study/visv_<key>_<n>: { html, madeBy, trunc, at }
-// key 'c<claim id>' = a visual in the spine; 'b<block id>' = an interactive block in the notes (its current version is also b.html)
+// key 'c<claim id>' = a visual made in an old spine (Recall → ⋯ → Earlier spine); 'b<block id>' = an interactive block in the notes (its current version is also b.html)
 class VisLoop {
   constructor(host, o) { this.host = host; this.o = o; this.docId = o.docId; this.key = o.key; this.meta = null; this.bodies = {}; this.probs = []; this.spot = null; this.busy = null; }
   get isBlock() { return !!this.o.blockId; }
@@ -11792,208 +11734,9 @@ const VLB = {
   }
 };
 
-// ---------------------------------------------------------------- explain it back (one fixed question per idea, the same every visit)
-const EB = {
-  cache: {},
-  async all(docId) { if (!this.cache[docId]) this.cache[docId] = (await StudyDB.get(docId, 'explain')) || {}; return this.cache[docId]; },
-  html(id, chk, label) {
-    return '<div class="eb" data-eb="' + esc(id) + '"><div class="ebq"><span class="ebl">' + esc(label || 'Explain it back') + '</span> ' + claudeHtml(chk.q || '').replace(/^<p>([\s\S]*)<\/p>$/, '$1') + '</div>' +
-      '<textarea rows="2" class="ebin" placeholder="In your own words, before you look at anything else…"></textarea>' +
-      '<div class="ebrow"><button class="btn go" data-eb-go="1">Check my answer</button><span class="eblast"></span><span class="grow"></span><details class="ebref"><summary>Model answer</summary><div class="view">' + claudeHtml(chk.ref || '') + '</div></details></div><div class="ebv" aria-live="polite"></div></div>';
-  },
-  async paint(host, docId) {
-    const all = await this.all(docId);
-    host.querySelectorAll('.eb').forEach(el => { const L = all[el.dataset.eb] || []; const last = L[L.length - 1]; const s = el.querySelector('.eblast');
-      if (s) s.innerHTML = last ? 'Last: <span class="pill ebp-' + last.v.replace(' ', '') + '">' + esc(last.v) + '</span> ' + esc(fmtDate(last.at).split(',')[0]) + (L.length > 1 ? ' · ' + L.length + ' tries' : '') : ''; });
-  },
-  async check(el, docId, chk) {
-    const ta = el.querySelector('.ebin'), out = el.querySelector('.ebv'), btn = el.querySelector('[data-eb-go]'); const ans = ta.value.trim();
-    if (ans.length < 8) { out.innerHTML = '<span class="hint">Write a sentence or two first.</span>'; return; }
-    const sample = await getSample(); if (!sample) { out.innerHTML = '<span class="hint">Claude isn’t available here. Open the model answer and compare.</span>'; return; }
-    btn.disabled = true; out.innerHTML = '<span class="hint">Checking…</span>';
-    try {
-      const prompt = 'You check a graduate student\'s explanation against a reference answer. Credit correct ideas in different words; be strict about wrong or missing ideas. Do not reveal the full reference answer.\n\nQuestion: ' + chk.q + '\nReference answer: ' + chk.ref + '\nKey points: ' + (chk.key || []).join('; ') + '\nHer answer: """' + ans.slice(0, 3000) + '"""\n\nReply with only JSON: {"verdict": "right" | "partly" | "not yet", "got": one short sentence on what is right (or ""), "missing": one short sentence on what is missing or wrong (or ""), "nudge": one question that would lead her to fix it (or "")}. Use $...$ for math.';
-      const r = await sample(prompt, { modelTier: 'default', cache: false }); const j = parseJSONReply(r.text) || {};
-      const v = ['right', 'partly', 'not yet'].includes(j.verdict) ? j.verdict : 'partly';
-      out.innerHTML = '<span class="pill ebp-' + v.replace(' ', '') + '">' + esc(v) + '</span>' + (j.got ? '<div><b>Right:</b> ' + claudeHtml(j.got) + '</div>' : '') + (j.missing ? '<div><b>Missing:</b> ' + claudeHtml(j.missing) + '</div>' : '') + (j.nudge ? '<div><b>Think about:</b> ' + claudeHtml(j.nudge) + '</div>' : '');
-      const all = await this.all(docId); const id = el.dataset.eb; all[id] = (all[id] || []).concat([{ a: ans.slice(0, 2000), v, got: j.got || '', missing: j.missing || '', nudge: j.nudge || '', at: now() }]).slice(-20);
-      StudyDB.put(docId, 'explain', all); this.paint(el.parentElement || el, docId);
-    } catch (e) { out.innerHTML = '<span class="hint">' + esc(studyErr(e)) + '</span>'; }
-    btn.disabled = false;
-  }
-};
-
-// ---------------------------------------------------------------- the plain spine: the first-read view of a lecture
-const Spine = {
-  data: null, docId: null, on: false, busy: {}, err: {},
-  key(docId) { return 'nb.sv.' + docId; },
-  available(docId) { return !!docId && !isInkDoc(docId); },
-  async onOpen(docId) {
-    this.docId = docId; this.data = null; this.on = false; this.applyView(); this.paintToggle();
-    if (!this.available(docId)) return;
-    const sp = await StudyDB.get(docId, 'spine'); if (state.docId !== docId) return;
-    this.data = sp && sp.claims && sp.claims.length ? sp : null;
-    const pref = lsGet(this.key(docId));
-    this.on = !!this.data && pref !== 'notes';
-    this.applyView(); this.paintToggle(); if (this.on) this.render();
-  },
-  paintToggle() {
-    const t = $('svtog'); if (!t) return; t.hidden = !this.available(state.docId);
-    t.querySelectorAll('[data-sv]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.sv === 'spine') === this.on)));
-    const sb = t.querySelector('[data-sv="spine"]'); if (sb) sb.title = this.data ? 'The core ideas in plain sentences, math folded away' : 'No spine yet: Claude can write one from these notes';
-  },
-  setView(on) { this.on = !!on; lsSet(this.key(state.docId), on ? 'spine' : 'notes'); this.applyView(); this.paintToggle(); if (on) this.render(); },
-  applyView() { document.body.classList.toggle('spinemode', this.on); const h = $('spine'); if (h) { h.hidden = !this.on; if (!this.on) h.innerHTML = ''; } this._csig = null; setTimeout(() => { try { renderCmts(); } catch (e) {} }, 0); },
-  // ---- comments on the spine: ordinary threads kept on the block the idea rests on (its first ref), marked c.spine = the idea's id
-  selQuote() {
-    if (!this.on || !this.data) return null; const sel = getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
-    const el = x => x && (x.nodeType === 1 ? x : x.parentElement); const a = el(sel.anchorNode), f = el(sel.focusNode); if (!a || !f) return null;
-    const sa = a.closest('#spine .spc'), sf = f.closest('#spine .spc'); if (!sa || sa !== sf) return null;
-    const no = '.spvis,.eb,textarea,input,button,.cmtinline,.cmt'; if (a.closest(no) || f.closest(no)) return null;
-    const q = selSource(sel.getRangeAt(0)).replace(/[\u200b\uFEFF]/g, '').replace(/\s+/g, ' ').trim(); return q ? { cid: sa.id.slice(4), q } : null;
-  },
-  cmts() {
-    const ids = new Set(((this.data && this.data.claims) || []).map(x => x.id)); const out = [];
-    for (const b of ordered()) for (const c of (b.comments || [])) if (c.spine && ids.has(c.spine) && (!c.resolved || state.showResolved)) out.push([b, c]);
-    return out;
-  },
-  comment(cid, q, ask) {
-    const cl = this.data && this.data.claims.find(x => x.id === cid); if (!cl || !q) return;
-    const bid = (cl.refs || []).find(id => state.blocks.get(id)) || ordered().map(b => b.id)[0]; const b = bid && state.blocks.get(bid);
-    if (!b) { toast('These notes are empty, so there is nowhere to keep the comment'); return; }
-    if (document.body.classList.contains('nocmts')) setCmtsHidden(false);
-    const c = { id: uid('c'), quote: String(q).slice(0, 4000), text: '', who: 'me', created: now(), spine: cid, spt: String(cl.title || '').slice(0, 80) };
-    b.comments = (b.comments || []).concat([c]); Store.saveBlock(state.docId, b, 0);
-    if (!ask) { state.editingCmt = c.id; freshCmts.add(c.id); }
-    state.activeCmt = c.id; this._csig = null; refreshCmtCards(b);
-    if (ask) claudeReply(b, c, 'Explain this, from the spine idea "' + cl.title + '" (' + (cl.plain || []).join(' ').slice(0, 600) + '): "' + c.quote + '"');
-  },
-  // underline the quoted words in the spine and, for narrow screens, put the cards under each idea (redrawn only when they change)
-  markCmts() {
-    const h = $('spine'); if (!h || !this.on || !this.data) return; const list = this.cmts();
-    const sig = JSON.stringify(list.map(([b, c]) => [c.id, c.quote, c.resolved, (c.replies || []).length, c.text, state.editingCmt === c.id])) + h.childElementCount;
-    if (this._csig === sig && this._chost === h.firstChild) return; this._csig = sig; this._chost = h.firstChild;
-    h.querySelectorAll('.cmta').forEach(s => s.replaceWith(...s.childNodes)); h.querySelectorAll('.spplain,.sptempt,.spmath').forEach(x => x.normalize());
-    for (const [, c] of list) { const sec = $('spc-' + c.spine); if (!sec || !c.quote) continue;
-      for (const box of sec.querySelectorAll('.spplain,.sptempt,.spmath')) if (wrapQuote(box, c.quote, () => { const s = document.createElement('span'); s.className = 'cmta' + (c.resolved ? ' res' : ''); s.dataset.cid = c.id; return s; })) break; }
-    for (const sec of h.querySelectorAll('.spc')) { let ci = sec.querySelector(':scope > .cmtinline'); if (!ci) { ci = document.createElement('div'); ci.className = 'cmtinline'; sec.appendChild(ci); }
-      ci.innerHTML = list.filter(([, c]) => 'spc-' + c.spine === sec.id).map(([b, c]) => cmtCard(b, c)).join(''); }
-  },
-  leaveFor() { if (this.on) this.setView(false); },
-  render() {
-    const h = $('spine'); if (!h || !this.on) return; const docId = state.docId; const sp = this.data;
-    if (this.busy[docId]) { h.innerHTML = '<div class="spgen"><span class="spin" aria-hidden="true"></span><div><b>Claude is reading the lecture and writing its spine…</b><div class="hint spprog">' + (this.busy[docId].kb ? 'Written so far: ' + this.busy[docId].kb.toFixed(1) + ' KB' : 'Claude Opus thinks first, then writes; usually one to three minutes.') + '</div></div><button class="btn" data-sp="stop">Stop</button></div>'; return; }
-    if (!sp) { h.innerHTML = '<div class="spempty"><p><b>No spine for this lecture yet.</b></p><p class="hint">Claude reads the lecture once and writes its 2 to 5 core ideas as short plain sentences, each with the tempting wrong alternative it rules out. All the math sits in folds underneath, and each idea gets a visual you can question and a question to explain back.</p>' + (this.err[docId] ? '<p class="sperr">' + esc(this.err[docId]) + '</p>' : '') + '<button class="btn go" data-sp="make">Write the spine</button> <button class="btn" data-sv="notes">Back to the notes</button></div>'; return; }
-    const C = sp.claims;
-    let out = '<div class="sphead"><span class="spk">Spine · ' + C.length + ' idea' + (C.length > 1 ? 's' : '') + '</span>' + (sp.lede ? '<p class="splede">' + inlineC(sp.lede) + '</p>' : '') +
-      '<div class="spmap">' + C.map((c, i) => '<button data-spgo="' + esc(c.id) + '"><b>' + (i + 1) + '</b> ' + esc(c.title) + '</button>').join('') + '</div></div>';
-    let part = null;
-    C.forEach((c, i) => {
-      if (c.part && c.part !== part) { part = c.part; out += '<div class="sppart">' + esc(c.part) + '</div>'; }
-      out += '<section class="spc" id="spc-' + esc(c.id) + '"><h2><span class="spn">' + (i + 1) + '</span>' + esc(c.title) + '</h2>' +
-        '<div class="spplain view">' + claudeHtml((c.plain || []).join(' ')) + '</div>' +
-        (c.tempting ? '<div class="sptempt view">' + claudeHtml(c.tempting) + '</div>' : '') +
-        '<div class="spvis" data-spvis="' + esc(c.id) + '"></div>' +
-        '<details class="spfold" data-spfold="' + esc(c.id) + '"><summary>The math' + (c.refs && c.refs.length ? ' · and where it is in your notes' : '') + '</summary><div class="spmath view">' + (c.math ? claudeHtml(c.math) : '') + '</div><div class="sprefs"></div></details>' +
-        (c.check && c.check.q ? EB.html(c.id, c.check) : '') + '</section>';
-    });
-    if (sp.remember) out += '<div class="sprem view"><b>Remember:</b> ' + inlineC(sp.remember) + '</div>';
-    if (sp.core && sp.core.q) out += '<div class="spcore">' + EB.html('core', sp.core, 'Core check · the whole lecture') + '</div>';
-    out += '<div class="spfoot hint">Written by ' + esc(sp.madeBy || 'Claude') + (sp.at ? ' on ' + esc(fmtDate(sp.at).split(',')[0]) : '') + ' from your notes; check anything surprising against them. <button class="lnk muted" data-sv="notes">Full notes</button> · <button class="lnk muted" data-sp="remake">Rewrite the spine</button></div>';
-    h.innerHTML = out;
-    h.querySelectorAll('[data-spvis]').forEach(el => { const c = C.find(x => x.id === el.dataset.spvis); new VisLoop(el, { docId, key: 'c' + c.id, title: c.title, context: () => this.claimContext(c) }).mount(); });
-    EB.paint(h, docId); this._csig = null; renderCmts();
-  },
-  claimContext(c) {
-    const m = state.docs.get(state.docId) || {};
-    const refs = (c.refs || []).map(id => state.blocks.get(id)).filter(Boolean).map(b => aiSrc(b).slice(0, 2500)).join('\n\n');
-    return 'Course: ' + (m.course || '') + ' · Lecture: ' + (m.title || '') + '\nThe idea to show: ' + c.title + '. In plain words: ' + (c.plain || []).join(' ') + (c.tempting ? '\n' + c.tempting : '') + '\nIts math:\n' + (c.math || '') + (refs ? '\n\nThe parts of her notes it rests on (LaTeX):\n' + refs.slice(0, 9000) : '');
-  },
-  fillRefs(det) {
-    const c = this.data && this.data.claims.find(x => x.id === det.dataset.spfold); const box = det.querySelector('.sprefs'); if (!c || !box || box.dataset.done) return;
-    const bs = (c.refs || []).map(id => state.blocks.get(id)).filter(Boolean); box.dataset.done = '1';
-    if (!bs.length) return;
-    box.innerHTML = '<div class="sprefh">In your notes</div>' + bs.map(b => '<div class="spref"><div class="view">' + (b.type === 'widget' ? '<span class="hint">✦ Interactive: ' + esc(b.ask || '') + '</span>' : b.type === 'ink' || b.type === 'page' ? '<span class="hint">[drawing]</span>' : viewHtml(b)) + '</div><button class="lnk" data-spjump="' + esc(b.id) + '">Open in the notes →</button></div>').join('');
-  },
-  click(e) {
-    const t = e.target;
-    const sv = t.closest('[data-sv]'); if (sv) { if (sv.dataset.sv === 'spine' && !this.on) this.setView(true); else if (sv.dataset.sv === 'notes' && this.on) this.setView(false); return true; }
-    if (!t.closest('#spine')) return false;
-    const go = t.closest('[data-spgo]'); if (go) { const el = $('spc-' + go.dataset.spgo); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return true; }
-    const j = t.closest('[data-spjump]'); if (j) { this.setView(false); setTimeout(() => jumpTo(j.dataset.spjump), 60); return true; }
-    const sp = t.closest('[data-sp]');
-    if (sp) { const k = sp.dataset.sp; if (k === 'make') this.make(state.docId); else if (k === 'remake') { const d = state.docId; const m = modal('<div style="width:min(440px,calc(100vw - 48px));font:13px var(--f-ui)"><b>Rewrite the spine?</b><p class="hint">Claude reads the notes as they are now and writes a new spine. The visuals and answers for the current ideas stay saved but won’t show with the new one.</p><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-x="go">Rewrite it</button></div></div>'); m.querySelector('[data-x="go"]').onclick = () => { m.remove(); this.make(d); }; } else if (k === 'stop') { const b = this.busy[state.docId]; if (b) b.ctl.abort(); } return true; }
-    const eg = t.closest('[data-eb-go]'); if (eg) { const el = eg.closest('.eb'); const id = el.dataset.eb; const chk = id === 'core' ? this.data.core : (this.data.claims.find(x => x.id === id) || {}).check; if (chk) EB.check(el, state.docId, chk); return true; }
-    return false;
-  },
-  notesText(list, open) {
-    const parts = []; let n = 0;
-    for (const b of list) {
-      if (b.type === 'page' || (b.type === 'ink' && !(b.ink && b.ink.text))) continue;
-      let s; try { s = open ? aiSrc(b) : (b.title ? b.title + ': ' : '') + (b.text || b.ask || ''); } catch (e) { s = b.text || ''; }
-      s = String(s || '').replace(/\s+\n/g, '\n').trim(); if (!s && b.type !== 'image') continue;
-      const x = Extras.why(b); const tag = b.type === 'box' ? 'box ' + b.kind : b.type === 'image' ? 'figure' : b.type;
-      parts.push('[' + b.id + '] ' + tag + (x ? ' (extra: ' + x + ')' : '') + ': ' + (b.type === 'image' ? ((b.img && b.img.cap) || '') : s).slice(0, 1600)); n += parts[parts.length - 1].length;
-    }
-    let txt = parts.join('\n'); if (txt.length > 70000) txt = parts.map(p => p.slice(0, Math.max(300, Math.floor(1600 * 70000 / n)))).join('\n').slice(0, 70000);
-    return txt;
-  },
-  prompt(m, notes) {
-    return 'You are writing the first-read view of a lecture in a graduate student\'s notebook: its plain spine. She understands fastest from a few core claims written as short plain sentences, each with the tempting wrong alternative it rules out, with all the math folded away underneath. A lecture should become shorter to read, not longer.\n\n' +
-      'Find the core claims the lecture rests on, in order: 2 to 5 (a long lecture with several parts may have 6). Leave out side material: blocks tagged "extra" (examples not on the slides, exam practice), remarks, history.\n\n' +
-      'For each claim write:\n- "title": a short name, 2 to 6 words.\n- "part": the lecture part it sits under, in a few words, or "".\n' +
-      '- "plain": 3 to 6 sentences. Each under 20 words, one idea per sentence, active voice, present tense. Define every term before you use it. At most one short formula in all of them, in $...$.\n' +
-      '- "tempting": the tempting wrong alternative this claim rules out, in one or two short sentences, starting "*Tempting:* " and ending "This is wrong." Or "" if there is none.\n' +
-      '- "math": the supporting math for the fold: the key formula, the derivation or proof idea in at most 6 short lines, and a small example with numbers if the notes have one. Check every number.\n' +
-      '- "refs": the ids of the blocks in the notes (from the [id] tags) that hold this claim\'s statement, proof or example, most important first, at most 5.\n' +
-      '- "check": one explain-it-back question about this claim that needs understanding, not recall: {"q": the question, "ref": a model answer in 1 to 3 sentences, "key": 2 or 3 short points a good answer must contain}.\n' +
-      'Also: "lede": one sentence on what the lecture is for; "remember": one or two short sentences to keep; "core": the single question that best tests whether she understood the whole lecture, as {"q","ref","key"}.\n\n' +
-      'Keep the notes\' notation. Never add results that are not in the notes; if you fill a step the notes skip, mark it "(filled in)".\n' +
-      'Text format: plain sentences; math in $...$ with LaTeX inside; a displayed equation on its own line as $ ... $ with spaces; "- " lines for lists; *bold* and *Tempting:* only. This is JSON: double every LaTeX backslash ("\\\\nabla"), and write newlines inside strings as \\n.\n\n' +
-      'Reply with only the JSON object: {"lede":"…","claims":[{"title":"…","part":"…","plain":["…"],"tempting":"…","math":"…","refs":["…"],"check":{"q":"…","ref":"…","key":["…"]}}],"remember":"…","core":{"q":"…","ref":"…","key":["…"]}}\n\n' +
-      'Course: ' + (m.course || 'unknown') + '\nLecture: ' + (m.title || 'untitled') + '\nThe notes, block by block ([id] type: text):\n' + notes;
-  },
-  normalize(j, ids) {
-    if (!j || !Array.isArray(j.claims)) return null;
-    const S = (x) => String(x == null ? '' : x).trim();
-    const chk = (c) => c && S(c.q) ? { q: S(c.q), ref: S(c.ref), key: Array.isArray(c.key) ? c.key.map(S).filter(Boolean).slice(0, 4) : [] } : null;
-    const claims = j.claims.slice(0, 7).map(c => ({ id: uid('k'), title: S(c.title).slice(0, 80) || 'Idea', part: S(c.part).slice(0, 80),
-      plain: (Array.isArray(c.plain) ? c.plain : S(c.plain).split(/(?<=[.!?])\s+/)).map(S).filter(Boolean).slice(0, 8),
-      tempting: S(c.tempting), math: S(c.math), refs: (Array.isArray(c.refs) ? c.refs : []).map(S).filter(x => ids.has(x)).slice(0, 6), check: chk(c.check) })).filter(c => c.plain.length);
-    if (!claims.length) return null;
-    return { v: 1, lede: S(j.lede), claims, remember: S(j.remember), core: chk(j.core) };
-  },
-  async make(docId, auto) {
-    if (this.busy[docId]) return;
-    const sample = await getSample(); if (!sample) { if (!auto) toast('Asking Claude isn’t available in this view.'); return; }
-    const m = state.docs.get(docId) || {}; const open = docId === state.docId && state.loadedDoc;
-    const list = open ? ordered() : (await Store.blocksOf(docId).catch(() => [])).sort((a, b) => a.pos - b.pos);
-    const notes = this.notesText(list, open);
-    if (notes.length < 400) { if (!auto) toast('There isn’t enough in these notes for a spine yet.'); return; }
-    const ctl = new AbortController(); this.busy[docId] = { ctl, kb: 0 }; delete this.err[docId];
-    if (docId === state.docId && !auto) { this.on = true; this.applyView(); this.paintToggle(); }
-    if (docId === state.docId) this.render();
-    if (auto) toast('Claude is writing the spine of “' + (m.title || 'the new notes') + '” in the background');
-    const asked = OPUS('medium');
-    try {
-      const r = await sample(this.prompt(m, notes), Object.assign({ signal: ctl.signal, cache: false, onText: u => { const b = this.busy[docId]; if (!b) return; b.kb = u.text.length / 1000; const p = document.querySelector('#spine .spprog'); if (p && state.docId === docId) p.textContent = 'Written so far: ' + b.kb.toFixed(1) + ' KB'; } }, asked));
-      let j; try { j = parseJSONReply(r.text); } catch (e) { throw { code: 'invalid_json' }; }
-      const sp = this.normalize(j, new Set(list.map(b => b.id))); if (!sp) throw { code: 'invalid_json' };
-      sp.madeBy = madeByOf(r, asked); sp.at = now();
-      StudyDB.put(docId, 'spine', sp);
-      if (state.docId === docId) { this.data = sp; if (!auto || lsGet(this.key(docId)) !== 'notes') { this.on = true; this.applyView(); } this.paintToggle(); }
-      if (auto) toast('The spine of “' + (m.title || 'the new notes') + '” is ready', state.docId === docId ? 'Show it' : 'Open it', () => { if (state.docId !== docId) { lsSet(this.key(docId), 'spine'); openDoc(docId); } else this.setView(true); });
-    } catch (e) {
-      if (!(e && e.code === 'cancelled')) { this.err[docId] = 'That didn’t work: ' + studyErr(e); if (auto) toast('Couldn’t write the spine: ' + studyErr(e)); }
-    } finally { delete this.busy[docId]; if (state.docId === docId) this.render(); }
-  },
-  auto(docId) { if (lsGet('nb.autoSpine') === '0') return; StudyDB.get(docId, 'spine').then(sp => { if (!sp) this.make(docId, true); }); }
-};
-function inlineC(s) { return claudeHtml(s).replace(/^<p>([\s\S]*)<\/p>$/, '$1'); }
-document.addEventListener('click', e => { if (Spine.click(e)) return; Extras.click(e); Folds.click(e); });
+document.addEventListener('click', e => { Extras.click(e); Folds.click(e); });
 document.addEventListener('keydown', e => { const ta = e.target && e.target.closest && e.target.closest('textarea[data-cffu]'); if (!ta) return; e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); Folds.send(ta); } }, true);
 document.addEventListener('input', e => { const ta = e.target && e.target.closest && e.target.closest('textarea[data-cffu]'); if (!ta) return; const d = ta.closest('[data-fid]'); if (d) { if (ta.value) Folds.drafts[d.dataset.fid] = ta.value; else delete Folds.drafts[d.dataset.fid]; } ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; });
-document.addEventListener('toggle', e => { const d = e.target; if (d && d.matches && d.matches('details[data-spfold]') && d.open) Spine.fillRefs(d); }, true);
 
 // ---------------------------------------------------------------- extras: kept, but folded out of the reading flow
 // Claude's asides and outlines, blocks marked "(Not on the slides.)", and exam / self-check sections. ⋯ menu → "Keep in the reading flow" overrides.
@@ -12118,7 +11861,6 @@ const Folds = {
   async reply(b, c, question) {
     if (lsGet('nb.replyFold') === '0') return false;
     if (c.region && b.ink) return false; // a boxed area on a page: the thread keeps the pictures it needs
-    if (c.spine) return false; // a thread on the spine: the answer stays in it, next to the spine
     const docId = state.docId, bid = b.id, cid = c.id;
     const stub = (text) => { const bb = state.blocks.get(bid); const cc = bb && (bb.comments || []).find(x => x.id === cid); if (!cc || state.docId !== docId) return; cc.replies = (cc.replies || []).concat([{ id: uid('r'), who: 'claude', text, t: now() }]); cc.resolved = true; Store.saveBlock(docId, bb, 0); renderBlock(bb); renderCmts(); };
     if (b.type === 'widget' && b.html) { // a comment on a visual changes the visual
@@ -12218,5 +11960,37 @@ async function boot() {
   });
 }
 window.__nbScratch = () => Scratch;
+
+// ---------------------------------------------------------------- the notes as Claude reads them: "[block id] type: text", extras tagged
+function notesForAI(list, open, max) {
+  const parts = [], cap = max || 40000; let n = 0;
+  for (const b of list) {
+    if (b.type === 'page' || (b.type === 'ink' && !(b.ink && b.ink.text))) continue;
+    let s; try { s = open ? aiSrc(b) : (b.title ? b.title + ': ' : '') + (b.text || b.ask || ''); } catch (e) { s = b.text || ''; }
+    s = b.type === 'image' ? ((b.img && b.img.cap) || '') : String(s || '').replace(/\s+\n/g, '\n').trim(); if (!s) continue;
+    parts.push('[' + b.id + '] ' + (b.type === 'box' ? b.kind : b.type === 'image' ? 'figure' : b.type) + (Extras.why(b) ? ' (extra)' : '') + ': ' + s.slice(0, 1600)); n += parts[parts.length - 1].length;
+  }
+  return (n > cap ? parts.map(p => p.slice(0, Math.max(200, Math.floor(1600 * cap / n)))) : parts).join('\n').slice(0, cap);
+}
+// ---------------------------------------------------------------- what other files (js/recall.js) may use of this one. Everything else here is private.
+window.NB = Object.assign(window.NB || {}, {
+  state, KINDS, RT,                      // state.docs: Map of note details; state.blocks: Map of the open note's blocks
+  esc, uid, now, hash, plain, clone, fmtDate, lsGet, lsSet,
+  toast, openMenu, modal, copyText, saveFile, hidePreview, hidePreviewSoon, showPreview, undo,
+  textHtml, claudeHtml, inlineHtml, viewHtml, refsIn, normClaude,
+  eqTex: mathBlockTex, textToEq, eqHtml: (src) => km(mathBlockTex(src), true), eqToText, // a formula as stored in an equation block → LaTeX / HTML / "$ … $"
+  eqOk: (tex) => { try { katex.__parse(tex, { macros: Object.assign({}, KMAC), strict: false, throwOnError: true }); return true; } catch (e) { return false; } },
+  noteTex: (src) => inl(String(src || '').replace(/@\[[^\]]+\]/g, ''), {}), texPre: TEX_PRE, plainTex: kmacPlain,
+  ordered, blocksOf: async (id) => (await Store.blocksOf(id)).sort((a, b) => a.pos - b.pos), notesForAI,
+  // the open note's blocks once they are loaded (null if another note was opened meanwhile)
+  ready: (id) => new Promise(res => { const t = () => state.docId !== id ? res(null) : state.loadedDoc ? res(ordered()) : setTimeout(t, 40); t(); }),
+  courseDocs: (course) => liveDocs().filter(d => (d.course || '') === (course || '')).sort((a, b) => (a.created || '').localeCompare(b.created || '')),
+  openDoc, jumpTo, setNoteView: (v) => setNoteView(v), touchDoc,
+  setField: (f) => { state.field = f; }, // the toolbar's B / I / highlight act on this field
+  pushUndo: (label, run) => { state.undo.push({ label, doc: state.docId, run }); if (state.undo.length > 200) state.undo.shift(); state.redo = []; }, // run(-1) undoes, run(1) redoes
+  study: StudyDB,                        // get / put / watch docs/<note>/study/<key>
+  getSample, parseJSONReply, aiErr: studyErr,
+  visual: (host, o) => new VisLoop(host, o).mount()
+});
 boot();
 })();

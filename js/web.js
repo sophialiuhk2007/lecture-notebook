@@ -546,7 +546,7 @@
     { sel: ['#fmt [data-f="claude"]'], t: '✦ AI help', b: 'Select something and press ✦ to have it explained, turned into an interactive, cleaned up, or a proof checked. Needs an AI key in ⚙ Settings, which is optional.' },
     { sel: ['#readBtn'], t: 'Readings', b: '📖 keeps the course’s PDFs next to your notes: highlight, comment and quote them into your notes.' },
     { sel: ['#chatBtn'], t: 'Ask about your notes', b: '<b>Ask</b> opens a chat that knows the note you are reading.' },
-    { sel: ['#studyBtn', '#reviewBtn'], t: 'Study and review', b: '<b>Study</b> hides definitions and theorems so you can test yourself; <b>Review</b> turns them into flashcards.' },
+    { sel: ['#viewSeg'], t: 'Recall', b: '<b>Recall</b> is this lecture on one short sheet, in your own words: pick what matters, write a line for each, then test yourself.' },
     { sel: ['#exportBtn'], t: 'Export and back up', b: 'Download a PDF or Overleaf-ready LaTeX, and <b>Back up whole notebook</b> to one file. Your notes are saved in this browser automatically.' },
     { sel: ['#setBtn'], t: '⚙ Settings', b: 'Connect an AI (Claude, OpenAI or Harvard’s) and Google Drive backup here. Both are optional; the notebook works without them.' },
     { sel: ['#helpBtn'], t: 'Help any time', b: '<b>?</b> lists every shortcut. The full user guide (and this tour) are in the Export menu.' },

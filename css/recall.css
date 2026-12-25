@@ -1,0 +1,127 @@
+/* Recall: one lecture (or a course) on a short sheet. Typographic: a cue column, the student's line, thin rules; no boxes. */
+body.recallmode :is(#blocks,#addbar,#inkhome,#inkdocbar,#arrows){display:none!important}
+body.recallmode :is(.cmts,#cmtPill){visibility:hidden} /* keeps its room, so the page doesn't move when switching */
+#recall{font-family:var(--f-ui);font-size:13px}
+#recall .view{min-height:0;cursor:text}
+#recall .view p{margin:0}
+#recall .katex-display{margin:0;padding:1px 0;text-align:left}
+#recall .katex-display>.katex{text-align:left}
+#recall .rt{min-height:0}
+#recall .rt .rtp{margin:0}
+#recall kbd{font:11px var(--f-mono);border:1px solid var(--line);border-radius:4px;padding:0 4px;color:inherit}
+.rv-bar{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;min-height:32px;margin-bottom:14px}
+.rv-bar b{font-size:14px;font-weight:600}
+.rv-n{color:var(--muted);font-size:12.5px}
+.rv-scope{display:flex;gap:14px;margin-right:4px}
+.rv-scope button{border:0;background:none;padding:4px 0;color:var(--muted);font-size:13px;cursor:pointer;border-bottom:2px solid transparent}
+.rv-scope button[aria-pressed="true"]{color:var(--ink);font-weight:500;border-bottom-color:var(--accent)}
+.rv-one{margin:0 0 18px}
+.rv-lab{font-size:12px;color:var(--muted);margin-bottom:2px}
+#recall .rv-one .view{font-size:19px;line-height:1.42;text-wrap:pretty}
+#recall .none{color:var(--muted);font-style:italic;font-weight:400}
+#recall .sug{color:var(--muted);font-style:italic}
+.rcs{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.rc{position:relative;display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:0 22px;padding:11px 0 12px;border-bottom:1px solid var(--line-2)}
+#recall .rc-cue{font-size:16px;line-height:1.35;font-weight:600;text-wrap:balance}
+#recall .rc-line{font-size:16.5px;line-height:1.45}
+#recall .rc-f{font-size:15.5px;margin-top:5px;overflow-x:auto;overflow-y:hidden;cursor:text}
+#recall [data-f]:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:3px;border-radius:3px}
+#recall [data-f].ed{box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 8%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent);border-radius:2px;font-style:normal;color:var(--ink)}
+.rc-meta{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:12px;color:var(--muted);margin-top:3px}
+.rc-src{color:var(--muted);text-decoration:none}
+.rc-src:hover{color:var(--accent);text-decoration:underline}
+.rc-not,.rc-mark{color:var(--ask)}
+.rc-mark{border:0;background:none;padding:0;font:inherit;color:var(--ask);cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
+.rc-act{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-top:7px}
+.rc-act .view.sug{flex:1 0 100%;font-size:14.5px;line-height:1.4}
+.rc-ck{margin-top:6px;font:13.5px/1.45 var(--f-ui);color:var(--muted)}
+.rc-ck p{display:inline;margin:0}
+.rc-ck.ok b{color:var(--k-ex)}
+.rc-ck.fix{color:var(--ink)}
+.rc-ck.fix b{color:var(--k-warn)}
+.rc-grip,.rc-more{position:absolute;top:9px;border:0;background:none;color:var(--muted);cursor:pointer;opacity:0;padding:3px;border-radius:5px;line-height:1}
+.rc-grip{left:-26px;cursor:grab;touch-action:none}.rc-grip svg{width:15px;height:15px;display:block}
+.rc-more{right:-34px;font-size:16px;padding:3px 6px}
+.rc:hover>:is(.rc-grip,.rc-more),.rc:focus-within>:is(.rc-grip,.rc-more){opacity:.75}
+:is(.rc-grip,.rc-more):is(:hover,:focus-visible){opacity:1!important;background:var(--panel-2)}
+.rc.drag{background:var(--paper);box-shadow:var(--shadow);z-index:2}
+body.rv-drag,body.rv-drag *{cursor:grabbing!important;user-select:none}
+.rc.flash{animation:flash 1.4s ease}
+.rv-add{display:flex;flex-wrap:wrap;gap:8px 18px;padding:12px 0}
+#recall .lnk{font-size:13px}
+/* picking cards */
+.rv-pick{margin:0 0 16px;font-size:14px}
+.rcs+.rv-pick{margin-top:18px}
+.rv-pick p{margin:0 0 8px;max-width:62ch}
+.rv-pick ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.rv-pick li{border-bottom:1px solid var(--line-2)}
+.rv-pick label{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;padding:8px 0;cursor:pointer}
+.rv-pick input{margin:0;accent-color:var(--accent);transform:translateY(1px)}
+.pk-c{font:600 15.5px/1.35 var(--f-body)}.pk-k{font-size:12px;color:var(--muted)}
+.pk-f{grid-column:2/4;font-size:14px;color:var(--muted);overflow-x:auto;overflow-y:hidden}
+.rv-pick li:not(:has(input:checked)) .pk-c{font-weight:400;color:var(--muted)}
+.rv-act{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:14px}
+.rv-pick.busy{display:flex;align-items:center;gap:10px;padding:14px 0}
+#recall .btn{padding:5px 12px;font-size:13px}
+#recall .btn:disabled{opacity:.45;cursor:default}
+.rv-err{color:var(--k-warn);margin-top:10px!important}
+.rv-mf{display:block;max-width:270px;overflow:hidden}
+/* testing */
+#recall.testing .view{cursor:default}
+.testing .rc.hid{cursor:pointer}
+.testing .rc.cur{border-left:3px solid var(--accent);padding-left:12px;margin-left:-15px}
+.rc-hid{display:block;width:100%;height:24px;border:0;border-radius:4px;background:var(--panel-2);cursor:pointer}
+.rc.cur .rc-hid{background:color-mix(in srgb,var(--accent) 13%,var(--panel-2))}
+.rc-judge{display:flex;gap:8px;margin-top:9px}
+.rc-judge kbd{margin-left:4px;opacity:.7}
+#recall .rc-note{font-size:15px}
+.rv-tl{font-size:12.5px;color:var(--muted);padding:14px 0 4px;border-bottom:1px solid var(--line-2)}
+/* the whole course */
+.rv-title{display:none;font:600 22px/1.25 var(--f-body);margin:0 0 6px}
+.rv-find{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:6px;color:var(--muted)}
+.rv-find input[type=search]{flex:1 1 220px;min-width:0;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink);padding:6px 10px;font:13.5px var(--f-ui)}
+.rv-find label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.rv-lec{margin-top:22px}
+.rv-lec h2{margin:0 0 6px;font:600 18px/1.3 var(--f-body)}
+.rv-lec h2 button,button.rc-cue{border:0;background:none;padding:0;margin:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.rv-lec h2 button:hover,button.rc-cue:hover{color:var(--accent)}
+#recall .rv-sum{font-size:15.5px;line-height:1.45;color:var(--muted);margin:-2px 0 8px;cursor:default}
+#recall .ro .view{cursor:default}#recall .ro button.rc-cue{cursor:pointer;font-family:var(--f-body)}
+#recall .ro .rc-line{font-size:15.5px}
+.rc.ro{padding:8px 0 9px}
+.rv-nil,.rv-none{color:var(--muted);margin:18px 0}
+.oldspine{width:min(680px,calc(100vw - 60px))}.oldspine h3{font:600 17px/1.3 var(--f-body);margin:20px 0 4px}
+.oldspine details{margin:6px 0}.oldspine summary{cursor:pointer;color:var(--accent);font-size:13px}.os-a{padding:4px 0 6px;font:15px/1.45 var(--f-body)}.os-q{margin-top:6px;font-size:13.5px}
+@media (hover:none){.rc-more{opacity:.6}.rc-grip{opacity:.4}}
+#recall .rt:before{font-size:inherit}
+@media (max-width:640px){
+  .rv-scope{flex:1 0 100%}.rv-bar .rv-n{flex:1 1 0;min-width:0}.rv-bar:has(.rv-n) .grow{display:none}
+  .rc:has(.rc-line.ed) .rc-meta{margin-bottom:4px}
+  .rc{grid-template-columns:minmax(0,1fr);gap:3px;padding-right:26px}
+  .rc.ro,.testing .rc{padding-right:0}
+  .rc-more{right:-6px;padding:7px 9px;margin-top:-5px}.rc-grip{left:-25px}
+  #recall .rc-line{font-size:16px}
+  .rc-judge .btn{flex:1}
+}
+@media (prefers-reduced-motion:reduce){.rc.flash{animation:none}}
+/* paper: two columns, black on white; a course fits on a page or two */
+@media print{
+  @page{margin:13mm 12mm}
+  :root:has(body.recallmode){color-scheme:light;--ink:#000;--muted:#555;--line:#999;--line-2:#ccc;--paper:#fff;--desk:#fff;--accent:#000;--ask:#555}
+  html:has(body.recallmode),body.recallmode,body.recallmode :is(.app,.body,.scroll,.sheet,.paper){display:block!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:#fff!important;zoom:1!important;position:static!important}
+  body.recallmode>*:not(.app),body.recallmode .app>*:not(.body),body.recallmode .body>*:not(.scroll),body.recallmode .scroll>*:not(.sheet),body.recallmode .sheet>*:not(.paper),body.recallmode .paper>*:not(#recall):not(.dtitle){display:none!important}
+  body.recallmode .dtitle{font-size:16pt!important;margin:0 0 4pt!important;padding:0!important}
+  body.recallmode .paper:has(.rv-title) .dtitle{display:none!important}
+  #recall :is(.rv-bar,.rv-find,.rv-add,.rv-pick,.rc-act,.rc-grip,.rc-more,.rc-ck,.rc-meta,.rv-none,.rv-lab,.none){display:none!important}
+  .rv-title{display:block;font-size:16pt}
+  .rcs,#rvlist{columns:2;column-gap:9mm;border:0}
+  #rvlist .rcs{columns:auto}
+  .rv-one{margin-bottom:6pt}#recall .rv-one .view{font-size:11pt}
+  .rc,.rc.ro{display:block;break-inside:avoid;padding:3.5pt 0;border-bottom:.4pt solid #ccc}
+  #recall :is(.rc-cue,.ro button.rc-cue){font-size:9.5pt;line-height:1.25;display:block}
+  #recall :is(.rc-line,.ro .rc-line){font-size:9.5pt;line-height:1.3}
+  #recall .rc-f{font-size:8.5pt;margin-top:1.5pt;overflow:visible}
+  .rv-lec{margin-top:9pt}.rv-lec:first-child{margin-top:0}
+  .rv-lec h2{font-size:11.5pt;margin:0 0 1pt;break-after:avoid}
+  #recall .rv-sum{font-size:9.5pt;margin:0 0 2pt;break-after:avoid}
+}
