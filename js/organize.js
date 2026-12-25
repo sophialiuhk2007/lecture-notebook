@@ -107,7 +107,7 @@ function renderSide() {
   const trash = [...state.docs.values()].filter(d => d.trashed && !d.folder);
   if (trash.length && !q) h += '<div class="folder trash"><div class="fhead' + (state.closed.__trash !== false ? ' closed' : '') + '" data-course="__trash" tabindex="0" role="button" aria-expanded="' + (state.closed.__trash === false) + '">' + TWIST + '<b>Trash</b><span class="n">' + trash.length + '</span></div>' +
     (state.closed.__trash !== false ? '' : trash.map(d => '<div class="docrow" data-doc="' + esc(d.id) + '"><button class="docitem" data-restore="' + esc(d.id) + '" title="Put it back"><b>' + esc(d.title || 'Untitled') + '</b><span>Restore</span></button><button class="more" data-purge="' + esc(d.id) + '" title="Delete forever" aria-label="Delete forever">✕</button></div>').join('') + '<button class="fempty" id="emptyTrash">Empty trash</button>') + '</div>';
-  if (q.length >= 2) { const x = $('ftsHits'); h = h + '<div id="ftsHits" class="fts">' + (x ? x.innerHTML : '<div class="hint">Searching inside notes…</div>') + '</div>'; } // (what was found stays until the new hits are in)
+  if (q.length >= 2) { const x = $('ftsHits'); h = h + '<div id="ftsHits" class="fts">' + (x ? x.innerHTML : '<div class="hint">Searching…</div>') + '</div>'; } // (what was found stays until the new hits are in)
 
   // several notes selected (Ctrl/⌘-click, Shift-click): highlight them and offer bulk moves
   const SS = state.sideSel; for (const id of [...SS]) { const m = state.docs.get(id); if (!m || m.trashed) SS.delete(id); }
@@ -121,13 +121,17 @@ function renderSide() {
 }
 // ---- after class: what to sort out in the open note. Places you were lost and questions you asked, each closed by one line in your own words
 // (it goes to the Recall sheet), then the marks you made
+const SVG = (d, w) => '<svg viewBox="0 0 18 18" width="' + (w || 16) + '" height="' + (w || 16) + '" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const PIC = { lost: SVG('<circle cx="9" cy="9" r="6.500"/><path d="M7.200 7.300a1.900 1.900 0 1 1 2.600 1.800c-.6.300-.8.600-.8 1.200M9 12.600v.01"/>'), asked: SVG('<path d="M3 3.500h12v8.500H8.500l-3 2.700V12H3z"/>'), answered: SVG('<path d="M3 3.500h12v8.500H8.500l-3 2.700V12H3z"/><path d="m6.500 7.800 1.800 1.700 3.200-3.300"/>'),
+  got: SVG('<path d="m3.500 9.500 3.700 3.700 7.300-8"/>'), ai: SVG('<path d="M9 2.500 10.600 7.400 15.500 9l-4.900 1.600L9 15.500 7.400 10.600 2.500 9l4.900-1.600z"/>'), del: SVG('<path d="m5 5 8 8M13 5l-8 8"/>') };
+const icb = (attr, ic, name) => '<button class="ib" ' + attr + ' title="' + name + '" aria-label="' + name + '">' + ic + '</button>';
 let acAt = null; const acText = {}; // the one being closed, and what is typed there
 function openThreads() { const lost = [], asked = []; for (const b of ordered()) for (const c of b.comments || []) if (!c.resolved) { if (c.lost) lost.push([b, c]); else if (H.Ask.isThread(c)) asked.push([b, c]); } return lost.concat(asked); }
 function acRow([b, c]) {
   const t = H.Ask.turns(c), l = t[t.length - 1], done = l && !l.me && !l.bad, mode = c.mode && H.Ask.MODES[c.mode], q = c.lost ? c.quote || c.text : c.text || c.quote || (mode && mode.label);
-  const body = acAt === c.id ? '<textarea data-acline="1" rows="2" aria-label="In your own words" placeholder="What is it, in one line of your own?">' + esc(acText[c.id] || '') + '</textarea><div class="qrow"><button class="btn go" data-ac="save">Add to Recall</button><button class="lnk muted" data-ac="skip">Close without a line</button></div>'
-    : '<div class="qrow"><button class="lnk" data-ac="got">Got it</button><button class="lnk muted" data-ac="show">Show in notes</button>' + (done ? '' : '<button class="lnk muted" data-ac="explain">' + (c.lost && !t.length ? 'Explain' : 'Ask again') + '</button>') + '</div>';
-  return '<div class="ac" data-acid="' + esc(c.id) + '" data-acb="' + esc(b.id) + '"><div class="ack">' + (c.lost ? 'Lost here' : 'You asked') + (done ? ' · answered' : '') + '</div><div class="acq">' + (inlineHtml(String(q || plain(b.title || b.text || '') || 'This block').slice(0, 200))) + '</div>' + body + '</div>';
+  const body = acAt === c.id ? '<textarea data-acline="1" rows="2" aria-label="In your own words" placeholder="In your own words">' + esc(acText[c.id] || '') + '</textarea><div class="qrow"><button class="btn go" data-ac="save" title="Add to Recall">Add</button><button class="lnk muted" data-ac="skip" title="Close without a line">Skip</button></div>' : '';
+  const kind = (c.lost ? 'Lost here' : 'You asked') + (done ? ' · answered' : ''), btns = acAt === c.id ? '' : '<span class="acb">' + (done ? '' : icb('data-ac="explain"', PIC.ai, c.lost && !t.length ? 'Explain' : 'Ask again')) + icb('data-ac="got"', PIC.got, 'Got it') + '</span>';
+  return '<div class="ac" data-acid="' + esc(c.id) + '" data-acb="' + esc(b.id) + '"><div class="acl"><span class="ack' + (c.lost ? ' lost' : '') + '" role="img" aria-label="' + kind + '" title="' + kind + '">' + (done ? PIC.answered : c.lost ? PIC.lost : PIC.asked) + '</span><div class="acq" role="button" tabindex="0" data-ac="show" title="Show in notes">' + (inlineHtml(String(q || plain(b.title || b.text || '') || 'This block').slice(0, 200))) + '</div>' + btns + '</div>' + body + '</div>';
 }
 function acClose(b, c) {
   const doc = state.docId, set = v => { const bb = state.docId === doc && state.blocks.get(b.id), cc = bb && (bb.comments || []).find(x => x.id === c.id); if (!cc) return; cc.resolved = v; Store.saveBlock(doc, bb, 0); refreshCmtCards(bb); renderNoteSide(); };
@@ -156,7 +160,7 @@ function renderNoteSide() {
       const n = state.nums[b.id] || {}, h = /^h/.test(b.type); if (h) sec = b.id;
       const em = h ? n.num || '' : String(n.label || KINDS[b.kind].label).replace(/^[A-Za-z]+/, OL_STMT[b.kind]);
       return '<a class="' + (h ? b.type : 'bx') + '" data-jump="' + b.id + '" data-osec="' + sec + '" role="link" tabindex="-1"><em>' + esc(em) + '</em><span class="olt">' + (olHtml(line(h ? b.text : b.title || b.text)) || (h ? 'Heading' : '')) + '</span></a>';
-    }).join('') + '</div>' : '<div class="empty">Headings and results you add show up here.</div>';
+    }).join('') + '</div>' : '<div class="empty olpic" role="img" aria-label="No headings yet"><i></i><i></i><i></i></div>';
     if (host._h !== h) { host._h = h; host._doc = state.docId; patchHtml(host, h); olRoom(); } // (typing in the notes leaves the outline as it is)
     host.scrollTop = y; if (had && !host.contains(document.activeElement)) { const x = host.querySelector('[data-jump="' + CSS.escape(had) + '"]'); if (x) { x.hidden = false; x.focus({ preventScroll: true }); } }
     olHere(); return;
@@ -165,15 +169,15 @@ function renderNoteSide() {
   const f = state.markFilter !== 'all' && !marks.some(x => x.k === state.markFilter) ? 'all' : state.markFilter;
   const shown = marks.filter(x => (f === 'all' || x.k === f) && (state.showDone || !x.m.done));
   const kinds = Object.keys(MARKS).filter(k => marks.some(x => x.k === k));
-  let h = todo.length ? '<div class="aclist">' + todo.map(acRow).join('') + '</div>' : ''; if (todo.length && marks.length) h += '<h4 class="ach">Your marks</h4>';
+  let h = todo.length ? '<div class="aclist">' + todo.map(acRow).join('') + '</div>' : ''; if (todo.length && marks.length) h += '<div class="ach"></div>';
   h += kinds.length > 1 ? '<div class="chips">' + [['all', 'All']].concat(kinds.map(k => [k, MARKS[k].label])).map(([k, l]) => '<button data-mf="' + k + '" aria-pressed="' + (f === k) + '">' + esc(l) + ' ' + marks.filter(x => (k === 'all' || x.k === k) && !x.m.done).length + '</button>').join('') + '</div>' : '';
   if (marks.some(x => x.m.done)) h += '<label class="hint showdone"><input type="checkbox" id="showDone"' + (state.showDone ? ' checked' : '') + '> Show done</label>';
   h += shown.length ? '<div class="mlist">' + shown.map(x => {
     const snip = x.inline || plain(x.b.title ? x.b.title + ': ' + (x.b.text || '') : x.b.text || (state.nums[x.b.id] || {}).label || '');
     const key = x.key || x.k;
-    return '<div class="mi' + (x.m.done ? ' done' : '') + '" data-mb="' + x.b.id + '" data-mk="' + esc(key) + '" data-inline="' + (x.key ? 1 : 0) + '"><input type="checkbox" data-mdone="1"' + (x.m.done ? ' checked' : '') + ' aria-label="Done" title="Done"><div class="mt"><span class="mk m-' + x.k + '" style="cursor:default">' + esc(MARKS[x.k].label) + '</span> <span class="hint">' + esc((state.nums[x.b.id] || {}).label || '') + '</span><div class="snip">' + inlineHtml(snip.slice(0, 160) || '…') + '</div>' +
-      '<textarea data-mnote="1" rows="1" placeholder="' + (x.k === 'ask' ? 'The answer' : 'Note') + '">' + esc(x.m.note || '') + '</textarea>' + (x.m.ai ? '<div class="maians view"><b class="maih">Claude</b> ' + claudeHtml(x.m.ai) + '</div>' : '') + '<div class="qrow"><button class="lnk" data-mjump="1">Show in notes</button>' + (x.k === 'ask' || x.k === 'check' || x.k === 'error' ? '<button class="lnk" data-mai="1">Ask Claude</button>' : '') + (!x.key && !x.box ? '<button class="lnk muted" data-mrm="1">Remove</button>' : '') + '</div></div></div>';
-  }).join('') + '</div>' : todo.length ? '' : '<div class="empty">' + (marks.length ? 'All done.' : 'Nothing left to sort out. Places where you were lost, questions you asked and blocks you marked (' + (isMac ? '⌘⇧K' : 'Ctrl+Shift+K') + ') wait here until after class.') + '</div>';
+    return '<div class="mi' + (x.m.done ? ' done' : '') + '" data-mb="' + x.b.id + '" data-mk="' + esc(key) + '" data-inline="' + (x.key ? 1 : 0) + '"><input type="checkbox" data-mdone="1"' + (x.m.done ? ' checked' : '') + ' aria-label="Done" title="Done"><div class="mt"><span class="mk m-' + x.k + '" style="cursor:default">' + esc(MARKS[x.k].label) + '</span> <span class="hint">' + esc(/^[“"]/.test((state.nums[x.b.id] || {}).label || '') ? '' : (state.nums[x.b.id] || {}).label || '') + '</span><div class="snip" data-mjump="1" role="button" tabindex="0" title="Show in notes">' + inlineHtml(snip.slice(0, 160) || '…') + '</div>' +
+      '<textarea data-mnote="1" rows="1" placeholder="' + (x.k === 'ask' ? 'The answer' : 'Note') + '">' + esc(x.m.note || '') + '</textarea>' + (x.m.ai ? '<div class="maians view"><b class="maih">Claude</b> ' + claudeHtml(x.m.ai) + '</div>' : '') + '</div><span class="acb">' + (x.k === 'ask' || x.k === 'check' || x.k === 'error' ? icb('data-mai="1"', PIC.ai, 'Ask Claude') : '') + (!x.key && !x.box ? icb('data-mrm="1"', PIC.del, 'Remove') : '') + '</span></div>';
+  }).join('') + '</div>' : todo.length ? '' : '<div class="empty acdone" role="img" aria-label="Nothing left to sort out" title="Nothing left to sort out">' + SVG('<circle cx="9" cy="9" r="7"/><path d="m5.800 9.300 2.200 2.200 4.300-4.700"/>', 34) + '</div>';
   if (host._h !== h) { const y = host.scrollTop; host._h = h; host.innerHTML = h; host.scrollTop = y; } $('sideNote').style.removeProperty('--olh');
 }
 // the outline keeps the height its longest section needs, so the notes list above it doesn't move as you read from one section to the next
@@ -388,6 +392,7 @@ function markState(b, mi) {
 }
 // the outline by keyboard: Tab to the place you are in, ↑/↓ to move, Enter to go there
 $('noteBody').addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.acq[role=button],.snip[role=button]')) { e.preventDefault(); e.target.click(); return; }
   if (e.target.matches('[data-acline]')) { const row = e.target.closest('.ac'); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); row.querySelector('[data-ac=save]').click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); acAt = null; e.target.blur(); renderNoteSide(); } return; }
   const a = e.target.closest('.ol a[data-jump]'); if (!a) return; const n = [...$('noteBody').querySelectorAll('.ol a[data-jump]')].filter(x => !x.hidden), i = n.indexOf(a);
   const to = { ArrowDown: n[i + 1], ArrowUp: n[i - 1], Home: n[0], End: n[n.length - 1] }[e.key];

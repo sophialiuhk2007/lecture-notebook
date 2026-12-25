@@ -1,7 +1,7 @@
 /* The right panel's frame and the Reading side: list, PDF reader (panel and main area), selection bar, page marks in the notes. */
 
 /* ---------- panel head ---------- */
-.rhead{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 10px;border-bottom:1px solid var(--line-2);min-height:46px;box-sizing:border-box}
+.rhead{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 8px;border-bottom:1px solid var(--line-2);min-height:40px;box-sizing:border-box}
 .rhead b{font:500 13px var(--f-ui);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .rhead .seg{flex:none}.rhead .seg button{padding:4px 12px}.rhead .ib{flex:none}
 #rtabs button[aria-selected="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
@@ -9,11 +9,14 @@
 /* ---------- readings of this course ---------- */
 .rdlist .ritem{display:flex;align-items:center;border-radius:8px;gap:6px}
 .rdlist .ritem:hover{background:var(--panel-2)}
-.rdlist .docitem{flex:1;min-width:0;padding:9px 8px}.rdlist .docitem b{font-weight:500;font-size:14px}
+.rdlist .docitem{flex:1;min-width:0;padding:6px 8px}.rdlist .docitem b{font-weight:500;font-size:14px}
 .rdlist .more{border:0;background:transparent;color:var(--muted);cursor:pointer;width:30px;height:30px;border-radius:6px;flex:none}.rdlist .more:hover{color:var(--ink);background:var(--line-2)}
-.rdadd{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:14px 8px 4px}.rdadd .hint{margin:0}.rdadd .lnk{margin-left:auto}
-.rdadd.big{flex-direction:column;justify-content:center;text-align:center;padding:64px 24px;gap:10px}.rdadd.big p{font:17px/1.4 var(--f-body);margin:0 0 6px;color:var(--ink);max-width:22em}.rdadd.big .btn{padding:7px 16px;font-size:13.5px}.rdadd.big .lnk{margin:14px 0 0}
-#dropTip{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1200;pointer-events:none;background:var(--panel);color:var(--ink);border:1.5px dashed var(--accent);border-radius:12px;box-shadow:var(--shadow);padding:22px 30px;font:500 15px var(--f-ui)}
+.rdadd{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:8px 8px 4px}
+.rdadd.big{flex-direction:column;justify-content:center;text-align:center;padding:48px 16px;gap:10px}
+/* a page of a PDF, drawn: nothing here yet, or drop one here */
+.rdpic{width:54px;height:70px;border:1.5px solid var(--line);border-radius:5px;background:linear-gradient(var(--line),var(--line)) 10px 14px/60% 3px,linear-gradient(var(--line),var(--line)) 10px 24px/44% 3px,linear-gradient(var(--accent),var(--accent)) center 47px/2px 16px,linear-gradient(var(--accent),var(--accent)) center 54px/16px 2px,var(--panel);background-repeat:no-repeat}
+#dropTip .rdpic{border-color:transparent}
+#dropTip{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1200;pointer-events:none;background:var(--panel);color:var(--ink);border:1.5px dashed var(--accent);border-radius:12px;box-shadow:var(--shadow);padding:12px 18px}
 
 /* ---------- reader ---------- */
 .reader{display:flex;flex-direction:column;min-height:0;flex:1;position:relative}
@@ -28,7 +31,7 @@
 .rvrow{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
 .rview{flex:1;min-height:0;min-width:0;overflow:hidden;background:var(--desk);position:relative}
 .eplayer{position:fixed;z-index:56;overflow:hidden;background:var(--desk)}.eplayer .epbox{position:absolute;inset:0}.eplayer.pgm{z-index:20;background:transparent}
-.epsay{padding:48px 24px;text-align:center;font:14px/1.5 var(--f-ui)}.epsay .hint{margin:4px auto 14px;max-width:34em}
+.epsay{padding:32px 16px;text-align:center;font:14px/1.5 var(--f-ui)}.epsay p{margin:0 0 10px}
 .epmeas{position:fixed;left:-9999px;top:0;visibility:hidden;pointer-events:none}
 .boxlive{position:absolute;z-index:2;border:1.5px solid var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent);pointer-events:none;border-radius:2px}
 /* the tool in use, and find: float over the top of the pages, so nothing moves when they appear */
@@ -46,7 +49,7 @@
 .annpop{position:fixed;z-index:990;width:min(380px,calc(100vw - 16px))}.annpop>.cmt{margin:0;box-shadow:var(--shadow)}
 .reader .rcmts{min-width:0;overflow-y:auto;overscroll-behavior:contain;background:var(--desk);display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));align-content:start;align-items:start;gap:8px;padding:8px;flex:0 0 auto;max-height:40%;border-top:1px solid var(--line)}
 .cmt.pcmt{position:relative;top:auto!important;left:auto;right:auto;transform:none!important;flex:none}.cmt.pcmt.ai-p{border-left-color:var(--accent)}
-.cmt.pcmt .pch{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--muted);margin-bottom:3px;white-space:nowrap;min-width:0}.cmt.pcmt .pch .grow{flex:1}.cmt.pcmt .pch .lnk{font-size:11.5px;padding:0}
+.cmt.pcmt .pch{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--muted);margin-bottom:3px;white-space:nowrap;min-width:0}.cmt.pcmt .pch .grow{flex:1}.cmt.pcmt .pch .lnk{font-size:11.5px;padding:0}.cmt.pcmt .pch svg{width:15px;height:15px;display:block}
 .cmt.pcmt .cq{-webkit-line-clamp:3}.cmt.pcmt .cthr{max-height:min(360px,48vh)}.annpop .cmt.pcmt .cthr{max-height:var(--room,360px)}.annpop .cmt.pcmt .cq{-webkit-line-clamp:1}.annpop .cmt .creply{display:block}.annpop .cmt .achips{display:flex}.cmt.pcmt.hot{box-shadow:0 0 0 2px var(--note),var(--shadow)}
 
 /* ---------- a reading in the main area: in the paper's column, comments in the margin beside their marks ---------- */
@@ -56,7 +59,7 @@ body.pdfpage :is(#sheet,#findbar,#tzoom,#outlineFab,#fmt,#cmtTog,#asideBtn,#revi
 .reader.pg{display:grid;grid-template-columns:minmax(0,900px) 250px;column-gap:22px;justify-content:center;height:100%;padding:0 16px;box-sizing:border-box}
 .reader.pg.nocm{grid-template-columns:minmax(0,900px)}
 .reader.pg .pgcol{display:flex;flex-direction:column;min-height:0;min-width:0}
-.reader.pg .rdbar{margin:10px 0 8px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 8px}
+.reader.pg .rdbar{margin:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 8px}
 .reader.pg .rdbar .rname{display:block;font:600 14px var(--f-ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto;margin:0 8px 0 2px}
 @container rdbar (max-width:560px){.reader.pg .rdbar .rname{display:none}}
 .reader.pg .rview{background:transparent}
@@ -83,3 +86,5 @@ body.pdfpage :is(#sheet,#findbar,#tzoom,#outlineFab,#fmt,#cmtTog,#asideBtn,#revi
 @media (pointer:coarse){.rdbar .ib,.rdtool .ib,.rdfind .ib{height:36px;min-width:34px}.pdfbub>button{min-height:36px}.pcol{width:22px;height:22px}}
 .rdbar.nodoc>:not([data-rd=back]):not(.rname):not(.grow):not([data-rd=side]):not([data-rd=close]){visibility:hidden}
 .rdfind input::-webkit-search-cancel-button{display:none}
+
+.menu .mic svg{display:block;width:17px;height:17px}.cvpic{vertical-align:middle;margin:0 5px 0 2px;color:var(--muted)}
