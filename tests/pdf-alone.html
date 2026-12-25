@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PDF module on its own</title>
+<!-- js/pdf.js without the notebook: this page is a small host, with no notes, no editor and no js/app.js. It shows what the module really
+     needs, and tests/pdf-alone.test.js opens a PDF, marks it and asks about it here. Serve the repository and open /tests/pdf-alone.html. -->
+<link rel="stylesheet" href="../css/katex.css"><link rel="stylesheet" href="../css/app.css"><link rel="stylesheet" href="../css/shell.css"><link rel="stylesheet" href="../css/ask.css"><link rel="stylesheet" href="../css/reader.css"><link rel="stylesheet" href="../css/comments.css">
+</head><body>
+<div class="app"><header class="bar"><b>PDF module on its own</b><span class="grow"></span><button class="ib" id="chatBtn">Ask</button><button class="ib" id="readBtn">Reading</button></header>
+  <div class="body"><main class="scroll" id="scroll"><div class="sheet"><div class="paper"><div class="blocks" id="blocks"></div></div></div><div class="pgread" id="pgread" hidden></div></main></div></div>
+<script>window.NB_CONFIG = {};</script>
+<script src="../js/web.js"></script><script src="../vendor/katex.min.js"></script><script src="../js/typst.js"></script><script src="../js/formula.js"></script><script src="../js/core.js"></script><script src="../js/ask.js"></script><script src="../js/pdf.js"></script>
+<script>
+(async () => {
+  const base = document.createElement('base'); base.href = new URL('..', location.href).href; document.head.prepend(base); // (the module finds pdfjs/ and ep/ from here)
+  const frame = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html'); // the right panel's own frame
+  for (const id of ['rpanel', 'epLayer']) document.querySelector('.body').append(document.importNode(frame.getElementById(id), true));
+  window.__nb = {};
+  const C = window.AnnCore, no = () => {}, esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const km = (t, d) => window.katex.renderToString(t, { displayMode: !!d, throwOnError: false });
+  const uid = p => (p || 'b') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), now = () => new Date().toISOString(), plainData = s => JSON.parse(JSON.stringify(s.data()));
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+  const textHtml = s => C.noteToHtml(s || '', km, { ref: () => '' }), inlineHtml = s => textHtml(s).replace(/^<p>([\s\S]*)<\/p>$/, '$1');
+  const toast = m => { document.title = m; }, fmt = s => new Date(s).toLocaleString();
+  const Store = { mode: 'db', db: await window.claude.use('db'), assets: await window.claude.use('assets'), chains: {}, write(k, f) { return this.chains[k] = Promise.resolve(this.chains[k]).then(f).catch(e => console.warn(k, e)); }, saveBlock: no };
+  // one "note" with nothing in it: there is nowhere to put a quote, so quoting is refused, and everything else works
+  const state = { docs: new Map([['d', { id: 'd', title: 'Reading', course: '' }]]), docId: 'd', blocks: new Map(), order: [], editing: null, loadedDoc: true, nums: {}, sel: new Set() };
+  const drafts = {}, pending = {}; let Panel, Books;
+  const getSample = () => window.claude.use('sample'), ordered = () => [], selIds = () => [], repList = c => c.replies || [], repOf = (c, k) => repList(c).find((r, i) => (r.id || 'i' + i) === k), keepFocus = f => f();
+  const Ask = window.NBAsk({ state, Store, esc, uid, now, toast, plain: s => String(s || ''), textHtml, claudeHtml: textHtml, inlineHtml, normClaude: t => t, markMath: t => t, showMath: t => t, eqToText: t => t, openMathCut: t => t, repErr: r => r.err || '', repList, repOf, fmtShort: fmt, fmtDate: fmt, fromColor: no, fromName: no, getSample,
+    docContextNear: () => '', blockContext: () => '', blockPlain: () => '', aiSrc: () => '', ctxClean: t => t, printoutContext: () => '', regionImages: no, blobOfBlock: no, isProofBlock: () => false, pending, drafts, keepFocus, refreshCmtCards: no, layoutCmts: no, paintCmtHl: no, fitCmtUI: no, selectCmt: no, remarkSpan: no, setCmtsHidden: no,
+    ordered, selIds, selBlocks: () => [], insertAfter: no, undo: no, jumpTo: no, closePops: no, keyName: k => k, hideBubbles: no, get Panel() { return Panel; }, get Books() { return Books; } });
+  const host = { esc, now, uid, plainData, isMac: /Mac/.test(navigator.platform), lsGet, lsSet, cap1: s => s[0].toUpperCase() + s.slice(1), fmtAgo: fmt, Store, BLOB: id => window.__blobURL(id), setSave: no, toast, openMenu: no, modal: no, copyText: no,
+    state, ordered, sortOrder: no, insertBlocksAfter: no, storeImage: no, renderAll: no, stopEdit: no, clearSel: no, selIds, undo: no, jumpTo: no, openDoc: no, isInkDoc: () => true, courseNames: () => [], renderSide: no, SideReads: { get: () => [], set: no }, sideReadingMenu: no, convertReading: no, makeOutline: no, makePdf: no,
+    textHtml, inlineHtml, viewHtml: textHtml, markMath: t => t, normClaude: t => t, richSelText: no, cmtDrafts: drafts, pendingReps: pending, cmtCard: (b, c) => Ask.card(b, c), keepFocus, cmtInlineSync: no, repOf, keepHighlights: no, fitCmtUI: no, layoutCmts: no, paintCmtHl: no,
+    Ask, getSample, blockPlain: () => '', docContextNear: () => '', ctxClean: t => t, chatBlocks: () => [], Ink: { ctl: {} }, INK_CUR: undefined, Scratch: { flush: no, render: no }, SideNote: { stop: no, render: no } };
+  // the module says what it uses: anything missing from the host is an error here, not a surprise later
+  const strict = new Proxy(host, { get(o, k) { if (!(k in o)) throw new Error('the PDF module needs “' + String(k) + '” from its host'); return o[k]; } });
+  const M = window.NBPdf(strict); Panel = M.Panel; Books = M.Books; window.pdfAlone = M; Panel.open('read');
+})();
+</script></body></html>
