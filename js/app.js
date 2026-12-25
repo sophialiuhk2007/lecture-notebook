@@ -388,6 +388,11 @@ function record(label, before, ids) {
   state.undo.push({ label, before, after, doc: state.docId }); if (state.undo.length > 200) state.undo.shift();
   state.redo = [];
 }
+// changes made by fn count as one undo step
+function oneStep(label, fn) {
+  const n = state.undo.length, last = state.undo[n - 1], r = fn(), l = state.undo.slice(last ? state.undo.lastIndexOf(last) + 1 : 0); if (l.length < 2 || l.some(e => e.ink)) return r;
+  state.undo.splice(-l.length, l.length, { label, doc: state.docId, before: Object.assign({}, ...l.slice().reverse().map(e => e.before)), after: Object.assign({}, ...l.map(e => e.after)) }); return r;
+}
 // handwriting is recorded as small deltas (strokes added / erased), never as copies of a page holding thousands of strokes
 function recordInk(label, id, op) { if (typeof Ink !== 'undefined' && Ink.ext && Ink.ext[id]) return; state.undo.push(Object.assign({ label, doc: state.docId, ink: id }, op)); if (state.undo.length > 200) state.undo.shift(); state.redo = []; }
 function findStroke(arr, s) { let i = arr.indexOf(s); if (i < 0) i = arr.findIndex(x => x.z === s.z && x.c === s.c && x.w === s.w && x.t === s.t); return i; }
@@ -686,7 +691,7 @@ function viewHidden(b) {
 function renderBlock(b) {
   const el = blockEl(b);
   const slot = el.querySelector('.slot');
-  el.querySelector('.mks').innerHTML = (b.aside ? '<span class="asidechip" title="Added while reviewing">' + (b.aside.by === 'claude' ? '✦ Claude aside' : 'Aside') + (b.aside.t ? ' · ' + esc(new Date(b.aside.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) : '') + '<button class="lnk" data-merge="1" title="Make this part of the main notes">Merge</button></span>' : '') + marksHtml(b);
+  el.querySelector('.mks').innerHTML = (b.aside ? '<span class="asidechip" title="Added while reviewing">' + (b.aside.by === 'claude' ? 'Claude aside' : 'Aside') + (b.aside.t ? ' · ' + esc(new Date(b.aside.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) : '') + '<button class="lnk" data-merge="1" title="Make this part of the main notes">Merge</button></span>' : '') + marksHtml(b);
   if (b.type === 'page') { renderPage(el, b); markRegions(el, b); return el; }
   if (state.editing === b.id) { if (!slot.querySelector('.ed')) { slot.innerHTML = editorHtml(b); wireEditor(el, b); } }
   else {
@@ -788,7 +793,7 @@ function editorHtml(b) {
       const img = b.img || {}; const has = img.asset || img.data;
       // laid out exactly like the rendered figure (image, then a centred "Figure n. caption" line); the caption is edited in place
       return '<div class="ed ip"><figure class="edfig"><div class="imgwrap">' + (has ? '<img src="' + esc(imgSrc(img)) + '" alt="" style="width:' + (img.w || 100) + '%">' : '<div class="imgph">' + (img.uploading ? 'Uploading…' : 'No image yet') + '</div>') +
-        '<div class="imgbar"><button class="btn" data-img="pick">' + (has ? 'Replace' : 'Choose image') + '</button>' + (has ? '<button class="btn" data-img="crop">Crop</button>' + [35, 50, 75, 100].map(w => '<button class="btn' + ((img.w || 100) === w ? ' on' : '') + '" data-img="w" data-w="' + w + '">' + w + '%</button>').join('') + '<button class="btn" data-img="ocr" title="Claude types out what’s written">✦ Transcribe</button><button class="btn" data-img="diagram" title="Claude redraws it as an editable diagram">✦ Diagram</button>' : '') + '</div></div>' +
+        '<div class="imgbar"><button class="btn" data-img="pick">' + (has ? 'Replace' : 'Choose image') + '</button>' + (has ? '<button class="btn" data-img="crop">Crop</button>' + [35, 50, 75, 100].map(w => '<button class="btn' + ((img.w || 100) === w ? ' on' : '') + '" data-img="w" data-w="' + w + '">' + w + '%</button>').join('') + '<button class="btn" data-img="ocr" title="Claude types out what’s written">Transcribe</button><button class="btn" data-img="diagram" title="Claude redraws it as an editable diagram">Diagram</button>' : '') + '</div></div>' +
         '<figcaption><b>' + esc(n.label || 'Figure') + '.</b> <span class="rt ip-cap" contenteditable="true" spellcheck="true" data-field="cap" data-single="1" data-ph="Caption (math works)">' + RT.html(img.cap || '') + '</span></figcaption></figure></div>';
     }
     case 'ink': return Ink.editorHtml(b);
@@ -949,13 +954,15 @@ function insertAfter(id, type, extra, edit) {
   }
   return b;
 }
+// the empty line that pasted blocks take the place of
+function dropBlock(id) { change('paste', [id], () => { state.blocks.delete(id); Store.deleteBlock(state.docId, id); }); sortOrder(); renderAll(); }
 function deleteBlocks(ids, label) {
   if (!ids.length) return;
   if (state.editing && ids.includes(state.editing)) { state.editing = null; state.field = null; }
   const prevId = state.order[Math.max(0, state.order.indexOf(ids[0]) - 1)];
   change(label || (ids.length > 1 ? 'delete ' + ids.length + ' blocks' : 'delete block'), ids, () => { for (const id of ids) { state.blocks.delete(id); Store.deleteBlock(state.docId, id); } });
   sortOrder(); clearSel(); renderAll();
-  toast(ids.length > 1 ? ids.length + ' blocks deleted' : 'Block deleted', 'Undo', undo);
+  if (label !== 'delete empty block') toast(ids.length > 1 ? ids.length + ' blocks deleted' : 'Block deleted', 'Undo', undo);
   return prevId !== ids[0] ? prevId : null;
 }
 function moveBlocks(ids, dir) {
@@ -1252,7 +1259,6 @@ function openDoc(id) {
     if (changed || first) { sortOrder(); renderAll(); }
     if (first && !state.blocks.size && !meta.fromCache && !Object.keys(Store.pending).concat(Object.keys(Store.timers)).some(k => k.startsWith(id + '/'))) { if (isInkDoc(id)) addPage(null, true); else insertAfter(null, 'p'); } // (not while the note's own blocks are still being saved, e.g. just loaded from Drive)
     if (first) { const hash = location.hash.match(/^#b-(.+)$/); if (hash) jumpTo(hash[1], true); maybeDailyVersion(id); }
-    if (!meta.fromCache && !meta.hasPendingWrites && state.joinChecked !== id) { state.joinChecked = id; setTimeout(() => joinTextBlocks(id), 0); }
   });
   renderSide(); Panel.onDocChange(); updateDocStat();
   if (document.body.classList.contains('recallmode')) setNoteView('recall'); // stays in Recall while you step through notes
@@ -1287,45 +1293,6 @@ function editConflict(theirs) {
     const el = $('b-' + c.id); if (el) { const sl = el.querySelector('.slot'); if (sl) { sl.dataset.sig = ''; sl.innerHTML = ''; } }
     sortOrder(); renderAll(); toast('Took the other version');
   };
-}
-// Plain text is one block (Nov 10: "if I just have a chunk of normal text with inline equations then no need blocks"):
-// neighbouring paragraphs join until something structural breaks the run — a heading, box, numbered equation, image, drawing,
-// table, code, an aside, a block with a mark, or one that something refers to (@…). Runs once per note when it opens; undo splits it again.
-function textRuns(list) {
-  const refd = new Set(); for (const b of list) for (const m of String((b.text || '') + ' ' + (b.title || '')).matchAll(/@\[([^\]]+)\]/g)) refd.add(m[1]);
-  const ok = b => b.type === 'p' && !b.aside && !refd.has(b.id) && !(b.marks && Object.keys(b.marks).some(k => MARKS[k])) && !b.rev;
-  const runs = []; let cur = [];
-  for (const b of list) {
-    if (ok(b) && !(cur.length && b.texPre)) { cur.push(b); continue; }
-    if (cur.length > 1) runs.push(cur); cur = ok(b) ? [b] : [];
-  }
-  if (cur.length > 1) runs.push(cur);
-  return runs;
-}
-async function joinTextBlocks(id, opts) {
-  opts = opts || {};
-  if (state.docId !== id || isInkDoc(id) || state.editing || lsGet('nb.join') === '0') return 0;
-  const list = ordered(); const runs = textRuns(list); if (!runs.length) return 0;
-  const n = runs.reduce((a, r) => a + r.length, 0);
-  if (!opts.quiet) { try { await Store.saveVersion(id, 'Before joining text into one block', list); } catch (e) {} } // a copy to go back to (Versions)
-  if (state.docId !== id || state.editing) return 0;
-  // exact-LaTeX chunks from an import: any chunk touched by a join is written fresh on export (never half raw, half regenerated)
-  const inRun = new Set(runs.flat().map(b => b.id)); const dirty = new Set(); let chunk = [];
-  const flush = () => { if (chunk.some(b => inRun.has(b.id))) chunk.forEach(b => dirty.add(b.id)); chunk = []; };
-  for (const b of list) { if (b.tex != null) { flush(); chunk = [b]; } else if (b.texPart && chunk.length) chunk.push(b); else flush(); } flush();
-  // a background tidy-up, not an edit: no undo entry, no toast, the note's "edited" time stays (Versions keeps the copy from before)
-  state.noTouch = true; try {
-    for (const did of dirty) { const b = state.blocks.get(did); if (b) { delete b.tex; delete b.texPart; delete b.texSig; Store.saveBlock(state.docId, b, 0); } }
-    for (const r of runs) {
-      const keep = state.blocks.get(r[0].id); if (!keep) continue; const rest = r.slice(1).map(b => state.blocks.get(b.id)).filter(Boolean);
-      keep.text = [keep].concat(rest).map(b => String(b.text || '').replace(/\s+$/, '')).filter(t => t.trim()).join('\n\n');
-      const cm = [keep].concat(rest).flatMap(b => b.comments || []); if (cm.length) keep.comments = cm;
-      for (const b of rest) { if (b.qa) keep.qa = Object.assign({}, keep.qa || {}, b.qa); state.blocks.delete(b.id); Store.deleteBlock(state.docId, b.id); }
-      keep.updated = r.map(b => b.updated || '').sort().pop() || keep.updated; Store.saveBlock(state.docId, keep, 0);
-    }
-  } finally { state.noTouch = false; }
-  sortOrder(); renderAll();
-  return runs.length;
 }
 async function renameCourse(g, v) {
   const old = g === 'No course' ? '' : g; v = String(v || '').trim(); if (v === old) return;
@@ -1407,7 +1374,7 @@ function makeFolder(course, section) {
   if (!exists) { const m = { id: uid('f'), folder: true, title: '', course, created: now(), updated: now() }; if (section) m.section = section; state.docs.set(m.id, m); Store.saveDoc(m); }
   state.closed[g] = false; if (section) state.closed['§' + g + '/' + section] = false; lsSet('nb.closed', JSON.stringify(state.closed));
   renderSide();
-  toast(exists ? (section ? 'Section “' + section + '” is already there' : course + ' is already there') : (section ? 'Section “' + section + '” made' : 'Course “' + course + '” made')); const g1 = $('sideBody').querySelector('.folder[data-course="' + CSS.escape(g) + '"]'); if (g1) g1.scrollIntoView({ block: 'nearest' });
+  if (exists) toast(section ? 'Section “' + section + '” is already there' : course + ' is already there'); const g1 = $('sideBody').querySelector('.folder[data-course="' + CSS.escape(g) + '"]'); if (g1) g1.scrollIntoView({ block: 'nearest' });
 }
 function dropFolders(course, section) { // section undefined: the whole course
   folderDocs().filter(d => (d.course || '') === course && (section === undefined || (d.section || '') === section)).forEach(d => purgeDoc(d.id));
@@ -1495,7 +1462,7 @@ function renderSide() {
   const host = $('sideBody'); if (!host) return;
   $('courseList').innerHTML = courseNames().map(c => '<option value="' + esc(c) + '">').join(''); barTitle();
   renderNoteSide();
-  if (host.querySelector('.inlinein')) return; // a name is being typed: the list is redrawn when it is done
+  if (state.sideDrag || host.querySelector('.inlinein')) return; // a drag, or a name being typed: the list is redrawn when it is done
   const q = $('docSearch').value.trim().toLowerCase();
   const docs = liveDocs().filter(d => !q || ((d.title || '') + ' ' + (d.course || '')).toLowerCase().includes(q));
   const groups = new Map();
@@ -1527,7 +1494,7 @@ function renderSide() {
   const trash = [...state.docs.values()].filter(d => d.trashed && !d.folder);
   if (trash.length && !q) h += '<div class="folder trash"><div class="fhead' + (state.closed.__trash !== false ? ' closed' : '') + '" data-course="__trash" tabindex="0" role="button" aria-expanded="' + (state.closed.__trash === false) + '">' + TWIST + '<b>Trash</b><span class="n">' + trash.length + '</span></div>' +
     (state.closed.__trash !== false ? '' : trash.map(d => '<div class="docrow" data-doc="' + esc(d.id) + '"><button class="docitem" data-restore="' + esc(d.id) + '" title="Put it back"><b>' + esc(d.title || 'Untitled') + '</b><span>Restore</span></button><button class="more" data-purge="' + esc(d.id) + '" title="Delete forever" aria-label="Delete forever">✕</button></div>').join('') + '<button class="fempty" id="emptyTrash">Empty trash</button>') + '</div>';
-  if (q.length >= 2) { h = (docs.length ? '' : '<div class="hint" style="padding:4px 8px">No titles match.</div>') + h + '<div id="ftsHits" class="fts"><div class="hint">Searching inside notes…</div></div>'; }
+  if (q.length >= 2) { h = h + '<div id="ftsHits" class="fts"><div class="hint">Searching inside notes…</div></div>'; }
   // several notes selected (Ctrl/⌘-click, Shift-click): highlight them and offer bulk moves
   const SS = state.sideSel; for (const id of [...SS]) { const m = state.docs.get(id); if (!m || m.trashed) SS.delete(id); }
   if (SS.size) h = '<div class="ssbar" role="toolbar" aria-label="Selected notes"><b>' + SS.size + ' selected</b><button class="lnk" data-ss="move">Move</button><button class="lnk" data-ss="trash">Trash</button><button class="lnk muted" data-ss="clear" title="Clear selection (Esc)" aria-label="Clear selection">✕</button></div>' + h;
@@ -1545,7 +1512,7 @@ function renderNoteSide() {
     host.innerHTML = items.length ? '<div class="ol">' + items.map(b => {
       const n = state.nums[b.id] || {};
       if (/^h/.test(b.type)) return '<a class="' + b.type + '" data-jump="' + b.id + '"><em>' + esc(n.num || '') + '</em><span class="olt">' + (olHtml(line(b.text)) || 'Heading') + '</span></a>';
-      if (b.type === 'math') return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label) + '</em><span class="olt">' + olHtml(String(b.text || '').trim(), 1) + '</span></a>';
+      if (b.type === 'math') return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label) + '</em><span class="olt">' + olHtml(mathBlockTex(String(b.text || '').trim().split('\n')[0]), 1) + '</span></a>';
       if (b.type === 'image' || b.type === 'ink') return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label) + '</em><span class="olt">' + olHtml(line((b.img && b.img.cap) || (b.ink && b.ink.cap) || '')) + '</span></a>';
       return '<a class="bx" data-jump="' + b.id + '"><em>' + esc(n.label || KINDS[b.kind].label) + '</em><span class="olt">' + olHtml(line(b.title || b.text)) + '</span></a>';
     }).join('') + '</div>' : '<div class="empty">Headings and results you add show up here.</div>';
@@ -1730,7 +1697,10 @@ $('sideBody').addEventListener('click', e => {
             : { html: 'Remove course', danger: 1, fn: () => { dropFolders(course); renderSide(); toast('Removed “' + g + '”'); } }]));
       return;
     }
-    state.closed[g] = !fh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); renderSide(); return;
+    // a second click on the same course renames it (each click redraws the list, so the browser sees no double-click)
+    const L = state.lastFold; state.lastFold = { g, t: Date.now() };
+    if (L && L.g === g && Date.now() - L.t < 400 && g !== '__trash') { state.lastFold = null; state.closed[g] = !L.open; renderSide(); const el = $('sideBody').querySelector('.fhead[data-course="' + CSS.escape(g) + '"] b'); if (el) inlineInput(el, g === 'No course' ? '' : g, v => renameCourse(g, v)); return; }
+    state.lastFold.open = !fh.classList.contains('closed'); state.closed[g] = !fh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); renderSide(); return;
   }
 });
 $('noteBody').addEventListener('click', e => {
@@ -1759,25 +1729,25 @@ $('noteBody').addEventListener('input', e => {
   Store.saveBlock(state.docId, b, 800); const el = $('b-' + b.id); if (el) el.querySelector('.slot').dataset.sig = '';
   clearTimeout(state.qaT); state.qaT = setTimeout(() => { if (b.id !== state.editing) renderBlock(b); }, 900);
 });
-// double-click a course to rename it (the first click folded it, the second put it back)
-$('sideBody').addEventListener('dblclick', e => { const fh = e.target.closest('.fhead'); if (!fh || e.target.closest('button') || fh.dataset.course === '__trash') return; const g = fh.dataset.course; inlineInput(fh.querySelector('b'), g === 'No course' ? '' : g, v => renameCourse(g, v)); });
 // drag notes onto any part of a course or section; drag a course heading to reorder courses
 { const side = $('sideBody'), NOTE = 'text/x-nbdoc', CRS = 'text/x-nbcourse'; const clear = () => side.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
   const spot = e => { const ty = [...e.dataTransfer.types], f = e.target.closest('.folder:not(.trash)'); return !f ? null : ty.includes(NOTE) ? e.target.closest('.sec') || f : ty.includes(CRS) ? f : null; };
   side.addEventListener('dragstart', e => {
     const r = e.target.closest('.docrow[draggable]'), fh = e.target.closest('.fhead[draggable]');
     if (r) e.dataTransfer.setData(NOTE, (state.sideSel.has(r.dataset.doc) ? [...state.sideSel] : [r.dataset.doc]).join(',')); else if (fh) e.dataTransfer.setData(CRS, fh.dataset.course); else return;
-    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.effectAllowed = 'move'; state.sideDrag = 1; // (saving in the background must not redraw the list under the pointer: that ends the drag)
   });
   side.addEventListener('dragover', e => { const f = spot(e); if (!f) return; e.preventDefault(); if (!f.classList.contains('drop')) { clear(); f.classList.add('drop'); } });
   side.addEventListener('dragleave', e => { if (!side.contains(e.relatedTarget)) clear(); });
-  side.addEventListener('dragend', clear);
+  const over = () => { clear(); if (state.sideDrag) { state.sideDrag = 0; renderSide(); } }; document.addEventListener('dragend', over);
   side.addEventListener('drop', e => {
-    const f = spot(e); clear(); if (!f) return; e.preventDefault(); e.stopPropagation(); const c = f.dataset.course === 'No course' ? '' : f.dataset.course;
-    const crs = e.dataTransfer.getData(CRS); if (crs) { if (crs !== f.dataset.course) moveCourse(crs, c); return; }
-    const ds = e.dataTransfer.getData(NOTE).split(',').map(id => state.docs.get(id)).filter(d => d && ((d.course || '') !== c || (d.section || '') !== (f.dataset.sec || ''))); if (!ds.length) return;
+    const f = spot(e); state.sideDrag = 0; clear(); if (!f) { renderSide(); return; } e.preventDefault(); e.stopPropagation(); const c = f.dataset.course === 'No course' ? '' : f.dataset.course;
+    const crs = e.dataTransfer.getData(CRS); if (crs) { if (crs !== f.dataset.course) moveCourse(crs, c); renderSide(); return; }
+    const ds = e.dataTransfer.getData(NOTE).split(',').map(id => state.docs.get(id)).filter(d => d && ((d.course || '') !== c || (d.section || '') !== (f.dataset.sec || ''))); if (!ds.length) { renderSide(); return; }
     ds.forEach(d => moveDocToCourse(d.id, c, f.dataset.sec || '')); state.sideSel.clear(); renderSide(); toast('Moved ' + (ds.length > 1 ? ds.length + ' notes' : '“' + (ds[0].title || 'Untitled') + '”') + ' to ' + (f.dataset.sec || c || 'No course'));
   }); }
+// right-click a note or a course: its ⋯ menu
+$('sideBody').addEventListener('contextmenu', e => { const r = e.target.closest('.docrow,.fhead,.shead'), m = r && !e.target.closest('input') && r.querySelector('.more,[data-fa="menu"],[data-sa="menu"]'); if (m) { e.preventDefault(); m.click(); } });
 $('sideBtn').onclick = () => toggleSide();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.sideSel.size && !document.querySelector('.menu,.modal')) { state.sideSel.clear(); renderSide(); } });
 
@@ -3075,7 +3045,7 @@ document.addEventListener('paste', e => {
     // bold / italic / lists from another site (not code) keep their look
     if (rt && html && /<(b|strong|em|i|li)[\s>]/i.test(html) && !/<pre|<code|white-space:\s*pre/i.test(html)) { const h = htmlToTexText(html); const L = x => x.replace(/[^\p{L}]/gu, ''); if (h && h !== pt && L(h) && L(h) === L(pt)) pt = h; } // same words, with their formatting
     noAutoLink(rt, pt);
-    if (rt && /^```/m.test(pt) && pasteFenced(rt, pt)) { e.preventDefault(); e.stopPropagation(); return; }
+    if (rt && /^(```|#{1,3}[ \t]+\S)/m.test(pt) && pasteFenced(rt, pt)) { e.preventDefault(); e.stopPropagation(); return; }
     const v = pasteDelims(pt);
     if (v === (cd.getData('text/plain') || '')) return; e.preventDefault(); e.stopPropagation();
     if (rt) RT.insert(rt, v); else { field.setRangeText(v, field.selectionStart, field.selectionEnd, 'end'); field.dispatchEvent(new Event('input', { bubbles: true })); } return;
@@ -3084,7 +3054,7 @@ document.addEventListener('paste', e => {
   let txt = pasteDelims(htmlToTexText(html)); if (!txt) return; noAutoLink(rt, txt);
   { const one = txt.match(/^\s*\$\s+([^$]+?)\s+\$\s*$/); if (one) txt = '$' + one[1] + '$'; } // a single equation on its own pastes inline
   e.preventDefault(); e.stopPropagation();
-  if (rt) { RT.insert(rt, txt); return; }
+  if (rt) { if (!(/^#{1,3}[ \t]+\S/m.test(txt) && pasteFenced(rt, txt))) RT.insert(rt, txt); return; }
   if (field.tagName === 'INPUT') txt = txt.replace(/\s*\n\s*/g, ' ');
   field.setRangeText(txt, field.selectionStart, field.selectionEnd, 'end'); field.dispatchEvent(new Event('input', { bubbles: true }));
 }, true);
@@ -3116,18 +3086,17 @@ function noAutoLink(rt, txt) {
   const re = /(theorem|thm|definition|defn|def|proposition|prop|lemma|lem|corollary|cor|example|ex|exercise|conjecture|figure|fig)\.?\s?(\d+)\b/gi; while ((m = re.exec(txt))) set.add(((REFWORDS[m[1].toLowerCase()] || m[1]) + ' ' + m[2]).toLowerCase());
   const r2 = /(?:eq\.?|eqn\.?|equation)\s?\((\d+)\)/gi; while ((m = r2.exec(txt))) set.add('(' + m[1] + ')');
 }
-// text with ``` fences pasted while typing: the words go in here, each fenced piece becomes a code block after this block
+// text with ``` fences or # headings pasted while typing: the words go in here, each fenced piece or heading becomes a block of its own after this one
 function pasteFenced(rt, text) {
   const id = state.editing; const b = id && state.blocks.get(id); const el = id && $('b-' + id);
   if (!b || !el || !el.contains(rt) || rt.dataset.single || b.type === 'code') return false;
-  const re = /^```([\w+#.-]*)[ \t]*\n([\s\S]*?)\n?```[ \t]*$/gm; const parts = []; let i = 0, m;
-  while ((m = re.exec(text))) { parts.push({ t: text.slice(i, m.index) }); parts.push({ code: m[2], lang: m[1] }); i = re.lastIndex; }
+  const re = b.type === 'p' ? /^```([\w+#.-]*)[ \t]*\n([\s\S]*?)\n?```[ \t]*$|^(#{1,3})[ \t]+(\S.*?)[ \t]*#*$/gm : /^```([\w+#.-]*)[ \t]*\n([\s\S]*?)\n?```[ \t]*$/gm; const parts = []; let i = 0, m;
+  while ((m = re.exec(text))) { parts.push({ t: text.slice(i, m.index) }); parts.push(m[3] ? { h: m[3].length, title: m[4] } : { code: m[2], lang: m[1] }); i = re.lastIndex; }
   if (!parts.length) return false; parts.push({ t: text.slice(i) });
   const first = parts.shift().t.replace(/\s+$/, ''); if (first) RT.insert(rt, first);
-  const specs = parts.map(p => p.code != null ? { type: 'code', text: p.code, lang: (p.lang || 'text').toLowerCase() } : p.t.trim() ? { type: 'p', text: p.t.trim() } : null).filter(Boolean);
+  const specs = parts.map(p => p.code != null ? { type: 'code', text: p.code, lang: (p.lang || 'text').toLowerCase() } : p.h ? { type: 'h' + p.h, text: p.title.replace(/^\*+|\*+$/g, '') } : p.t.trim() ? { type: 'p', text: p.t.trim() } : null).filter(Boolean);
   const empty = !first && b.type === 'p' && !RT.clipNorm(RT.ser(rt));
-  stopEdit(); const made = insertBlocksAfter(id, specs, 'paste'); setSel(made);
-  if (empty) { deleteBlocks([id], 'paste'); setSel(made); }
+  stopEdit(); setSel(oneStep('paste', () => { const made = insertBlocksAfter(id, specs, 'paste'); if (empty) dropBlock(id); return made; }));
   return true;
 }
 // copied blocks pasted while typing in a block: an empty block is replaced by them, otherwise they go right after it; a single paragraph pastes inline
@@ -3135,7 +3104,7 @@ function pasteBlocksInto(d, bs) {
   const id = state.editing; const b = id && state.blocks.get(id); bs = bs || (state.clip && state.clip.blocks); if (!b || !bs || !bs.length) return false;
   if (bs.length === 1 && bs[0].type === 'p') { RT.insert(d, String(bs[0].text || '').replace(/\s+$/, '')); return true; } // one text block pastes inline, into this block
   const empty = !RT.clipNorm(RT.ser(d)) && b.type === 'p';
-  stopEdit(); pasteBlocks(id, bs); if (empty) { const keep = selIds(); deleteBlocks([id], 'paste'); setSel(keep); }
+  stopEdit(); oneStep('paste', () => { pasteBlocks(id, bs); if (empty) { const keep = selIds(); dropBlock(id); setSel(keep); } });
   return true;
 }
 
@@ -4452,7 +4421,7 @@ const Ink = {
     return '<div class="ed inked"><div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="block">' + Ink.toolsHtml() + '<span class="vsep"></span>' +
       '<select data-ia="bg" aria-label="Background">' + [['plain', 'blank'], ['lines', 'lines'], ['grid', 'grid']].map(x => '<option value="' + x[0] + '"' + ((ink.bg || 'plain') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>' +
       '<label class="hint" title="With a stylus: your palm/finger can’t draw, one finger scrolls"><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '> stylus only</label>' +
-      '<span class="grow"></span><button class="btn" data-ia="ai" title="Claude: type out the handwriting, or tidy the sketch into a clean diagram">✦ Convert ▾</button><button class="btn go" data-ia="done">Done</button></div>' +
+      '<span class="grow"></span><button class="btn" data-ia="ai" title="Claude: type out the handwriting, or tidy the sketch into a clean diagram">Convert ▾</button><button class="btn go" data-ia="done">Done</button></div>' +
       // the toolbar floats above the drawing and the caption sits where it always is, so nothing jumps when you click in
       '<figure class="inkfig edfig"><div class="dwrap">' + Ink.boxHtml(b, 'edit') + '<div class="dgrow" title="Drag to make the drawing taller or shorter"></div></div><figcaption><b>' + esc(((state.nums[b.id] || {}).label) || 'Figure') + '.</b> <span class="rt ip-cap" contenteditable="true" spellcheck="true" data-field="cap" data-single="1" data-ph="Add a caption (optional, math works)">' + RT.html(ink.cap || '') + '</span></figcaption></figure></div>';
   },
@@ -4822,7 +4791,7 @@ const Ink = {
       }
       if (ctl && k === 'taller') { change('more space', [ctl.id], () => { const ink = Ink.data(inkB(ctl.id)); ink.h = (ink.h || 420) + 260; }); ctl.repaint(); ctl.save(); }
       if (ctl && k === 'done') { stopEdit(); return; }
-      if (ctl && k === 'ai') { openMenu(a, [...INK_MODES.map(([v, l, h]) => ({ html: '✦ ' + l + (inkMode() === v ? ' ✓' : '') + '<small>' + h + ' · typed notes go below, drawing stays</small>', fn: () => { setInkMode(v); photoAI(ctl.id, 'transcribe'); } })), { html: '✦ Tidy into a clean diagram<small>adds a neat version below</small>', fn: () => photoAI(ctl.id, 'diagram') }, { html: '✦ Explain this sketch', fn: () => photoAI(ctl.id, 'explain') }]); return; }
+      if (ctl && k === 'ai') { openMenu(a, [...INK_MODES.map(([v, l, h]) => ({ html: '✦ ' + l + (inkMode() === v ? ' ✓' : '') + '<small>' + h + ' · typed notes go below, drawing stays</small>', fn: () => { setInkMode(v); photoAI(ctl.id, 'transcribe'); } })), { html: 'Tidy into a clean diagram<small>adds a neat version below</small>', fn: () => photoAI(ctl.id, 'diagram') }, { html: 'Explain this sketch', fn: () => photoAI(ctl.id, 'explain') }]); return; }
     }
     Ink.syncBars();
   }
@@ -6321,7 +6290,7 @@ async function photoAsideRun(target, files) {
   const sample = await getSample();
   const blocks = target.ids.map(id => state.blocks.get(id)).filter(Boolean); const lastId = target.ids[target.ids.length - 1];
   const urls = files.map(f => URL.createObjectURL(f));
-  const m = modal('<div class="pa"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b>📷 Whiteboard → aside</b><span class="hint">' + (target.quote ? 'about “' + esc(target.quote.slice(0, 90)) + (target.quote.length > 90 ? '…' : '') + '”' : 'about ' + esc(blocks.map(b => (state.nums[b.id] || {}).label || 'this block').join(', '))) + '</span></div>' +
+  const m = modal('<div class="pa"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b>Whiteboard → aside</b><span class="hint">' + (target.quote ? 'about “' + esc(target.quote.slice(0, 90)) + (target.quote.length > 90 ? '…' : '') + '”' : 'about ' + esc(blocks.map(b => (state.nums[b.id] || {}).label || 'this block').join(', '))) + '</span></div>' +
     '<div class="cmp"><div><h4>Photo' + (files.length > 1 ? 's' : '') + '</h4>' + urls.map(u => '<img src="' + u + '" class="pathumb">').join('') + '</div><div><h4>What the board adds</h4><div class="after ph">' + (sample ? 'Claude is reading the board and comparing it with your notes…' : 'Claude isn’t available here — the photo will be added as an aside on its own.') + '</div></div></div>' +
     '<div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px"><label class="hint" style="margin-right:auto"><input type="checkbox" data-x="keep" checked> keep the photo in the aside</label><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-x="ok"' + (sample ? ' disabled' : '') + '>Add aside</button></div></div>');
   const stored = Promise.all(files.map(async f => { const bl = await normalizeImage(f); return { bl, st: await storeImage(bl) }; }));
@@ -6386,7 +6355,7 @@ function pageInView() {
 function deletePagesDialog() {
   const pages = ordered().filter(x => x.type === 'page'); if (!pages.length) return;
   const cur = pageInView() + 1;
-  const m = modal('<div class="pdfx"><b>🗑 Delete pages</b><p class="hint" style="margin:4px 0 12px">You can undo this. Each page also has a bin under it (point at the page number).</p>' +
+  const m = modal('<div class="pdfx"><b>Delete pages</b><p class="hint" style="margin:4px 0 12px">You can undo this. Each page also has a bin under it (point at the page number).</p>' +
     '<label class="pxr"><span>Pages</span><input data-p="range" value="' + cur + '" placeholder="e.g. 3, 5-8"><small class="hint">of ' + pages.length + '</small></label>' +
     '<div class="pxst hint"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-x="cancel">Cancel</button><button class="btn warn" data-p="go">Delete</button></div></div>');
   const inp = m.querySelector('[data-p="range"]'); setTimeout(() => { inp.focus(); inp.select(); }, 0);
@@ -6429,8 +6398,8 @@ function inkDocBar() {
       '<div class="imrow"><span class="iml">Paper</span><select data-pa="bg" aria-label="Paper">' + [['lines', 'lined'], ['grid', 'grid'], ['plain', 'blank']].map(x => '<option value="' + x[0] + '"' + ((m.bg || 'lines') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div>' +
       '<label class="imrow hint" title="A finger or palm never draws: one finger scrolls, two fingers zoom. Only the stylus (or mouse) writes."><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '> Stylus only (finger scrolls)</label>' +
       '<label class="imrow hint" title="Hold the pen still at the end of a stroke to turn it into a straight line, box or circle"><input type="checkbox" data-ia="snap"' + (Ink.snapPages ? ' checked' : '') + '> Hold pen still to snap shapes</label>' +
-      '<button class="imi" data-pa="add">＋ Add a page</button><button class="imi" data-pa="delpg" title="Delete this page or a range of pages (you can undo)">🗑 Delete pages…</button><button class="imi" data-pa="pdf" title="Insert a PDF as pages you can write on">📄 Insert PDF printout</button><button class="imi" data-pa="export" title="Save the pages as a PDF (choose the page size) — e.g. to hand in homework">⤓ Save as PDF</button>' +
-      (typed ? '<button class="imi" data-pa="typed">Open typed version</button>' : '') + '<button class="imi go" data-pa="convert" title="Claude types up every page into a new, linked typed note. Your handwriting stays as it is.">✦ Convert to typed notes</button>' +
+      '<button class="imi" data-pa="add">Add a page</button><button class="imi" data-pa="delpg" title="Delete this page or a range of pages (you can undo)">Delete pages…</button><button class="imi" data-pa="pdf" title="Insert a PDF as pages you can write on">Insert PDF printout</button><button class="imi" data-pa="export" title="Save the pages as a PDF (choose the page size) — e.g. to hand in homework">Save as PDF</button>' +
+      (typed ? '<button class="imi" data-pa="typed">Open typed version</button>' : '') + '<button class="imi go" data-pa="convert" title="Claude types up every page into a new, linked typed note. Your handwriting stays as it is.">Convert to typed notes</button>' +
     '</div></span></div>';
   placeInkBar();
 }
@@ -6487,7 +6456,7 @@ async function convertInkDoc() {
   const old = src.typed ? state.docs.get(src.typed) : null; const hasOld = !!(old && !old.trashed);
   // first: how Claude should do it (model, and whether to fix mistakes or type it word for word)
   const opt = await new Promise(res => {
-    const d = modal('<div class="pdfx cvask"><b>✦ Convert to typed notes</b><p class="hint" style="margin:4px 0 12px">Claude types up ' + (pages.length === 1 ? 'the page' : 'all ' + pages.length + ' pages') + ' into a typed note, linked both ways. Your handwriting stays exactly as it is.</p>' +
+    const d = modal('<div class="pdfx cvask"><b>Convert to typed notes</b><p class="hint" style="margin:4px 0 12px">Claude types up ' + (pages.length === 1 ? 'the page' : 'all ' + pages.length + ' pages') + ' into a typed note, linked both ways. Your handwriting stays exactly as it is.</p>' +
       '<div style="font-size:13.5px"><b>How</b>' + INK_MODES.map(([v, l, h]) => '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="radio" name="cvmode" value="' + v + '"' + (inkMode() === v ? ' checked' : '') + ' style="margin-top:3px"><span><b>' + l + '</b><br><span class="hint">' + h + '</span></span></label>').join('') + '</div>' +
       (hasOld ? '<div style="margin:12px 0 0;font-size:13.5px"><b>You already have a typed version</b> (“' + esc(old.title || '') + '”)<label style="display:flex;gap:8px;margin-top:4px"><input type="radio" name="cvre" value="replace" checked> Replace it — the old one is kept in its version history</label><label style="display:flex;gap:8px;margin-top:2px"><input type="radio" name="cvre" value="copy"> Make a separate copy</label></div>' : '') +
       '<div style="margin:12px 0 4px">' + aiModelPicker() + '</div>' +
@@ -6501,7 +6470,7 @@ async function convertInkDoc() {
   const allPages = ordered().filter(b => b.type === 'page');
   const res = pages.map(() => null); // per page: { blocks } or { err }
   const pn = i => allPages.indexOf(pages[i]) + 1;
-  const m = modal('<div style="width:min(460px,calc(100vw - 48px))"><b>✦ Converting to typed notes</b><p class="hint cvst">Reading page ' + pn(0) + '…</p><div class="cvbar"><i style="width:4%"></i></div><p class="hint cvsub">Your handwritten pages stay exactly as they are. The typed version is a separate note, linked both ways.</p><div class="cvbtns" style="display:flex;gap:6px;justify-content:flex-end"><button class="btn" data-cv="stop">Stop — keep pages done</button></div></div>');
+  const m = modal('<div style="width:min(460px,calc(100vw - 48px))"><b>Converting to typed notes</b><p class="hint cvst">Reading page ' + pn(0) + '…</p><div class="cvbar"><i style="width:4%"></i></div><p class="hint cvsub">Your handwritten pages stay exactly as they are. The typed version is a separate note, linked both ways.</p><div class="cvbtns" style="display:flex;gap:6px;justify-content:flex-end"><button class="btn" data-cv="stop">Stop — keep pages done</button></div></div>');
   m.addEventListener('click', e => { if (e.target === m && m.dataset.busy) e.stopImmediatePropagation(); }, true); // a stray click beside the box doesn't hide a running conversion
   const st = t => { m.querySelector('.cvst').textContent = t; };
   let cancelled = false, nm = null;
@@ -6838,7 +6807,7 @@ function exportInkPdf() {
   const last = (() => { try { return JSON.parse(lsGet('nb.pdfopts') || '{}'); } catch (e) { return {}; } })();
   if (pages.some(b => b.ink && b.ink.img) && !last.v2) last.size = 'orig'; // PDF printouts in this note: keep their page size unless you chose otherwise since
   const nm = ((m0.title || 'Handwritten notes').replace(/[\\/:*?"<>|]+/g, '').trim() || 'notes');
-  const m = modal('<div class="pdfx"><b>⤓ Save as PDF</b><p class="hint" style="margin:4px 0 12px">Each note page becomes one PDF page — ready to hand in.</p>' +
+  const m = modal('<div class="pdfx"><b>Save as PDF</b><p class="hint" style="margin:4px 0 12px">Each note page becomes one PDF page — ready to hand in.</p>' +
     '<label class="pxr"><span>Page size</span><select data-p="size">' + Object.entries(PDF_SIZES).map(([k, v]) => '<option value="' + k + '"' + ((last.size || 'letter') === k ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Margins</span><select data-p="mar">' + [['0', 'None'], ['18', 'Small (¼ in)'], ['36', 'Normal (½ in)'], ['54', 'Wide (¾ in)']].map(x => '<option value="' + x[0] + '"' + (String(last.mar != null ? last.mar : 18) === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Orientation</span><select data-p="ori">' + [['auto', 'Automatic'], ['portrait', 'Portrait'], ['landscape', 'Landscape']].map(x => '<option value="' + x[0] + '"' + ((last.ori || 'auto') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
@@ -7425,7 +7394,7 @@ const Search = {
       R.sort((x, y) => x[0] - y[0]); let h = a ? '…' : '', p = 0;
       for (const [x, y] of R) { if (y <= p) continue; const x0 = Math.max(x, p); h += esc(s.slice(p, x0)) + '<mark>' + esc(s.slice(x0, y)) + '</mark>'; p = y; }
       return h + esc(s.slice(p)) + (e < t.length ? '…' : ''); };
-    host.innerHTML = '<div class="fts-h">Inside notes · ' + hits.length + (hits.length > 80 ? '+' : '') + '</div>' + hits.slice(0, 80).map((h, k) => '<button class="fts-hit" data-fts="' + k + '"><b>' + esc(h.d.title || 'Untitled') + (h.b.label ? ' · ' + esc(h.b.label) : '') + '</b><span>' + snip(h.b.t, h.i) + '</span></button>').join('');
+    host.innerHTML = '<div class="fts-h">Inside notes · ' + hits.length + (hits.length > 80 ? '+' : '') + '</div>' + hits.slice(0, 80).map((h, k) => '<button class="fts-hit" data-fts="' + k + '"><b>' + esc((h.d.course ? h.d.course + ' · ' : '') + (h.d.title || 'Untitled')) + (h.b.label ? ' · ' + esc(h.b.label) : '') + '</b><span>' + snip(h.b.t, h.i) + '</span></button>').join('');
     host._hits = hits; host._q = q;
   },
   async go(h, q) {
@@ -8685,7 +8654,7 @@ function exportNotesPdfDialog(withCmts) {
   const last = (() => { try { return JSON.parse(lsGet('nb.npdfopts') || '{}'); } catch (e) { return {}; } })();
   const nm = ((m0.title || 'Notes').replace(/[\\/:*?"<>|]+/g, '').trim() || 'notes');
   const sizes = Object.entries(PDF_SIZES).filter(([k]) => k !== 'fit');
-  const m = modal('<div class="pdfx"><b>⤓ Save as PDF</b><p class="hint" style="margin:4px 0 12px">Real, selectable text; equations come out sharp; drawings stay vector.</p>' +
+  const m = modal('<div class="pdfx"><b>Save as PDF</b><p class="hint" style="margin:4px 0 12px">Real, selectable text; equations come out sharp; drawings stay vector.</p>' +
     '<label class="pxr"><span>Page size</span><select data-p="size">' + sizes.map(([k, v]) => '<option value="' + k + '"' + ((last.size || 'letter') === k ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Margins</span><select data-p="mar">' + [['36', 'Narrow (½ in)'], ['54', 'Normal (¾ in)'], ['72', 'Wide (1 in)']].map(x => '<option value="' + x[0] + '"' + (String(last.mar || 54) === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Orientation</span><select data-p="ori"><option value="portrait"' + (last.ori !== 'landscape' ? ' selected' : '') + '>Portrait</option><option value="landscape"' + (last.ori === 'landscape' ? ' selected' : '') + '>Landscape</option></select></label>' +
@@ -10667,7 +10636,7 @@ const Scratch = {
       '<label class="hint" title="With a stylus: your palm/finger can’t draw, one finger scrolls"><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '> stylus only</label>' +
       '<span class="scrzoom"><button class="btn" data-sz="-" title="Zoom out (Ctrl/⌘ + scroll, or pinch)">−</button><button class="btn" data-sz="0" title="Back to 100%">' + Math.round(this.z * 100) + '%</button><button class="btn" data-sz="+" title="Zoom in">+</button></span></div>' +
       '<div class="scrpad">' + Ink.boxHtml(this.b, 'edit') + '</div>' +
-      '<div class="scrrow"><button class="btn" data-sc="undo" title="Undo (drawing)">↶</button><button class="btn" data-sc="redo" title="Redo (drawing)">↷</button><button class="btn" data-sc="clear">Clear</button><button class="btn" data-sc="conv" title="Claude: type out your handwriting, or tidy the sketch into a clean diagram">✦ Convert ▾</button><span class="grow"></span>' +
+      '<div class="scrrow"><button class="btn" data-sc="undo" title="Undo (drawing)">↶</button><button class="btn" data-sc="redo" title="Redo (drawing)">↷</button><button class="btn" data-sc="clear">Clear</button><button class="btn" data-sc="conv" title="Claude: type out your handwriting, or tidy the sketch into a clean diagram">Convert ▾</button><span class="grow"></span>' +
       '<label class="hint"><input type="checkbox" data-sc="aside"> as aside</label><button class="btn go" data-sc="ins" title="Copy the drawing into your notes, after the selected block">Insert into notes</button></div>' +
       '<p class="hint scrnote">Kept with this lecture — it’s still here next time. Insert copies it into the notes after the block you have selected.</p></div>';
     const wrap = host.querySelector('.scr'); Ink.wire(wrap, this.b.id, 'block');
@@ -10693,7 +10662,7 @@ const Scratch = {
         this.b.ink = { w: 1000, h: 1300, bg: this.b.ink.bg || 'grid', strokes: [], shapes: [] }; this.changed(); this.render($('rbody2'));
         toast('Scratch paper cleared', 'Undo', () => { this.b.ink = old.ink; this.text = old.text; this.changed(); if (Panel.scr) this.render($('rbody2')); }); }
       if (a === 'ins') this.insert(wrap.querySelector('[data-sc="aside"]').checked);
-      if (a === 'conv') openMenu(k, [...INK_MODES.map(([v, l, h]) => ({ html: '✦ ' + l + (inkMode() === v ? ' ✓' : '') + '<small>' + h + '</small>', fn: () => { setInkMode(v); this.convert('type'); } })), { html: '✦ Tidy into a diagram<small>replaces the sketch; Undo brings it back</small>', fn: () => this.convert('diagram') }]);
+      if (a === 'conv') openMenu(k, [...INK_MODES.map(([v, l, h]) => ({ html: '✦ ' + l + (inkMode() === v ? ' ✓' : '') + '<small>' + h + '</small>', fn: () => { setInkMode(v); this.convert('type'); } })), { html: 'Tidy into a diagram<small>replaces the sketch; Undo brings it back</small>', fn: () => this.convert('diagram') }]);
     });
   },
   z: Math.max(0.5, Math.min(4, +(lsGet('nb.scrz') || 1) || 1)),
@@ -10753,7 +10722,7 @@ const Scratch = {
     if (this._busy) { toast('Claude is still reading the last one…'); return; } // a double trigger used to insert the text twice
     const sample = await getSample(); if (!sample) { toast('Asking Claude isn’t available in this view.'); return; }
     const btn = document.querySelector('#rbody2 [data-sc="conv"]'), lab = btn && btn.textContent; this._busy = true; if (btn) { btn.disabled = true; btn.textContent = mode === 'type' ? 'Reading…' : 'Redrawing…'; }
-    try { await this._convert(sample, mode); } finally { this._busy = false; const b2 = document.querySelector('#rbody2 [data-sc="conv"]'); if (b2) { b2.disabled = false; b2.textContent = lab || '✦ Convert ▾'; } }
+    try { await this._convert(sample, mode); } finally { this._busy = false; const b2 = document.querySelector('#rbody2 [data-sc="conv"]'); if (b2) { b2.disabled = false; b2.textContent = lab || 'Convert ▾'; } }
   },
   async _convert(sample, mode) {
     const ink = this.clean(this.b.ink); let maxY = 0;
@@ -11086,7 +11055,7 @@ async function saveFile(name, data) {
 async function backupNotebookFile() {
   if (Store.mode !== 'db' || !Store.db) { toast('Nothing to back up here yet'); return; }
   const PART = 150 * 1024 * 1024; // each .zip at most about this (one big PDF may make a part bigger)
-  const m = modal('<div style="width:min(460px,calc(100vw - 48px));font:13px var(--f-ui)"><b>⤓ Back up whole notebook</b>' +
+  const m = modal('<div style="width:min(460px,calc(100vw - 48px));font:13px var(--f-ui)"><b>Back up whole notebook</b>' +
     '<p class="hint" data-bk="msg" style="margin:6px 0 0">Reading your notes…</p><div data-bk="bar" style="height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden;display:none"><i style="display:block;height:100%;width:0;background:var(--accent);transition:width .2s"></i></div>' +
     '<div data-bk="ch" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>' +
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-x="cancel">Cancel</button></div></div>');
@@ -12015,8 +11984,8 @@ const Extras = {
   reveal(id) { const x = this.map.get(id); if (x && !this.open.has(x.g.first)) { this.open.add(x.g.first); renderAll(); return true; } return false; },
   menuItem(ids) {
     const bs = ids.map(id => state.blocks.get(id)).filter(Boolean); const folded = bs.some(b => this.map.has(b.id));
-    return folded ? { html: '⤒ Keep in the reading flow<small>don’t fold it away as an extra</small>', fn: () => { change('keep in flow', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
-      : { html: '⤓ Fold away as an extra<small>kept, one line in the reading flow</small>', fn: () => { change('fold away', ids, () => bs.forEach(b => { b.extra = true; Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
+    return folded ? { html: 'Keep in the reading flow<small>don’t fold it away as an extra</small>', fn: () => { change('keep in flow', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
+      : { html: 'Fold away as an extra<small>kept, one line in the reading flow</small>', fn: () => { change('fold away', ids, () => bs.forEach(b => { b.extra = true; Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
   }
 };
 

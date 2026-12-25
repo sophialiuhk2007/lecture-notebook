@@ -64,7 +64,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 textarea.dtitle{display:block;resize:none;overflow:hidden;field-sizing:content;min-height:1.2em;overflow-wrap:break-word;text-wrap:pretty}
 .blocks{display:flex;flex-direction:column}
 .blk{position:relative;padding:3px 0;border-radius:6px}
-#blocks>.blk:not(.editing):not(.blk-page):not(.sel):not(.menuopen):not(:has(.cmta)){content-visibility:auto;contain-intrinsic-size:auto 80px;overflow-clip-margin:64px} /* perf: blocks far off screen aren't laid out or painted (the margin keeps the gutter / tools visible) */
+#blocks>.blk:not(.editing):not(.blk-page):not(.sel):not(:has(.cmta)){content-visibility:auto;contain-intrinsic-size:auto 80px;overflow-clip-margin:64px}
+ /* perf: blocks far off screen aren't laid out or painted (the margin keeps the gutter / tools visible) */
 .gut button{width:20px;height:24px;border:0;background:transparent;border-radius:4px;cursor:pointer;color:var(--muted);padding:0;display:grid;place-items:center}
 .gut button:hover{background:var(--panel-2);color:var(--ink)}
 .gut svg{width:14px;height:14px}
@@ -214,8 +215,8 @@ hr.div{border:0;border-top:1px solid var(--line);margin:14px 0}
 .cropwrap{position:relative;display:inline-block;overflow:hidden;user-select:none;touch-action:none;cursor:crosshair;max-width:100%}
 .cropwrap img{display:block;max-width:min(860px,calc(100vw - 64px));max-height:66vh}
 .cropsel{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.45);outline:1px dashed #000}
-.toast{position:fixed;left:50%;bottom:calc(64px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:8px 14px;border-radius:8px;font-size:13px;z-index:90;box-shadow:var(--shadow);display:flex;gap:12px;align-items:center}
-.toast button{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:0}
+.toast{pointer-events:none;position:fixed;left:50%;bottom:calc(64px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:8px 14px;border-radius:8px;font-size:13px;z-index:90;box-shadow:var(--shadow);display:flex;gap:12px;align-items:center}
+.toast button{pointer-events:auto;background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:0}
 .bx .bh a.ref{color:inherit;border-bottom-color:currentColor}
 .help{position:absolute;right:max(16px,env(safe-area-inset-right,0px));top:8px;width:min(500px,calc(100% - 32px));max-height:calc(100% - 16px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:14px 16px;z-index:45}
 .help h2{font-size:15px;margin:0}
@@ -337,8 +338,8 @@ mark.findhit.cur{background:#FF9F43}
 .selbub button{border:0;background:transparent;border-radius:6px;padding:4px 9px;font-size:12.5px;cursor:pointer;color:var(--ink);white-space:nowrap}
 .selbub button:hover{background:var(--panel-2)}
 .selbub button[data-sb=explain]{color:var(--note)}
-.cmt .askrow{display:flex;gap:6px;margin-top:6px}
-.cmt .askrow input{flex:1;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:4px 7px;font-size:12.5px}
+
+
 .pal .psearch{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:5px 8px;font-size:13px;margin-bottom:6px}
 .mlist .mi{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:var(--panel)}
 .mlist .mi.done{opacity:.6}
@@ -391,10 +392,9 @@ mark.findhit.cur{background:#FF9F43}
 .paper.asidemode{box-shadow:inset 5px 0 0 var(--note),0 0 0 1px color-mix(in srgb,var(--note) 35%,transparent)}
 .blk.aside+.blk.aside{margin-top:-4px;border-top-right-radius:0}
 .blk.aside .view{opacity:1}
-.blk.aside:not(.has-marks) .tools .asidechip{opacity:0;transition:opacity .12s}.blk.aside:not(.has-marks):hover .tools .asidechip,.blk.aside.editing .tools .asidechip{opacity:1}
-.asidechip{display:inline-flex;align-items:center;gap:6px;border:1px dashed var(--note);color:var(--note);border-radius:99px;padding:0 8px;height:21px;font:600 11px var(--f-ui);background:var(--paper)}
-.asidechip .lnk{font-size:11px}
-#asideBtn[aria-pressed="true"]{background:var(--note-soft);color:var(--note);border-color:var(--note)}
+.asidechip{display:inline-flex;align-items:center;gap:8px;color:var(--note);height:21px;font:500 11.5px var(--f-ui)}
+.asidechip .lnk{font-size:11.5px;color:inherit;text-decoration:underline;opacity:0;transition:opacity .12s}.blk:hover .asidechip .lnk,.blk.editing .asidechip .lnk,.asidechip .lnk:focus-visible{opacity:1}@media (hover:none){.asidechip .lnk{opacity:1}}
+
 .blk .view .bx.k-outline ol>li:not(.task)::before{content:counter(ostep);right:auto;white-space:normal}
 /* handwriting */
 .inked{display:flex;flex-direction:column;gap:6px}
@@ -429,7 +429,7 @@ math-field::part(container){padding:0}
 math-field::part(content){padding:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 .matom.editing{max-width:100%;box-sizing:border-box}.matom.editing math-field{max-width:100%;display:block}
 .ip-math .eqmf{width:100%;font-size:17.2px;text-align:center;display:block;margin:.4em 0}
-.eqhint{text-align:center;margin-top:2px;font-size:11.5px}
+
 .refc{color:var(--accent);font-family:var(--f-ui);font-size:.9em;font-weight:600;background:color-mix(in srgb,var(--accent) 9%,transparent);border-radius:4px;padding:0 4px;cursor:default}
 .rt mark.hl{border-radius:2px}
 /* ---- drawings */
@@ -476,7 +476,7 @@ math-field::part(content){padding:0;overflow-x:auto;overflow-y:hidden;scrollbar-
 /* ---- handwritten notes */
 .inkdocbar{position:sticky;top:0;z-index:8;margin:0 0 12px}
 .inkdocbar .inkbar{box-shadow:var(--shadow)}
-body.inkdoc .addbar{display:none}
+
 body.inkdoc .blk-page .gut,body.inkdoc .blk-page .tools{display:none}
 .blk-page{margin:0 0 18px}
 /* handwritten notes: zoom + full page */
@@ -688,7 +688,7 @@ body.pdfpage #sheet,body.pdfpage #findbar{display:none!important}
 .reader.pg .pghead{padding:16px 10px 10px;display:flex;align-items:baseline;gap:10px;min-width:0}
 .reader.pg .pghead .rname{font:700 24px/1.25 var(--f-body);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;letter-spacing:-.01em}
 .reader.pg .pghead .pgmeta{font:13px var(--f-ui);color:var(--muted);white-space:nowrap;flex:none}
-.reader.pg .pghead .pdftag{vertical-align:4px}
+
 .reader.pg .rview{flex:1;min-height:0;padding:0;background:transparent;border-radius:10px}
 .reader.pg .rcmts{display:block;position:relative;overflow:visible;border:0;padding:0;background:transparent;min-width:0;flex:none;gap:0}
 .reader.pg .rcmts[hidden]{display:none}
@@ -813,7 +813,6 @@ body.readfull .rpanel{padding:env(safe-area-inset-top,0px) env(safe-area-inset-r
   :root :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]):not(.ip-text):not(.tedit input):not(.tgrid input),textarea:not(.dtitle):not(.ip-text),select){font-size:16px}
 }
 @media (hover:none){
-  .blk.aside:not(.has-marks) .tools .asidechip{opacity:.6}
 }
 
 /* handwriting: compact chrome */
@@ -826,8 +825,7 @@ body.inkdoc header.bar{flex-wrap:nowrap}
 .inkmore{position:fixed;z-index:60;min-width:250px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;gap:2px}
 .inkmore[hidden]{display:none}
 /* handwritten notes: messages sit at the top, out of the way of the writing hand, and never catch the pen (only their buttons are clickable) */
-body.inkdoc .toast,body.inkdoc.hasSelbar .toast{top:calc(56px + env(safe-area-inset-top,0px));bottom:auto;pointer-events:none;-webkit-user-select:none;user-select:none}
-body.inkdoc .toast button{pointer-events:auto}
+body.inkdoc .toast,body.inkdoc.hasSelbar .toast{top:calc(56px + env(safe-area-inset-top,0px));bottom:auto;-webkit-user-select:none;user-select:none}
 body.inkdoc #blocks{box-sizing:border-box}
 body.inkdoc .sheet{padding-bottom:12px}body.inkdoc .paper{padding-bottom:14px}
 .inkbar .fingr{white-space:nowrap}.inkbar .fingr.on{color:var(--accent)}
@@ -859,7 +857,7 @@ body.scrfull .rpanel .rscr .scrnote{display:none}
 .view li.task>ul,.view li.task>ol{padding-left:2.3em}
 .view li.task>.tbox:hover{border-color:var(--accent)}.view li.task.done>.tbox{background:var(--accent);border-color:var(--accent)}.view li.task.done>.tbox::after{content:'';position:absolute;left:.26em;top:.06em;width:.24em;height:.5em;border:solid #fff;border-width:0 .13em .13em 0;transform:rotate(45deg)}
 .view li.task.done>.tt{color:var(--muted,#7A828C);text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 50%,transparent)}
-.menu .swrow{display:flex;gap:6px;padding:4px 10px 8px;flex-wrap:wrap}.menu .swrow b{width:20px;height:20px;border-radius:50%;cursor:pointer;border:2px solid transparent;display:inline-block}.menu .swrow b:hover{border-color:var(--ink)}
+
 
 /* drawings: edit in place */
 .dwrap{position:relative}
@@ -870,9 +868,9 @@ body.scrfull .rpanel .rscr .scrnote{display:none}
 .blk.dresizing .drawbox{outline:2px dashed color-mix(in srgb,var(--accent) 50%,transparent);outline-offset:2px}
 .ed.inked{position:relative}
 .ed.inked>.inkbar{position:absolute;left:0;right:0;top:0;transform:translateY(calc(-100% - 6px));z-index:30;box-shadow:var(--shadow);background:var(--panel)}
-.ed.inked .capline{font:13.5px var(--f-body);color:var(--muted);margin-top:4px;display:flex;gap:5px;align-items:baseline}
-.ed.inked .capline input{flex:1;border:0;outline:0;background:transparent;font:13.5px var(--f-body);color:var(--ink);padding:0;min-width:0}
-.ed.inked .capline input::placeholder{color:color-mix(in srgb,var(--muted) 70%,transparent)}
+
+
+
 .rt .matom.disp{margin:0}.rt .matom.disp .katex-display{margin:.4em 0;padding:2px 0}
 /* ---------- study views (Nov 25): Spine | Notes switch, the spine, visuals with a confusion loop, explain it back, extras, answer folds */
 .svtog{display:inline-flex;gap:2px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:2px;margin-left:auto}
