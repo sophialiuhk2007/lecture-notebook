@@ -51,6 +51,23 @@ T('never a page of rows; a block can be kept open', async g => {
 T('paper and LaTeX have everything', async g => {
   await g.note(NOTE); const tex = await g.evaluate(() => { const r = window.__nb.docLatex(); return typeof r === 'string' ? r : JSON.stringify(r); }); for (const w of ['quacks, it is one', 'Geese honk', 'seen floating']) assert(tex.includes(w), w); await g.emulateMedia({ media: 'print' }); assert.equal((await g.seen()).length, 7); assert.deepEqual(await g.rows(), []);
 });
+T('After class: lost places, questions and marks in one list; each ends as a line of your own', async g => {
+  await g.note(['h1||Ducks', 'All ducks float.', 'Geese honk.', 'The end.']);
+  await g.evaluate(() => { const S = window.__nb.state, L = [...S.blocks.values()], a = L.find(b => /float/.test(b.text)), b = L.find(b => /honk/.test(b.text)), t = new Date().toISOString();
+    a.comments = [{ id: 'c1', quote: 'float', text: '', who: 'me', created: t, lost: t }]; b.comments = [{ id: 'c2', quote: 'honk', text: 'Why do they?', who: 'me', created: t, ask: 1, replies: [{ id: 'r1', who: 'claude', text: 'To keep together.', t }] }]; b.marks = { todo: { t } };
+    for (const x of [a, b]) window.__nb.Store.saveBlock(S.docId, x, 0); }); await g.again();
+  assert.equal(await g.innerText('#qCount'), '3'); await g.click('#tQs'); assert.deepEqual(await g.$$eval('.ac .ack', L => L.map(x => x.textContent)), ['Lost here', 'You asked · answered']); assert.equal(await g.locator('.mlist .mi').count(), 1); if (process.env.SHOTS) await g.screenshot({ path: process.env.SHOTS + '/after.png' });
+  await g.click('.ac >> nth=0 >> [data-ac=got]'); await g.keyboard.type('Ducks are lighter than water.'); if (process.env.SHOTS) await g.screenshot({ path: process.env.SHOTS + '/after2.png' }); await g.keys('Enter'); await g.wait(700);
+  assert.equal(await g.innerText('#qCount'), '2'); const sheet = await g.evaluate(() => window.NB.study.get(window.__nb.state.docId, 'recall')); assert(JSON.stringify(sheet).includes('"line":"Ducks are lighter than water."'));
+  await g.click('.ac [data-ac=got]'); await g.click('.ac [data-ac=skip]'); await g.wait(); assert.equal(await g.innerText('#qCount'), '1'); await g.locator('.toast button', { hasText: 'Undo' }).last().click(); await g.wait(); assert.equal(await g.innerText('#qCount'), '2');
+  await g.again(); assert.equal(await g.innerText('#qCount'), '2');
+});
+T('clicking into a block moves nothing: same size, same lines, same places', async g => {
+  const t = 'Let $X$ be a random vector with $x_1 + x_2 \\leq 3$ and a sentence long enough to wrap over more than one line, so that any change of size would show at once, ending with $\\Omega$ here.';
+  await g.note(['p||' + t, 'def|Vector|' + t, 'proof||' + t, 'ex|One|' + t, 'h2||A heading', 'h1||A bigger one', 'thm||' + t, 'The end.']); await g.evaluate(() => { const f = document.getElementById('xfAll'); if (f && f.offsetParent) f.click(); }); await g.wait();
+  const place = i => g.evaluate(i => { const e = document.querySelectorAll('#blocks .blk')[i], r = x => { const q = x.getBoundingClientRect(); return [q.left, q.top].map(Math.round).join(); }; return [r(e), Math.round(e.getBoundingClientRect().height), ...[...e.querySelectorAll('.katex')].filter(x => x.offsetWidth).map(r)].join(' '); }, i);
+  for (let i = 0; i < 7; i++) { await g.locator('#blocks .blk').nth(i).scrollIntoViewIfNeeded(); const a = await place(i), v = await g.locator('#blocks .blk').nth(i).locator('.view').last().boundingBox(); await g.mouse.click(v.x + 60, v.y + v.height - 14); await g.wait(); assert(await g.evaluate(() => !!window.__nb.state.editing)); assert.equal(await place(i), a, 'block ' + i); await g.keys('Escape', 'Escape'); }
+});
 T('phone: rows fit the screen', async g => {
   await g.note([...NOTE, 'ex|A very long name for a small example about ducks on ponds in spring|Yes.', 'End.']); assert.equal((await g.rows()).length, 3); assert.equal(await g.evaluate(() => document.documentElement.scrollWidth), 390); assert(await g.$$eval('.xfbtn', L => L.every(x => x.getBoundingClientRect().right <= 390)));
 }, { phoneSize: 1 });

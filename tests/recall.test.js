@@ -108,6 +108,38 @@ T('two copies of a sheet join card by card', async g => {
   const r = await g.evaluate(() => { const c = (id, line, t, rev) => ({ id, cue: id, line, f: '', src: [], t, rev }); const a = { v: 1, one: 'x', at: '3', cards: [c('a', 'new', '3'), c('b', 'b', '1', { s: 'got', t: '1' })], gone: { z: '2' } }, b = { v: 1, one: '', at: '2', cards: [c('a', 'old', '1'), c('n', 'only here', '2'), c('b', 'b', '1', { s: 'not', t: '2' }), c('z', 'deleted', '1')] }; return [window.RecallView.merge(a, b), window.RecallView.merge(b, a)]; });
   for (const m of r) { assert.deepEqual(m.cards.map(c => c.id), ['a', 'n', 'b']); assert.equal(m.cards[0].line, 'new'); assert.equal(m.cards[2].rev.s, 'not'); assert.equal(m.one, 'x'); }
 });
+const R = (d, n, s) => { const t = new Date(); t.setDate(t.getDate() - d); return { s: s || 'got', t: t.toISOString(), n }; };
+const withRevs = async (g, revs) => { await build(g); await wait(g, 900); const s = await g.sheet(); s.cards.forEach((c, i) => { if (revs[i]) c.rev = revs[i]; }); await g.evaluate(async s => { window.NB.study.put('l1', 'recall', s); }, s); await wait(g, 900); await g.reload(); await g.ready(); await g.go('l1', 'recall'); };
+T('review dates: calendar days, month ends, clock changes, old cards', async g => {
+  assert.equal(await g.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), 'America/New_York');
+  const r = await g.evaluate(() => { const D = window.RecallView._due, at = (...a) => new Date(...a), iso = (...a) => at(...a).toISOString(), d = v => { const x = D.dueDate(v); return [x.getFullYear(), x.getMonth() + 1, x.getDate(), x.getHours()].join('-'); };
+    return { late: d({ s: 'not', t: iso(2026, 0, 31, 23, 50), n: 0 }), leap: d({ s: 'got', t: iso(2028, 1, 28, 9), n: 1 }), year: d({ s: 'got', t: iso(2026, 11, 28, 9), n: 3 }), spring: d({ s: 'got', t: iso(2026, 2, 7, 23, 30), n: 2 }), gaps: [1, 2, 3, 4, 5, 6, 9].map(n => D.daysTo({ s: 'got', t: iso(2026, 1, 20, 12), n }, at(2026, 1, 20, 13))),
+      fall: D.daysTo({ s: 'got', t: iso(2026, 9, 31, 23), n: 2 }, at(2026, 10, 1, 1)), springTo: D.daysTo({ s: 'got', t: iso(2026, 2, 7, 23), n: 2 }, at(2026, 2, 8, 1)), old: d({ s: 'got', t: iso(2026, 4, 1, 8) }), none: D.dueDate(undefined),
+      words: [[1, 25], [2, 25], [3, 25], [4, 2], [4, 25]].map(([n, day]) => D.whenIs({ s: 'got', t: iso(2026, 11, day, 9), n }, at(2026, 11, day, 10))) }; });
+  assert.deepEqual(r, { late: '2026-2-1-0', leap: '2028-2-29-0', year: '2027-1-4-0', spring: '2026-3-10-0', gaps: [1, 3, 7, 14, 30, 60, 60], fall: 2, springTo: 2, old: '2026-5-2-0', none: null, words: ['tomorrow', 'in 3 days', 'in 7 days', 'Dec 16', 'Jan 8, 2027'] });
+}, { ctx: { timezoneId: 'America/New_York' } });
+T('to review today: only what is due; the wait grows', async g => {
+  await withRevs(g, [R(4, 2), R(1, 2), R(3, undefined), null]); // due · not until two days from now · an old card without a count · new
+  assert.equal(await txt(g, '.rv-due'), '2 to review today'); assert.equal(await g.evaluate(() => window.RecallView.due('l1')), 2); assert.equal(await g.evaluate(() => window.RecallView.due()), 2);
+  assert.deepEqual(await g.$$eval('#recall .rc', L => L.map(x => (x.querySelector('.rc-next') || {}).textContent || '')), ['next: today', 'next: in 2 days', 'next: today', '']);
+  await g.click('[data-a=course]'); await wait(g); assert.equal(await txt(g, '.rv-due'), '2 to review today'); await g.click('[data-a=due]'); assert.equal(await n(g, '.rc'), 2); await g.keyboard.press('Escape'); await g.click('[data-a=lecture]'); await wait(g);
+  await g.click('[data-a=due]'); await wait(g); assert.equal(await n(g, '.rc'), 2); await g.keyboard.press('Space'); await g.keyboard.press('2'); await wait(g, 150); await g.keyboard.press('Space'); await g.keyboard.press('1'); await wait(g, 150);
+  assert(/1 comes back tomorrow, 1 in 7 days\./.test(await txt(g, '.rv-bar')), await txt(g, '.rv-bar'));
+  await g.keyboard.press('Escape'); await wait(g); assert.equal(await n(g, '.rv-due'), 0); assert.equal(await g.evaluate(() => window.RecallView.due('l1')), 0);
+});
+T('going over a card again the same day does not stretch its wait', async g => {
+  await build(g); for (let k = 0; k < 2; k++) { await g.click('[data-a=test]'); for (let i = 0; i < 4; i++) { await g.keyboard.press('Space'); await g.keyboard.press('2'); await wait(g, 80); } assert(/They come back tomorrow\./.test(await txt(g, '.rv-bar'))); await g.keyboard.press('Escape'); await wait(g, 100); }
+  assert.deepEqual((await g.sheet()).cards.map(c => c.rev.n), [1, 1, 1, 1]);
+});
+T('a wide formula fits, or shows that it scrolls; also in a test and on paper', async g => {
+  await build(g); await wait(g, 900); const s = await g.sheet(), long = k => Array.from({ length: k }, (_, i) => 'a_{' + i + '} + b_{' + i + '}').join(' + '); s.cards[0].f = 'x = 1'; s.cards[1].f = long(7); s.cards[2].f = long(30); await g.evaluate(async s => { window.NB.study.put('l1', 'recall', s); }, s); await wait(g, 900); await g.reload(); await g.ready(); await g.go('l1', 'recall');
+  const look = () => g.$$eval('#recall .rc-f', L => L.slice(0, 3).map(x => ({ fs: parseFloat(getComputedStyle(x).fontSize), over: x.scrollWidth - x.clientWidth, wide: x.classList.contains('wide'), end: x.classList.contains('end') })));
+  let L = await look(); assert.equal(L[0].fs, 15.5); assert(L[1].fs < 15.5 && L[1].fs >= 10.8 && L[1].over <= 1 && !L[1].wide, JSON.stringify(L)); assert(L[2].fs >= 10.8 && L[2].wide && !L[2].end, JSON.stringify(L));
+  await g.$$eval('#recall .rc-f', L => { L[2].scrollLeft = 1e5; }); await wait(g, 150); assert((await look())[2].end);
+  await g.setViewportSize({ width: 700, height: 850 }); await wait(g); assert((await look())[1].fs >= 10.8); await g.setViewportSize({ width: 1360, height: 850 }); await wait(g); assert.equal((await look())[1].fs, L[1].fs);
+  await g.click('[data-a=test]'); for (let i = 0; i < 3; i++) { await g.keyboard.press('Space'); await g.keyboard.press('2'); await wait(g, 100); } assert((await look()).some(x => x.wide)); await g.keyboard.press('Escape'); await wait(g);
+  await g.emulateMedia({ media: 'print' }); await g.setViewportSize({ width: 703, height: 1000 }); await wait(g); for (const [w, c] of await g.$$eval('#recall .rc-f', L => L.map(x => [x.querySelector('.katex-html').getBoundingClientRect().width, x.clientWidth]))) assert(w <= c + 1, w + ' > ' + c); // A4 less its margins
+});
 // Google Drive kept in memory, shared by two browsers
 const driveStub = (files) => async r => {
   const q = r.request(), u = new URL(q.url()), meta = f => ({ id: f.id, name: f.name, mimeType: f.mimeType, modifiedTime: f.at, createdTime: f.at }), put = (m, data) => { const f = { id: 'f' + (files.length + 1), name: m.name, mimeType: m.mimeType || 'application/json', parents: m.parents || [], at: new Date(Date.now() + files.length).toISOString(), data }; files.push(f); return f; };

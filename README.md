@@ -14,7 +14,7 @@ Three jobs, in the order you need them: **write** during the lecture, **ask** ab
 - **Tidy structure.** Start a line with `def:`, `thm:`, `pf:`, `ex:` for coloured boxes; `$$` and a space for numbered equations; write “by Theorem 3” and it becomes a live link.
 - **Handwriting.** Pages for Apple Pencil, Windows pens or a mouse, plus scratch paper beside your typed notes.
 - **Course readings.** Keep PDFs next to your notes: highlight, draw, box a formula and comment on it.
-- **Comments and marks.** Comment in the margin; Marks in the sidebar collects your to-dos and questions for the teacher.
+- **Comments and marks.** Comment in the margin. **After class** in the sidebar collects where you were lost, what you asked and what you marked; each ends as one line in your own words on the Recall sheet.
 - **Recall.** A short sheet per lecture: cues, one line each in your own words, a key formula. Test yourself on it, search or print a whole course.
 - **Export** to PDF or Overleaf-ready LaTeX (including a clean “for handing in” version).
 - **Optional AI help** (Claude, OpenAI, or Harvard’s free OpenAI access): explain a passage, check a proof, build an interactive demo, turn handwriting or PDFs into typed notes.

@@ -478,7 +478,7 @@ function textHtml(src) { return C.noteToHtml(src || '', km, ctxHtml); }
 function claudeHtml(src) { C.setRealTex(true); try { return textHtml(src); } finally { C.setRealTex(false); } } // Claude's own words: its LaTeX is shown as written
 function inlineHtml(src) { return textHtml(src).replace(/^<p>([\s\S]*)<\/p>$/, '$1'); }
 // ---------------------------------------------------------------- math: js/math.js
-const { mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, readFormula, sayErr, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette } = window.NBMath({ state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks, closePops, computeNums, convertBlocks, dropBlock, insertAfter, insertBlocksAfter, oneStep, pasteBlocks, placePop, popRect, putImage, redo, revertAuto, selIds, selSource, setSel, stopEdit, toast, typeText, undo });
+const { eqView, eqEditor, eqRefresh, mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette } = window.NBMath({ state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks, closePops, computeNums, convertBlocks, dropBlock, insertAfter, insertBlocksAfter, oneStep, pasteBlocks, placePop, popRect, putImage, redo, revertAuto, selIds, selSource, setSel, stopEdit, toast, typeText, undo });
 
 // ---------------------------------------------------------------- rendering
 function boxHead(b) {
@@ -504,7 +504,7 @@ function viewHtml(b) {
   const n = state.nums[b.id] || {};
   switch (b.type) {
     case 'h1': case 'h2': case 'h3': return (b.text ? '<span class="secn">' + esc(n.num || '') + '</span>' + inlineHtml(b.text) : '<span class="ph">Heading</span>');
-    case 'math': return b.text ? '<div class="eq"><div class="eqb">' + km(mathBlockTex(b.text), true) + '</div><div class="eqn">' + esc(n.label || '') + '</div></div>' : '<span class="ph">Equation: LaTeX or short forms, e.g. sum_(i=1)^n x_i = n xbar</span>';
+    case 'math': return eqView(b, n.label);
     case 'box': {
       let h = '<div class="bx k-' + esc(b.kind) + (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.done ? ' answered' : '') + '">' + boxHead(b) +
         '<div class="bb">' + (b.text ? textHtml(b.text) : '<span class="ph">' + (b.kind === 'proof' ? 'Write the proof…' : b.kind === 'sol' ? 'Write your solution…' : b.kind === 'ask' ? 'Your question…' : b.kind === 'fix' ? 'What was wrong, and the fix…' : 'Write the statement…') + '</span>') + (b.kind === 'proof' ? '<span class="qed">∎</span>' : '') + '</div>';
@@ -671,7 +671,7 @@ function editorHtml(b) {
   const n = state.nums[b.id] || {};
   switch (b.type) {
     case 'h1': case 'h2': case 'h3': return '<div class="ed ip ip-' + b.type + '"><span class="secn">' + esc(n.num || '') + '</span>' + rt('Heading', 'ip-text ip-head') + '</div>';
-    case 'math': return '<div class="ed ip ip-math"><div class="eq eqlivew"><div class="eqb eqlive view">' + (b.text ? km(mathBlockTex(b.text), true) : '') + '</div><div class="eqn">' + esc(n.label || '') + '</div></div><textarea data-field="text" data-eq="1" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="LaTeX or short forms, e.g.  P(N_t = k) = e^(-lambda t) (lambda t)^k / k!" class="ip-text ip-mono">' + esc(eqSrcOf(b.text)) + '</textarea><div class="pverr eqerr" role="status"></div></div>';
+    case 'math': return eqEditor(b, n.label);
     case 'box': {
       const K = KINDS[b.kind] || KINDS.rmk;
       const lab = b.kind === 'proof' ? 'Proof' : (K.num ? K.label + ' ' + (n.num || '') : K.label);
@@ -711,8 +711,7 @@ function wireEditor(el, b) {
 }
 function refreshPreview(b) {
   const el = $('b-' + b.id); if (!el) return;
-  if (b.type === 'math') { const ev = el.querySelector('.eqlive'), er = el.querySelector('.eqerr'); if (!ev) return;
-    ev.innerHTML = b.text ? km(mathBlockTex(b.text), true) : ''; const bad = b.text && String(b.text).startsWith(C.FX) && eqRows(b.text).map(l => readFormula(l).err).find(Boolean); er.textContent = bad ? sayErr(bad) : ''; return; }
+  if (b.type === 'math') eqRefresh(el, b);
 }
 // blank lines the rendered note doesn't show (at the start/end of a block, or more than one in a row) are dropped,
 // so the editor never shows empty lines that make the block grow when you click into it
@@ -763,6 +762,7 @@ function focusField(id, opts) {
     if (opts.anchored) requestAnimationFrame(() => { if (Math.abs(scr.scrollTop - st0) > 2 && state.editing === id) scr.scrollTop = st0; });
     if (opts.caret != null && f.setSelectionRange && f.classList && f.classList.contains('rt')) { try { f.setSelectionRange(opts.caret, opts.caret); } catch (e) {} } // a given spot in the text (merging blocks)
     else if (f.setSelectionRange && f.value !== undefined && !(opts.cy != null && f.classList && f.classList.contains('rt'))) { const p = opts.at === 'start' ? 0 : f.value.length; try { f.setSelectionRange(p, p); } catch (e) {} }
+    else if (opts.math && f.classList && f.classList.contains('rt') && f.querySelectorAll('.matom').length === opts.math.all) RT.openAtom(f.querySelectorAll('.matom')[opts.math.n], { part: opts.math.part });
     // put the cursor where you clicked (not at the very end of a long block)
     else if (opts.cy != null && f.classList && f.classList.contains('rt')) { try { const hit0 = opts.noAtom ? null : document.elementFromPoint(opts.cx, opts.cy), at0 = hit0 && hit0.closest && hit0.closest('.matom');
       if (at0 && f.contains(at0)) { const r = document.createRange(); r.setStartAfter(at0); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); RT.openAtom(at0, { x: opts.cx, y: opts.cy }); } else { const cr = document.caretRangeFromPoint ? document.caretRangeFromPoint(opts.cx, opts.cy) : (document.caretPositionFromPoint ? (p => { if (!p) return null; const r = document.createRange(); r.setStart(p.offsetNode, p.offset); return r; })(document.caretPositionFromPoint(opts.cx, opts.cy)) : null); if (cr && f.contains(cr.startContainer) && !(cr.startContainer.parentElement && cr.startContainer.parentElement.closest('.matom'))) { cr.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(cr); } else { const at = cr && cr.startContainer.parentElement && cr.startContainer.parentElement.closest('.matom'); const sl = getSelection(); if (at && f.contains(at)) { const r = document.createRange(); r.setStartAfter(at); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); } else if (f.setSelectionRange) { const p = (f.value || '').length; f.setSelectionRange(p, p); } } } } catch (e) {} }
@@ -1300,7 +1300,7 @@ const { hash, renderSide, SideReads, sideReadingMenu, fmtShort, fmtDate, markSta
   km, claudeHtml, inlineHtml, renderBlock, renderAll, viewHidden, barTitle, hlKeepText, wrapQuote,
   openDoc, newDoc, importTex, duplicateDoc, convertInkDoc, trashDoc, trashDocs, restoreDoc, purgeDoc, liveDocs, moveDocToCourse, courseNames, sectionNames, renameCourse, makeFolder, folderDocs, dropFolders, newTarget,
   jumpTo, openFind, openMenu, toast, stopEdit, insertAfter, selIds, setCmtsHidden, refreshCmtCards, askMark,
-  get SideNote() { return SideNote; },   get Panel() { return Panel; },   convertReading: (r) => convertReading(r)
+  get SideNote() { return SideNote; }, get Panel() { return Panel; }, get Ask() { return Ask; }, convertReading: (r) => convertReading(r)
 });
 
 // ---------------------------------------------------------------- comments (with Claude replies)
@@ -1582,13 +1582,13 @@ function showBack() {
   clearTimeout(state.backT); state.backT = setTimeout(() => { state.back = []; showBack(); }, 20000);
 }
 let prevEl = null;
-function showPreview(a) {
+function showPreview(a, part) { // part: only this much of the block, already typeset
   hidePreview();
   const id = a.dataset.ref; const t = state.blocks.get(id); if (!t) return;
   const tel = $('b-' + id); const sc = $('scroll').getBoundingClientRect();
   if (tel && !tel.classList.contains('hidden-by-view')) { const r = tel.getBoundingClientRect(); if (r.bottom > sc.top + 20 && r.top < sc.bottom - 20) { drawArrow(a, tel); return; } }
   prevEl = document.createElement('div'); prevEl.className = 'preview';
-  prevEl.innerHTML = '<div class="ptag">' + esc((state.nums[id] || {}).label || '') + ' — click to jump</div><div class="view">' + viewHtml(t) + '</div>';
+  prevEl.innerHTML = '<div class="ptag">' + esc((state.nums[id] || {}).label || 'In your notes') + ' — click to jump</div><div class="view">' + (part || viewHtml(t)) + '</div>';
   document.body.appendChild(prevEl);
   const r = a.getBoundingClientRect();
   let y = r.bottom + 8; if (y + prevEl.offsetHeight > window.innerHeight - 10) y = r.top - prevEl.offsetHeight - 8;
@@ -1966,12 +1966,14 @@ blocksEl.addEventListener('mouseout', e => {
   const a = e.target.closest('a.ref'); if (a && !a.contains(e.relatedTarget)) { if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.preview')) clearTimeout(prevHideT); else hidePreviewSoon(); if (!state.editing) clearArrows(); }
   const blk = e.target.closest('.blk'); if (blk && !blk.contains(e.relatedTarget) && !state.editing) clearArrows();
 });
+window.NBPeek({ root: blocksEl, scroller: $('scroll'), state, plain, showPreview, hidePreview, hidePreviewSoon, clearArrows });
 $('scroll').addEventListener('scroll', () => { hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows(); if (state.ac && state.ac.place) state.ac.place(); else closePops(true); }, { passive: true });
 blocksEl.addEventListener('contextmenu', e => {
   const blk = e.target.closest('.blk'); if (!blk || e.target.closest('textarea,input,canvas.inkedit')) return;
   if (e.target.closest('.cmt,.ai')) return; // right-click in a comment or a Claude answer: the browser's own menu (Copy)
   e.preventDefault(); if (!state.sel.has(blk.dataset.id)) setSel([blk.dataset.id]); openBlockMenu(blk.dataset.id, { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) });
 });
+let downAt = [0, 0]; blocksEl.addEventListener('mousedown', e => { downAt = [e.clientX, e.clientY]; }, true);
 blocksEl.addEventListener('click', e => {
   const a = e.target.closest('a.ref'); if (a) { e.preventDefault(); hidePreview(); if (a.dataset.ref) jumpTo(a.dataset.ref); return; }
   const blk = e.target.closest('.blk'); if (!blk) return;
@@ -1998,9 +2000,11 @@ blocksEl.addEventListener('click', e => {
   if (e.target.closest('.drawbox') && e.target.closest('.ed')) return;
   if (e.target.closest('.ed') || e.target.closest('.ai') || e.target.closest('.cmt') || e.target.closest('.tools,.cmk') || e.target.closest('.xfbar,.xfolds,.vlslot')) return;
   if (e.shiftKey || e.metaKey || e.ctrlKey) { if (state.editing) stopEdit(); selectClick(id, e); return; }
-  if (window.getSelection && !getSelection().isCollapsed && blk.contains(getSelection().anchorNode)) return;
+  if (!getSelection().isCollapsed && (blk.contains(getSelection().anchorNode) || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5)) return; // words were selected (the drag may have started just outside the block)
   if (b.type === 'image' && !(b.img && (b.img.asset || b.img.data))) { state.imgTarget = id; $('fileIn').click(); }
-  startEdit(id, { cx: e.clientX, cy: e.clientY });
+  // the formula you clicked, by its place in the text: the editor may lay the line out a little differently, so where you clicked isn't enough
+  const kx = e.target.closest('.katex'), body = blk.querySelector('.slot .view > .bx > .bb') || blk.querySelector('.slot .view'), ks = kx && body && body.contains(kx) ? [...body.querySelectorAll('.katex')] : [];
+  startEdit(id, { cx: e.clientX, cy: e.clientY, math: ks.length ? { n: ks.indexOf(kx), all: ks.length, part: (e.clientX - kx.getBoundingClientRect().left) / (kx.getBoundingClientRect().width || 1) } : null });
 });
 function selectClick(id, e) {
   if (e.shiftKey && state.selAnchor) { const a = state.order.indexOf(state.selAnchor), z = state.order.indexOf(id); const [i, j] = a < z ? [a, z] : [z, a]; setSel(state.order.slice(i, j + 1), state.selAnchor); }
@@ -2043,7 +2047,7 @@ blocksEl.addEventListener('input', e => {
   const blk = f.closest('.blk'); const b = blk && state.blocks.get(blk.dataset.id); if (!b) return; freezeMath(b);
   const field = f.dataset.field;
   if (field === 'cap') { if (b.type === 'ink') b.ink = Object.assign({}, b.ink, { cap: f.value }); else b.img = Object.assign({}, b.img, { cap: f.value }); }
-  else if (f.dataset.eq) { if (e.inputType === 'insertText' && e.data) RT.shortFormTA(f); b[field] = f.value === f._was.v ? f._was.text : eqStore(f.value); }
+  else if (f.dataset.eq) { RT.eqInput(f, e); b[field] = f.value === f._was.v ? f._was.text : eqStore(f.value); }
   else b[field] = f.value;
   b.updated = now();
   if (f.tagName === 'TEXTAREA') autoSize(f);
@@ -2095,10 +2099,7 @@ blocksEl.addEventListener('keydown', e => {
   }
   if (e.target.closest('.matom,.drawbox')) return;
   const f = e.target.closest('[data-field],[data-cell]'); if (!f) return;
-  if (f.dataset.eq && !e.metaKey && !e.ctrlKey && !e.altKey) { // equation: Backspace right after a quick form undoes it; Tab steps out of ( ) / "…"
-    const u = f._undo, o = f.selectionStart; if (e.key === 'Backspace' && u && f.value === u.now && o === f.selectionEnd) { e.preventDefault(); f._undo = null; f.value = u.old; f.setSelectionRange(u.o, u.o); f.dispatchEvent(new InputEvent('input', { bubbles: true })); return; }
-    if (e.key === 'Tab' && !e.shiftKey && o === f.selectionEnd) { const to = RT.stepOut(f.value, o); if (to >= 0) { e.preventDefault(); f.setSelectionRange(to, to); return; } }
-  }
+  if (f.dataset.eq && RT.eqKey(f, e)) { e.preventDefault(); return; } // equation: suggestions, Tab to the next place, Backspace after a quick form
   if (popKey(e)) return;
   const blk = f.closest('.blk'); const id = blk.dataset.id; const b = state.blocks.get(id);
   const mod = MOD(e);
@@ -2512,23 +2513,27 @@ function format(kind) {
   if (!f || f.tagName === 'SELECT') {
     const sel = window.getSelection(); const sb = selBlock(sel); const blk = sb && sb.blk;
     const many = kind !== 'ref' && sel && !sel.isCollapsed ? selBlocks(sel) : [];
+    const eqs = many.map(x => state.blocks.get(x.id)).filter(b => b && b.type === 'math'); // an equation block is highlighted as a whole (b.hl), beside its LaTeX
+    const back = keepViewSel(sel); // the words stay selected, so the same button takes the format off again
     const isCode = x => { const b = state.blocks.get(x.id); return !!(b && b.type === 'code'); };
-    if (many.length > 1 || (many.length === 1 && isCode(many[0]))) { // a selection over several blocks (or in a code block): apply it in each
+    if (many.length > 1 || eqs.length || (many.length === 1 && isCode(many[0]))) { // a selection over several blocks (or in a code block): apply it in each
       const jobs = many.map(x => ({ b: state.blocks.get(x.id), x })).filter(j => j.b);
       // code blocks keep their highlights beside the code (b.hls), never as marks typed into it (Nov 26, user: "highlighting ... is buggy ... when involving code blocks")
       const code = kind === 'hl' ? jobs.filter(j => j.b.type === 'code').map(j => ({ b: j.b, spans: codeSpans(j.x.blk, j.x.range) })).filter(j => j.spans.length) : [];
-      const tx = jobs.filter(j => j.b.type !== 'code'); tx.forEach(j => { j.sp = srcSpanOf(j.b, j.x.body, j.x.range); });
+      const tx = jobs.filter(j => j.b.type !== 'code' && j.b.type !== 'math'), eq = kind === 'hl' ? eqs : []; tx.forEach(j => { j.sp = srcSpanOf(j.b, j.x.body, j.x.range); });
       const ok = tx.filter(j => j.sp && j.sp.e > j.sp.s);
-      if (ok.length || code.length) {
+      if (ok.length || code.length || eq.length) {
         const w = wrapFor(kind), c = state.hlColor;
         ok.forEach(j => { const mid = j.b.text.slice(j.sp.s, j.sp.e); j.mid = mid; j.bare = kind === 'hl' ? mid.replace(/==(\{[a-z]+\})?/g, '') : mid; j.out = wrapLines(kind, w, j.bare); });
         // the same highlight again over everything selected → it comes off; otherwise all of it gets the highlight
-        const off = kind === 'hl' && ok.every(j => j.out === j.mid) && code.every(j => codeCovered(j.b, j.spans, c));
-        change('format', ok.concat(code).map(j => j.b.id), () => {
+        const off = kind === 'hl' && ok.every(j => j.out === j.mid) && code.every(j => codeCovered(j.b, j.spans, c)) && eq.every(b => b.hl === c);
+        change('format', ok.concat(code).map(j => j.b.id).concat(eq.map(b => b.id)), () => {
+          for (const b of eq) { if (off) delete b.hl; else b.hl = c; Store.saveBlock(state.docId, b, 0); }
           for (const j of ok) { const out = off ? j.bare : j.out; if (out !== j.mid) { j.b.text = j.b.text.slice(0, j.sp.s) + out + j.b.text.slice(j.sp.e); Store.saveBlock(state.docId, j.b, 0); } }
           for (const j of code) { setCodeHl(j.b, j.spans, c, !off); Store.saveBlock(state.docId, j.b, 0); }
-        }); sel.removeAllRanges(); renderAll(); return;
+        }); sel.removeAllRanges(); renderAll(); back(); return;
       }
+      if (eqs.length && !tx.length) { toast('An equation keeps its own look. You can highlight it'); return; }
       if (jobs.some(j => j.b.type === 'code')) { toast(kind === 'hl' ? 'Select some code to highlight' : 'Code keeps its own look — only highlighting works on code'); return; }
     }
     if (blk && !sel.isCollapsed) {
@@ -2547,7 +2552,7 @@ function format(kind) {
           // the same highlight again → remove it; otherwise recolour / merge into one highlight
           const again = wrapLines(kind, w, bare); out = again === mid ? bare : again;
         }
-        change('format', [b.id], () => { b.text = b.text.slice(0, sp.s) + out + b.text.slice(sp.e); Store.saveBlock(state.docId, b, 0); }); sel.removeAllRanges(); renderAll(); return;
+        change('format', [b.id], () => { b.text = b.text.slice(0, sp.s) + out + b.text.slice(sp.e); Store.saveBlock(state.docId, b, 0); }); sel.removeAllRanges(); renderAll(); back(); return;
       }
       const txt = sel.toString().trim();
       const k = (b.text || '').indexOf(txt);
@@ -2568,6 +2573,15 @@ function format(kind) {
   const s = f.selectionStart, en = f.selectionEnd; const sel = f.value.slice(s, en);
   typeText(f, w[0] + sel + w[1]);
   if (!sel) f.setSelectionRange(s + w[0].length, s + w[0].length);
+}
+// remember which words of the notes are selected (counted in what is on the page, which a highlight doesn't change) → a function that selects them again
+function keepViewSel(sel) {
+  const nodes = v => { const w = document.createTreeWalker(v, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('.katex-mathml,button,.cmtinline') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT }), a = []; let n; while ((n = w.nextNode())) a.push(n); return a; };
+  const spot = (node, off) => { const el = node.nodeType === 1 ? node : node.parentElement, blk = el && el.closest('.blk'), v = blk && blk.querySelector('.slot .view'); if (!v || !v.contains(node)) return null;
+    const r = document.createRange(); let k = 0; for (const n of nodes(v)) { if (n === node) { k += off; break; } r.selectNodeContents(n); if (r.comparePoint(node, off) <= 0) break; k += n.data.length; } return { id: blk.dataset.id, k }; };
+  let a = null, b = null; if (sel && sel.rangeCount && !sel.isCollapsed) { const r = sel.getRangeAt(0); a = spot(r.startContainer, r.startOffset); b = spot(r.endContainer, r.endOffset); }
+  return () => { if (!a || !b) return; const at = (p, end) => { const el = $('b-' + p.id), v = el && el.querySelector('.slot .view'); if (!v) return null; let k = p.k, last = null; for (const n of nodes(v)) { if (end ? k <= n.data.length : k < n.data.length) return [n, k]; k -= n.data.length; last = [n, n.data.length]; } return last; };
+    const x = at(a), y = at(b, true); if (x && y) { try { sel.setBaseAndExtent(x[0], x[1], y[0], y[1]); } catch (e) {} } };
 }
 // text colour / size: menu of swatches and sizes; works while typing in a block or on words selected in the notes
 const STY_LIST = [['', 'Default'], ['red', 'Red'], ['orange', 'Orange'], ['green', 'Green'], ['teal', 'Teal'], ['blue', 'Blue'], ['purple', 'Purple'], ['pink', 'Pink'], ['gray', 'Gray']];
@@ -5342,7 +5356,8 @@ const Drive = {
   render() {
     const b = $('driveBtn'); if (!b) return;
     if (!this.mcp || (this.mcp.hidden && this.mcp.hidden())) { b.hidden = true; return; }
-    const st = this.status; b.hidden = st !== 'error' && st !== 'busy'; // quiet while all is well; ⋯ › Google Drive opens the same menu const ago = this.lastAt ? fmtAgo(this.lastAt) : '';
+    const st = this.status; b.hidden = st !== 'error' && st !== 'busy'; // quiet while all is well; ⋯ › Google Drive opens the same menu
+    const ago = this.lastAt ? fmtAgo(this.lastAt) : '';
     b.className = 'ib drive' + (st === 'error' ? ' warn' : st === 'busy' ? ' busy' : this.cfg.auto ? ' on' : '');
     const nf = (this.failed || []).length;
     b.title = this.progress ? 'Drive: ' + this.progress.replace('backing up ', '') : st === 'busy' ? 'Drive: saving…' : st === 'error' ? 'Drive: ' + (nf ? nf + ' not backed up' : 'error') + '. Click for details.' : this.cfg.auto ? 'Drive: backed up' + (ago ? ' ' + ago : '') : 'Drive backup off';
@@ -7201,7 +7216,7 @@ function renderHelp() {
   const T = (rows) => '<table>' + rows.map(r => '<tr><td>' + esc(r[0]) + '</td><td>' + r[1] + '</td></tr>').join('') + '</table>';
   $('help').innerHTML = '<div style="display:flex;align-items:center"><h2>Help</h2><span class="grow"></span>' + (starterNote() ? '<button class="lnk" id="helpStart">Open “Start here”</button>' : '') + '<a class="lnk" href="guide.html" target="_blank" rel="noopener" style="margin:0 14px">User guide</a><button class="ib" id="helpClose" aria-label="Close">✕</button></div>' +
     '<h3>Keys</h3>' + T([[M + 'J', 'ask about the selected words, the block you’re in, or the note'], [M + 'Z / ' + M + SHIFT + 'Z', 'undo / redo (text inside a block, or whole-block changes outside)'], [M + 'F', 'find & replace (' + M + 'G / ' + M + SHIFT + 'G next / previous)'], [M + '/', 'in code: comment / uncomment the line or the selected lines (also on selected code blocks); elsewhere this help'], ['? · ' + M + '/', 'this help'], [M + 'A', 'select all blocks (press twice inside a block)'], ['Shift-click / ' + M + 'click', 'select several blocks'], ['⌫ · ' + M + 'C · ' + M + 'X · ' + M + 'V · ' + M + 'D', 'delete · copy · cut · paste · duplicate selected blocks'], [M + '↵', 'new block below'], [M + 'B / I / U', 'bold / italic / underline'], [M + SHIFT + 'H', 'highlight'], [M + SHIFT + 'K', 'mark (to-do, double-check, ask, try it, important, possible error)'], [M + SHIFT + 'M', 'comment'], [M + ';', 'symbols & stats shortcuts'], [ALT + '↑ / ' + ALT + '↓', 'move block(s)'], [M + '\\', 'show or hide the notes list'], ['Right-click a block', 'block menu']].map(r => [r[0], esc(r[1])])) +
-    '<h3>After the lecture</h3><p><b>Recall</b>, at the top, is a short sheet of the note in your own words. <b>Marks</b> (' + M + SHIFT + 'K) keep to-dos, questions for your teacher and things to double-check; they are listed on the left, next to the outline. To keep what you add later apart from the lecture, turn on <b>⋯ › Show › Write new blocks as asides</b>; the same menu hides asides or shows only the results.</p>' +
+    '<h3>After the lecture</h3><p><b>Recall</b>, at the top, is a short sheet of the note in your own words. <b>After class</b>, on the left next to the outline, gathers what is left to sort out: where you were lost, what you asked, and the blocks you marked (' + M + SHIFT + 'K). Press <b>Got it</b> on one and say it in one line of your own; it goes to Recall. To keep what you add later apart from the lecture, turn on <b>⋯ › Show › Write new blocks as asides</b>; the same menu hides asides or shows only the results.</p>' +
     '<h3>Handwritten notes</h3><p>The arrow next to <b>New note</b> makes a note of paper pages for a pen. A new page appears as you reach the bottom. <b>Convert to typed notes</b> makes a typed copy and leaves the handwriting untouched.</p>' +
     '<h3>Readings</h3><p><b>Reading</b> keeps each course’s PDFs next to your notes. Select text to highlight it, comment on it, quote it into your notes or ask about it.</p>' +
     '<details><summary>Typing math and text, in detail</summary>' +
