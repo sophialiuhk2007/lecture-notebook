@@ -89,7 +89,7 @@ body.blkdragging,body.blkdragging *{cursor:grabbing!important;user-select:none!i
 .view .katex{font-size:1.03em}
 .view .katex-display{margin:.7em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
 /* a line break after a display formula would leave an empty line: the formula already stands on its own */
-.view:not(:has(.rt)) :is(.katex-display,span:has(>.katex-display:last-child))+br{display:none}
+br.dbr{display:none}.rt .matom.disp.dnl{margin-bottom:-1.7em}
 .ph{color:var(--muted);font-style:italic}
 mark.hl{color:inherit;border-radius:2px;padding:0 1px}
 .hl-yellow{background:var(--hl-yellow)}.hl-green,.hl-g{background:var(--hl-green)}.hl-pink,.hl-p{background:var(--hl-pink)}.hl-blue,.hl-b{background:var(--hl-blue)}.hl-y{background:var(--hl-yellow)}

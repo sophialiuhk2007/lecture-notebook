@@ -1459,7 +1459,8 @@ function noteToHtml(src, renderMath, ctx) {
     : n.t === 'ask' ? '<span class="ask" title="Question for your teacher">' + inl(n.v) + '</span>' : n.t === 'code' ? '<code>' + escHtml(n.v) + '</code>'
     : n.t === 'cfx' ? cfxHtml(n, inl)
     : n.t === 'sty' ? '<span class="sty' + (n.c ? ' tc-' + escHtml(n.c) : '') + (n.s ? ' ts-' + escHtml(n.s) : '') + '">' + inl(n.v) + '</span>' : '').join('');
-  return blocks.map(b => b.type === 'p' ? '<p>' + b.lines.map(inl).join('<br>') + '</p>'
+  const endsD = a => { let k = a.length - 1; while (k > 0 && a[k].t === 'text' && !a[k].v.trim()) k--; const n = a[k]; return !!n && (n.t === 'dmath' || (Array.isArray(n.v) && endsD(n.v))); }; // the line ends with a display formula: its line break adds no empty line
+  return blocks.map(b => b.type === 'p' ? '<p>' + b.lines.map((l, i) => (i ? (endsD(b.lines[i - 1]) ? '<br class="dbr">' : '<br>') : '') + inl(l)).join('') + '</p>'
     : nestList(b, { open: (o, st) => o ? '<ol' + (st > 1 ? ' start="' + st + '"' : '') + '>' : '<ul>', close: (o) => o ? '</ol>' : '</ul>', item: (it, d, ck) => ck >= 0 ? '<li class="task' + (ck ? ' done' : '') + '"><span class="tbox" role="checkbox" aria-checked="' + (ck ? 'true' : 'false') + '" title="Tick / untick"></span><span class="tt">' + inl(it) + '</span>' : '<li>' + inl(it), endItem: () => '</li>' })).join('');
 }
 function collectInline(src, type) { const out = []; const walk = (a) => { for (const n of a) { if (n.t === type) out.push(n); if (Array.isArray(n.v)) walk(n.v); } }; for (const b of parseNote(src)) { if (b.type === 'p') b.lines.forEach(walk); else b.items.forEach(walk); } return out; }
