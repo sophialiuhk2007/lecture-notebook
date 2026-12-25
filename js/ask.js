@@ -33,7 +33,7 @@ window.NBAsk = function (H) {
     verify: { label: 'Is this right?', ask: 'I marked this because I doubt it. Say first whether it is right. If it is not, give the corrected line and the reason.' }
   };
   MODES.answer = { label: 'Answer', ask: 'The passage is a question I wrote down. Answer it.' };
-  const LIMIT = 130, SHOW = 95; // words: a longer answer is folded after its first part, which stays under SHOW
+  const LIMIT = 70, SHOW = 50; // words: a longer answer is folded after its first part, which stays under SHOW
   function wantsMore(q) { return /\b(deriv(e|ation)|prove|full proof|step[- ]by[- ]step|(more|in|full) details?|at length|longer|everything|summar(y|ise|ize)|practi[cs]e (problems|questions)|all (the )?(steps|cases|definitions|theorems)|list (all|the|every)|walk me through|study (guide|plan))\b/i.test(String(q || '')); }
   function request(mode, text, long) {
     const m = MODES[mode]; const t = String(text || '').trim();
@@ -54,7 +54,7 @@ window.NBAsk = function (H) {
       if (ch === '\\') { i++; if (!math && !word) { n++; word = true; } continue; }
       if (ch === '$') { math = !math; if (math) n += 2; word = false; continue; }
       if (math) continue;
-      if (/\s/.test(ch)) { word = false; if (n <= SHOW) { if (ch === '\n' && n >= 30) para = i; else if (n >= 30 && /[.!?:][)"”*_]*$/.test(t.slice(Math.max(0, i - 4), i))) sent = i; } } else if (!word) { word = true; n++; }
+      if (/\s/.test(ch)) { word = false; if (n <= SHOW) { if (ch === '\n' && n >= 16) para = i; else if (n >= 16 && /[.!?:][)"”*_]*$/.test(t.slice(Math.max(0, i - 4), i))) sent = i; } } else if (!word) { word = true; n++; }
     }
     return n > LIMIT ? para || sent : 0;
   }
@@ -229,7 +229,7 @@ window.NBAsk = function (H) {
     const foot = '<div class="cr"><span class="cdate" title="' + esc(H.fmtDate(c.created)) + '">' + esc(H.fmtShort(c.created)) + '</span><span class="grow"></span>' +
       (tools.has(c.id) ? ((c.hl || []).length ? '<button class="lnk muted" data-c="keephl" title="Keep only the parts you highlighted in this thread">Keep highlights</button>' : '') + (fb ? '<button class="lnk muted" data-c="toblock" title="Put it back in the notes as a block">Back to a block</button>' : '') + '<button class="lnk muted" data-c="edit">' + (c.text ? 'Edit' : 'Add text') + '</button>' + (b.pdf ? '' : '<button class="lnk muted" data-c="del">Delete</button>') : answered && !keeping ? '<button class="lnk muted" data-c="keepline" title="Save one sentence to your notes, in your words">Keep a line</button>' : '') +
       '<button class="lnk muted" data-c="resolve">' + (c.resolved ? 'Reopen' : c.lost ? 'Got it' : 'Resolve') + '</button><button class="lnk muted ctools" data-c="tools" aria-expanded="' + tools.has(c.id) + '" aria-label="More for this thread" title="Edit, delete">⋯</button></div>';
-    return '<div class="cmt' + (ask ? ' ai-c' : '') + (c.lost ? ' lost' : '') + (fb ? ' fromblk' : '') + (c.resolved ? ' resolved' : '') + (editing ? ' active' : '') + (state.activeCmt === c.id ? ' sel' : '') + '" data-cb="' + esc(b.id) + '" data-cid="' + esc(c.id) + '"' + (c.spine ? ' data-sp="' + esc(c.spine) + '"' : '') + (fb ? ' style="--fk:' + H.fromColor(fb) + '"' : '') + '>' + head + box +
+    return '<div class="cmt' + (ask ? ' ai-c' : '') + (c.lost ? ' lost' : '') + (fb ? ' fromblk' : '') + (c.resolved ? ' resolved' : '') + (editing ? ' active' : '') + (b.pdf && state.activeCmt === c.id ? ' sel' : '') + '" data-cb="' + esc(b.id) + '" data-cid="' + esc(c.id) + '"' + (c.spine ? ' data-sp="' + esc(c.spine) + '"' : '') + (fb ? ' style="--fk:' + H.fromColor(fb) + '"' : '') + '>' + head + box +
       '<div class="cthr">' + first + (c.ask && w.has('') ? waitHtml(c, '') : '') + reps + '</div>' + keeping +
       (editing ? '' : lostRow + (chip ? '<div class="achips">' + chip + '</div>' : '') +
         '<div class="creply' + (dr || chk ? ' has' : '') + '"><textarea data-creply="1" rows="1" placeholder="' + ph + '">' + esc(dr) + '</textarea><div class="cr2">' + revise + reply + '</div></div>' + foot) + '</div>';

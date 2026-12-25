@@ -662,7 +662,7 @@ function backlinksHtml(b) {
 }
 function marksHtml(b) {
   const m = b.marks || {}; const keys = Object.keys(MARKS).filter(k => m[k]);
-  return keys.map(k => '<button class="mk m-' + k + (m[k].done ? ' done' : '') + '" data-mk="' + k + '" title="' + esc(MARKS[k].label + (m[k].note ? ': ' + m[k].note : '') + ' — click for options') + '">' + esc(MARKS[k].label) + '</button>').join('');
+  return keys.map(k => '<button class="mk m-' + k + (m[k].done ? ' done' : '') + '" data-mk="' + k + '" title="' + esc(MARKS[k].label + (m[k].note ? ': ' + m[k].note : '') + ' — click for options') + '"><i aria-hidden="true">' + esc(MARKS[k].icon) + '</i><span>' + esc(MARKS[k].label) + '</span></button>').join('');
 }
 function sigOf(b) {
   const refs = refsIn(b).map(r => (state.nums[r] || {}).label).join('|');
@@ -1826,10 +1826,16 @@ function cmtCardM(b, c) {
   h = cmtCard(b, c); if (CMC.size > 3000) CMC.clear(); CMC.set(k, h); return h;
 }
 // the in-text copies of the cards are shown only on narrow screens or next to the side panel; not beside the Ask tab, which lists the threads itself
-const CMQ = matchMedia('(max-width:1240px)'); let cmtInl = null;
-function cmtInlineOn() { if (cmtInl === null) { const bd = document.querySelector('.body'); cmtInl = !document.body.classList.contains('asktab') && (CMQ.matches || !!(bd && bd.classList.contains('withpanel'))); } return cmtInl; }
+let cmtInl = null;
+// is there room beside the text for an open thread? (the page may move left a little to make it)
+const CMW = 300, CMMIN = 256;
+function cmtRoom() {
+  const sc = $('scroll'), pa = document.querySelector('.sheet .paper'); if (!sc || !pa || !pa.offsetWidth) return null; const w = sc.clientWidth, pw = pa.offsetWidth, pr = parseFloat(getComputedStyle(pa).paddingRight) || 0;
+  const left = Math.max(0, (w - pw) / 2), text = left + pw - pr, x = text + 36, move = Math.min(Math.max(0, x + CMW + 14 - w), Math.max(0, left - 12)); return { x: x - left, move, width: Math.min(CMW, w - 14 - (x - move)) };
+}
+function cmtInlineOn() { if (cmtInl === null) { const bd = document.querySelector('.body'); cmtInl = !document.body.classList.contains('asktab') && (!!(bd && bd.classList.contains('withpanel')) || (r => !!r && r.width < CMMIN)(document.body.classList.contains('inkfull') && innerWidth > 600 ? null : cmtRoom())); } return cmtInl; }
 function cmtInlineSync() { const was = cmtInl; cmtInl = null; if (cmtInlineOn() === was || !state.docId) return; for (const b of ordered()) inlineCmts(b); if (cmtInl) { fitCmtUI(); paintCmtHl(); } }
-try { CMQ.addEventListener('change', cmtInlineSync); const bd = document.querySelector('.body'); if (bd) new MutationObserver(cmtInlineSync).observe(bd, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
+try { let raf = 0; new ResizeObserver(() => { if (raf || !state.docId) return; raf = requestAnimationFrame(() => { raf = 0; layoutCmts(); }); }).observe($('scroll')); const bd = document.querySelector('.body'); if (bd) new MutationObserver(cmtInlineSync).observe(bd, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
 // the replies shown in a thread (same order as their data-rk keys)
 function repList(c) { return (c.replies || []).filter(r => !(r.pending && !pendingReps[c.id] && !r.text)); }
 function repOf(c, rk) { const l = repList(c); return l.find(r => r.id === rk) || (/^i\d+$/.test(rk) ? l[+rk.slice(1)] : null); }
@@ -1887,12 +1893,38 @@ $('showCmts').onclick = () => setCmtsHidden(false);
 if (lsGet('nb.hideCmts') === '1') document.body.classList.add('nocmts');
 // re-underline the other blocks a cross-block comment covers
 function remarkSpan(c, host) { for (const x of (c && c.span) || []) { if (x.b === host) continue; const el = $('b-' + x.b), bb = state.blocks.get(x.b); if (el && bb) markAnchors(el, bb); } }
-let hadCmts = false;
+// ---- one small mark at the line of a commented block; its thread opens on a click, one at a time
+const cmtOpen = () => state.activeCmt || state.editingCmt || null;
+const CMK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 2.8h8.8a1.6 1.6 0 0 1 1.6 1.6v5a1.6 1.6 0 0 1-1.6 1.6H8.2L5 13.6V11H3.6A1.6 1.6 0 0 1 2 9.4v-5a1.6 1.6 0 0 1 1.6-1.6z"/></svg>';
+const cmtWords = c => { const t = String(c.text || (c.lost ? 'Lost here' : '') || c.quote || ((c.replies || []).find(r => r && r.text) || {}).text || 'Area of the drawing').replace(/\s+/g, ' ').trim(); if (t.length < 100) return t; let k = t.lastIndexOf(' ', 100); if ((t.slice(0, k).match(/\$/g) || []).length % 2) k = t.indexOf('$', k) + 1 || t.length; return t.slice(0, k) + '…'; };
+function paintCmtMarks(items) {
+  const per = new Map(); for (const { b, c } of items) { if (!per.has(b.id)) per.set(b.id, []); per.get(b.id).push(c); }
+  document.querySelectorAll('#blocks .cmk').forEach(x => { if (!per.has(x.dataset.cb)) x.remove(); });
+  for (const [id, cs] of per) { const el = $('b-' + id); if (!el) continue; let k = el.querySelector(':scope>.cmk');
+    if (!k) { k = document.createElement('button'); k.type = 'button'; k.className = 'cmk'; k.dataset.cb = id; el.appendChild(k); }
+    const n = cs.length, sig = [n, cs[0].id, cmtWords(cs[0]), cs.some(c => c.lost), cs.some(c => Ask.busy(c))].join('|'); if (k.dataset.sig === sig) continue; k.dataset.sig = sig; k.dataset.cid = cs[0].id;
+    k.classList.toggle('lost', cs.some(c => c.lost)); k.classList.toggle('busy', cs.some(c => Ask.busy(c)));
+    k.setAttribute('aria-label', (n > 1 ? n + ' comments: ' : 'Comment: ') + cmtWords(cs[0])); k.innerHTML = CMK_SVG + (n > 1 ? '<b>' + n + '</b>' : '') + '<span class="cmpv" aria-hidden="true"></span>'; }
+}
+const blockCmts = bid => { const b = state.blocks.get(bid); return ((b && b.comments) || []).filter(c => !c.resolved || state.showResolved); };
+function cmkPreview(e) { const k = e.target.closest && e.target.closest('.cmk'); if (!k) return; const v = k.querySelector('.cmpv'); if (v && !v.firstChild) { const c = blockCmts(k.dataset.cb).find(x => x.id === k.dataset.cid); if (c) v.innerHTML = inlineHtml(cmtWords(c)); } }
+document.addEventListener('mouseover', cmkPreview); document.addEventListener('focusin', cmkPreview);
+['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, e => { if (e.target.closest && e.target.closest('.cmk')) e.stopPropagation(); }, true));
+const shownCmt = cid => [...document.querySelectorAll('.cmt[data-cid="' + CSS.escape(cid) + '"]')].find(x => x.offsetParent);
+function openCmt(cid, kbd) { selectCmt(cid); const c = shownCmt(cid); if (!c) return; if (kbd) { c.tabIndex = -1; c.focus({ preventScroll: true }); } if (cmtInlineOn() || kbd || document.body.classList.contains('asktab')) c.scrollIntoView({ block: 'nearest' }); }
+function closeCmt(kbd) { const h = document.querySelector('.cmt.sel'), bid = h && h.dataset.cb; if (state.editingCmt && !state.activeCmt) return; selectCmt(null); if (kbd && bid) { const k = document.querySelector('#b-' + CSS.escape(bid) + '>.cmk'); if (k) k.focus({ preventScroll: true }); } }
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented || !state.activeCmt || state.editingCmt || state.editing || document.querySelector('.menu,.pop,.modal,.keepbox')) return; closeCmt(!!(e.target.closest && e.target.closest('.cmt,.cmk'))); });
+// the head of an open card: which of the block's comments this is, the next one, and Close
+function cmtNav(card) {
+  const l = blockCmts(card.dataset.cb), i = l.findIndex(c => c.id === card.dataset.cid), sig = i + '/' + l.length; let n = card.querySelector(':scope>.cnav'); if (n && n.dataset.sig === sig) return;
+  if (!n) { n = document.createElement('div'); n.className = 'cnav'; card.prepend(n); } n.dataset.sig = sig;
+  n.innerHTML = (l.length > 1 && i >= 0 ? '<button data-cnav="' + esc(l[(i + l.length - 1) % l.length].id) + '" aria-label="Previous comment here">‹</button><span>' + (i + 1) + ' of ' + l.length + '</span><button data-cnav="' + esc(l[(i + 1) % l.length].id) + '" aria-label="Next comment here">›</button>' : '') + '<i></i><button data-cnav="" aria-label="Close comment" title="Close (Esc)">✕</button>';
+}
 function renderCmts() {
   const host = $('cmtList'); const items = [];
   for (const b of ordered()) for (const c of (b.comments || [])) if ((!c.resolved || state.showResolved) && !viewHidden(b) && !Extras.shut(b)) items.push({ b, c });
   let drawn; keepFocus(() => { drawn = setCmtHtml(host, items.map(({ b, c }) => cmtCardM(b, c)).join('')); Ask.paintTab(); });
-  updCmtTog(); if (document.body.classList.toggle('hascmts', items.length > 0) !== hadCmts) { hadCmts = !hadCmts; if (typeof TZ !== 'undefined') TZ.refit(); } // the margin column takes room only when it holds something
+  updCmtTog(); paintCmtMarks(items);
   layoutCmts();
   if (state.editingCmt) { const f = document.activeElement; if (!(f && f.matches && f.matches('.cmt textarea') && f.closest('.cmt').dataset.cid === state.editingCmt)) { const ta = [...document.querySelectorAll('.cmt.active textarea[data-ctext]')].find(x => x.offsetParent); if (ta && (drawn || !f || f === document.body)) ta.focus({ preventScroll: true }); } }
 }
@@ -1907,35 +1939,35 @@ function setCmtHtml(host, html) {
     const s = getSelection(); if (s && !s.isCollapsed && s.rangeCount && host.contains(s.anchorNode) && host.contains(s.focusNode)) return false;
     return false; // perf: nothing changed — keep the cards (and their scroll, highlights, sizes) as they are
   }
-  host.innerHTML = html; host._cmtHtml = html; host._cmtFirst = host.firstChild; return true;
+  host.innerHTML = html; host._cmtHtml = html; host._cmtFirst = host.firstChild; if (host.matches('#cmtList,.cmtinline')) host.querySelectorAll('.cmt').forEach(x => { if (x.dataset.cid === cmtOpen()) { x.classList.add('sel'); cmtNav(x); } }); return true;
 }
 function fitCmtUI(root) {
   (root || document).querySelectorAll('.cmt textarea[data-ctext]').forEach(t => { if (!t._fit) { t._fit = 1; t.style.height = 'auto'; t.style.height = Math.min(320, Math.max(52, t.scrollHeight + 2)) + 'px'; } });
   (root || document).querySelectorAll('.cmt textarea[data-creply]').forEach(t => { if (t.value && !t._fit && t.offsetParent) { t._fit = 1; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; } });
 }
 function layoutCmts() {
+  cmtInlineSync();
+  const open = cmtOpen(); document.querySelectorAll('.cmt').forEach(card => { const on = card.dataset.cid === open; card.classList.toggle('sel', on); if (on && card.closest('#cmtList,.cmtinline')) cmtNav(card); });
+  const host = $('cmtList'), col = $('cmts'), pa = document.querySelector('.sheet .paper'); const full = document.body.classList.contains('inkfull');
+  const cards = [...host.querySelectorAll('.cmt.sel')].filter(c => $('b-' + c.dataset.cb)); const beside = cards.length > 0 && !cmtInlineOn(); // only the open thread is laid out
+  document.body.classList.toggle('cmtopen', beside); const room = beside && !full ? cmtRoom() : null;
+  pa.style.left = room && room.move ? -room.move + 'px' : ''; if (room) { col.style.left = ($('scroll').clientWidth - pa.offsetWidth) / 2 - room.move + room.x + 'px'; col.style.width = room.width + 'px'; } else col.style.left = col.style.width = '';
   fitCmtUI(); paintCmtHl();
-  const host = $('cmtList'); const base = host.getBoundingClientRect().top;
-  const cards = [...host.querySelectorAll('.cmt')].filter(c => $('b-' + c.dataset.cb)); const want = [], hs = [];
-  document.querySelectorAll('.cmt').forEach(card => card.classList.toggle('sel', card.dataset.cid === state.activeCmt)); // first: a selected card is taller (its reply row shows)
-  cards.forEach((card, i) => {
-    const bel = $('b-' + card.dataset.cb); let an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]');
-    want[i] = (an || bel).getBoundingClientRect().top - base - (an && an.classList.contains('cmta') ? 6 : 0); hs[i] = card.offsetHeight;
-  });
-  // Google-Docs style: the selected comment sits right next to its text; the others make room above and below it
-  const top = []; let k = cards.findIndex(c => c.dataset.cid === state.activeCmt);
-  if (k < 0) { let y = document.body.classList.contains('inkdoc') ? -1e9 : 0; cards.forEach((c, i) => { top[i] = Math.max(want[i], y); y = top[i] + hs[i] + 8; }); }
-  else {
-    top[k] = want[k];
-    for (let i = k + 1; i < cards.length; i++) top[i] = Math.max(want[i], top[i - 1] + hs[i - 1] + 8);
-    for (let i = k - 1; i >= 0; i--) top[i] = Math.min(want[i], top[i + 1] - hs[i] - 8);
-  }
+  const base = host.getBoundingClientRect().top; const top = [], hs = [];
+  cards.forEach((card, i) => { const bel = $('b-' + card.dataset.cb), an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]'); top[i] = Math.max(document.body.classList.contains('inkdoc') ? -1e9 : 0, (an || bel).getBoundingClientRect().top - base - 8); hs[i] = card.offsetHeight; });
+  placeCmtMarks();
   let end = 0; cards.forEach((c, i) => { c.style.top = top[i] + 'px'; end = Math.max(end, top[i] + hs[i] + 8); });
   if (document.body.classList.contains('inkdoc')) inkCmtRoom(host, base, end); else { host.style.height = end + 'px'; if ($('blocks').style.paddingBottom) $('blocks').style.paddingBottom = ''; }
-  document.querySelectorAll('.cmta').forEach(x => x.classList.toggle('sel', x.dataset.cid === state.activeCmt));
+  document.querySelectorAll('.cmta').forEach(x => x.classList.toggle('sel', x.dataset.cid === open));
+}
+// each mark sits at the first commented line of its block (read every place first, then write)
+function placeCmtMarks() {
+  const ks = [...document.querySelectorAll('#blocks .cmk')], at = ks.map(k => { const bel = k.parentNode, br = bel.getBoundingClientRect(); let y = null; for (const a of bel.querySelectorAll('.cmta')) { if (a.dataset.cb && a.dataset.cb !== k.dataset.cb) continue; const r = a.getClientRects()[0]; if (r) { y = r.top - br.top + Math.min(r.height, 28) / 2 - 11; break; } }
+    if (y == null) { const v = bel.querySelector('.view'); y = v ? v.getBoundingClientRect().top - br.top + 2 : 2; } if (y < 20 && bel.querySelector('.mk')) y = 22; return Math.max(0, Math.round(y)); });
+  const open = cmtOpen(); ks.forEach((k, i) => { k.style.top = at[i] + 'px'; k.setAttribute('aria-expanded', String(!!open && blockCmts(k.dataset.cb).some(c => c.id === open))); });
 }
 // perf: a block drawn for the first time (content-visibility) gets its real height, moving the comments below it: re-place the cards once per frame
-let cvRaf = 0; $('blocks').addEventListener('contentvisibilityautostatechange', () => { if (cvRaf || !$('cmtList').firstElementChild || !$('cmtList').querySelector('.cmt')) return; cvRaf = requestAnimationFrame(() => { cvRaf = 0; layoutCmts(); }); }, true);
+let cvRaf = 0; $('blocks').addEventListener('contentvisibilityautostatechange', () => { if (cvRaf || !$('cmtList').firstElementChild) return; cvRaf = requestAnimationFrame(() => { cvRaf = 0; layoutCmts(); }); }, true);
 // handwritten notes scroll inside their own page viewport: the margin cards follow it and are clipped at its edge (not at a page),
 // and the pages get extra room at the end so a long card next to the last page can still be scrolled fully into view
 function inkCmtRoom(host, base, end) {
@@ -1951,6 +1983,9 @@ function selectCmt(cid, fromCard) {
 }
 document.addEventListener('click', e => {
   const t = e.target; if (!t.closest) return;
+  const mk = t.closest('.cmk'), nv = t.closest('[data-cnav]'), kbd = e.detail === 0;
+  if (mk) { e.preventDefault(); e.stopPropagation(); if (state.editing) stopEdit(true); if (document.querySelector('.menu,.pop')) closePops(); const l = blockCmts(mk.dataset.cb); if (l.some(c => c.id === cmtOpen())) closeCmt(); else if (l[0]) openCmt(l[0].id, kbd); return; }
+  if (nv) { e.preventDefault(); e.stopPropagation(); if (nv.dataset.cnav) openCmt(nv.dataset.cnav, true); else { if (state.editingCmt) { const x = nv.closest('.cmt').querySelector('[data-c="cancel"]'); if (x) x.click(); } closeCmt(kbd); } return; }
   const an = t.closest('.blk .cmta');
   if (an) { if (state.activeCmt !== an.dataset.cid && !(getSelection && !getSelection().isCollapsed)) { e.stopPropagation(); e.preventDefault(); selectCmt(an.dataset.cid); } return; }
   const card = t.closest('.cmt'); if (card) { selectCmt(card.dataset.cid, !t.closest('button,input,textarea,label,a')); return; }
@@ -2159,7 +2194,7 @@ function markAnchors(el, b) {
 }
 let hotCid = null;
 document.addEventListener('mouseover', e => {
-  const a = e.target.closest && e.target.closest('.cmta, .cmt'); const hc = (a && a.dataset.cid) || null; if (hc === hotCid && (!hc || a.classList.contains(a.matches('.cmt') ? 'hot' : 'on'))) return; hotCid = hc; // perf: nothing to do while the pointer stays on the same comment (or on none)
+  const a = e.target.closest && e.target.closest('.cmta, .cmt, .cmk'); const hc = (a && a.dataset.cid) || null; if (hc === hotCid && (!hc || a.classList.contains(a.matches('.cmt') ? 'hot' : 'on'))) return; hotCid = hc; // perf: nothing to do while the pointer stays on the same comment (or on none)
   const prev = document.querySelectorAll('.cmta.on, .cmt.hot');
   const cid = a && a.dataset.cid;
   prev.forEach(x => { if (x.dataset.cid !== cid) x.classList.remove('on', 'hot'); });
@@ -2457,7 +2492,7 @@ blocksEl.addEventListener('click', e => {
   const tb = e.target.closest('[data-tb]'); if (tb) { tableAction(b, tb); return; }
   const wg = e.target.closest('[data-wg]'); if (wg) { if (wg.dataset.wg === 'regen') { if (b.vk) VLB.start(id); else buildWidget(id); } else if (wg.dataset.wg === 'h') { b.h = +wg.dataset.h; Store.saveBlock(state.docId, b, 0); blk.querySelector('.slot').innerHTML = ''; renderBlock(b); } return; }
   if (e.target.closest('.drawbox') && e.target.closest('.ed')) return;
-  if (e.target.closest('.ed') || e.target.closest('.ai') || e.target.closest('.cmt') || e.target.closest('.tools') || e.target.closest('.xfbar,.xfolds,.vlslot')) return;
+  if (e.target.closest('.ed') || e.target.closest('.ai') || e.target.closest('.cmt') || e.target.closest('.tools,.cmk') || e.target.closest('.xfbar,.xfolds,.vlslot')) return;
   if (e.shiftKey || e.metaKey || e.ctrlKey) { if (state.editing) stopEdit(); selectClick(id, e); return; }
   if (window.getSelection && !getSelection().isCollapsed && blk.contains(getSelection().anchorNode)) return;
   if (b.type === 'image' && !(b.img && (b.img.asset || b.img.data))) { state.imgTarget = id; $('fileIn').click(); }
