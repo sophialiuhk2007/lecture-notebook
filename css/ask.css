@@ -40,6 +40,7 @@
 /* one-tap follow-ups */
 .achips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .achips button:not(.btn){border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:99px;padding:3px 10px;font:12.5px var(--f-ui);cursor:pointer}
+.achips button:has(>svg){display:inline-flex;align-items:center;gap:5px}
 .achips button:not(.btn):hover{background:var(--panel-2);border-color:var(--accent)}
 /* keep a line */
 .keepbox{margin-top:8px;border-top:1px solid var(--line-2);padding-top:8px;font-family:var(--f-ui)}

@@ -4537,7 +4537,7 @@ function pageInView() {
 function deletePagesDialog() {
   const pages = ordered().filter(x => x.type === 'page'); if (!pages.length) return;
   const cur = pageInView() + 1;
-  const m = modal('<div class="pdfx"><b>Delete pages</b><p class="hint" style="margin:4px 0 12px">You can undo this. Each page also has a bin under it (point at the page number).</p>' +
+  const m = modal('<div class="pdfx"><b>Delete pages</b><p class="hint" style="margin:4px 0 12px">You can undo this.</p>' +
     '<label class="pxr"><span>Pages</span><input data-p="range" value="' + cur + '" placeholder="e.g. 3, 5-8"><small class="hint">of ' + pages.length + '</small></label>' +
     '<div class="pxst hint"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-x="cancel">Cancel</button><button class="btn warn" data-p="go">Delete</button></div></div>');
   const inp = m.querySelector('[data-p="range"]'); setTimeout(() => { inp.focus(); inp.select(); }, 0);
@@ -4639,7 +4639,7 @@ async function convertInkDoc() {
   const old = src.typed ? state.docs.get(src.typed) : null; const hasOld = !!(old && !old.trashed);
   // first: how Claude should do it (model, and whether to fix mistakes or type it word for word)
   const opt = await new Promise(res => {
-    const d = modal('<div class="pdfx cvask"><b>Convert to typed notes</b><p class="hint" style="margin:4px 0 12px">Claude types up ' + (pages.length === 1 ? 'the page' : 'all ' + pages.length + ' pages') + ' into a typed note, linked both ways. Your handwriting stays exactly as it is.</p>' +
+    const d = modal('<div class="pdfx cvask"><b>Convert to typed notes</b>' +
       '<div style="font-size:13.5px"><b>How</b>' + INK_MODES.map(([v, l, h]) => '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="radio" name="cvmode" value="' + v + '"' + (inkMode() === v ? ' checked' : '') + ' style="margin-top:3px"><span><b>' + l + '</b><br><span class="hint">' + h + '</span></span></label>').join('') + '</div>' +
       (hasOld ? '<div style="margin:12px 0 0;font-size:13.5px"><b>You already have a typed version</b> (“' + esc(old.title || '') + '”)<label style="display:flex;gap:8px;margin-top:4px"><input type="radio" name="cvre" value="replace" checked> Replace it — the old one is kept in its version history</label><label style="display:flex;gap:8px;margin-top:2px"><input type="radio" name="cvre" value="copy"> Make a separate copy</label></div>' : '') +
       '<div style="margin:12px 0 4px">' + aiModelPicker() + '</div>' +
@@ -4653,7 +4653,7 @@ async function convertInkDoc() {
   const allPages = ordered().filter(b => b.type === 'page');
   const res = pages.map(() => null); // per page: { blocks } or { err }
   const pn = i => allPages.indexOf(pages[i]) + 1;
-  const m = modal('<div style="width:min(460px,calc(100vw - 48px))"><b>Converting to typed notes</b><p class="hint cvst">Reading page ' + pn(0) + '…</p><div class="cvbar"><i style="width:4%"></i></div><p class="hint cvsub">Your handwritten pages stay exactly as they are. The typed version is a separate note, linked both ways.</p><div class="cvbtns" style="display:flex;gap:6px;justify-content:flex-end"><button class="btn" data-cv="stop">Stop — keep pages done</button></div></div>');
+  const m = modal('<div style="width:min(460px,calc(100vw - 48px))"><b>Converting to typed notes</b><p class="hint cvst">Reading page ' + pn(0) + '…</p><div class="cvbar"><i style="width:4%"></i></div><p class="hint cvsub"></p><div class="cvbtns" style="display:flex;gap:6px;justify-content:flex-end"><button class="btn" data-cv="stop">Stop — keep pages done</button></div></div>');
   m.addEventListener('click', e => { if (e.target === m && m.dataset.busy) e.stopImmediatePropagation(); }, true); // a stray click beside the box doesn't hide a running conversion
   const st = t => { m.querySelector('.cvst').textContent = t; };
   let cancelled = false, nm = null;
@@ -4989,7 +4989,7 @@ function exportInkPdf() {
   const last = (() => { try { return JSON.parse(lsGet('nb.pdfopts') || '{}'); } catch (e) { return {}; } })();
   if (pages.some(b => b.ink && b.ink.img) && !last.v2) last.size = 'orig'; // PDF printouts in this note: keep their page size unless you chose otherwise since
   const nm = ((m0.title || 'Handwritten notes').replace(/[\\/:*?"<>|]+/g, '').trim() || 'notes');
-  const m = modal('<div class="pdfx"><b>Save as PDF</b><p class="hint" style="margin:4px 0 12px">Each note page becomes one PDF page — ready to hand in.</p>' +
+  const m = modal('<div class="pdfx"><b>Save as PDF</b>' +
     '<label class="pxr"><span>Page size</span><select data-p="size">' + Object.entries(PDF_SIZES).map(([k, v]) => '<option value="' + k + '"' + ((last.size || 'letter') === k ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Margins</span><select data-p="mar">' + [['0', 'None'], ['18', 'Small (¼ in)'], ['36', 'Normal (½ in)'], ['54', 'Wide (¾ in)']].map(x => '<option value="' + x[0] + '"' + (String(last.mar != null ? last.mar : 18) === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Orientation</span><select data-p="ori">' + [['auto', 'Automatic'], ['portrait', 'Portrait'], ['landscape', 'Landscape']].map(x => '<option value="' + x[0] + '"' + ((last.ori || 'auto') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
@@ -5866,7 +5866,7 @@ function texToBlocks(src, opts) {
 }
 function importTex(afterId) {
   const into = afterId !== undefined && state.docId && !isInkDoc();
-  const m = modal('<div class="texim"><b>⤒ Import LaTeX</b><p class="hint" style="margin:4px 0 10px">Choose a <code>.tex</code> file or paste LaTeX. Theorems, lemmas, problems, solutions and proofs become boxes; equations become numbered equations; <code>\\ref</code>s become live links; your <code>\\newcommand</code>s are expanded.</p>' +
+  const m = modal('<div class="texim"><b>⤒ Import LaTeX</b>' +
     '<div class="row" style="gap:8px;margin-bottom:8px"><button class="btn" data-t="file">Choose .tex file…</button><span class="hint tfn"></span></div>' +
     '<textarea data-t="src" rows="9" placeholder="…or paste LaTeX here (a whole document or just a few problems)" spellcheck="false"></textarea>' +
     '<label class="hint pxc" style="display:block;margin-top:8px"><input type="checkbox" data-t="sol" checked> add an empty <b>Solution</b> box after each problem</label>' +
@@ -5931,9 +5931,9 @@ function chosenModelLabel() { const m = lsGet('nb.aiModelAll') || '', e = lsGet(
 function openModelChoice() {
   const m = lsGet('nb.aiModelAll') || '', e = lsGet('nb.aiEffortAll') || '';
   const opts = (list, cur) => list.map(([v, l, h]) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + l + (h ? ' — ' + h : '') + '</option>').join('');
-  const d = modal('<div style="width:min(420px,calc(100vw - 48px));font:13px var(--f-ui)"><b>✦ Claude model</b><p class="hint" style="margin:4px 0 10px">Used for Ask, explanations, comment replies, interactives and the other ✦ tools. Converting handwriting or a PDF into notes has its own choice in that dialog.</p>' +
+  const d = modal('<div style="width:min(420px,calc(100vw - 48px));font:13px var(--f-ui)"><b>✦ Claude model</b>' +
     '<label style="display:block;margin:6px 0">Model<select data-mc="model" style="display:block;width:100%;margin-top:3px">' + opts(ALL_MODELS, m) + '</select></label>' +
-    '<label style="display:block;margin:6px 0">Effort <span class="hint">— how hard Claude thinks before answering</span><select data-mc="effort" style="display:block;width:100%;margin-top:3px">' + opts(ALL_EFFORTS, e) + '</select></label>' +
+    '<label style="display:block;margin:6px 0">Effort <select data-mc="effort" style="display:block;width:100%;margin-top:3px">' + opts(ALL_EFFORTS, e) + '</select></label>' +
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-mc="cancel">Cancel</button><button class="btn go" data-mc="save">Save</button></div></div>');
   d.addEventListener('click', ev => { const b = ev.target.closest('[data-mc]'); if (!b || b.tagName === 'SELECT') return;
     if (b.dataset.mc === 'save') { lsSet('nb.aiModelAll', d.querySelector('[data-mc="model"]').value); lsSet('nb.aiEffortAll', d.querySelector('[data-mc="effort"]').value); toast('Claude: ' + chosenModelLabel()); }
@@ -6108,7 +6108,7 @@ async function writeSection() {
   const last = state.order[state.order.length - 1];
   const R = Panel.reader && Panel.reader.pdf ? Panel.reader : null; const np = R ? R.pdf.numPages : 0;
   const m = modal('<div class="pa ws"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>✦ Write a section</b></div>' +
-    '<p class="hint" style="margin:0 0 10px">Claude writes new blocks (definitions, theorems, a worked example, an exercise with its solution…) in the style of your notes. You’ll see a preview before anything is added.</p>' +
+    '' +
     '<label class="wsl">What should it cover?<textarea data-x="ask" rows="3" placeholder="e.g. Cholesky and spectral decompositions, using the matrix appendix"></textarea></label>' +
     (R ? '<label class="wsl row"><input type="checkbox" data-x="useR" checked> Base it on <b>' + esc(R.title) + '</b>, pages <input data-x="p0" type="number" min="1" max="' + np + '" value="' + R.page + '"> to <input data-x="p1" type="number" min="1" max="' + np + '" value="' + Math.min(np, R.page + 3) + '"></label>'
        : '<p class="hint wsl">Tip: to base it on the book, open it under Reading first and go to the pages you want (e.g. the appendix) — they’ll be offered here.</p>') +
@@ -6235,7 +6235,7 @@ function modal(html, cls) {
 }
 async function openVersions() {
   if (!state.docId) return;
-  const m = modal('<div class="verlist"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>Version history</b><span class="grow"></span><button class="btn" data-v="save">Save a version now</button><button class="btn" data-x="cancel">Close</button></div><div class="vrows"><span class="hint">Loading…</span></div><p class="hint">Raw copies are saved automatically before every clean-up, and once a day while you work. Restoring keeps your current version too.</p></div>');
+  const m = modal('<div class="verlist"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>Version history</b><span class="grow"></span><button class="btn" data-v="save">Save a version now</button><button class="btn" data-x="cancel">Close</button></div><div class="vrows"><span class="hint">Loading…</span></div></div>');
   const draw = async () => {
     let vs = []; try { vs = await Store.versions(state.docId); } catch (e) {}
     m.querySelector('.vrows').innerHTML = vs.length ? vs.map(v => '<div class="vrow"><b>' + esc(v.label) + '</b><span class="hint">' + esc(fmtDate(v.created)) + ' · ' + v.blocks.length + ' blocks</span><span class="grow"></span><button class="btn" data-v="peek" data-id="' + v.id + '">Preview</button><button class="btn go" data-v="restore" data-id="' + v.id + '">Restore</button></div>').join('') : '<p class="hint">No saved versions yet.</p>';
@@ -6300,7 +6300,7 @@ window.addEventListener('pointerdown', e => {
 function fitWidget(b, f) { delete b.hUser; delete WFIT[b.id]; Store.saveBlock(state.docId, b, 0); f.srcdoc = widgetDoc(b.html, b.id); toast('Fitting the box to its content'); }
 function askWidget(afterId, fromBlock) {
   const b = fromBlock ? state.blocks.get(afterId) : null;
-  const m = modal('<div style="width:min(520px,calc(100vw - 48px))"><b>✦ Interactive explanation</b><p class="hint">Describe what you want to play with. Claude builds a small simulation or diagram with sliders.</p><textarea class="inlinein" rows="3" style="font:14px var(--f-ui)" placeholder="e.g. show how the Binomial(n, p) histogram approaches a Normal as n grows"></textarea><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-x="go">Build it</button></div></div>');
+  const m = modal('<div style="width:min(520px,calc(100vw - 48px))"><b>✦ Interactive explanation</b><textarea class="inlinein" rows="3" style="font:14px var(--f-ui)" placeholder="e.g. show how the Binomial(n, p) histogram approaches a Normal as n grows"></textarea><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-x="go">Build it</button></div></div>');
   const ta = m.querySelector('textarea');
   // pre-fill only "Theorem 3 (title)"; the block's full source goes to Claude separately (buildWidget reads it via `from`)
   if (b) { const n = state.nums[b.id] || {}; const K = KINDS[b.kind] || {}; const lab = b.type === 'box' ? ((K.num || K.own) && n.label ? n.label : K.label || '') + (b.title ? ' (' + plain(b.title.replace(/@\[([^\]]+)\]/g, (x, id) => (state.nums[id] || {}).label || '')) + ')' : '') : b.type === 'math' ? 'Equation ' + (n.label || '') : /^h[123]$/.test(b.type) ? plain(b.text || '') : 'this part of my notes'; ta.value = 'Build intuition for ' + lab.trim(); }
@@ -6656,7 +6656,7 @@ function exportNotesPdfDialog(withCmts) {
   const last = (() => { try { return JSON.parse(lsGet('nb.npdfopts') || '{}'); } catch (e) { return {}; } })();
   const nm = ((m0.title || 'Notes').replace(/[\\/:*?"<>|]+/g, '').trim() || 'notes');
   const sizes = Object.entries(PDF_SIZES).filter(([k]) => k !== 'fit');
-  const m = modal('<div class="pdfx"><b>Save as PDF</b><p class="hint" style="margin:4px 0 12px">Real, selectable text; equations come out sharp; drawings stay vector.</p>' +
+  const m = modal('<div class="pdfx"><b>Save as PDF</b>' +
     '<label class="pxr"><span>Page size</span><select data-p="size">' + sizes.map(([k, v]) => '<option value="' + k + '"' + ((last.size || 'letter') === k ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Margins</span><select data-p="mar">' + [['36', 'Narrow (½ in)'], ['54', 'Normal (¾ in)'], ['72', 'Wide (1 in)']].map(x => '<option value="' + x[0] + '"' + (String(last.mar || 54) === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Orientation</span><select data-p="ori"><option value="portrait"' + (last.ori !== 'landscape' ? ' selected' : '') + '>Portrait</option><option value="landscape"' + (last.ori === 'landscape' ? ' selected' : '') + '>Landscape</option></select></label>' +
@@ -7610,7 +7610,7 @@ class VisLoop {
   render() {
     const h = this.host, m = this.meta, blk = this.isBlock;
     if (!m) {
-      h.innerHTML = '<div class="vlempty"><button class="btn go" data-vl="make">' + (this.deckKind() ? (this.deckKind() === 'deckanim' ? '◇ Make the animated visual' : '◇ Make the visual') : '◇ Make the animated visual for this idea') + '</button><span class="hint">Claude Opus draws it once (one to three minutes). Then you point at whatever confuses you, and it changes the visual.</span></div><div class="vlbusy"></div>';
+      h.innerHTML = '<div class="vlempty"><button class="btn go" data-vl="make">' + (this.deckKind() ? (this.deckKind() === 'deckanim' ? '◇ Make the animated visual' : '◇ Make the visual') : '◇ Make the animated visual for this idea') + '</button><span class="hint">1–3 minutes</span></div><div class="vlbusy"></div>';
       this.wire(); this.reBusy(); return;
     }
     const vs = Array.from({ length: m.n }, (_, i) => i + 1);
