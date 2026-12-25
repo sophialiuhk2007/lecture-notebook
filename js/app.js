@@ -1549,6 +1549,20 @@ function noteDay(d) {
   return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : (t.getFullYear() === new Date().getFullYear() ? dtf('md', { month: 'short', day: 'numeric' }) : dtf('my', { month: 'short', year: 'numeric' })).format(t);
 }
 const TWIST = '<svg class="tw" viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg>';
+// writes new HTML into a list or an answer that is already on screen: what stays is kept, so a redraw never swallows a press, drops the hover or moves the list
+const rowKey = n => n.nodeType !== 1 ? '' : [n.tagName, n.classList[0] || '', n.id, n.dataset.course || '', n.dataset.sec || '', n.dataset.doc || '', n.dataset.jump || '', n.dataset.read || ''].join('|');
+function patchKids(a, b) {
+  const had = new Map(), kept = new Set(); for (const x of a.childNodes) { const k = rowKey(x); if (had.has(k)) had.get(k).push(x); else had.set(k, [x]); }
+  let at = a.firstChild;
+  for (const n of [...b.childNodes]) { const x = (had.get(rowKey(n)) || []).shift(); if (!x) { a.insertBefore(n, at); kept.add(n); continue; } kept.add(x);
+    if (x === at) at = at.nextSibling; else a.insertBefore(x, at); if (x.isEqualNode(n)) continue;
+    if (x.nodeType !== 1) { if (n.data.startsWith(x.data)) x.appendData(n.data.slice(x.data.length)); else x.data = n.data; continue; } // (added to, not replaced: what is selected in it stays selected)
+    for (const t of [...x.attributes]) if (!n.hasAttribute(t.name)) x.removeAttribute(t.name); for (const t of n.attributes) if (x.getAttribute(t.name) !== t.value) x.setAttribute(t.name, t.value);
+    patchKids(x, n); }
+  for (const x of [...a.childNodes]) if (!kept.has(x)) x.remove();
+}
+function patchHtml(host, h) { const t = document.createElement('template'); t.innerHTML = h; patchKids(host, t.content); }
+let sideQ = '', sideTop = 0; // the search in the list now, and where the list was before it
 function renderSide() {
   const host = $('sideBody'); if (!host) return;
   $('courseList').innerHTML = courseNames().map(c => '<option value="' + esc(c) + '">').join(''); barTitle();
@@ -1589,13 +1603,16 @@ function renderSide() {
   const trash = [...state.docs.values()].filter(d => d.trashed && !d.folder);
   if (trash.length && !q) h += '<div class="folder trash"><div class="fhead' + (state.closed.__trash !== false ? ' closed' : '') + '" data-course="__trash" tabindex="0" role="button" aria-expanded="' + (state.closed.__trash === false) + '">' + TWIST + '<b>Trash</b><span class="n">' + trash.length + '</span></div>' +
     (state.closed.__trash !== false ? '' : trash.map(d => '<div class="docrow" data-doc="' + esc(d.id) + '"><button class="docitem" data-restore="' + esc(d.id) + '" title="Put it back"><b>' + esc(d.title || 'Untitled') + '</b><span>Restore</span></button><button class="more" data-purge="' + esc(d.id) + '" title="Delete forever" aria-label="Delete forever">✕</button></div>').join('') + '<button class="fempty" id="emptyTrash">Empty trash</button>') + '</div>';
-  if (q.length >= 2) { h = h + '<div id="ftsHits" class="fts"><div class="hint">Searching inside notes…</div></div>'; }
+  if (q.length >= 2) { const x = $('ftsHits'); h = h + '<div id="ftsHits" class="fts">' + (x ? x.innerHTML : '<div class="hint">Searching inside notes…</div>') + '</div>'; } // (what was found stays until the new hits are in)
+
   // several notes selected (Ctrl/⌘-click, Shift-click): highlight them and offer bulk moves
   const SS = state.sideSel; for (const id of [...SS]) { const m = state.docs.get(id); if (!m || m.trashed) SS.delete(id); }
   if (SS.size) h = '<div class="ssbar" role="toolbar" aria-label="Selected notes"><b>' + SS.size + ' selected</b><button class="lnk" data-ss="move">Move</button><button class="lnk" data-ss="trash">Trash</button><button class="lnk muted" data-ss="clear" title="Clear selection (Esc)" aria-label="Clear selection">✕</button></div>' + h;
-  host.innerHTML = h; sideCur();
+  if (q && !sideQ) sideTop = host.scrollTop;
+  patchHtml(host, h); sideCur();
+  if (q !== sideQ) { host.scrollTop = q ? 0 : sideTop; sideQ = q; }
   if (SS.size) host.querySelectorAll('.docrow[data-doc]').forEach(r => r.classList.toggle('msel', SS.has(r.dataset.doc)));
-  if (refocus) { const x = host.querySelector(refocus); if (x) x.focus({ preventScroll: true }); }
+  if (refocus && !host.contains(document.activeElement)) { const x = host.querySelector(refocus); if (x) x.focus({ preventScroll: true }); }
   if (q.length >= 2) Search.schedule($('docSearch').value.trim());
 }
 function renderNoteSide() {
@@ -1606,12 +1623,13 @@ function renderNoteSide() {
     const line = t => String(t || '').replace(/@\[[^\]]+\]/g, '').replace(/\\displaystyle\b\s*/g, '').split(/\n/).find(x => x.trim()) || ''; // first line, math and formatting rendered (ellipsis by CSS)
     const ae = document.activeElement, had = ae && host.contains(ae) && ae.dataset.jump, y = host.scrollTop; let sec = '';
     // every heading, and under the one you are in its statements (olHere shows and hides them; a note with no headings lists them all)
-    host.innerHTML = items.length ? '<div class="ol">' + items.map(b => {
+    const h = items.length ? '<div class="ol">' + items.map(b => {
       const n = state.nums[b.id] || {}, h = /^h/.test(b.type); if (h) sec = b.id;
       const em = h ? n.num || '' : String(n.label || KINDS[b.kind].label).replace(/^[A-Za-z]+/, OL_STMT[b.kind]);
       return '<a class="' + (h ? b.type : 'bx') + '" data-jump="' + b.id + '" data-osec="' + sec + '" role="link" tabindex="-1"><em>' + esc(em) + '</em><span class="olt">' + (olHtml(line(h ? b.text : b.title || b.text)) || (h ? 'Heading' : '')) + '</span></a>';
     }).join('') + '</div>' : '<div class="empty">Headings and results you add show up here.</div>';
-    host.scrollTop = y; if (had) { const x = host.querySelector('[data-jump="' + CSS.escape(had) + '"]'); if (x) { x.hidden = false; x.focus({ preventScroll: true }); } }
+    if (host._h !== h) { host._h = h; host._doc = state.docId; patchHtml(host, h); olRoom(); } // (typing in the notes leaves the outline as it is)
+    host.scrollTop = y; if (had && !host.contains(document.activeElement)) { const x = host.querySelector('[data-jump="' + CSS.escape(had) + '"]'); if (x) { x.hidden = false; x.focus({ preventScroll: true }); } }
     olHere(); return;
   }
   if (host.contains(document.activeElement) && document.activeElement.matches('[data-mnote]')) return; // an answer is being typed there
@@ -1626,7 +1644,13 @@ function renderNoteSide() {
     return '<div class="mi' + (x.m.done ? ' done' : '') + '" data-mb="' + x.b.id + '" data-mk="' + esc(key) + '" data-inline="' + (x.key ? 1 : 0) + '"><input type="checkbox" data-mdone="1"' + (x.m.done ? ' checked' : '') + ' aria-label="Done" title="Done"><div class="mt"><span class="mk m-' + x.k + '" style="cursor:default">' + esc(MARKS[x.k].label) + '</span> <span class="hint">' + esc((state.nums[x.b.id] || {}).label || '') + '</span><div class="snip">' + inlineHtml(snip.slice(0, 160) || '…') + '</div>' +
       '<textarea data-mnote="1" rows="1" placeholder="' + (x.k === 'ask' ? 'The answer' : 'Note') + '">' + esc(x.m.note || '') + '</textarea>' + (() => { const ak = x.b.id + '|' + key; const live = ak in MAI_LIVE; return '<div class="maians view' + (live ? ' ph' : '') + '" data-maians="' + esc(ak) + '"' + (live || x.m.ai ? '' : ' hidden') + '>' + (live ? esc(MAI_LIVE[ak] || 'Claude is thinking…') : x.m.ai ? '<b class="maih">Claude</b> ' + claudeHtml(x.m.ai) : '') + '</div>'; })() + '<div class="qrow"><button class="lnk" data-mjump="1">Show in notes</button>' + (x.k === 'ask' || x.k === 'check' || x.k === 'error' ? '<button class="lnk" data-mai="1">Ask Claude</button>' : '') + (!x.key && !x.box ? '<button class="lnk muted" data-mrm="1">Remove</button>' : '') + '</div></div></div>';
   }).join('') + '</div>' : '<div class="empty">' + (marks.length ? 'All done.' : 'Things to come back to. Mark a block as a to-do, a question for your teacher or important with ' + (isMac ? '⌘⇧K' : 'Ctrl+Shift+K') + '.') + '</div>';
-  host.innerHTML = h;
+  if (host._h !== h) { const y = host.scrollTop; host._h = h; host.innerHTML = h; host.scrollTop = y; } $('sideNote').style.removeProperty('--olh');
+}
+// the outline keeps the height its longest section needs, so the notes list above it doesn't move as you read from one section to the next
+function olRoom() {
+  const as = [...$('noteBody').querySelectorAll('.ol a[data-jump]')], hid = as.filter(a => a.hidden), sec = {}; hid.forEach(a => { a.hidden = false; });
+  let h = 0, m = 0; for (const a of as) if (a.matches('.bx')) m = Math.max(m, sec[a.dataset.osec] = (sec[a.dataset.osec] || 0) + a.offsetHeight); else h += a.offsetHeight; hid.forEach(a => { a.hidden = true; });
+  if (h) $('sideNote').style.setProperty('--olh', Math.ceil(h + m) + 'px'); else $('sideNote').style.removeProperty('--olh');
 }
 // a course's PDF readings in the left list, under its notes (user, Nov 12: "readings should show up in the left panel too");
 // the lists are read once per course and kept here (Panel.saveReadings refreshes them)
@@ -1671,6 +1695,7 @@ function sideCur() {
   if (a.top < h.top || a.bottom > h.bottom) host.scrollTop += a.top - h.top - Math.max(0, (h.height - a.height) / 2);
 }
 if (window.ResizeObserver) new ResizeObserver(sideCur).observe($('sideBody'));
+for (const ev of ['wheel', 'touchmove', 'keydown']) $('sideBody').addEventListener(ev, () => { sideAt = 0; }, { passive: true }); // (once you scroll the list yourself, it stays where you put it)
 // "you are here": the outline entry for the part of the note at the top of the screen
 const OL_STMT = { def: 'Def', thm: 'Thm', prop: 'Prop', lem: 'Lemma', cor: 'Cor', claim: 'Claim' };
 let olPin = null, olGo = 0; // the entry just chosen: it is "here" (wherever on the screen the jump put it) until you scroll on yourself
@@ -1684,14 +1709,14 @@ function olHere() {
   if (olPin) { const el = $('b-' + olPin), a = as.find(x => x.dataset.jump === olPin), q = el && el.getBoundingClientRect(); if (a && q && (Date.now() - olGo < 1200 || (q.bottom > top - 90 && q.top < innerHeight))) cur = a; else olPin = null; }
   cur = cur || as[0]; const ae = document.activeElement, foc = host.contains(ae) && ae.matches(':focus-visible') ? ae.dataset.osec : null, one = !as.some(a => !a.matches('.bx')); // one: no headings
   as.forEach(a => { const o = a.dataset.osec, s = !a.matches('.bx'); a.hidden = !s && !one && o !== cur.dataset.osec && o !== foc; if (s) a.classList.toggle('open', o === cur.dataset.osec); a.tabIndex = a === cur || a === ae ? 0 : -1; });
-  if (!cur.classList.contains('here')) { const r = cur.getBoundingClientRect(), hr = host.getBoundingClientRect(); if (r.top < hr.top || r.bottom > hr.bottom) host.scrollTop += r.top - hr.top - hr.height / 3; } // the list follows the page
+  if (host._here !== cur.dataset.jump) { host._here = cur.dataset.jump; const r = cur.getBoundingClientRect(), hr = host.getBoundingClientRect(); if (r.top < hr.top || r.bottom > hr.bottom) host.scrollTop += r.top - hr.top - hr.height / 3; } // the list follows the page
   as.forEach(a => { const on = a === cur; a.classList.toggle('here', on); if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); });
 }
 { let raf = 0; $('scroll').addEventListener('scroll', () => { if (state.side !== 'outline' || raf) return; raf = requestAnimationFrame(() => { raf = 0; olHere(); }); }, { passive: true }); }
 function sideReadRows(g, q) {
   const rs = SideReads.get(g).filter(r => r.kind !== 'link' && (!q || (r.title || '').toLowerCase().includes(q))); if (!rs.length) return '';
   const cur = Panel.reader && Panel.reader.r && Panel.reader.r.id;
-  return rs.map(r => '<div class="docrow rdrow"' + (r.id === cur ? ' aria-current="true"' : '') + '><button class="docitem" data-sread="' + esc(r.id) + '" data-scourse="' + esc(g) + '" title="Open “' + esc(r.title) + '” in the reader"><b>' + esc(r.title || 'Reading') + '</b><span>PDF' + (r.pages ? ' · ' + r.pages + ' p.' : '') + '</span></button><button class="more" data-srm="' + esc(r.id) + '" data-scourse="' + esc(g) + '" aria-label="Reading options">⋯</button></div>').join('');
+  return rs.map(r => '<div class="docrow rdrow" data-read="' + esc(r.id) + '"' + (r.id === cur ? ' aria-current="true"' : '') + '><button class="docitem" data-sread="' + esc(r.id) + '" data-scourse="' + esc(g) + '" title="Open “' + esc(r.title) + '” in the reader"><b>' + esc(r.title || 'Reading') + '</b><span>PDF' + (r.pages ? ' · ' + r.pages + ' p.' : '') + '</span></button><button class="more" data-srm="' + esc(r.id) + '" data-scourse="' + esc(g) + '" aria-label="Reading options">⋯</button></div>').join('');
 }
 async function changeSideReadings(g, change) {
   const c = g === 'No course' ? '' : g, key = Panel.slug(c); let old = null, rs = null;
@@ -1741,6 +1766,12 @@ function moveItems(docs, row) {
     same && !course ? [] : [{ html: 'No course', fn: () => go('', '') }], [{ html: 'New course…', fn: () => ask(v => go(v, '')) }],
     same ? [{ head: 'Section' }].concat(secs.map(x => ({ html: esc(x), fn: () => go(course, x) })), docs.some(d => d.section) ? [{ html: 'No section', fn: () => go(course, '') }] : [], [{ html: 'New section…', fn: () => ask(v => go(course, v)) }]) : []);
 }
+// folding near the end of the list: the header you pressed stays under the pointer (room is kept below until you scroll up)
+function foldHere(sel) {
+  const host = $('sideBody'), y = () => { const x = host.querySelector(sel); return x ? x.getBoundingClientRect().top : null; }, y0 = y(); renderSide(); if (y0 == null) return;
+  const y1 = y(); if (y1 == null || Math.abs(y1 - y0) < 1) return; host.style.setProperty('--room', Math.ceil((parseFloat(host.style.getPropertyValue('--room')) || 0) + y1 - y0) + 'px'); host.scrollTop += y1 - y0;
+}
+$('sideBody').addEventListener('scroll', () => { const h = $('sideBody'), p = parseFloat(h.style.getPropertyValue('--room')) || 0; if (p && h.scrollHeight - p >= h.scrollTop + h.clientHeight) h.style.removeProperty('--room'); }, { passive: true });
 $('sideBody').addEventListener('click', e => {
   const t = e.target;
   const ss = t.closest('[data-ss]');
@@ -1788,7 +1819,7 @@ $('sideBody').addEventListener('click', e => {
           : { html: 'Remove section', danger: 1, fn: () => { dropFolders(course, sname); renderSide(); toast('Removed “' + sname + '”'); } }]);
       return;
     }
-    state.closed['§' + g + '/' + sname] = !sh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); renderSide(); return;
+    state.closed['§' + g + '/' + sname] = !sh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); foldHere(sideKey(sh)); return;
   }
   const fh = t.closest('.fhead');
   if (fh) {
@@ -1807,7 +1838,7 @@ $('sideBody').addEventListener('click', e => {
     // a second click on the same course renames it (each click redraws the list, so the browser sees no double-click)
     const L = state.lastFold; state.lastFold = { g, t: Date.now() };
     if (L && L.g === g && Date.now() - L.t < 400 && g !== '__trash') { state.lastFold = null; state.closed[g] = !L.open; renderSide(); const el = $('sideBody').querySelector('.fhead[data-course="' + CSS.escape(g) + '"] b'); if (el) inlineInput(el, g === 'No course' ? '' : g, v => renameCourse(g, v)); return; }
-    state.lastFold.open = !fh.classList.contains('closed'); state.closed[g] = !fh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); renderSide(); return;
+    state.lastFold.open = !fh.classList.contains('closed'); state.closed[g] = !fh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); foldHere(sideKey(fh)); return;
   }
 });
 $('noteBody').addEventListener('click', e => {
@@ -7531,7 +7562,7 @@ function printoutContext(b) {
   return out.join('\n');
 }
 // every written answer comes from js/ask.js: one style, one way to gather the context, one way to show it
-const Ask = window.NBAsk({ eqToText, showMath, markMath, state, Store, esc, uid, now, toast, plain, textHtml, claudeHtml, inlineHtml, normClaude, openMathCut, repErr, repList, repOf, fmtShort, fmtDate, fromColor, fromName, getSample, docContextNear, blockContext, blockPlain, aiSrc, ctxClean, printoutContext, regionImages, blobOfBlock, isProofBlock,
+const Ask = window.NBAsk({ patchHtml, eqToText, showMath, markMath, state, Store, esc, uid, now, toast, plain, textHtml, claudeHtml, inlineHtml, normClaude, openMathCut, repErr, repList, repOf, fmtShort, fmtDate, fromColor, fromName, getSample, docContextNear, blockContext, blockPlain, aiSrc, ctxClean, printoutContext, regionImages, blobOfBlock, isProofBlock,
   pending: pendingReps, drafts: cmtDrafts, cmtCardM, keepFocus, refreshCmtCards, layoutCmts, paintCmtHl, fitCmtUI, selectCmt, remarkSpan, setCmtsHidden, ordered, selIds, selBlocks, insertAfter, undo, jumpTo, closePops, keyName: k => (isMac ? '⌘' : 'Ctrl+') + k, hideBubbles: () => { SelBub.hide(); HlBub.hide(); },
   get Panel() { return Panel; }, get Books() { return Books; } });
 const FMT = Ask.FMT;
@@ -8771,11 +8802,11 @@ const Panel = {
     const head = '<div class="chead">' + (msgs.length && meta ? '<button class="ctitle" data-cx="rename" title="Rename this chat">' + inlineHtml(Chats.title(meta)) + '</button>' : '<span class="ctitle">The whole note</span>') +
       '<span class="grow"></span><button class="ib" data-cx="new" title="New chat" aria-label="New chat">＋</button><button class="ib" data-cx="hist" title="History" aria-label="History">🕘</button><button class="ib" data-cx="prefs" title="Chat settings" aria-label="Chat settings">⚙</button></div>';
     const enter = ChatPrefs.get('enter');
-    const tab = host.id === 'rbody'; keepFocus(() => { host.innerHTML = '<div class="chat">' + (tab ? '<div class="athr' + (msgs.length ? '' : ' all') + '" hidden></div>' : '') + head + '<div class="msgs" id="msgs">' + (msgs.length ? msgs.map((x, k) => '<div class="msg ' + x.role + (x.err ? ' err' : '') + '" data-mk="' + k + '">' + (x.role === 'user' ? userHtml(x) : '<div class="view">' + (x.err ? esc(x.text) : Ask.answerHtml(Object.assign({}, x, { id: 'm' + x.t, text: x.live ? stripHlTags(x.text) : normClaude(x.text) }), x.live)) + '</div>' + ansRow(x, k)) + '</div>').join('') :
+    const tab = host.id === 'rbody', put = keep && m0 && host.contains(m0) && !host.querySelector('.cren') ? h => patchHtml(host, h) : h => { host.innerHTML = h; }; keepFocus(() => { put('<div class="chat">' + (tab ? '<div class="athr' + (msgs.length ? '' : ' all') + '" hidden></div>' : '') + head + '<div class="msgs" id="msgs">' + (msgs.length ? msgs.map((x, k) => '<div class="msg ' + x.role + (x.err ? ' err' : '') + '" data-mk="' + k + '">' + (x.role === 'user' ? userHtml(x) : '<div class="view">' + (x.err ? esc(x.text) : Ask.answerHtml(Object.assign({}, x, { id: 'm' + x.t, text: x.live ? stripHlTags(x.text) : normClaude(x.text) }), x.live)) + '</div>' + ansRow(x, k)) + '</div>').join('') :
       '<p class="hint">Ask about the whole note here' + (this.reader ? '. The reading page you have open goes with your question' : '') + '. To ask about one passage, select it in your notes and press ' + (isMac ? '⌘J' : 'Ctrl+J') + '.</p><div class="achips">' + ['What is the main idea here?', 'What should I review first?', 'Quiz me on this note'].map(q => '<button data-q="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>') + '</div>' +
-      '<div class="cin"><div class="cchips">' + this.chipsHtml() + '</div><textarea id="chatIn" rows="2" placeholder="' + (this.chk ? 'Say it in your own words…' : 'Ask about this note…') + '" aria-label="Ask about this note" title="Name the slides, the book or a page (e.g. “p. 114”) to have Claude read more of them"></textarea><div class="row"><span class="hint">' + (enter ? '↵ send · ⇧↵ new line' : '⌘/Ctrl ↵ send · ↵ new line') + '</span><span class="grow"></span>' + (busy ? '<button class="btn" id="chatStop" title="Stop the answer">Stop</button>' : '<button class="btn go" id="chatSend">' + (this.chk ? 'Check' : 'Ask') + '</button>') + '</div></div></div>'; if (tab) Ask.paintTab(true); });
+      '<div class="cin"><div class="cchips">' + this.chipsHtml() + '</div><textarea id="chatIn" rows="2" placeholder="' + (this.chk ? 'Say it in your own words…' : 'Ask about this note…') + '" aria-label="Ask about this note" title="Name the slides, the book or a page (e.g. “p. 114”) to have Claude read more of them"></textarea><div class="row"><span class="hint">' + (enter ? '↵ send · ⇧↵ new line' : '⌘/Ctrl ↵ send · ↵ new line') + '</span><span class="grow"></span>' + (busy ? '<button class="btn" id="chatStop" title="Stop the answer">Stop</button>' : '<button class="btn go" id="chatSend">' + (this.chk ? 'Check' : 'Ask') + '</button>') + '</div></div></div>'); if (tab) Ask.paintTab(true); });
     const cc = host.querySelector('.cchips'); if (cc) cc.hidden = !cc.innerHTML;
-    const ti = $('chatIn'); if (ti) { ti.value = this.draft || ''; if (dr && dr.h) ti.style.height = dr.h; if (dr && dr.f) { ti.focus({ preventScroll: true }); try { ti.setSelectionRange(dr.a, dr.b); } catch (e) {} } }
+    const ti = $('chatIn'); if (ti && ti === ti0) ti.style.height = dr.h; else if (ti) { ti.value = this.draft || ''; if (dr && dr.h) ti.style.height = dr.h; if (dr && dr.f) { ti.focus({ preventScroll: true }); try { ti.setSelectionRange(dr.a, dr.b); } catch (e) {} } }
     const ms = $('msgs'); ms.scrollTop = st0 != null ? st0 : ms.scrollHeight; // a finished answer stays where you are reading
     if (st0 != null && m0 && m0.querySelector(':scope > .mpin')) { let k = msgs.length - 1; while (k >= 0 && msgs[k].role !== 'user') k--; if (k >= 0) { this.pinQ(k); ms.scrollTop = st0; } } // …and the question you asked doesn't jump away when it finishes
   },
@@ -8895,7 +8926,7 @@ const Panel = {
     const bubble = () => here() ? document.querySelector('#msgs .msg[data-mk="' + chat.indexOf(ans) + '"] .view') : null;
     if (ChatPrefs.get('scroll')) { this.render(); if (here()) this.pinQ(chat.indexOf(um)); } else this.render(true);
     const ac = new AbortController(); (this.aborts = this.aborts || new WeakMap()).set(chat, ac);
-    let lt = 0, tm = 0; const paint = () => { tm = 0; lt = performance.now(); const v = bubble(); if (v && ans.live) v.innerHTML = Ask.answerHtml(Object.assign({}, ans, { id: 'm' + ans.t, text: stripHlTags(ans.text) }), true); };
+    let lt = 0, tm = 0; const paint = () => { tm = 0; lt = performance.now(); const v = bubble(); if (v && ans.live) patchHtml(v, Ask.answerHtml(Object.assign({}, ans, { id: 'm' + ans.t, text: stripHlTags(ans.text) }), true)); };
     const fb = focusB ? state.blocks.get(focusB) : null;
     const nearB = focusB || (ordered().find(b => { const el = $('b-' + b.id); return el && el.getBoundingClientRect().bottom > 90; }) || {}).id; // nothing selected: the part of the note on screen
     let page = '';
@@ -9121,9 +9152,10 @@ const Panel = {
     const v = this.view(R.r.id), z = (this.page ? v.zm : v.z) || 'fit-width', p = R.page || 1, y = R.y || 0; R.pgOk = false; clearInterval(R.tk);
     const go = () => { try { const Z = this.epZ(R); if (Z.getState().zoomLevel !== z) Z.requestZoom(z); this.epScroll(R).scrollToPage({ pageNumber: p, pageCoordinates: { x: 0, y }, alignX: 0, alignY: 0, behavior: 'instant' }); } catch (e) {} };
     // (the pages are laid out a little later, and that fits the width and scrolls back to the top: ask until it lands)
-    R.asked = p; let ok = 0, n = 0; R.tk = setInterval(() => { let cur = 0; try { if (this.epZ(R).getState().zoomLevel === z) cur = this.curPage(R); } catch (e) {}
-      if (this.reader !== R || ++n > 30 || (R.lay && ok >= 2)) { clearInterval(R.tk); if (this.reader === R) { R.pgOk = true; this.rdBar(); } return; }
-      if (cur === p && ok) ok++; else { ok = cur === p ? 1 : 0; go(); } }, 120); go();
+    R.asked = p; const see = () => { if (R.box) { R.box.style.opacity = ''; R.box = null; } }; let ok = 0, n = 0; R.tk = setInterval(() => { let cur = 0; try { if (this.epZ(R).getState().zoomLevel === z) cur = this.curPage(R); } catch (e) {}
+      if (R.lay && cur === p) see();
+      if (this.reader !== R || ++n > 60 || (R.lay && ok >= 4)) { see(); clearInterval(R.tk); if (this.reader === R) { R.pgOk = true; this.rdBar(); } return; }
+      if (cur === p && ok) ok++; else { ok = cur === p ? 1 : 0; go(); } }, 60); go();
   },
   // the page you're on: the one you asked for while it's in view, else the first that shows for the most part
   curPage(R) {
@@ -9235,7 +9267,7 @@ const Panel = {
     L.innerHTML = '<div class="epbox"></div><div class="rdtool" role="toolbar" aria-label="Tool" hidden></div><div class="rdfind" role="search" hidden><input type="search" placeholder="Find in this reading" aria-label="Find in this reading" autocomplete="off" spellcheck="false"><span class="fcount" role="status"></span><button class="ib" data-rd="fprev" title="Previous (Shift Enter)" aria-label="Previous match">↑</button><button class="ib" data-rd="fnext" title="Next (Enter)" aria-label="Next match">↓</button><button class="ib" data-rd="fclose" title="Close (Esc)" aria-label="Close find">✕</button></div>';
     const abs = (p) => new URL(p, document.baseURI).href; const theme = isDarkUI() ? 'dark' : 'light';
     const host = mod.init({ type: 'container', target: L.firstChild, worker: true, wasmUrl: abs('ep/pdfium.wasm'), theme: { preference: theme }, disabledCategories: EP_OFF, tabBar: 'never', zoom: { defaultZoomLevel: 'fit-width' }, stamp: { manifests: [] } }); // (no stamps: don't fetch their list from a CDN)
-    this.epLayerSetup(L); R.host = host; R.EP = EP;
+    this.epLayerSetup(L); R.host = host; R.EP = EP; R.box = L.firstChild; R.box.style.opacity = 0; // (seen once it is at your page and zoom, not on the way there)
     const reg = R.reg = await host.registry; if (this.reader !== R) return;
     const on = (f) => { if (typeof f === 'function') (R.off = R.off || []).push(f); };
     const S0 = reg.getPlugin('scroll').provides(); on(S0.onLayoutReady && S0.onLayoutReady(() => { R.lay = true; }));

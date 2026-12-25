@@ -226,14 +226,17 @@ function courseHtml() {
 function draw() {
   const h = el(); if (!h || !V.on || !V.sheet) return;
   if (!V.sheet.cards.length && V.scope === 'lecture' && !V.picks[V.doc]) V.picks[V.doc] = { from: 'notes', items: candidates(V.blocks, V.sheet) };
-  h.className = V.test ? 'testing' : ''; h.innerHTML = V.test ? testHtml() : V.scope === 'course' ? courseHtml() : sheetHtml();
+  h.style.minHeight = ''; h.className = V.test ? 'testing' : ''; h.innerHTML = V.test ? testHtml() : V.scope === 'course' ? courseHtml() : sheetHtml();
 }
 function redrawCard(id) { const li = el() && el().querySelector('.rc[data-c="' + CSS.escape(id) + '"]'), c = card(id); if (!li || !c || V.test) return draw(); const t = document.createElement('ol'); t.innerHTML = cardHtml(c); li.replaceWith(t.firstChild); const n = el().querySelector('.rv-n'); if (n) n.textContent = countLine(V.sheet.cards); }
 
 // ---------------------------------------------------------------- editing in place, with the notes' own editor (math as you type)
 const PH = { cue: 'A question or a name', line: 'In your own words, one or two sentences', f: 'The one formula to know', one: 'What was it about?' };
 function startEdit(id, f, pt) {
-  endEdit(); if (V.test || V.scope !== 'lecture') return; const c = f === 'one' ? null : card(id); if (f !== 'one' && !c) return;
+  // the card before this one gets shorter when it closes: this one stays where it was pressed, also at the end of the sheet
+  const box = () => { const x = el() && el().querySelector(f === 'one' ? '.rv-one' : '.rc[data-c="' + CSS.escape(id) + '"]'); return x ? x.getBoundingClientRect().top : null; }, y0 = V.edit && el() ? box() : null, h0 = y0 == null ? 0 : el().offsetHeight;
+  endEdit(); if (y0 != null) { el().style.minHeight = h0 + 'px'; const y1 = box(); if (y1 != null) document.getElementById('scroll').scrollTop += y1 - y0; }
+  if (V.test || V.scope !== 'lecture') return; const c = f === 'one' ? null : card(id); if (f !== 'one' && !c) return;
   const root = f === 'one' ? el().querySelector('.rv-one') : el().querySelector('.rc[data-c="' + CSS.escape(id) + '"]');
   let cell = root && root.querySelector('[data-f="' + f + '"]'); if (f === 'f' && root && !cell) { cell = document.createElement('div'); cell.className = 'rc-f'; cell.dataset.f = 'f'; root.querySelector('.rc-line').after(cell); } if (!cell) return;
   root.style.minHeight = root.offsetHeight + 'px'; // what is under it stays where it is
@@ -246,7 +249,7 @@ function startEdit(id, f, pt) {
   d.focus({ preventScroll: true }); N.setField(d); d.addEventListener('input', () => { clearTimeout(V.edit && V.edit.t); if (V.edit) V.edit.t = setTimeout(() => { if (V.edit && V.edit.d === d) { take(); save(V.doc, V.sheet, true); } }, 700); });
   const r = pt && document.caretRangeFromPoint ? document.caretRangeFromPoint(pt.x, pt.y) : null;
   if (r && d.contains(r.startContainer) && !(r.startContainer.parentElement && r.startContainer.parentElement.closest('.matom'))) { const s = getSelection(); s.removeAllRanges(); s.addRange(r); } else d.setSelectionRange(d.value.length, d.value.length);
-  root.scrollIntoView({ block: 'nearest' });
+  if (!pt || isTouch()) root.scrollIntoView({ block: 'nearest' });
 }
 function take() { // what is typed → the sheet
   const E = V.edit; if (!E) return; const v = E.d.value.replace(/[\u200b\uFEFF]/g, '').trim();

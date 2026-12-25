@@ -98,6 +98,7 @@ body.rv-drag,body.rv-drag *{cursor:grabbing!important;user-select:none}
 #recall [data-f].ed>.rc-act{font:13px var(--f-ui);position:absolute;z-index:2;left:-5px;top:calc(100% + 9px);margin:0;padding:6px 12px;max-width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--panel);box-shadow:var(--shadow)}
 #recall [data-f].ed>.rc-act .lnk{font-family:var(--f-ui)}
 @media (hover:none){.rc-more{opacity:.6}.rc-grip{opacity:.4}}
+#recall .rt.empty{font:inherit;padding:0;margin:0} /* (.empty is also the name of a list with nothing in it) */
 #recall .rt:before{font-size:inherit}
 @media (max-width:640px){
   .rv-scope{flex:1 0 100%}.rv-bar .rv-n{flex:1 1 0;min-width:0}.rv-bar:has(.rv-n) .grow{display:none}
