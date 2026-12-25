@@ -564,11 +564,11 @@ const Panel = {
     const head = '<div class="chead">' + (msgs.length && meta ? '<button class="ctitle" data-cx="rename" title="Rename this chat">' + inlineHtml(Chats.title(meta)) + '</button>' : '<span class="ctitle">The whole note</span>') +
       '<span class="grow"></span><button class="ib" data-cx="new" title="New chat" aria-label="New chat">＋</button><button class="ib" data-cx="hist" title="History" aria-label="History">🕘</button><button class="ib" data-cx="prefs" title="Chat settings" aria-label="Chat settings">⚙</button></div>';
     const enter = ChatPrefs.get('enter');
-    const tab = host.id === 'rbody'; keepFocus(() => { host.innerHTML = '<div class="chat">' + (tab ? '<div class="athr' + (msgs.length ? '' : ' all') + '" hidden></div>' : '') + head + '<div class="msgs" id="msgs">' + (msgs.length ? msgs.map((x, k) => '<div class="msg ' + x.role + (x.err ? ' err' : '') + '" data-mk="' + k + '">' + (x.role === 'user' ? userHtml(x) : '<div class="view">' + (x.err ? esc(x.text) : Ask.answerHtml(Object.assign({}, x, { id: 'm' + x.t, text: x.live ? stripHlTags(x.text) : normClaude(x.text) }), x.live)) + '</div>' + ansRow(x, k)) + '</div>').join('') :
+    const tab = host.id === 'rbody', put = keep && m0 && host.contains(m0) && !host.querySelector('.cren') ? h => patchHtml(host, h) : h => { host.innerHTML = h; }; keepFocus(() => { put('<div class="chat">' + (tab ? '<div class="athr' + (msgs.length ? '' : ' all') + '" hidden></div>' : '') + head + '<div class="msgs" id="msgs">' + (msgs.length ? msgs.map((x, k) => '<div class="msg ' + x.role + (x.err ? ' err' : '') + '" data-mk="' + k + '">' + (x.role === 'user' ? userHtml(x) : '<div class="view">' + (x.err ? esc(x.text) : Ask.answerHtml(Object.assign({}, x, { id: 'm' + x.t, text: x.live ? stripHlTags(x.text) : normClaude(x.text) }), x.live)) + '</div>' + ansRow(x, k)) + '</div>').join('') :
       '<p class="hint">Ask about the whole note here' + (this.reader ? '. The reading page you have open goes with your question' : '') + '. To ask about one passage, select it in your notes and press ' + (isMac ? '⌘J' : 'Ctrl+J') + '.</p><div class="achips">' + ['What is the main idea here?', 'What should I review first?', 'Quiz me on this note'].map(q => '<button data-q="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>') + '</div>' +
-      '<div class="cin"><div class="cchips">' + this.chipsHtml() + '</div><textarea id="chatIn" rows="2" placeholder="' + (this.chk ? 'Say it in your own words…' : 'Ask about this note…') + '" aria-label="Ask about this note" title="Name the slides, the book or a page (e.g. “p. 114”) to have Claude read more of them"></textarea><div class="row"><span class="hint">' + (enter ? '↵ send · ⇧↵ new line' : '⌘/Ctrl ↵ send · ↵ new line') + '</span><span class="grow"></span>' + (busy ? '<button class="btn" id="chatStop" title="Stop the answer">Stop</button>' : '<button class="btn go" id="chatSend">' + (this.chk ? 'Check' : 'Ask') + '</button>') + '</div></div></div>'; if (tab) Ask.paintTab(true); });
+      '<div class="cin"><div class="cchips">' + this.chipsHtml() + '</div><textarea id="chatIn" rows="2" placeholder="' + (this.chk ? 'Say it in your own words…' : 'Ask about this note…') + '" aria-label="Ask about this note" title="Name the slides, the book or a page (e.g. “p. 114”) to have Claude read more of them"></textarea><div class="row"><span class="hint">' + (enter ? '↵ send · ⇧↵ new line' : '⌘/Ctrl ↵ send · ↵ new line') + '</span><span class="grow"></span>' + (busy ? '<button class="btn" id="chatStop" title="Stop the answer">Stop</button>' : '<button class="btn go" id="chatSend">' + (this.chk ? 'Check' : 'Ask') + '</button>') + '</div></div></div>'); if (tab) Ask.paintTab(true); });
     const cc = host.querySelector('.cchips'); if (cc) cc.hidden = !cc.innerHTML;
-    const ti = $('chatIn'); if (ti) { ti.value = this.draft || ''; if (dr && dr.h) ti.style.height = dr.h; if (dr && dr.f) { ti.focus({ preventScroll: true }); try { ti.setSelectionRange(dr.a, dr.b); } catch (e) {} } }
+    const ti = $('chatIn'); if (ti && ti === ti0) ti.style.height = dr.h; else if (ti) { ti.value = this.draft || ''; if (dr && dr.h) ti.style.height = dr.h; if (dr && dr.f) { ti.focus({ preventScroll: true }); try { ti.setSelectionRange(dr.a, dr.b); } catch (e) {} } }
     const ms = $('msgs'); ms.scrollTop = st0 != null ? st0 : ms.scrollHeight; // a finished answer stays where you are reading
     if (st0 != null && m0 && m0.querySelector(':scope > .mpin')) { let k = msgs.length - 1; while (k >= 0 && msgs[k].role !== 'user') k--; if (k >= 0) { this.pinQ(k); ms.scrollTop = st0; } } // …and the question you asked doesn't jump away when it finishes
   },
@@ -688,7 +688,7 @@ const Panel = {
     const bubble = () => here() ? document.querySelector('#msgs .msg[data-mk="' + chat.indexOf(ans) + '"] .view') : null;
     if (ChatPrefs.get('scroll')) { this.render(); if (here()) this.pinQ(chat.indexOf(um)); } else this.render(true);
     const ac = new AbortController(); (this.aborts = this.aborts || new WeakMap()).set(chat, ac);
-    let lt = 0, tm = 0; const paint = () => { tm = 0; lt = performance.now(); const v = bubble(); if (v && ans.live) v.innerHTML = Ask.answerHtml(Object.assign({}, ans, { id: 'm' + ans.t, text: stripHlTags(ans.text) }), true); };
+    let lt = 0, tm = 0; const paint = () => { tm = 0; lt = performance.now(); const v = bubble(); if (v && ans.live) patchHtml(v, Ask.answerHtml(Object.assign({}, ans, { id: 'm' + ans.t, text: stripHlTags(ans.text) }), true)); };
     const fb = focusB ? state.blocks.get(focusB) : null;
     const nearB = focusB || (ordered().find(b => { const el = $('b-' + b.id); return el && el.getBoundingClientRect().bottom > 90; }) || {}).id; // nothing selected: the part of the note on screen
     let page = '';
@@ -914,9 +914,10 @@ const Panel = {
     const v = this.view(R.r.id), z = (this.page ? v.zm : v.z) || 'fit-width', p = R.page || 1, y = R.y || 0; R.pgOk = false; clearInterval(R.tk);
     const go = () => { try { const Z = this.epZ(R); if (Z.getState().zoomLevel !== z) Z.requestZoom(z); this.epScroll(R).scrollToPage({ pageNumber: p, pageCoordinates: { x: 0, y }, alignX: 0, alignY: 0, behavior: 'instant' }); } catch (e) {} };
     // (the pages are laid out a little later, and that fits the width and scrolls back to the top: ask until it lands)
-    R.asked = p; let ok = 0, n = 0; R.tk = setInterval(() => { let cur = 0; try { if (this.epZ(R).getState().zoomLevel === z) cur = this.curPage(R); } catch (e) {}
-      if (this.reader !== R || ++n > 30 || (R.lay && ok >= 2)) { clearInterval(R.tk); if (this.reader === R) { R.pgOk = true; this.rdBar(); } return; }
-      if (cur === p && ok) ok++; else { ok = cur === p ? 1 : 0; go(); } }, 120); go();
+    R.asked = p; const see = () => { if (R.box) { R.box.style.opacity = ''; R.box = null; } }; let ok = 0, n = 0; R.tk = setInterval(() => { let cur = 0; try { if (this.epZ(R).getState().zoomLevel === z) cur = this.curPage(R); } catch (e) {}
+      if (R.lay && cur === p) see();
+      if (this.reader !== R || ++n > 60 || (R.lay && ok >= 4)) { see(); clearInterval(R.tk); if (this.reader === R) { R.pgOk = true; this.rdBar(); } return; }
+      if (cur === p && ok) ok++; else { ok = cur === p ? 1 : 0; go(); } }, 60); go();
   },
   // the page you're on: the one you asked for while it's in view, else the first that shows for the most part
   curPage(R) {
@@ -1029,7 +1030,7 @@ const Panel = {
     L.innerHTML = '<div class="epbox"></div><div class="rdtool" role="toolbar" aria-label="Tool" hidden></div><div class="rdfind" role="search" hidden><input type="search" placeholder="Find in this reading" aria-label="Find in this reading" autocomplete="off" spellcheck="false"><span class="fcount" role="status"></span><button class="ib" data-rd="fprev" title="Previous (Shift Enter)" aria-label="Previous match">↑</button><button class="ib" data-rd="fnext" title="Next (Enter)" aria-label="Next match">↓</button><button class="ib" data-rd="fclose" title="Close (Esc)" aria-label="Close find">✕</button></div>';
     const abs = (p) => new URL(p, document.baseURI).href; const theme = isDarkUI() ? 'dark' : 'light';
     const host = mod.init({ type: 'container', target: L.firstChild, worker: true, wasmUrl: abs('ep/pdfium.wasm'), theme: { preference: theme }, disabledCategories: EP_OFF, tabBar: 'never', zoom: { defaultZoomLevel: 'fit-width' }, stamp: { manifests: [] } }); // (no stamps: don't fetch their list from a CDN)
-    this.epLayerSetup(L); R.host = host; R.EP = EP;
+    this.epLayerSetup(L); R.host = host; R.EP = EP; R.box = L.firstChild; R.box.style.opacity = 0; // (seen once it is at your page and zoom, not on the way there)
     const reg = R.reg = await host.registry; if (this.reader !== R) return;
     const on = (f) => { if (typeof f === 'function') (R.off = R.off || []).push(f); };
     const S0 = reg.getPlugin('scroll').provides(); on(S0.onLayoutReady && S0.onLayoutReady(() => { R.lay = true; }));

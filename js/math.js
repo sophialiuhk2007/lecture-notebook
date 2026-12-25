@@ -277,7 +277,7 @@ const RT = {
       ls.forEach((l, i) => { const ind = l.match(/^[ \u00a0]*/)[0]; let rest = l.slice(ind.length); if (/^- /.test(rest)) rest = '• ' + rest.slice(2);
         const mm = rest.match(/^([•◦▪+☐☑]|\d+[.)])\s/);
         // text right before / after a list gets the same breathing room as in the rendered note (paragraph / list margins)
-        if (mm) { const lv = lvs[i]; const task = /[☐☑]/.test(mm[1]); h += '<div class="rtl' + (task ? ' rtask' : '') + (i > 0 && (!isL[i - 1] || brk[i]) && !/^\s*(\$\$[^$]+\$\$|\$\s[^$]*\s\$)\s*$/.test(ls[i - 1]) ? ' gt' : '') + (i < ls.length - 1 && (!isL[i + 1] || brk[i + 1]) ? ' gb' : '') + '" data-ind="' + ind.length + '" style="--lv:' + lv + ';--mw:' + RT.mw(mm[0]) + 'em">' + (RT.inl(C.parseInline(rest)) || '<br>') + '</div>'; prevDiv = true; }
+        if (mm) { const lv = lvs[i]; const task = /[☐☑]/.test(mm[1]); h += '<div class="rtl' + (task ? ' rtask' : '') + (i > 0 && (!isL[i - 1] || brk[i]) && !/^\s*(\$\$[^$]+\$\$|\$\s[^$]*\s\$)\s*$/.test(ls[i - 1]) ? ' gt' : '') + (i < ls.length - 1 && (!isL[i + 1] || brk[i + 1]) ? ' gb' : '') + '" data-ind="' + ind.length + '" style="--lv:' + lv + ';--mw:' + RT.mw(mm[0]) + 'em">' + (RT.inl(C.parseInline(rest)).replace(mm[0], '<span class="rtm">$&</span>') || '<br>') + '</div>'; prevDiv = true; }
         else { if (i > 0 && !prevDiv) h += '<br>'; h += '\u00a0'.repeat(ind.length) + RT.inl(C.parseInline(rest)); prevDiv = false; }
       });
       if (/\n$/.test(par)) h += '<br>'; if (!h) h = '<br>';
@@ -291,7 +291,7 @@ const RT = {
     box.innerHTML = '<span style="display:inline-block;width:10em;height:1px"></span><span></span>'; box.lastChild.textContent = mk; host.appendChild(box);
     const em = box.firstChild.getBoundingClientRect().width / 10; const w = em ? box.lastChild.getBoundingClientRect().width / em : 0.6; box.remove();
     if (!RT._mwHook && document.fonts) { RT._mwHook = true; const reset = () => { RT._mw = {}; }; document.fonts.ready.then(reset); try { document.fonts.addEventListener('loadingdone', reset); } catch (e) {} }
-    return em ? (c[mk] = Math.round(w * 1000) / 1000) : w; // (the notes are hidden: a guess, not remembered)
+    return em ? (c[mk] = Math.round(w * 1e5) / 1e5) : w; // (the notes are hidden: a guess, not remembered)
   },
   // the selection as note source (*bold*, __underline__, $math$ …), keeping formatting that starts before the selection
   // formulas only partly in the selection: mark them with the LaTeX of the selected part (ser / selPlain use it)
@@ -446,9 +446,10 @@ const RT = {
     if (!placed) RT.setSel(el, Math.min(caret, RT.ser(el).length));
     RT.upd(el);
   },
-  upd(el) { el.classList.toggle('empty', !el.textContent.replace(/\uFEFF/g, '').trim() && !el.querySelector('.matom,.refc'));
+  upd(el) { if (el.dataset.field === 'title') el.classList.toggle('ofref', /^\s*of\s*$/.test([...el.querySelectorAll('.rtp')].map(p => [...p.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join('')).join('').replace(/[\u200b\uFEFF]/g, '')) && !!el.querySelector('.refc')); // ("Proof of Theorem 3", not "Proof (of Theorem 3)")
+    el.classList.toggle('empty', !el.textContent.replace(/\uFEFF/g, '').trim() && !el.querySelector('.matom,.refc'));
     // a display formula that ends its paragraph (only the caret spot after it) shouldn't add an empty line the rendered note doesn't have
-    el.querySelectorAll('.matom.disp').forEach(a => { let n = a.nextSibling; while (n && n.nodeType === 3 && !n.data.replace(/[\u200b\uFEFF]/g, '')) n = n.nextSibling; a.classList.toggle('dend', !n || (n.nodeType === 1 && n.tagName === 'DIV')); a.classList.toggle('dnl', !!n && n.nodeName === 'BR' && !!n.nextSibling); a.classList.toggle('dpar', !n && !!a.parentElement && a.parentElement.classList.contains('rtp') && !!a.parentElement.nextElementSibling); }); },
+    el.querySelectorAll('.matom.disp,.msrc.disp').forEach(a => { let n = a.nextSibling; while (n && n.nodeType === 3 && !n.data.replace(/[\u200b\uFEFF]/g, '')) n = n.nextSibling; a.classList.toggle('dend', !n || (n.nodeType === 1 && n.tagName === 'DIV')); const nl = !!n && n.nodeName === 'BR' && !!n.nextSibling; a.classList.toggle('dnl', nl); a.classList.toggle('dnd', nl && n.nextSibling.nodeType === 1 && n.nextSibling.matches('.disp')); a.classList.toggle('dpar', !n && !!a.parentElement && a.parentElement.classList.contains('rtp') && !!a.parentElement.nextElementSibling); }); },
   insert(el, text) {
     const [a, b] = RT.selOff(el); const v = RT.ser(el); let t = text; if (el.dataset.single) t = t.replace(/\n+/g, ' ');
     RT.push(el); RT.render(el, v.slice(0, a) + t + v.slice(b), a + t.length); RT.fire(el, 'insertReplacementText');
@@ -522,7 +523,7 @@ const RT = {
   },
   // replace the source range a…b (plain words, maybe with formulas in them) by one formula; Backspace or ⌘Z right after puts it back
   place(d, a, b, src, disp) {
-    const v0 = RT.ser(d), c0 = RT.selOff(d)[0], p = RT.pos(d, a), q = RT.pos(d, b), host = x => x.nodeType === 1 ? x : x.parentElement; if (host(p.node) !== host(q.node)) return false;
+    const v0 = RT.ser(d), c0 = RT.selOff(d)[0], p = RT.pos(d, a), q = RT.pos(d, b), host = x => x.nodeType === 1 ? x : x.parentElement; { const m = host(p.node).closest('.rtm'); if (m && !m.contains(q.node)) { p.node = m.parentNode; p.offset = [...m.parentNode.childNodes].indexOf(m) + 1; } } // (after a list line's marker) if (host(p.node) !== host(q.node)) return false;
     RT.push(d); const live = document.activeElement === d; const r = document.createRange(); r.setStart(p.node, p.offset); r.setEnd(q.node, q.offset); const frag = r.extractContents();
     const st = storeFormula(src), tmp = document.createElement('span'); tmp.innerHTML = RT.atomHtml(C.wordsToTex(st), !!disp, st); const atom = tmp.firstChild, z = tmp.lastChild; r.insertNode(z); r.insertNode(atom); RT.dropEmpty(atom, z);
     const v1 = RT.ser(d), c1 = Math.max(0, c0 >= b ? c0 + v1.length - v0.length : a + v1.length - v0.length + (b - a)); if (live) RT.setSel(d, c1); RT.fire(d); RT.push(d);

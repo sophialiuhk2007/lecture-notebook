@@ -499,6 +499,13 @@ const CODE_ALIAS = { py: 'python', python3: 'python', 'c++': 'cpp', cc: 'cpp', c
 function codeLang(x) { x = String(x || '').trim().toLowerCase(); if (!x) return 'python'; return CODE_ALIAS[x] || x; }
 function codeHtml(code, lang) { try { if (window.hljs && lang && hljs.getLanguage(lang)) return hljs.highlight(code, { language: lang, ignoreIllegals: true }).value; } catch (e) {} return esc(code); }
 function imgSrc(img) { return img.asset ? BLOB(img.asset) : img.data || ''; }
+// sizes seen on this device (pictures: [w, h]; interactive boxes: height), so that their room is kept before they have loaded
+const Sizes = {
+  m: (() => { try { return JSON.parse(lsGet('nb.sizes') || '{}') || {}; } catch (e) { return {}; } })(), t: 0,
+  key: img => img.asset ? 'i' + img.asset : img.data ? 'd' + img.data.length + img.data.slice(-24) : '',
+  set(k, v) { if (!k || JSON.stringify(this.m[k]) === JSON.stringify(v)) return; delete this.m[k]; this.m[k] = v; clearTimeout(this.t); this.t = setTimeout(() => { const K = Object.keys(this.m); K.slice(0, Math.max(0, K.length - 600)).forEach(x => delete this.m[x]); lsSet('nb.sizes', JSON.stringify(this.m)); }, 500); },
+  ratio(img) { const v = this.m[this.key(img)]; return Array.isArray(v) && v[0] > 0 && v[1] > 0 ? ';aspect-ratio:' + +v[0] + '/' + +v[1] : ''; }
+};
 function viewHtml(b) {
   b = frozen(b);
   const n = state.nums[b.id] || {};
@@ -522,7 +529,7 @@ function viewHtml(b) {
     case 'image': {
       const img = b.img || {};
       if (!img.asset && !img.data) return '<div class="imgph">' + (img.uploading ? 'Uploading…' : 'No image yet — click to choose one, or paste / drop an image') + '</div>';
-      return '<figure><img src="' + esc(imgSrc(img)) + '" alt="' + esc(plain(img.cap || 'Figure')) + '" style="width:' + (img.w || 100) + '%">' + '<figcaption><b>' + esc(n.label || 'Figure') + '.</b> ' + (img.cap ? inlineHtml(img.cap) : '') + '</figcaption></figure>';
+      return '<figure><img src="' + esc(imgSrc(img)) + '" alt="' + esc(plain(img.cap || 'Figure')) + '" style="width:' + (img.w || 100) + '%' + Sizes.ratio(img) + '">' + '<figcaption><b>' + esc(n.label || 'Figure') + '.</b> ' + (img.cap ? inlineHtml(img.cap) : '') + '</figcaption></figure>';
     }
     case 'ink': {
       const ink = b.ink || {};
@@ -530,7 +537,7 @@ function viewHtml(b) {
         '<figcaption><b>' + esc(n.label || 'Figure') + '.</b> ' + (ink.cap ? inlineHtml(ink.cap) : '') + '</figcaption></figure>';
     }
     case 'page': return '';
-    case 'widget': return '<div class="widget"><div class="wh">' + (b.vk === 'deckanim' ? '◇ Animated visual · ' : b.vk ? '◇ Visual · ' : '✦ Interactive · ') + esc((b.ask || '').slice(0, 80)) + '<span class="grow"></span>' + (b.vk ? '' : '<button class="lnk muted" data-wg="regen">Regenerate</button>') + '</div>' + (b.html ? '<iframe sandbox="allow-scripts" title="Interactive explanation" style="height:' + (b.h || 420) + 'px" data-wid="' + esc(b.id) + '"></iframe><div class="wsize" data-wsize="' + esc(b.id) + '" title="Drag to resize · double-click to fit the content again"><span></span></div>' : b.vk ? '' : '<div class="imgph">Building…</div>') + '</div>';
+    case 'widget': return '<div class="widget"><div class="wh">' + (b.vk === 'deckanim' ? '◇ Animated visual · ' : b.vk ? '◇ Visual · ' : '✦ Interactive · ') + esc((b.ask || '').slice(0, 80)) + '<span class="grow"></span>' + (b.vk ? '' : '<button class="lnk muted" data-wg="regen">Regenerate</button>') + '</div>' + (b.html ? '<iframe sandbox="allow-scripts" title="Interactive explanation" style="height:' + ((!b.hUser && Sizes.m['w' + b.id]) || b.h || 420) + 'px" data-wid="' + esc(b.id) + '"></iframe><div class="wsize" data-wsize="' + esc(b.id) + '" title="Drag to resize · double-click to fit the content again"><span></span></div>' : b.vk ? '' : '<div class="imgph">Building…</div>') + '</div>';
     case 'divider': return '<hr class="div">';
     default: return b.text ? textHtml(b.text) : '<span class="ph">&#8203;</span>';
   }
@@ -555,7 +562,7 @@ function blockEl(b) {
       '<div class="tools"><span class="mks"></span><button class="more" data-g="menu" aria-label="Block menu">⋯</button></div><div class="slot"></div><div class="cmtinline"></div><div class="aislot"></div><div class="xfolds"></div>';
   }
   const hasMarks = b.marks && Object.keys(b.marks).some(k => MARKS[k]);
-  el.className = 'blk blk-' + b.type + (state.editing === b.id ? ' editing' : '') + (state.sel.has(b.id) ? ' sel' : '') + (hasMarks ? ' has-marks' : '') + (b.aside ? ' aside' : '') + (viewHidden(b) ? ' hidden-by-view' : '') + Extras.cls(b);
+  const shut0 = el.classList.contains('xf-shut'); el.className = 'blk blk-' + b.type + (state.editing === b.id ? ' editing' : '') + (state.sel.has(b.id) ? ' sel' : '') + (hasMarks ? ' has-marks' : '') + (b.aside ? ' aside' : '') + (viewHidden(b) ? ' hidden-by-view' : '') + Extras.cls(b); if (shut0 && !el.classList.contains('xf-shut')) el._cvw = false; // (its height isn't known yet)
   return el;
 }
 function viewHidden(b) {
@@ -608,15 +615,76 @@ function renderAll() {
   if (state.find.q && !$('findbar').hidden) runFind(true);
   cvWarm();
 }
+// ---------------------------------------------------------------- the place on the page: what is being read stays where it is
+// take() notes the paragraph at the reading line (a little under the top edge) and where on the screen it is; put() brings it back there after
+// something above it changed size. Kept per note on this device (nb.places), so a reload, or a return to the note, opens where you left off.
+const Place = {
+  last: null, doc: null, set: -1, saveT: 0, raf: 0, moving: false, handT: 0, // moving, handT: you are scrolling right now
+  rcp: new Map(),
+  on() { return !!state.docId && state.loadedDoc && !isInkDoc() && !document.body.classList.contains('recallmode') && $('blocks').offsetHeight > 0; },
+  take() {
+    if (!this.on()) return null; const sc = $('scroll'), S = sc.getBoundingClientRect(); if (sc.scrollTop < 4) return { top: 1, at: [] };
+    const line = S.top + Math.min(120, S.height / 5), at = [];
+    for (const e of $('blocks').children) { if (!e.dataset.id) continue; const q = e.getBoundingClientRect(); if (!q.height || q.bottom <= line) continue; if (q.top >= S.bottom) break; at.push({ id: e.dataset.id, d: Math.round((q.top - S.top) * 10) / 10, f: q.top < line ? Math.round((line - q.top) / q.height * 1e4) / 1e4 : 0, h: q.height, x: e.classList.contains('xf') ? 1 : 0 }); }
+    const ed = state.editing && at.find(a => a.id === state.editing), k = ed || at.find(a => !a.x); // a paragraph rather than a details row, which may be about to open or shut
+    return at.length ? { at: k && k !== at[0] ? [k, ...at.filter(a => a !== k)] : at } : null;
+  },
+  put(p) {
+    if (!p || !this.on()) return false; const sc = $('scroll'); if (p.top) { if (sc.scrollTop) { sc.scrollTop = 0; this.set = 0; } return true; }
+    const a = p.at.find(a => { const e = $('b-' + a.id); return e && e.offsetHeight; }); if (!a) return false; const e = $('b-' + a.id); this.near(e);
+    const S = sc.getBoundingClientRect(), q = e.getBoundingClientRect(), line = S.top + Math.min(120, S.height / 5);
+    const by = a.f && Math.abs(q.height - a.h) > 1 ? q.top + a.f * q.height - line : q.top - S.top - a.d;
+    if (Math.abs(by) >= 1) { sc.scrollTop += by; this.set = sc.scrollTop; } return true;
+  },
+  // blocks off screen have a guessed height until drawn: draw the ones around this spot now, so that it is found exactly
+  near(e) {
+    if (!CV) return; const L = []; for (const d of ['previousElementSibling', 'nextElementSibling']) { let x = e, n = 0; while (x && n++ < 14) { L.push(x); x = x[d]; } }
+    const T = L.filter(x => x.classList.contains('blk') && !x.style.contentVisibility); if (!T.length) return; T.forEach(x => { x.style.contentVisibility = 'visible'; });
+    requestAnimationFrame(() => requestAnimationFrame(() => T.forEach(x => { x.style.contentVisibility = ''; })));
+  },
+  // run fn, which changes the page, with the paragraph being read (or el, the control just pressed) kept where it is on the screen
+  hold(fn, el) {
+    const p = el ? null : this.take(), y = el && el().getBoundingClientRect().top; fn();
+    const fix = () => { if (!el) return this.put(p); const x = el(); if (x && x.offsetHeight) { const by = x.getBoundingClientRect().top - y; if (Math.abs(by) >= 1) { $('scroll').scrollTop += by; this.set = $('scroll').scrollTop; } } };
+    fix(); const st = $('scroll').scrollTop; requestAnimationFrame(() => { if (Math.abs($('scroll').scrollTop - st) < 60) fix(); this.note(); });
+  },
+  note() { if (this.busy || $('scroll').clientWidth !== this.w) return; /* the width has just changed: what counts is the place before that */ const p = this.take(); if (!p) return; this.last = p; this.doc = state.docId; clearTimeout(this.saveT); this.saveT = setTimeout(() => this.save(), 400); },
+  soon() { clearTimeout(this.soonT); this.soonT = setTimeout(() => this.note(), 150); }, // again once the blocks just reached are drawn at their real size
+  all() { try { return JSON.parse(lsGet('nb.places') || '{}') || {}; } catch (e) { return {}; } },
+  save() {
+    clearTimeout(this.saveT); this.saveT = 0; if (!this.last || !this.doc) return; const m = this.all(), a = this.last.at[0]; delete m[this.doc];
+    if (!this.last.top && a) m[this.doc] = [a.id, a.d, a.f, Math.round(a.h)]; const k = Object.keys(m); k.slice(0, Math.max(0, k.length - 80)).forEach(x => delete m[x]); lsSet('nb.places', JSON.stringify(m));
+  },
+  // the note just opened: back to where it was left, or its top
+  restore(id) { const v = this.all()[id]; this.doc = id; this.last = Array.isArray(v) ? { at: [{ id: v[0], d: v[1], f: v[2], h: v[3] }] } : { top: 1, at: [] }; if (!this.put(this.last)) $('scroll').scrollTop = 0; },
+  // something changed size by itself (a late font or picture, the window, a side panel): hold what was being read before
+  keep() { if (this.doc === state.docId && this.last && !this.busy && !this.moving && Date.now() - this.handT > 400) this.put(this.last); }
+};
+const CV = !!(window.CSS && CSS.supports('content-visibility', 'auto'));
+$('scroll').addEventListener('scroll', () => { const y = $('scroll').scrollTop; if (Math.abs(y - Place.set) < 2) { Place.set = -1; return; } Place.set = -1; Place.moving = true; if (!Place.raf) Place.raf = requestAnimationFrame(() => { Place.raf = 0; Place.moving = false; Place.note(); Place.soon(); }); }, { passive: true });
+['wheel', 'touchmove', 'keydown'].forEach(t => $('scroll').addEventListener(t, () => { Place.handT = Date.now(); }, { passive: true }));
+['pointerup', 'keyup'].forEach(t => document.addEventListener(t, () => Place.soon(), true));
+addEventListener('pagehide', () => { Place.note(); Place.save(); });
+$('blocks').addEventListener('load', e => { const x = e.target; if (x.tagName !== 'IMG') return; const k = x.closest('.blk'), b = k && state.blocks.get(k.dataset.id); if (b && b.img && x.closest('figure') && x.naturalWidth) Sizes.set(Sizes.key(b.img), [x.naturalWidth, x.naturalHeight]); Place.keep(); }, true);
+{ let t = 0; Place.w = $('scroll').clientWidth; if (window.ResizeObserver) new ResizeObserver(() => { const n = $('scroll').clientWidth; if (n === Place.w) return; Place.w = n; pagePlace(); if (!Place.on()) return;
+  const p = Place.doc === state.docId && Place.last; if (!p) return; Place.busy = true; Place.put(p); clearTimeout(t); requestAnimationFrame(() => requestAnimationFrame(() => Place.put(p))); // (the comments re-lay out a frame later)
+  t = setTimeout(() => { Place.busy = false; Place.put(p); Place.soon(); for (const e of $('blocks').children) e._cvw = false; cvWarm(); }, 160); }).observe($('scroll')); }
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+// how to move to a place: near ones glide, far ones (or with reduced motion) are shown at once instead of rushing the whole note past
+const glide = by => calm.matches || Math.abs(by) > $('scroll').clientHeight * 1.5 ? 'auto' : 'smooth';
+function showEl(el, pad) { // scroll only when el isn't comfortably in view already
+  const S = $('scroll').getBoundingClientRect(), m = pad == null ? 60 : pad; let q = el.getBoundingClientRect(); if (q.top >= S.top + m && Math.min(q.bottom, q.top + 160) <= S.bottom - 40) return; const b = el.closest('.blk'); if (b) { Place.near(b); q = el.getBoundingClientRect(); }
+  const by = q.top - S.top - Math.max(m, (S.height - Math.min(q.height, S.height * .6)) / 2); $('scroll').scrollBy({ top: by, behavior: glide(by) });
+}
 // perf: blocks off screen skip layout (content-visibility) with a guessed height until first drawn. While the page is idle, draw each
 // block once, a few at a time, so every block's real height is known: jumps, scrolling and the comment column never shift afterwards
 let cvWarmQ = null;
 function cvWarm() {
-  if (cvWarmQ || !window.CSS || !CSS.supports('content-visibility', 'auto')) return; cvWarmQ = true;
+  if (cvWarmQ || !CV) return; cvWarmQ = true;
   const idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 50));
   const step = () => {
-    const todo = [...$('blocks').children].filter(e => !e._cvw && e.classList.contains('blk')).slice(0, 40); if (!todo.length) { cvWarmQ = null; return; }
-    todo.forEach(e => { e._cvw = true; e.style.contentVisibility = 'visible'; });
+    const todo = [...$('blocks').children].filter(e => !e._cvw && e.classList.contains('blk') && e.offsetParent !== null).slice(0, 40); if (!todo.length) { cvWarmQ = null; return; }
+    const p = Place.take(); todo.forEach(e => { e._cvw = true; e.style.contentVisibility = 'visible'; }); Place.put(p); // (not every browser keeps the page still by itself)
     requestAnimationFrame(() => requestAnimationFrame(() => { todo.forEach(e => { e.style.contentVisibility = ''; }); idle(step); }));
   };
   idle(step);
@@ -646,7 +714,12 @@ function splitTitle(title) {
 }
 // the page's own title while it isn't being edited: the name, and the topics in a quiet line under it
 function titleShow() {
-  const t = $('dtitle'), box = $('dtshow'), sp = document.activeElement === t ? null : splitTitle(t.value);
+  const t = $('dtitle'), box = $('dtshow');
+  if (document.activeElement === t) { // the whole title, in a card over the short one, which keeps its room: the page under it stays put
+    if (!box.hidden && !t.classList.contains('over')) { t.classList.remove('asleep'); t.classList.add('over'); box.style.visibility = 'hidden'; t.style.cssText += ';top:' + (box.offsetTop - 11) + 'px;left:' + (box.offsetLeft - 15) + 'px;width:' + (box.offsetWidth + 30) + 'px'; }
+    return; }
+  if (t.classList.contains('over')) { t.classList.remove('over'); t.style.top = t.style.left = t.style.width = box.style.visibility = ''; }
+  const sp = splitTitle(t.value);
   box.hidden = !sp; t.classList.toggle('asleep', !!sp); if (!sp) return;
   const m = state.docs.get(state.docId) || {}, d = new Date(m.created || NaN), n = (sp.date.match(/\d+/g) || []).map(Number); // the date is in the line below already, if it is the same day
   const same = !isNaN(d) && n.includes(d.getDate()), sec = (m.section || '').toLowerCase();
@@ -654,7 +727,9 @@ function titleShow() {
   box.title = t.value; box.querySelector('b').textContent = sp.name; const s = box.querySelector('span'); s.textContent = rest; s.hidden = !rest;
 }
 $('dtitle').addEventListener('focus', titleShow); $('dtitle').addEventListener('blur', titleShow);
-$('dtshow').addEventListener('click', () => { const g = getSelection(); if (g && !g.isCollapsed && $('dtshow').contains(g.anchorNode)) return; const t = $('dtitle'); t.focus(); t.selectionStart = t.selectionEnd = t.value.length; });
+$('dtshow').addEventListener('click', e => { const g = getSelection(); if (g && !g.isCollapsed && $('dtshow').contains(g.anchorNode)) return; const t = $('dtitle'), cr = caretAt(e.clientX, e.clientY); let at = -1;
+  if (cr && cr.startContainer.nodeType === 3) { const x = cr.startContainer.data, o = cr.startOffset, a = x.lastIndexOf(' · ', o - 1) + 1 && x.lastIndexOf(' · ', o - 1) + 3, z = x.indexOf(' · ', a), k = t.value.indexOf(x.slice(a, z < 0 ? undefined : z)); if (k >= 0) at = k + o - a; } // the same place in the whole title
+  t.focus({ preventScroll: true }); t.selectionStart = t.selectionEnd = at < 0 ? t.value.length : at; });
 // the top bar names the note only once the page's own title has scrolled away
 if (window.IntersectionObserver) new IntersectionObserver(es => { const e = es[es.length - 1]; $('barTitle').classList.toggle('away', !e.isIntersecting); }, { root: $('scroll') }).observe($('dtop'));
 // the open note's name in the top bar (the window's title too)
@@ -667,7 +742,7 @@ $('barTitle').onclick = () => $('scroll').scrollTo({ top: 0, behavior: 'smooth' 
 function editorHtml(b) {
   b = frozen(b);
   const ta = (ph, cls) => '<textarea data-field="text" rows="1" spellcheck="' + (b.type === 'code' ? 'false' : 'true') + '" placeholder="' + esc(ph) + '" class="' + (cls || 'ip-text') + '">' + esc(b.text || '') + '</textarea>';
-  const rt = (ph, cls, field) => '<div class="rt ' + (cls || 'ip-text') + '" contenteditable="true" spellcheck="true" data-field="' + (field || 'text') + '" data-ph="' + esc(ph) + '"' + (field === 'title' ? ' data-single="1"' : '') + '>' + RT.html(field === 'title' ? b.title : b.text) + '</div>';
+  const rt = (ph, cls, field) => '<div class="rt ' + (cls || 'ip-text') + '" contenteditable="true" spellcheck="true" data-field="' + (field || 'text') + '" data-ph="' + esc(ph) + '"' + (field === 'title' ? ' data-single="1"' : '') + '>' + RT.html(field === 'title' ? (b.kind === 'proof' ? String(b.title || '').replace(/^\s*(@\[[^\]]+\])\s*$/, 'of $1') : b.title) : b.text) + '</div>';
   const n = state.nums[b.id] || {};
   switch (b.type) {
     case 'h1': case 'h2': case 'h3': return '<div class="ed ip ip-' + b.type + '"><span class="secn">' + esc(n.num || '') + '</span>' + rt('Heading', 'ip-text ip-head') + '</div>';
@@ -685,7 +760,7 @@ function editorHtml(b) {
     case 'table': {
       const rows = rowsOf(b); const nc = Math.max(...rows.map(r => r.length));
       let h = '<div class="ed ip tedit"><div class="tbl"><table>';
-      rows.forEach((r, i) => { h += '<tr>' + Array.from({ length: nc }, (_, j) => '<' + (i === 0 ? 'th' : 'td') + '><input data-cell="' + i + ',' + j + '" value="' + esc(showMath(r[j])) + '" placeholder="' + (i === 0 ? 'Header' : '') + '" aria-label="Row ' + (i + 1) + ' column ' + (j + 1) + '"></' + (i === 0 ? 'th' : 'td') + '>').join('') + '</tr>'; });
+      rows.forEach((r, i) => { h += '<tr>' + Array.from({ length: nc }, (_, j) => '<' + (i === 0 ? 'th' : 'td') + '><div class="rt ip-cell" contenteditable="true" role="textbox" spellcheck="true" data-single="1" data-cell="' + i + ',' + j + '" data-ph="' + (i === 0 ? 'Header' : '') + '" aria-label="Row ' + (i + 1) + ' column ' + (j + 1) + '">' + RT.html(r[j]) + '</div></' + (i === 0 ? 'th' : 'td') + '>').join('') + '</tr>'; });
       return h + '</table></div><div class="tbar"><button class="btn" data-tb="addrow">+ Row</button><button class="btn" data-tb="addcol">+ Column</button><button class="btn" data-tb="delrow" title="Delete the row you’re in">− Row</button><button class="btn" data-tb="delcol" title="Delete the column you’re in">− Column</button></div></div>';
     }
     case 'image': {
@@ -738,8 +813,8 @@ function startEdit(id, opts) {
     // sizes on screen include the page zoom (Aa −/+), CSS sizes don't: convert, or a zoomed page gets a gap below the block you click
     const zk = (el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1) || 1;
     const h0 = sl.getBoundingClientRect().height / zk; const er0 = el.getBoundingClientRect(), so0 = sl.getBoundingClientRect().top - er0.top; sl.innerHTML = ''; renderBlock(b);
-    if (!['ink', 'image', 'widget'].includes(b.type) && h0) { sl.style.minHeight = h0 + 'px';
-      // the rendered view's outer margins (lists, boxes) don't exist in the editor: pad the editor by the same amount so nothing around it moves
+    if (!['ink', 'image', 'widget'].includes(b.type) && h0) {
+      // the editor is laid out by the same rules as the view (.view, .ip); should some block still differ, pad it, so nothing around it moves
       const dt = (so0 - (sl.getBoundingClientRect().top - el.getBoundingClientRect().top)) / zk; if (dt > 0.3) sl.style.paddingTop = dt + 'px';
       const dh = (er0.height - el.getBoundingClientRect().height) / zk; if (dh > 0.3) sl.style.paddingBottom = dh + 'px'; }
     else if (b.type === 'ink' && h0) { const dh = (er0.height - el.getBoundingClientRect().height) / zk; if (dh > 0.3 && dh < 12) sl.style.paddingBottom = dh + 'px'; } }
@@ -754,13 +829,17 @@ function startEdit(id, opts) {
 }
 function focusField(id, opts) {
   const el = $('b-' + id); if (!el) return;
-  const f = el.querySelector(opts.field ? '[data-field="' + opts.field + '"],[data-cell="' + opts.field + '"]' : '.rt[data-field="text"],textarea[data-field="text"]') || el.querySelector('.rt, textarea, input[data-field], input[data-cell]');
+  const under = opts.cy != null && !opts.field && !opts.noAtom && document.elementFromPoint(opts.cx, opts.cy), hit = under && under.closest('.rt,textarea[data-field]'); // the part you clicked: the name, a cell, a caption or the text
+  const f = hit && el.contains(hit) ? hit : el.querySelector(opts.field ? '[data-field="' + opts.field + '"],[data-cell="' + opts.field + '"]' : '.rt[data-field="text"],textarea[data-field="text"]') || el.querySelector('.rt, textarea, input[data-field]');
   const scr = $('scroll'), st0 = scr.scrollTop;
   if (f) {
     f.focus({ preventScroll: true });
+    if (f.classList.contains('ip-code') && opts.cy != null) { // the field lies over the same words, drawn: the caret goes where they were clicked
+      const pre = f.parentElement.querySelector('.codehl'); f.style.pointerEvents = 'none'; pre.style.pointerEvents = 'auto'; const cr = caretAt(opts.cx, opts.cy); f.style.pointerEvents = pre.style.pointerEvents = '';
+      if (cr && pre.contains(cr.startContainer)) { const r = document.createRange(); r.setStart(pre, 0); r.setEnd(cr.startContainer, cr.startOffset); opts = Object.assign({}, opts, { caret: Math.min(f.value.length, r.toString().length) }); }
+    }
     if (opts.anchored && scr.scrollTop !== st0) scr.scrollTop = st0; // some editors (the equation field) scroll themselves into view on focus
-    if (opts.anchored) requestAnimationFrame(() => { if (Math.abs(scr.scrollTop - st0) > 2 && state.editing === id) scr.scrollTop = st0; });
-    if (opts.caret != null && f.setSelectionRange && f.classList && f.classList.contains('rt')) { try { f.setSelectionRange(opts.caret, opts.caret); } catch (e) {} } // a given spot in the text (merging blocks)
+    if (opts.caret != null && f.setSelectionRange) { try { f.setSelectionRange(opts.caret, opts.caret); } catch (e) {} } // a given spot in the text (merging blocks)
     else if (f.setSelectionRange && f.value !== undefined && !(opts.cy != null && f.classList && f.classList.contains('rt'))) { const p = opts.at === 'start' ? 0 : f.value.length; try { f.setSelectionRange(p, p); } catch (e) {} }
     else if (opts.math && f.classList && f.classList.contains('rt') && f.querySelectorAll('.matom').length === opts.math.all) RT.openAtom(f.querySelectorAll('.matom')[opts.math.n], { part: opts.math.part });
     // put the cursor where you clicked (not at the very end of a long block)
@@ -768,9 +847,17 @@ function focusField(id, opts) {
       if (at0 && f.contains(at0)) { const r = document.createRange(); r.setStartAfter(at0); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); RT.openAtom(at0, { x: opts.cx, y: opts.cy }); } else { const cr = document.caretRangeFromPoint ? document.caretRangeFromPoint(opts.cx, opts.cy) : (document.caretPositionFromPoint ? (p => { if (!p) return null; const r = document.createRange(); r.setStart(p.offsetNode, p.offset); return r; })(document.caretPositionFromPoint(opts.cx, opts.cy)) : null); if (cr && f.contains(cr.startContainer) && !(cr.startContainer.parentElement && cr.startContainer.parentElement.closest('.matom'))) { cr.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(cr); } else { const at = cr && cr.startContainer.parentElement && cr.startContainer.parentElement.closest('.matom'); const sl = getSelection(); if (at && f.contains(at)) { const r = document.createRange(); r.setStartAfter(at); r.collapse(true); sl.removeAllRanges(); sl.addRange(r); } else if (f.setSelectionRange) { const p = (f.value || '').length; f.setSelectionRange(p, p); } } } } catch (e) {} }
     state.field = f;
   }
-  if (opts.anchored) return;
-  const r = el.getBoundingClientRect(), s = $('scroll').getBoundingClientRect();
-  if (r.bottom < s.top + 40 || r.top > s.bottom - 120) $('scroll').scrollBy({ top: r.top - s.top - 140 });
+  if (!(opts.anchored && under && under.tagName === 'IMG')) showCaret(f || el); // (a click on a tall picture doesn't go down to its caption)
+  if (opts.anchored) { const st1 = scr.scrollTop; requestAnimationFrame(() => { if (Math.abs(scr.scrollTop - st1) > 2 && state.editing === id) scr.scrollTop = st1; }); }
+}
+// the page scrolls for the caret only when the caret is off screen, and then just far enough; from further off, it comes in near the top
+function showCaret(f) {
+  if (!f || !f.isConnected) return; const sc = $('scroll'), s = sc.getBoundingClientRect(), vv = window.visualViewport, fb = $('findbar');
+  const top = s.top + (fb && !fb.hidden ? fb.offsetHeight : 0) + 16, bot = Math.min(s.bottom, vv ? vv.offsetTop + vv.height : s.bottom) - 24; let q = RT.is(f) && caretRect();
+  if (!q) { q = f.getBoundingClientRect(); const card = f.closest('.eqsrc'); if (card) q = card.getBoundingClientRect();
+    else if (f.classList.contains('ip-code')) { const c = getComputedStyle(f), lh = parseFloat(c.lineHeight) || 23, y = q.top + parseFloat(c.paddingTop) + lh * (f.value.slice(0, f.selectionEnd).split('\n').length - 1); q = { top: y, bottom: y + lh }; } }
+  const d = q.bottom > bot ? Math.min(q.bottom - bot, q.top - top) : q.top < top ? q.top - top : 0; if (Math.abs(d) < 1) return;
+  sc.scrollTop += Math.abs(d) > s.height / 2 ? q.top - s.top - 140 : d;
 }
 function stopEdit(keepSel) {
   const id = state.editing; if (!id) return;
@@ -1108,7 +1195,7 @@ function pasteBlocks(afterId, list) {
 function openDoc(id) {
   if (state.docId === id) return;
   if (state.courseDoc) commitCourse();
-  Store.flushAll(); stopEdit(); clearSel();
+  Place.note(); Place.save(); Store.flushAll(); stopEdit(); clearSel();
   if (state.unsub) { state.unsub(); state.unsub = null; }
   state.docId = id; state.blocks = new Map(); state.order = []; state.loadedDoc = false; state.undo = []; state.redo = [];
   lsSet('nb.last', id);
@@ -1136,7 +1223,7 @@ function openDoc(id) {
       for (const k of [...state.blocks.keys()]) if (!ids.has(k) && !(meta.hold && meta.hold.has(k)) && k !== state.editing && !Store.timers[id + '/' + k] && !(Store.chains[id + '/' + k] && state.blocks.get(k)._fresh)) { state.blocks.delete(k); changed = true; }
     }
     const first = !state.loadedDoc; state.loadedDoc = true;
-    if (changed || first) { sortOrder(); renderAll(); }
+    if (changed || first) { sortOrder(); if (first) { renderAll(); Place.restore(id); } else Place.hold(renderAll); }
     if (first && !state.blocks.size && !meta.fromCache && !Object.keys(Store.pending).concat(Object.keys(Store.timers)).some(k => k.startsWith(id + '/'))) { if (isInkDoc(id)) addPage(null, true); else insertAfter(null, 'p'); } // (not while the note's own blocks are still being saved, e.g. just loaded from Drive)
     if (first) { const hash = location.hash.match(/^#b-(.+)$/); if (hash) jumpTo(hash[1], true); maybeDailyVersion(id); }
   });
@@ -1146,11 +1233,13 @@ function openDoc(id) {
 }
 // Notes | Recall: the two views of a note (js/recall.js draws the second one)
 function setNoteView(v) {
-  const on = v === 'recall' && !!state.docId && !isInkDoc(); if (state.editing) stopEdit(); clearSel(); state.noteView = on ? 'recall' : 'notes';
+  const on = v === 'recall' && !!state.docId && !isInkDoc(), was = document.body.classList.contains('recallmode'), sc = $('scroll'), id = state.docId; if (state.editing) stopEdit(); clearSel();
+  if (on && !was) { Place.note(); Place.save(); } else if (was && Place.rcd) Place.rcp.set(Place.rcd, sc.scrollTop); Place.rcd = on ? id : null; // each view keeps its own place
+  state.noteView = on ? 'recall' : 'notes';
   document.body.classList.toggle('recallmode', on);
   document.querySelectorAll('#viewSeg [data-nv]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.nv === 'recall') === on)));
-  if (window.RecallView) { if (on) window.RecallView.show(state.docId); else window.RecallView.hide(); }
-  if (!on) layoutCmts();
+  if (window.RecallView) { if (on) { const y = Place.rcp.get(id) || 0; sc.scrollTop = 0; const p = window.RecallView.show(id); if (y && p) p.then(() => { if (Place.rcd === id && sc.scrollTop < 2) sc.scrollTop = y; }); } else window.RecallView.hide(); }
+  if (!on) { layoutCmts(); if (was && Place.on()) { if (Place.doc === id) Place.put(Place.last); else Place.restore(id); } }
 }
 $('viewSeg').addEventListener('click', e => { const b = e.target.closest('[data-nv]'); if (b) setNoteView(b.dataset.nv); });
 // the block you're typing in was changed in another tab / on another device: ask which version to keep (instead of silently overwriting theirs)
@@ -1331,11 +1420,14 @@ function cmtCardM(b, c) {
 }
 // the in-text copies of the cards are shown only on narrow screens or next to the side panel; not beside the Ask tab, which lists the threads itself
 let cmtInl = null;
-// is there room beside the text for an open thread? (the page may move left a little to make it)
-const CMW = 300, CMMIN = 256;
+// is there room beside the text for an open thread? The page is placed once, by the width there is, so that opening one never moves the text
+const CMW = 300, CMMIN = 250, CMX = 56;
 function cmtRoom() {
   const sc = $('scroll'), pa = document.querySelector('.sheet .paper'); if (!sc || !pa || !pa.offsetWidth) return null; const w = sc.clientWidth, pw = pa.offsetWidth, pr = parseFloat(getComputedStyle(pa).paddingRight) || 0;
-  const left = Math.max(0, (w - pw) / 2), text = left + pw - pr, x = text + 60, move = Math.min(Math.max(0, x + CMW + 14 - w), Math.max(0, left - 12)); return { x: x - left, move, width: Math.min(CMW, w - 14 - (x - move)) };
+  const left = Math.max(0, (w - pw) / 2), x = left + pw - pr + CMX, need = Math.max(0, x + CMMIN + 10 - w), move = need <= left - 12 ? Math.ceil(need) : 0; return { x: x - move, move, width: Math.min(CMW, w - 10 - (x - move)) };
+}
+function pagePlace() {
+  const pa = document.querySelector('.sheet .paper'), c = document.body.classList; if (!pa) return; const r = isInkDoc() || c.contains('inkfull') || document.querySelector('.body').classList.contains('withpanel') ? null : cmtRoom(), v = r && r.move && r.width >= CMMIN ? -r.move + 'px' : ''; if (pa.style.left !== v) pa.style.left = v;
 }
 function cmtInlineOn() { if (cmtInl === null) { const bd = document.querySelector('.body'); cmtInl = !document.body.classList.contains('asktab') && (!!(bd && bd.classList.contains('withpanel')) || (r => !!r && r.width < CMMIN)(document.body.classList.contains('inkfull') && innerWidth > 600 ? null : cmtRoom())); } return cmtInl; }
 function cmtInlineSync() { const was = cmtInl; cmtInl = null; if (cmtInlineOn() === was || !state.docId) return; for (const b of ordered()) inlineCmts(b); if (cmtInl) { fitCmtUI(); paintCmtHl(); } }
@@ -1415,7 +1507,12 @@ function cmkPreview(e) { const k = e.target.closest && e.target.closest('.cmk');
 document.addEventListener('mouseover', cmkPreview); document.addEventListener('focusin', cmkPreview);
 ['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, e => { if (e.target.closest && e.target.closest('.cmk')) e.stopPropagation(); }, true));
 const shownCmt = cid => [...document.querySelectorAll('.cmt[data-cid="' + CSS.escape(cid) + '"]')].find(x => x.offsetParent);
-function openCmt(cid, kbd) { selectCmt(cid); const c = shownCmt(cid); if (!c) return; if (kbd) { c.tabIndex = -1; c.focus({ preventScroll: true }); } if (cmtInlineOn() || kbd || document.body.classList.contains('asktab')) c.scrollIntoView({ block: 'nearest' }); }
+function openCmt(cid, kbd) { selectCmt(cid); const c = shownCmt(cid); if (!c) return; if (kbd) { c.tabIndex = -1; c.focus({ preventScroll: true }); } if (document.body.classList.contains('asktab')) c.scrollIntoView({ block: 'nearest' }); else if (c.closest('#blocks,#cmts')) peekCmt(c); }
+// an opened thread starts where the text is; the page moves only when almost nothing of it can be seen, and never so far that its line leaves
+function peekCmt(c) {
+  const S = $('scroll').getBoundingClientRect(), q = c.getBoundingClientRect(), b = $('b-' + c.dataset.cb), a = b && (b.querySelector('.cmk') || b).getBoundingClientRect().top, see = Math.min(q.height, 200);
+  const by = q.top < S.top + 8 ? q.top - S.top - 8 : q.top + see > S.bottom - 12 ? Math.min(q.top + see - S.bottom + 12, a != null && a > S.top ? a - S.top - 40 : 1e9) : 0; if (Math.abs(by) > 1) $('scroll').scrollTop += by;
+}
 function closeCmt(kbd) { const h = document.querySelector('.cmt.sel'), bid = h && h.dataset.cb; if (state.editingCmt && !state.activeCmt) return; selectCmt(null); if (kbd && bid) { const k = document.querySelector('#b-' + CSS.escape(bid) + '>.cmk'); if (k) k.focus({ preventScroll: true }); } }
 document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented || !state.activeCmt || state.editingCmt || state.editing || document.querySelector('.menu,.pop,.modal,.keepbox')) return; closeCmt(!!(e.target.closest && e.target.closest('.cmt,.cmk'))); });
 // the head of an open card: which of the block's comments this is, the next one, and Close
@@ -1449,17 +1546,20 @@ function fitCmtUI(root) {
   (root || document).querySelectorAll('.cmt textarea[data-ctext]').forEach(t => { if (!t._fit) { t._fit = 1; t.style.height = 'auto'; t.style.height = Math.min(320, Math.max(52, t.scrollHeight + 2)) + 'px'; } });
   (root || document).querySelectorAll('.cmt textarea[data-creply]').forEach(t => { if (t.value && !t._fit && t.offsetParent) { t._fit = 1; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; } });
 }
+let cmtLift = { id: null, by: 0 };
 function layoutCmts() {
   cmtInlineSync();
   const open = cmtOpen(); document.querySelectorAll('.cmt').forEach(card => { const on = card.dataset.cid === open; card.classList.toggle('sel', on); if (on && card.closest('#cmtList,.cmtinline')) cmtNav(card); });
   const host = $('cmtList'), col = $('cmts'), pa = document.querySelector('.sheet .paper'); const full = document.body.classList.contains('inkfull');
   const cards = [...host.querySelectorAll('.cmt.sel')].filter(c => $('b-' + c.dataset.cb)); const beside = cards.length > 0 && !cmtInlineOn(); // only the open thread is laid out
-  document.body.classList.toggle('cmtopen', beside); const room = beside && !full ? cmtRoom() : null;
-  pa.style.left = room && room.move ? -room.move + 'px' : ''; if (room) { col.style.left = ($('scroll').clientWidth - pa.offsetWidth) / 2 - room.move + room.x + 'px'; col.style.width = room.width + 'px'; } else col.style.left = col.style.width = '';
+  document.body.classList.toggle('cmtopen', beside); const room = beside && !full ? cmtRoom() : null; pagePlace();
+  if (room) { col.style.left = room.x + 'px'; col.style.width = room.width + 'px'; } else col.style.left = col.style.width = '';
   fitCmtUI(); paintCmtHl();
   const base = host.getBoundingClientRect().top; const top = [], hs = [];
   cards.forEach((card, i) => { const bel = $('b-' + card.dataset.cb), an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]'); top[i] = Math.max(document.body.classList.contains('inkdoc') ? -1e9 : 0, (an || bel).getBoundingClientRect().top - base - 8); hs[i] = card.offsetHeight; });
   placeCmtMarks();
+  if (cards[0] && !document.body.classList.contains('inkdoc')) { // a card opened low on the screen is raised enough to be read whole; it keeps that offset from its line
+    if (cmtLift.id !== open) { const S = $('scroll').getBoundingClientRect(), y = top[0] + base; cmtLift = { id: open, by: Math.max(0, Math.min(y + Math.min(hs[0], 360) - S.bottom + 16, y - S.top - 12)) }; } top[0] = Math.max(0, top[0] - cmtLift.by); } else if (!open) cmtLift = { id: null, by: 0 };
   let end = 0; cards.forEach((c, i) => { c.style.top = top[i] + 'px'; end = Math.max(end, top[i] + hs[i] + 8); });
   if (document.body.classList.contains('inkdoc')) inkCmtRoom(host, base, end); else { host.style.height = end + 'px'; if ($('blocks').style.paddingBottom) $('blocks').style.paddingBottom = ''; }
   document.querySelectorAll('.cmta').forEach(x => x.classList.toggle('sel', x.dataset.cid === open));
@@ -1488,7 +1588,7 @@ function selectCmt(cid, fromCard) {
 document.addEventListener('click', e => {
   const t = e.target; if (!t.closest) return;
   const mk = t.closest('.cmk'), nv = t.closest('[data-cnav]'), kbd = e.detail === 0;
-  if (mk) { e.preventDefault(); e.stopPropagation(); if (state.editing) stopEdit(true); if (document.querySelector('.menu,.pop')) closePops(); const l = blockCmts(mk.dataset.cb); if (l.some(c => c.id === cmtOpen())) closeCmt(); else if (l[0]) openCmt(l[0].id, kbd); return; }
+  if (mk) { e.preventDefault(); e.stopPropagation(); if (state.editing) stopEdit(true); if (document.querySelector('.menu,.pop')) closePops(); const l = blockCmts(mk.dataset.cb); Place.hold(() => { if (l.some(c => c.id === cmtOpen())) closeCmt(); else if (l[0]) selectCmt(l[0].id); }, () => mk); if (l[0] && cmtOpen() === l[0].id) openCmt(l[0].id, kbd); return; } // (the mark stays under the pointer when another thread above it shuts)
   if (nv) { e.preventDefault(); e.stopPropagation(); if (nv.dataset.cnav) openCmt(nv.dataset.cnav, true); else { if (state.editingCmt) { const x = nv.closest('.cmt').querySelector('[data-c="cancel"]'); if (x) x.click(); } closeCmt(kbd); } return; }
   const an = t.closest('.blk .cmta');
   if (an) { if (state.activeCmt !== an.dataset.cid && !(getSelection && !getSelection().isCollapsed)) { e.stopPropagation(); e.preventDefault(); selectCmt(an.dataset.cid); } return; }
@@ -1569,15 +1669,14 @@ function jumpTo(id, instant) {
   Extras.reveal(id);
   if (el.classList.contains('hidden-by-view')) setView('all');
   const sc = $('scroll');
-  state.back.push(sc.scrollTop); showBack();
-  const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect();
-  sc.scrollTo({ top: sc.scrollTop + r.top - s.top - s.height / 3, behavior: instant ? 'auto' : 'smooth' });
+  const from = Place.take(); Place.near(el); const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect(), by = r.top - s.top - s.height / 3;
+  if (r.top < s.top + 20 || r.top > s.top + s.height * .6) { state.back.push(from || { top: 1, at: [] }); showBack(); sc.scrollTo({ top: sc.scrollTop + by, behavior: instant ? 'auto' : glide(by) }); } // (already in front of you: just the flash)
   el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
 }
 function showBack() {
   let b = document.querySelector('.backbtn');
   if (!state.back.length) { if (b) b.remove(); return; }
-  if (!b) { b = document.createElement('button'); b.className = 'backbtn'; document.body.appendChild(b); b.onclick = () => { const y = state.back.pop(); $('scroll').scrollTo({ top: y, behavior: 'smooth' }); showBack(); }; }
+  if (!b) { b = document.createElement('button'); b.className = 'backbtn'; document.body.appendChild(b); b.onclick = () => { const p = state.back.pop(), sc = $('scroll'), y = sc.scrollTop; Place.put(p); const to = sc.scrollTop; if (glide(to - y) === 'smooth') { sc.scrollTop = y; sc.scrollTo({ top: to, behavior: 'smooth' }); } showBack(); }; }
   b.textContent = '↩ Back to where you were';
   clearTimeout(state.backT); state.backT = setTimeout(() => { state.back = []; showBack(); }, 20000);
 }
@@ -1600,7 +1699,7 @@ function showPreview(a, part) { // part: only this much of the block, already ty
   pe.addEventListener('mouseleave', () => { if (prevEl === pe) hidePreview(); });
   pe.addEventListener('click', e => { if (e.target.closest('a,button,input')) return; hidePreview(); jumpTo(id); });
 }
-let prevHideT = 0;
+let prevHideT = 0, prevShowT = 0;
 function hidePreviewSoon() { clearTimeout(prevHideT); prevHideT = setTimeout(hidePreview, 350); }
 function hidePreview() { clearTimeout(prevHideT); if (prevEl) { prevEl.remove(); prevEl = null; } }
 function clearArrows() { $('arrowg').innerHTML = ''; }
@@ -1959,15 +2058,14 @@ async function regionImages(b, r) {
 // ---------------------------------------------------------------- block clicks
 const blocksEl = $('blocks');
 blocksEl.addEventListener('mouseover', e => {
-  const a = e.target.closest('a.ref[data-ref]'); if (a) { showPreview(a); return; }
-  const blk = e.target.closest('.blk'); if (blk && !state.editing && blk.querySelector('.view a.ref')) drawArrowsFor(blk.dataset.id);
+  const a = e.target.closest('a.ref[data-ref]'); clearTimeout(prevShowT); if (a) { prevShowT = setTimeout(() => { if (a.isConnected && a.matches(':hover')) showPreview(a); }, 280); return; } // only when the pointer rests on it, not when it crosses the page
 });
 blocksEl.addEventListener('mouseout', e => {
   const a = e.target.closest('a.ref'); if (a && !a.contains(e.relatedTarget)) { if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.preview')) clearTimeout(prevHideT); else hidePreviewSoon(); if (!state.editing) clearArrows(); }
   const blk = e.target.closest('.blk'); if (blk && !blk.contains(e.relatedTarget) && !state.editing) clearArrows();
 });
 window.NBPeek({ root: blocksEl, scroller: $('scroll'), state, plain, showPreview, hidePreview, hidePreviewSoon, clearArrows });
-$('scroll').addEventListener('scroll', () => { hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows(); if (state.ac && state.ac.place) state.ac.place(); else closePops(true); }, { passive: true });
+$('scroll').addEventListener('scroll', () => { clearTimeout(prevShowT); hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows(); if (state.ac && state.ac.place) state.ac.place(); else closePops(true); }, { passive: true });
 blocksEl.addEventListener('contextmenu', e => {
   const blk = e.target.closest('.blk'); if (!blk || e.target.closest('textarea,input,canvas.inkedit')) return;
   if (e.target.closest('.cmt,.ai')) return; // right-click in a comment or a Claude answer: the browser's own menu (Copy)
@@ -2040,7 +2138,7 @@ blocksEl.addEventListener('input', e => {
   const cell = e.target.closest('[data-cell]');
   if (cell) {
     const b = state.blocks.get(cell.closest('.blk').dataset.id); freezeMath(b); const [i, j] = cell.dataset.cell.split(',').map(Number);
-    b.rows = rowsOf(b).map(r => r.slice()); while (b.rows[i].length <= j) b.rows[i].push(''); b.rows[i][j] = markMath(cell.value, b.rows[i][j]); delete b.text;
+    b.rows = rowsOf(b).map(r => r.slice()); while (b.rows[i].length <= j) b.rows[i].push(''); b.rows[i][j] = cell.value; delete b.text;
     refreshPreview(b); Store.saveBlock(state.docId, b, 700); return;
   }
   const f = e.target.closest('[data-field]'); if (!f) return;
@@ -2145,7 +2243,7 @@ blocksEl.addEventListener('keydown', e => {
     if (e.key === 'Delete' && atEnd && !e.shiftKey) { if (mergeBlocks(id, 1)) e.preventDefault(); return; }
   }
   if (e.key === 'ArrowUp' && atStart && !e.shiftKey && !cell) { const nid = Extras.step(id, -1); if (nid) { e.preventDefault(); startEdit(nid); } }
-  if (e.key === 'ArrowDown' && atEnd && !e.shiftKey && isTA(f)) { const nid = Extras.step(id, 1); if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } }
+  if (e.key === 'ArrowDown' && atEnd && !e.shiftKey && isTA(f) && !cell) { const nid = Extras.step(id, 1); if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } }
   if (f.dataset.field === 'title' && e.key === 'Enter') { e.preventDefault(); focusField(id, { field: 'text' }); return; }
   // Enter in a heading ends it (Notion): the words after the caret go on in a new Text block; Shift+Enter still breaks the line
   if (/^h[123]$/.test(b.type) && f.dataset.field === 'text' && isTA(f) && e.key === 'Enter' && !e.shiftKey && !mod && !e.altKey && !e.isComposing) {
@@ -2186,6 +2284,7 @@ function gotoBlock(nid, dir, x) {
   if (v && ['p', 'h1', 'h2', 'h3', 'box'].includes(b.type)) { const r = document.createRange(); r.selectNodeContents(v.querySelector('.bb') || v); const rs = [...r.getClientRects()].filter(q => q.height);
     if (rs.length) { const q = dir < 0 ? rs.reduce((a, c) => c.bottom > a.bottom ? c : a) : rs.reduce((a, c) => c.top < a.top ? c : a); y = q.top + Math.min(q.height / 2, 10); } }
   if (y == null) { startEdit(nid, dir < 0 ? {} : { at: 'start' }); return; }
+  { const sc = $('scroll'), s = sc.getBoundingClientRect(), d = y > s.bottom - 40 ? y - s.bottom + 40 : y < s.top + 32 ? y - s.top - 32 : 0; if (d) { const t = sc.scrollTop; sc.scrollTop += d; y -= sc.scrollTop - t; } } // that line on screen first: the caret can only be put where it shows
   startEdit(nid, { cx: x, cy: y, noAtom: true });
 }
 // Backspace at the start of a block joins it to the one above; Delete at the end pulls the next one up (as in Notion)
@@ -2398,7 +2497,7 @@ function openFind(focusId) {
   if (typeof focusId !== 'string') { try { if (ae && ae.setSelectionRange && typeof ae.value === 'string' && ae.selectionEnd > ae.selectionStart && ae.closest('#blocks')) sel = ae.value.slice(ae.selectionStart, ae.selectionEnd); else if (window.getSelection) sel = getSelection().toString(); } catch (e) {} }
   if ($('findbar').hidden || state.editing) state.find.ret = state.editing ? { id: state.editing, caret: state.field && RT.is(state.field) ? state.field.selectionStart : null } : (ae && ae !== document.body && !ae.closest('#findbar') ? { el: ae } : null);
   if (state.editing) stopEdit();
-  $('findbar').hidden = false; const f = $('findIn'); f.focus();
+  const fb = $('findbar'); fb.hidden = false; fb.style.marginBottom = -fb.offsetHeight + 'px'; const f = $('findIn'); f.focus({ preventScroll: true }); // over the page: it doesn't push the text down
   if (sel && sel.trim() && sel.length < 60 && !/\n/.test(sel)) { f.value = sel.trim(); } f.select();
   runFind();
   // opened from a search result: start at the match in that block, not the first one in the notes
@@ -2411,13 +2510,15 @@ function closeFind() {
 }
 function closeFind0() { $('findbar').hidden = true; state.find.q = ''; state.find.hits = []; document.querySelectorAll('.blk.found').forEach(b => b.classList.remove('found')); document.querySelectorAll('mark.findhit').forEach(m => m.replaceWith(document.createTextNode(m.textContent))); document.querySelectorAll('.katex.findmath').forEach(k => k.classList.remove('findmath', 'cur')); }
 function fieldsOf(b) { const lab = (v) => v.replace(/@\[([^\]]+)\]/g, (m, id) => (state.nums[id] || {}).label || m); const f = [['text', lab(b.text || '')], ['title', lab(b.title || '')]]; if (b.img) f.push(['cap', b.img.cap || '']); if (b.ink) f.push(['inkcap', b.ink.cap || '']); if (b.rows) b.rows.forEach((r, i) => r.forEach((c, j) => f.push(['cell:' + i + ',' + j, c || '']))); return f; }
+// the first match at or after what is on the screen, not the first one in the note
+function findFrom(hits) { const t = $('scroll').getBoundingClientRect().top + 40, i = hits.findIndex(h => { const e = $('b-' + h.id), x = e && (e.offsetHeight ? e : null); return x && x.getBoundingClientRect().bottom > t; }); return Math.max(0, i); }
 function runFind(keep) {
   const q = $('findIn').value; state.find.q = q; const cs = state.find.cs;
   document.querySelectorAll('.blk.found').forEach(b => b.classList.remove('found'));
   document.querySelectorAll('mark.findhit').forEach(m => m.replaceWith(document.createTextNode(m.textContent))); document.querySelectorAll('.katex.findmath').forEach(k => k.classList.remove('findmath', 'cur'));
   const hits = [];
   if (q) for (const b of ordered()) for (const [fld, val] of fieldsOf(b)) { const hay = cs ? val : val.toLowerCase(), nd = cs ? q : q.toLowerCase(); let i = hay.indexOf(nd); while (i >= 0) { hits.push({ id: b.id, fld, i }); i = hay.indexOf(nd, i + nd.length); } }
-  state.find.hits = hits; if (!keep || state.find.i >= hits.length) state.find.i = hits.length ? 0 : -1;
+  state.find.hits = hits; if (!keep || state.find.i >= hits.length) state.find.i = hits.length ? findFrom(hits) : -1;
   const ids = new Set(hits.map(h => h.id));
   for (const id of ids) { const el = $('b-' + id); if (!el) continue; el.classList.add('found'); markText(el.querySelector('.view'), q, cs); markFoundMath(el, state.blocks.get(id), hits.filter(h => h.id === id), q); }
   $('fcount').textContent = q ? (hits.length ? (state.find.i + 1) + ' of ' + hits.length : 'No matches') : '';
@@ -2455,11 +2556,11 @@ function showFindCur() {
   const el = $('b-' + h.id); if (!el) return;
   if (el.classList.contains('hidden-by-view')) { setView('all'); return; }
   if (Extras.reveal(h.id)) return; // (opening it draws the page and comes back here)
-  if (h.mel && h.mel.isConnected) { h.mel.classList.add('cur'); h.mel.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+  if (h.mel && h.mel.isConnected) { h.mel.classList.add('cur'); showEl(h.mel); return; }
   const before = state.find.hits.slice(0, state.find.i).filter(x => x.id === h.id && !x.mel).length;
   const ms = el.querySelectorAll('mark.findhit'); const m = ms[Math.min(before, ms.length - 1)];
   if (m) m.classList.add('cur');
-  (m || el).scrollIntoView({ block: 'center', behavior: 'smooth' });
+  showEl(m || el);
 }
 function stepFind(d) { const n = state.find.hits.length; if (!n) return; state.find.i = (state.find.i + d + n) % n; $('fcount').textContent = (state.find.i + 1) + ' of ' + n; showFindCur(); }
 function replaceIn(b, fld, i, len, rep) {
@@ -5914,7 +6015,7 @@ function printoutContext(b) {
   return out.join('\n');
 }
 // every written answer comes from js/ask.js: one style, one way to gather the context, one way to show it
-const Ask = window.NBAsk({ eqToText, showMath, markMath, state, Store, esc, uid, now, toast, plain, textHtml, claudeHtml, inlineHtml, normClaude, openMathCut, repErr, repList, repOf, fmtShort, fmtDate, fromColor, fromName, getSample, docContextNear, blockContext, blockPlain, aiSrc, ctxClean, printoutContext, regionImages, blobOfBlock, isProofBlock,
+const Ask = window.NBAsk({ patchHtml, eqToText, showMath, markMath, state, Store, esc, uid, now, toast, plain, textHtml, claudeHtml, inlineHtml, normClaude, openMathCut, repErr, repList, repOf, fmtShort, fmtDate, fromColor, fromName, getSample, docContextNear, blockContext, blockPlain, aiSrc, ctxClean, printoutContext, regionImages, blobOfBlock, isProofBlock,
   pending: pendingReps, drafts: cmtDrafts, cmtCardM, keepFocus, refreshCmtCards, layoutCmts, paintCmtHl, fitCmtUI, selectCmt, remarkSpan, setCmtsHidden, ordered, selIds, selBlocks, insertAfter, undo, jumpTo, closePops, keyName: k => (isMac ? '⌘' : 'Ctrl+') + k, hideBubbles: () => { SelBub.hide(); HlBub.hide(); },
   get Panel() { return Panel; }, get Books() { return Books; } });
 const FMT = Ask.FMT;
@@ -6184,8 +6285,8 @@ window.addEventListener('message', e => {
   if (++w.n > 12) return; // content that grows with its own box (100vh layouts) would never settle
   const h = Math.max(140, Math.min(2400, Math.ceil(d.nbWidgetH) + 4));
   if (Math.abs(h - f.getBoundingClientRect().height) < 4) return;
-  f.style.height = h + 'px';
-  if (Math.abs((b.h || 0) - h) > 8) { b.h = h; clearTimeout(w.save); w.save = setTimeout(() => Store.saveBlock(state.docId, b, 0), 1500); }
+  const p = Place.moving ? null : Place.take(); f.style.height = h + 'px'; if (p && !p.top && p.at[0].id !== b.id) Place.put(p); // it grows downwards; what you are reading stays
+  Sizes.set('w' + b.id, h); // (kept on this device: looking at a note never changes it)
 });
 ['click', 'mousedown'].forEach(n => window.addEventListener(n, e => { if (e.target.closest && e.target.closest('[data-wsize]')) e.stopPropagation(); }, true)); // the resize bar never selects or edits the block
 window.addEventListener('pointerdown', e => {
@@ -7737,7 +7838,10 @@ document.addEventListener('click', e => { Extras.click(e); Folds.click(e); });
 
 // ---------------------------------------------------------------- boot
 async function boot() {
-  await Store.init(); setSave('ok'); Drive.init();
+  // the page's own typefaces first (they are nearly always here already), so the text isn't drawn in one face and wrapped again in another
+  const F = document.fonts, faces = ['400 17px "Source Serif 4"', '600 17px "Source Serif 4"', 'italic 400 17px "Source Serif 4"', '400 13px "IBM Plex Sans"', '500 13px "IBM Plex Sans"', '16px KaTeX_Main', 'bold 16px KaTeX_Main', 'italic 16px KaTeX_Math', '16px KaTeX_AMS', '16px KaTeX_Size1', '16px KaTeX_Size2'];
+  const fonts = F && F.load ? Promise.race([Promise.all(faces.map(f => F.load(f).catch(() => {}))), new Promise(ok => setTimeout(ok, 900))]) : 0; if (F && F.addEventListener) F.addEventListener('loadingdone', () => Place.keep());
+  await Store.init(); await fonts; setSave('ok'); Drive.init();
   let first = true;
   Store.watchDocs((list, meta) => {
     const cur = state.docs.get(state.docId);

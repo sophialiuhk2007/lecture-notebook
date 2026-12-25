@@ -99,15 +99,16 @@ body.recallmode .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz
    stays on the column's edge. Everything else (proof, remark, example…) has no tint: a small label over slightly smaller text. */
 .bx{--k:var(--k-rmk);--s:transparent;--bxh:0px;border:0;background:var(--s);margin:4px 0}
 .bx .bh{font:500 13px/1.4 var(--f-ui);padding:0 var(--bxh);display:flex;gap:3px 10px;align-items:baseline;flex-wrap:wrap;color:var(--k)}
-.bx .bh .bt{font:600 16.5px/1.4 var(--f-body);color:var(--ink)}
+.bx .bh :is(.bt,.ip-title){font:600 16.5px/1.4 var(--f-body);color:var(--ink)}
 .bx .bb{padding:3px var(--bxh) 2px;font-size:16.5px;line-height:1.65}
 :is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum){--k:var(--k-def);--s:var(--k-def-soft);--bxh:20px;border-radius:12px;margin:8px 0}
 :is(.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim){--k:var(--k-thm);--s:var(--k-thm-soft)}
 :is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bh{padding-top:17px}
-:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bh .bt{font-size:18px}
+:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bh :is(.bt,.ip-title){font-size:18px}
 :is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum)>.bb{padding-top:7px;padding-bottom:18px;font-size:inherit;line-height:inherit}
 #blocks :is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum){margin-inline:calc(-1 * var(--bxh))}
 .bx .bb>p:first-child>.katex-display:first-child{margin-top:.35em}.bx .bb>p:last-child>.katex-display:last-child{margin-bottom:.2em}
+.bx .rt .rtp:first-child>.matom.disp:first-child>.katex-display{margin-top:.35em}.bx:not(.k-proof) .rt .rtp:last-child>.matom.disp:last-child>.katex-display{margin-bottom:.2em}
 :is(.bx.k-warn,.bx.k-fix){--k:var(--k-warn)}
 .bx.k-prob{--k:var(--accent)}.bx.k-prob .bb{font-size:inherit;line-height:inherit}
 .bx.k-ask{--k:var(--ask)}.bx.k-ask.answered{--k:var(--k-ex)}
@@ -195,7 +196,7 @@ body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset
   .bar{gap:2px;padding-inline:max(6px,env(safe-area-inset-left,0px)) max(6px,env(safe-area-inset-right,0px))}
   .bartitle{display:none}.savest.warn{max-width:80px}
   .seg{margin-left:2px}.seg button{padding:4px 11px}
-  .dtitle{font-size:29px}.view{font-size:17.5px;line-height:1.65}.blk-h1 .view{font-size:24px;margin-top:38px}.blk-h2 .view{font-size:20.5px;margin-top:28px}
+  .dtitle{font-size:29px}:is(.view,.ip){font-size:17.5px;line-height:1.65}.blk-h1 :is(.view,.ip){font-size:24px;margin-top:38px}.blk-h2 :is(.view,.ip){font-size:20.5px;margin-top:28px}
   .bx{--bxh:0px}:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum){--bxh:14px}
   .sheet{padding:0 0 120px}.paper{border-width:0 0 1px;border-radius:0;box-shadow:none;padding:24px 22px 48px 22px}
   .starter{flex-wrap:wrap}.starter span{flex-basis:80%}
@@ -211,6 +212,7 @@ body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset
   .fhead>button,.shead>button,.docrow>button.more{display:block;width:34px;height:34px;opacity:.7}.fhead .n,.shead .n{display:none}
 }
 @media (pointer:coarse){
+  body{touch-action:manipulation}#docSearch{font-size:16px} /* no zooming in by a double tap or by touching the search box */
   .fhead,.shead,.docrow{min-height:42px}.docitem{min-height:42px;align-items:center}
   .menu button,.ac button,.inslist button{min-height:42px;align-items:center}.mrowx button{min-height:40px;min-width:44px}
   .seg button{min-height:34px}.newsplit .btn{min-height:40px}.tabs button{min-height:38px}

@@ -59,7 +59,7 @@ window.NBAsk = function (H) {
     return n > LIMIT ? para || sent : 0;
   }
   function answerHtml(r, live) {
-    const t = live ? openCut(H.normClaude(r.text)) : r.text || ''; const at = r.long ? 0 : foldAt(t); const key = r.id || ''; const open = opened.has(key);
+    const t = live ? openCut(H.normClaude(r.text)) : r.text || ''; const key = r.id || ''; if (live) opened.add(key); const at = live || r.long ? 0 : foldAt(t); /* an answer you watch being written is not folded under your eyes, only when you come back to it */ const open = opened.has(key);
     const wait = live ? ' <span class="aw" aria-hidden="true"></span>' : '';
     let h = at ? H.claudeHtml(t.slice(0, at)) + '<div class="amore"' + (open ? '' : ' hidden') + '>' + H.claudeHtml(t.slice(at).trim()) + '</div><button class="lnk aopen" data-aopen="' + esc(key) + '">' + (open ? 'Show less' : 'Show the rest') + '</button>'
       : t ? H.claudeHtml(t) : live ? '' : '<p></p>';
@@ -115,7 +115,7 @@ window.NBAsk = function (H) {
     const rep = live[cid] = { id: uid('r'), who: 'claude', text: '', pending: true, t: now(), at: tid, long, ac };
     T.paint();
     let fin = false, last = 0, tm = 0, laid = 0;
-    const paint = () => { tm = 0; if (fin) return; last = performance.now(); document.querySelectorAll('.rep[data-rid="' + rep.id + '"] .rb').forEach(x => { x.innerHTML = answerHtml(rep, true); }); if (last - laid > 300) { laid = last; H.layoutCmts(); } };
+    const paint = () => { tm = 0; if (fin) return; last = performance.now(); document.querySelectorAll('.rep[data-rid="' + rep.id + '"] .rb').forEach(x => H.patchHtml(x, answerHtml(rep, true))); if (last - laid > 300) { laid = last; H.layoutCmts(); } };
     const soon = () => { if (!tm && !fin) tm = setTimeout(paint, Math.max(0, 110 - (performance.now() - last))); };
     let text = '', err = null;
     try {

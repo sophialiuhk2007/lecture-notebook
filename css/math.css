@@ -35,11 +35,3 @@
 .mykeys .row{display:flex;align-items:center;gap:10px;font:13px var(--f-ui)}.mykeys .row b{font:13px var(--f-mono);min-width:60px}.mykeys .row span{flex:1}
 .rt:has(.msrc.float){overflow:visible!important}
 .mathmenu .g{padding:4px 0 2px}
-/* A block you click into keeps the size, line height and margins it is read with, so no line moves under the pointer. */
-.ed.ip{font:18px/1.7 var(--f-body)}.ed.ip .rt.ip-text{font:inherit!important;line-height:inherit!important;letter-spacing:inherit;min-height:1em}
-.ed.ip.ip-h1{font:600 28px/1.28 var(--f-body);letter-spacing:-.01em;margin:46px 0 4px;padding:0;border:0;min-height:1.7em}
-.ed.ip.ip-h2{font:600 22px/1.32 var(--f-body);letter-spacing:-.005em;margin:32px 0 2px;min-height:1.7em}
-.ed.ip.ip-h3{font:600 18.5px/1.38 var(--f-body);margin:18px 0 0;min-height:1.7em}
-#blocks>:is(.blk-h1,.blk-h2,.blk-h3):first-child .ed.ip{margin-top:0}
-.ed.ip .bx:not(.k-def,.k-thm,.k-prop,.k-lem,.k-cor,.k-conj,.k-claim,.k-sum) .bh .rt.ip-title{font-size:16.5px}
-.ed.ip .bx .bh .rt.ip-title.empty{line-height:18px;margin-block:-2px}
