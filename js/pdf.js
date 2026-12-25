@@ -106,7 +106,7 @@ const Ann = {
         fitCmtUI(host); paintCmtHl(host);
       }
     }
-    const pop = document.querySelector('.annpop.pcpop'); if (pop) { const b = this.data && this.data.box.find(x => x.id === pop.dataset.abox); if (!b) pop.remove(); else { pop.innerHTML = this.pcCard(b); fitCmtUI(pop); paintCmtHl(pop); } }
+    const pop = document.querySelector('.annpop.pcpop'); if (pop) { const b = this.data && this.data.box.find(x => x.id === pop.dataset.abox); if (!b) pop.remove(); else { keepFocus(() => { pop.innerHTML = this.pcCard(b); }); fitCmtUI(pop); paintCmtHl(pop); this.place(pop); } }
   },
   toggleResolved(on) { this.showRes = on == null ? !this.showRes : !!on; this._peek = null; this.renderCmts(); return this.showRes; },
   // ---- the margin of a PDF page (like a typed note's): a card for each comment, next to its mark, following it as the PDF scrolls / zooms
@@ -181,17 +181,17 @@ const Ann = {
   },
   // ---- the comment card for one mark: in the column beside the reading when it's open, otherwise in a popup next to the mark
   closePop() { document.querySelectorAll('.annpop').forEach(x => x.remove()); },
-  dismissPop() { const p = document.querySelector('.annpop.pcpop'); const b = p && this.data && this.data.box.find(x => x.id === p.dataset.abox); this.closePop(); if (b && b.kind === 'new' && !b.text && !(b.replies || []).length && !pendingReps[b.id] && !(cmtDrafts['e:' + b.id] || '').trim()) { if (state.editingCmt === b.id) state.editingCmt = null; this.remove('box:' + b.id); } },
+  dismissPop() { const p = document.querySelector('.annpop.pcpop'); const b = p && this.data && this.data.box.find(x => x.id === p.dataset.abox); this.closePop(); if (b && b.kind === 'new' && !b.text && !(b.replies || []).length && !pendingReps[b.id] && !(cmtDrafts['e:' + b.id] || '').trim() && !(cmtDrafts[b.id] || '').trim()) { if (state.editingCmt === b.id) state.editingCmt = null; this.remove('box:' + b.id); } },
   showPop(id, edit) {
     this.closePop(); const b = this.data && this.data.box.find(x => x.id === id); const R = Panel.reader; if (!b || !R) return; this.norm(b); this._peek = b.resolved ? b.id : null;
-    if (b.kind === 'new' || edit === 'ask' || edit === 'note') { state.editingCmt = b.id; state.editingRep = null; }
+    if ((b.kind === 'new' && edit !== 'q') || edit === 'ask' || edit === 'note') { state.editingCmt = b.id; state.editingRep = null; }
     this.renderCmts();
     let card;
     if (this.cmtsShown() && Panel.page) { this.pgAct = id; this.pgShow(b); this.layoutPg(); card = Panel.rq('.rcmts .pcmt[data-cid="' + id + '"]'); if (card) { card.classList.add('hot'); setTimeout(() => card.classList.remove('hot'), 1200); }
-      const t1 = card && card.querySelector('textarea[data-ctext]'); if (t1) { t1.focus({ preventScroll: true }); t1.setSelectionRange(t1.value.length, t1.value.length); } return; }
+      const t1 = card && card.querySelector(edit === 'q' ? 'textarea[data-creply]' : 'textarea[data-ctext]'); if (t1) { t1.focus({ preventScroll: true }); t1.setSelectionRange(t1.value.length, t1.value.length); } return; }
     if (this.cmtsShown()) { card = Panel.rq('.rcmts .pcmt[data-cid="' + id + '"]'); if (card) { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); card.classList.add('hot'); setTimeout(() => card.classList.remove('hot'), 1200); } }
     else { const pop = document.createElement('div'); pop.className = 'annpop pcpop'; pop.dataset.abox = id; pop.innerHTML = this.pcCard(b); document.body.appendChild(pop); fitCmtUI(pop); paintCmtHl(pop); this.place(pop); card = pop.querySelector('.pcmt'); }
-    const t0 = card && card.querySelector('textarea[data-ctext]'); if (t0) { t0.focus(); t0.setSelectionRange(t0.value.length, t0.value.length); }
+    const t0 = card && card.querySelector(edit === 'q' ? 'textarea[data-creply]' : 'textarea[data-ctext]'); if (t0) { t0.focus(); t0.setSelectionRange(t0.value.length, t0.value.length); }
   },
   // the buttons of a PDF comment card (the same ones as on a note's comment)
   cardAction(k, card, act) {
@@ -221,12 +221,24 @@ const Ann = {
       b.replies = (b.replies || []).concat([{ id: uid('r'), who: 'me', text: v, t: now() }]); after(); return; }
   },
   // ---- pointer on a page: pen strokes, boxes, erasing
-  // a popup next to where the pointer last let go over the PDF (EmbedPDF draws the pages itself, so that's the box's corner)
+  // the card sits under its passage, or over it when there is more room there, so the words it is about stay in sight. It follows them as the
+  // page scrolls and waits at the edge once they are gone
   place(pop) {
-    const L = $('epLayer'); const lb = L && !L.hidden ? L.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-    const p = this._pt || { x: lb.right - 40, y: lb.top + 40 }; const w = pop.offsetWidth, h = pop.offsetHeight;
-    let left = p.x + 12; if (left + w > innerWidth - 8) left = Math.max(8, p.x - w - 12); const top = Math.min(innerHeight - h - 8, Math.max(8, p.y - 10));
-    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+    const L = $('epLayer'), lb = L && !L.hidden ? L.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, R = Panel.reader;
+    const b = this.data && this.data.box.find(x => x.id === pop.dataset.abox), W = b && R ? (Panel.epPageSize(R, b.p - 1) || { width: 612 }).width : 0;
+    const u = (W && Panel.epScreenRect(R, b.p - 1, { origin: { x: b.r[0] * W, y: b.r[1] * W }, size: { width: b.r[2] * W, height: b.r[3] * W } })) || { left: lb.right - 60, right: lb.right - 40, top: lb.top + 30, bottom: lb.top + 40 };
+    const over = u.top - lb.top - 16, under = lb.bottom - u.bottom - 16; if (pop._up === undefined) pop._up = under < 300 && over > under;
+    pop.style.setProperty('--room', Math.max(110, Math.min(360, (pop._up ? over : under) - 150)) + 'px');
+    const w = pop.offsetWidth, h = pop.offsetHeight, top = pop._up ? u.top - h - 8 : u.bottom + 8;
+    pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, Math.max(lb.left + 8, Math.min(lb.right - w - 8, (u.left + u.right - w) / 2)))) + 'px';
+    pop.style.top = Math.max(8, Math.max(lb.top + 8, Math.min(lb.bottom - h - 8, top))) + 'px';
+  },
+  follow() { const p = document.querySelector('.annpop.pcpop'); if (p) this.place(p); },
+  // Ask about some words or a part of the page: the question and its answer stay beside them, in a card like a comment's
+  askSel(R, s) {
+    const ids = Panel.highlightSel(R, s), f = s.f[0]; if (!ids.length || !this.data) return; const W = (Panel.epPageSize(R, f.pageIndex) || { width: 612 }).width, r = f.rect;
+    const b = { id: uid('b'), p: f.pageIndex + 1, r: [r.origin.x / W, r.origin.y / W, r.size.width / W, r.size.height / W].map(v => +v.toFixed(5)), kind: 'new', sel: true, quote: s.t.slice(0, 4000), t: now(), created: now(), aid: ids[0].id };
+    if (ids.length > 1) b.also = ids.slice(1); this.data.box.push(b); this.save(); this.showPop(b.id, 'q');
   },
   // a comment on a highlight you made before
   onMark(R, o) {
@@ -915,7 +927,7 @@ const Panel = {
   // what follows the viewer: the page number, the comment cards, the little bar over a selection
   pgHook(R) {
     const on = (f) => { if (typeof f === 'function') (R.off = R.off || []).push(f); };
-    const moved = () => { if (this.reader !== R) return; cancelAnimationFrame(this._pgRaf); this._pgRaf = requestAnimationFrame(() => { if (this.reader !== R) return; if (this.page) Ann.layoutPg(); PdfBub.follow(R); });
+    const moved = () => { if (this.reader !== R) return; cancelAnimationFrame(this._pgRaf); this._pgRaf = requestAnimationFrame(() => { if (this.reader !== R) return; if (this.page) Ann.layoutPg(); else Ann.follow(); PdfBub.follow(R); });
       if (!R.pgOk) return; clearTimeout(R.vt); R.vt = setTimeout(() => { try { const m = this.epScroll(R).getMetrics().pageVisibilityMetrics.find(x => x.pageNumber === R.page); if (m) { R.y = Math.round(m.original.pageY); this.setView(R, { y: R.y }); } } catch (e) {} }, 350); };
     const paged = () => { let p = 0; try { p = this.curPage(R); } catch (e) {} if (!p || this.reader !== R || !R.pgOk || p === R.page) return; R.page = p; lsSet('nb.rp.' + R.r.id, p); this.rdBar(); };
     const S0 = R.reg.getPlugin('scroll').provides(), S = this.epScroll(R), Z = this.epZ(R);
@@ -1119,10 +1131,10 @@ const Panel = {
   // ---- part of a page you dragged out: ask about it, put it in the notes as a picture, or comment on it
   areaMade(R, i, rc) { if (rc.size.width < 14 || rc.size.height < 10) { R.live.hidden = true; return; } try { this.epAnn(R).deselectAnnotation(); } catch (e) {} const sz = this.epPageSize(R, i) || { width: 612 }, W = sz.width;
     PdfBub.area(R, { i, rc, p: i + 1, r: [rc.origin.x / W, rc.origin.y / W, rc.size.width / W, rc.size.height / W].map(v => +v.toFixed(5)) }); },
-  boxMade(R, a) {
+  boxMade(R, a, how) {
     const aid = crypto.randomUUID(); const b = { id: uid('b'), p: a.p, r: a.r, kind: 'new', t: now(), aid };
     try { this.epAnn(R).createAnnotation(a.i, { type: R.EP.PdfAnnotationSubtype.SQUARE, id: aid, pageIndex: a.i, rect: a.rc, strokeColor: '#7c3aed', color: 'transparent', opacity: 1, strokeWidth: 1.5, contents: '', flags: ['print'], created: new Date() }); } catch (e) { console.warn('box', e); }
-    Ann.data.box.push(b); Ann.save(); Ann.showPop(b.id);
+    Ann.data.box.push(b); Ann.save(); Ann.showPop(b.id, how);
   },
   // a mark was clicked: its comment if it has one, otherwise the little bar (colour, quote, comment, delete)
   markSelected(R) {
@@ -1139,7 +1151,7 @@ const Panel = {
     b = D.box.find(x => x.p === o.pageIndex + 1 && Math.abs(x.r[0] * W - r.origin.x) < 3 && Math.abs(x.r[1] * W - r.origin.y) < 3 && Math.abs(x.r[2] * W - r.size.width) < 4);
     if (b) { b.aid = o.id; Ann.save(); } return b || null;
   },
-  boxDelete(b) { const R = this.reader; if (!R || !R.reg || !b) return; try { const A = this.epAnn(R); const o = (A.getAnnotationById ? A.getAnnotationById(b.aid) : null); A.deleteAnnotation(b.p - 1, b.aid); } catch (e) {} },
+  boxDelete(b) { const R = this.reader; if (!R || !R.reg || !b) return; try { const A = this.epAnn(R); const o = (A.getAnnotationById ? A.getAnnotationById(b.aid) : null); A.deleteAnnotation(b.p - 1, b.aid); for (const x of b.also || []) A.deleteAnnotation(x.page, x.id); } catch (e) {} },
   boxLabel(b) { const R = this.reader; if (!R || !R.reg || !b || !b.aid) return; try { this.epAnn(R).updateAnnotation(b.p - 1, b.aid, { contents: (b.kind === 'ask' ? '✦ ' : '') + (b.text || b.q || '') }); } catch (e) {} },
   async epCrop(p, r) { // a picture of part of a page, from EmbedPDF
     const R = this.reader; const sz = this.epPageSize(R, p - 1); const W = sz ? sz.width : 612;
@@ -1273,10 +1285,11 @@ const Panel = {
     return { t, p, p2: p2 > p ? p2 : 0, f }; // (p2: the last page, when it runs onto the next ones)
   },
   clearSelText(R) { try { const P = R.reg.getPlugin('selection').provides(); (P.forDocument ? P.forDocument(R.docId) : P).clear(); } catch (e) {} },
-  async highlightSel(R) {
-    const s = await this.epSelection(R); if (!s || !s.f.length) return; const A = R.reg.getPlugin('annotation').provides(), hex = this.EPC.hl[this.epColor('hl')], d = (A.getTool('highlight') || {}).defaults || {};
-    for (const f of s.f) try { this.epAnn(R).createAnnotation(f.pageIndex, Object.assign({}, d, { type: R.EP.PdfAnnotationSubtype.HIGHLIGHT, id: crypto.randomUUID(), pageIndex: f.pageIndex, rect: f.rect, segmentRects: f.segmentRects, strokeColor: hex, color: hex, created: new Date(), custom: { text: s.t } })); } catch (e) { console.warn('highlight', e); }
-    this.clearSelText(R);
+  // (one mark on each page it runs over; o: more to keep with the mark)
+  highlightSel(R, s, o) {
+    const out = []; if (!s || !s.f.length) return out; const A = R.reg.getPlugin('annotation').provides(), hex = this.EPC.hl[this.epColor('hl')], d = (A.getTool('highlight') || {}).defaults || {};
+    for (const f of s.f) try { const id = crypto.randomUUID(); this.epAnn(R).createAnnotation(f.pageIndex, Object.assign({}, d, { type: R.EP.PdfAnnotationSubtype.HIGHLIGHT, id, pageIndex: f.pageIndex, rect: f.rect, segmentRects: f.segmentRects, strokeColor: hex, color: hex, created: new Date(), custom: Object.assign({ text: s.t }, o) })); out.push({ page: f.pageIndex, id }); } catch (e) { console.warn('highlight', e); }
+    this.clearSelText(R); return out;
   },
   goPage(p) { const R = this.reader; if (!R) return; const n = (R.pdf && R.pdf.numPages) || 1e6; p = Math.max(1, Math.min(n, p | 0)); if (!R.pgOk) { R.page = p; R.y = 0; if (R.docId) this.placeView(R); return; }
     R.asked = p; try { this.epScroll(R).scrollToPage({ pageNumber: p, pageCoordinates: { x: 0, y: 0 }, alignX: 0, alignY: 0, behavior: Math.abs(p - R.page) > 3 ? 'instant' : 'smooth' }); } catch (e) {} },
@@ -1322,7 +1335,14 @@ const Panel = {
     toast('In your notes', 'Undo', undo); return id;
   },
   src(R, p, p2) { return R.title + (p2 ? ', pp. ' + p + '–' + p2 : ', p. ' + p); },
-  quote(R, t, p, p2) { this.toNotes(R, 'box', { kind: 'read', title: plainSrc(this.src(R, p, p2)), text: plainSrc(t) }, p); },
+  quote(R, t, p, p2) { return this.toNotes(R, 'box', { kind: 'read', title: plainSrc(this.src(R, p, p2)), text: plainSrc(t) }, p); },
+  // a passage you quoted keeps where it went (custom.note on its highlight): the place in the notes, or null once it was deleted there
+  noteOf(o) { const n = o.custom && o.custom.note, d = n && state.docs.get(n.d); return !d || d.trashed || (n.d === state.docId && state.loadedDoc && !state.blocks.has(n.b)) ? null : n; },
+  async openQuote(n) {
+    if (this.page) this.setPage(false); if (n.d !== state.docId) openDoc(n.d);
+    for (let i = 0; i < 100 && !(state.docId === n.d && state.loadedDoc); i++) await new Promise(r => setTimeout(r, 50));
+    if (state.docId !== n.d) return; if (state.blocks.has(n.b)) jumpTo(n.b); else toast('That quote is no longer in your notes');
+  },
   async areaToNotes(R, a) {
     try { const blob = await this.epCrop(a.p, a.r); const img = await storeImage(blob); this.toNotes(R, 'image', { img: Object.assign({ w: Math.max(35, Math.min(100, Math.round(a.r[2] * 100))), cap: plainSrc(this.src(R, a.p)) }, img) }, a.p); } catch (e) { console.warn(e); toast('Couldn’t copy that part of the page.'); }
   },
@@ -1495,17 +1515,17 @@ const PdfBub = {
     if (Panel.reader !== R || !Ann.data || Panel.toolId(R)) return; // (the Highlight / Underline tool made a mark of it)
     const s = await Panel.epSelection(R); if (!s || Panel.reader !== R) return;
     this.open('sel', '<button data-pb="hl"><i class="hdot" style="background:' + Panel.EPC.hl[Panel.epColor('hl')] + '"></i>Highlight</button><button data-pb="quote">Quote in notes</button><button data-pb="ask">Ask</button>', () => this.un(R, s.f.map(f => [f.pageIndex, f.rect])), k => {
-      if (k === 'hl') Panel.highlightSel(R); else { Panel.clearSelText(R); if (k === 'quote') Panel.quote(R, s.t, s.p, s.p2); else Panel.ask({ quote: s.t, page: s.p, p2: s.p2 }); } });
+      if (k === 'hl') Panel.highlightSel(R, s); else if (k === 'ask') Ann.askSel(R, s); else { const id = Panel.quote(R, s.t, s.p, s.p2); if (id) Panel.highlightSel(R, s, { note: { d: state.docId, b: id } }); else Panel.clearSelText(R); } });
   },
   area(R, a) {
-    this.open('area', '<button data-pb="ask">Ask</button><button data-pb="notes">Put in notes</button><button data-pb="cmt" title="Comment" aria-label="Comment">' + Panel.IC.cmt + '</button>', () => Panel.epScreenRect(R, a.i, a.rc), k => { if (k === 'ask') Panel.ask({ page: a.p, area: a }); else if (k === 'notes') Panel.areaToNotes(R, a); else Panel.boxMade(R, a); });
+    this.open('area', '<button data-pb="ask">Ask</button><button data-pb="notes">Put in notes</button><button data-pb="cmt" title="Comment" aria-label="Comment">' + Panel.IC.cmt + '</button>', () => Panel.epScreenRect(R, a.i, a.rc), k => { if (k === 'ask') Panel.boxMade(R, a, 'q'); else if (k === 'notes') Panel.areaToNotes(R, a); else Panel.boxMade(R, a); });
     this.a = a; Panel.drawLive(R, a.i, a.rc);
   },
   mark(R, sel) {
     const o = sel[0], one = sel.length === 1, kind = Panel.epMarkKind(o), words = one && [9, 10].includes(o.type); const hex = String(o.type === 3 ? o.fontColor : o.strokeColor || o.color || '').toLowerCase(), pal = Panel.EPC[kind], cur = Object.keys(pal).find(c => pal[c].toLowerCase() === hex);
-    if (o.type === 5) return; const t = words && o.custom && o.custom.text;
-    this.open('mark', Panel.colsHtml(kind, cur) + (o.type === 3 ? Panel.sizeHtml(o.fontSize) : '') + (t ? '<button data-pb="quote">Quote</button>' : '') + (words ? '<button data-pb="cmt" title="Comment" aria-label="Comment">' + Panel.IC.cmt + '</button>' : '') + '<button data-pb="del" title="Delete (Del)" aria-label="Delete">' + Panel.IC.del + '</button>', () => this.un(R, sel.map(x => [x.pageIndex, x.rect])), k => {
-      const S = Panel.epAnn(R); if (k === 'del') sel.forEach(x => S.deleteAnnotation(x.pageIndex, x.id)); else if (k === 'quote') Panel.quote(R, pdfWords(t), o.pageIndex + 1); else Ann.onMark(R, o); });
+    if (o.type === 5) return; const t = words && o.custom && o.custom.text, nt = words && Panel.noteOf(o);
+    this.open('mark', Panel.colsHtml(kind, cur) + (o.type === 3 ? Panel.sizeHtml(o.fontSize) : '') + (nt ? '<button data-pb="note" title="' + esc((state.docs.get(nt.d) || {}).title || '') + '">Show in notes</button>' : t ? '<button data-pb="quote">Quote</button>' : '') + (words ? '<button data-pb="cmt" title="Comment" aria-label="Comment">' + Panel.IC.cmt + '</button>' : '') + '<button data-pb="del" title="Delete (Del)" aria-label="Delete">' + Panel.IC.del + '</button>', () => this.un(R, sel.map(x => [x.pageIndex, x.rect])), k => {
+      const S = Panel.epAnn(R); if (k === 'del') sel.forEach(x => S.deleteAnnotation(x.pageIndex, x.id)); else if (k === 'note') Panel.openQuote(nt); else if (k === 'quote') { const id = Panel.quote(R, pdfWords(t), o.pageIndex + 1); if (id) try { S.updateAnnotation(o.pageIndex, o.id, { custom: Object.assign({}, o.custom, { note: { d: state.docId, b: id } }) }); } catch (e) {} } else Ann.onMark(R, o); });
   }
 };
 document.addEventListener('pointerdown', e => { if (PdfBub.kind && !(e.target.closest && e.target.closest('.pdfbub'))) { const k = PdfBub.kind; PdfBub.hide(); if (k === 'sel' && Panel.reader && !(e.composedPath().includes($('epLayer')))) Panel.clearSelText(Panel.reader); } }, true);

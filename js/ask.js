@@ -220,10 +220,11 @@ window.NBAsk = function (H) {
     const box = editing ? '<textarea data-ctext="1" rows="2" placeholder="Write a comment, or a question">' + esc(H.drafts['e:' + c.id] != null ? H.drafts['e:' + c.id] : H.showMath(c.text)) + '</textarea><div class="cbtns"><button class="btn" data-c="cancel">Cancel</button>' + (ask ? '' : '<button class="btn" data-c="saveask" title="Save it and get an answer">Ask</button>') + '<button class="btn go" data-c="save" title="⌘/Ctrl + Enter">' + (ask ? 'Save' : 'Comment') + '</button></div>' : '';
     const first = editing ? '' : c.text ? '<div class="cb' + (c.who === 'claude' ? ' claude' : ask ? ' me' : '') + '">' + (c.who === 'claude' ? H.claudeHtml : H.textHtml)(c.text) + '</div>' : tap && c.ask ? '<div class="cb me tap">' + esc(MODES[c.mode].label) + '</div>' : '';
     const keeping = keep && keep.cid === c.id ? keepHtml() : '';
-    const lostRow = c.lost && !t.length && !L ? '<div class="achips"><button data-c="chip" data-mode="explain">Explain</button><button data-c="resolve">Got it</button></div>' : '';
+    const start = b.pdf && c.kind === 'new' && !editing && !t.length && !L; // (a question about a PDF passage, not asked yet)
+    const lostRow = start ? '<div class="achips">' + ['explain', 'example', 'why'].map(m => '<button data-c="chip" data-mode="' + m + '">' + MODES[m].label + '</button>').join('') + '</div>' : c.lost && !t.length && !L ? '<div class="achips"><button data-c="chip" data-mode="explain">Explain</button><button data-c="resolve">Got it</button></div>' : '';
     const chip = answered && !keeping ? chips(t, (c.quote || '') + ' ' + (b.pdf ? '' : (b.kind || '') + ' ' + (b.text || '').slice(0, 1500))).map(m => '<button data-c="chip" data-mode="' + m + '">' + MODES[m].label + '</button>').join('') : '';
-    const ph = chk ? 'Say it in your own words…' : l && !l.me && l.mode === 'quiz' ? 'Your answer…' : ask ? 'Ask a follow-up…' : c.lost ? 'What is unclear? (optional)' : 'Reply…';
-    const reply = ask || c.lost ? '<button class="btn" data-c="reply" title="Add it to the thread without asking">Add as a note</button><button class="btn go" data-c="ask" title="Enter">' + (chk ? 'Check' : 'Ask') + '</button>'
+    const ph = chk ? 'Say it in your own words…' : l && !l.me && l.mode === 'quiz' ? 'Your answer…' : ask ? 'Ask a follow-up…' : start ? 'Or ask in your own words…' : c.lost ? 'What is unclear? (optional)' : 'Reply…';
+    const reply = ask || c.lost || start ? (start ? '' : '<button class="btn" data-c="reply" title="Add it to the thread without asking">Add as a note</button>') + '<button class="btn go" data-c="ask" title="Enter">' + (chk ? 'Check' : 'Ask') + '</button>'
       : '<button class="btn" data-c="ask" title="⌘/Ctrl + Enter">Ask</button><button class="btn go" data-c="reply" title="Enter">Reply</button>';
     const revise = !b.pdf && b.type === 'widget' && b.html ? '<button class="btn" data-c="revise" title="Redraws the visual with what you wrote">Change the visual</button>' : '';
     const foot = '<div class="cr"><span class="cdate" title="' + esc(H.fmtDate(c.created)) + '">' + esc(H.fmtShort(c.created)) + '</span><span class="grow"></span>' +
@@ -232,13 +233,13 @@ window.NBAsk = function (H) {
     return '<div class="cmt' + (ask ? ' ai-c' : '') + (c.lost ? ' lost' : '') + (fb ? ' fromblk' : '') + (c.resolved ? ' resolved' : '') + (editing ? ' active' : '') + (b.pdf && state.activeCmt === c.id ? ' sel' : '') + '" data-cb="' + esc(b.id) + '" data-cid="' + esc(c.id) + '"' + (c.spine ? ' data-sp="' + esc(c.spine) + '"' : '') + (fb ? ' style="--fk:' + H.fromColor(fb) + '"' : '') + '>' + head + box +
       '<div class="cthr">' + first + (c.ask && w.has('') ? waitHtml(c, '') : '') + reps + '</div>' + keeping +
       (editing ? '' : lostRow + (chip ? '<div class="achips">' + chip + '</div>' : '') +
-        '<div class="creply' + (dr || chk ? ' has' : '') + '"><textarea data-creply="1" rows="1" placeholder="' + ph + '">' + esc(dr) + '</textarea><div class="cr2">' + revise + reply + '</div></div>' + foot) + '</div>';
+        '<div class="creply' + (dr || chk ? ' has' : '') + '"><textarea data-creply="1" rows="1" placeholder="' + ph + '">' + esc(dr) + '</textarea><div class="cr2">' + revise + reply + '</div></div>' + (start ? '' : foot)) + '</div>';
   }
   // the buttons of a card that belong to asking. Returns true when it handled the press
   function act(k, T, el, cardEl) {
     const c = T.get(); if (!c) return false; const cid = c.id, inp = cardEl.querySelector('[data-creply]');
     const focusReply = () => { T.paint(); const ta = [...document.querySelectorAll('.cmt[data-cid="' + CSS.escape(cid) + '"] [data-creply]')].find(x => x.offsetParent) || inp; if (ta) ta.focus(); };
-    if (k === 'ask') { const v = inp ? inp.value.trim() : ''; if (!v && (cmode[cid] || isThread(c))) { if (inp) inp.focus(); return true; } const m = cmode[cid]; delete cmode[cid]; delete H.drafts[cid]; if (inp) document.querySelectorAll('.cmt[data-cid="' + CSS.escape(cid) + '"] [data-creply]').forEach(x => { x.value = ''; }); askIn(T, v, m); return true; }
+    if (k === 'ask') { const v = inp ? inp.value.trim() : ''; if (!v && (cmode[cid] || isThread(c) || c.kind === 'new')) { if (inp) inp.focus(); return true; } const m = cmode[cid]; delete cmode[cid]; delete H.drafts[cid]; if (inp) document.querySelectorAll('.cmt[data-cid="' + CSS.escape(cid) + '"] [data-creply]').forEach(x => { x.value = ''; }); askIn(T, v, m); return true; }
     if (k === 'chip') { const m = el.dataset.mode; if (m === 'check') { cmode[cid] = 'check'; focusReply(); } else askIn(T, '', m); return true; }
     if (k === 'again') { run(T, el.dataset.rk || ''); return true; }
     if (k === 'retry') { const r = H.repOf(c, el.dataset.rk); if (!r) return true; const l = c.replies, i = l.indexOf(r); let q = ''; for (let j = i - 1; j >= 0; j--) if (!isAI(l[j])) { q = l[j].id; break; }

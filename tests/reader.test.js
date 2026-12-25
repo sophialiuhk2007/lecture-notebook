@@ -114,12 +114,36 @@ const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { 
     await g.evaluate(() => __nb.Panel.goPage(3)); await g.waitForFunction(() => __nb.Panel.reader.page === 3); await g.click('.pgmk'); await g.waitForFunction(() => __nb.Panel.reader.page === 12); await g.waitForTimeout(700);
     await g.click('.rdbar [data-rd=more]'); await shot(g, 'more'); await g.click('.menu >> text=Note the page'); assert.strictEqual(await g.locator('.pgmk').count(), 0); await g.click('#blocks .blk:last-child'); await g.keyboard.press('Control+Enter'); await g.keyboard.type('Third'); await g.waitForTimeout(200); assert(!(await blocks(g)).find(b => b.text === 'Third').pg);
   });
-  await test('Ask: the words, the page and the picture go with the question', async g => {
+  const ai = async g => {
     await g.evaluate(() => { localStorage['nb.web.anthropicKey'] = 'sk-ant-test'; }); await g.reload(); await g.waitForFunction(() => window.__nb && __nb.state.docId);
     await g.evaluate(() => { const real = fetch.bind(window); window.calls = []; window.fetch = async (u, o) => { u = String(u && u.url || u); if (!u.includes('api.anthropic.com')) return real(u, o); if (!/title of 2 to 6 words/.test(o.body)) window.calls.push(o.body); const t = ['{"type":"content_block_delta","delta":{"type":"text_delta","text":"It lets you plug in the estimate (p. 1)."}}', '{"type":"message_delta","delta":{"stop_reason":"end_turn"}}']; return new Response(t.map(x => 'data: ' + x + '\n\n').join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } }); }; });
-    await note(g); await add(g, F.slides); await ready(g); const send = async (q, n) => { await g.waitForSelector('#chatIn'); await g.fill('#chatIn', q); await g.keyboard.press('Enter'); await g.waitForFunction(n => window.calls.length >= n, n); return JSON.stringify(JSON.parse(await g.evaluate(() => window.calls.at(-1))).messages); };
-    await words(g); await g.click('.pdfbub [data-pb=ask]'); await shot(g, 'ask'); let q = await send('Why?', 1); assert.match(q, /Slutsky lets us replace/); assert.match(q, /Week 3 slides/); await g.waitForFunction(() => /plug in the estimate/.test(document.getElementById('rbody').innerText)); await shot(g, 'asked');
-    await g.click('[data-ptab=read]'); await g.waitForFunction(() => !document.getElementById('epLayer').hidden); assert.strictEqual(await page(g), 1); await drag(g, 0, [430, 215], [660, 355]); await g.click('.pdfbub [data-pb=ask]'); q = await send('What is this?', 2); assert.match(q, /"type":"image"/);
+  };
+  const asked = async (g, n) => { await g.waitForFunction(n => window.calls.length >= n, n); return JSON.stringify(JSON.parse(await g.evaluate(() => window.calls.at(-1))).messages); };
+  const pop = '.annpop .pcmt', rects = (g, i, rc) => g.evaluate(([i, rc]) => { const p = document.querySelector('.annpop').getBoundingClientRect(), u = __nb.Panel.epScreenRect(__nb.Panel.reader, i, rc); return { p: [p.left, p.top, p.right, p.bottom], u: [u.left, u.top, u.right, u.bottom], w: [innerWidth, innerHeight] }; }, [i, rc]);
+  await test('Ask on the page: the answer is beside the words, the page stays in sight', async g => {
+    await ai(g); await note(g); await add(g, F.slides); await ready(g); await words(g); await g.click('.pdfbub [data-pb=ask]'); await g.waitForSelector(pop); await shot(g, 'ask');
+    assert(await g.evaluate(() => !document.getElementById('epLayer').hidden && document.activeElement.matches('[data-creply]')), 'the PDF is there, ready to type');
+    await g.keyboard.type('Why?'); await g.keyboard.press('Enter'); let q = await asked(g, 1); assert.match(q, /Slutsky lets us replace/); assert.match(q, /Week 3 slides/); await g.waitForFunction(() => /plug in the estimate/.test((document.querySelector('.annpop') || {}).innerText)); await g.waitForTimeout(300); await shot(g, 'asked');
+    const r = await rects(g, 0, { origin: { x: 62, y: 90 }, size: { width: 300, height: 14 } }); assert(r.p[1] >= r.u[3] - 6 || r.p[3] <= r.u[1] + 6, 'the card covers the words ' + JSON.stringify(r)); assert(r.p[0] >= 0 && r.p[2] <= r.w[0] && r.p[3] <= r.w[1], 'inside the window');
+    await g.fill(pop + ' [data-creply]', 'And then?'); await g.keyboard.press('Enter'); q = await asked(g, 2); assert.match(q, /plug in the estimate/, 'a follow-up knows the first answer');
+    await g.keyboard.press('Escape'); await g.waitForTimeout(200); if (await g.locator(pop).count()) await g.keyboard.press('Escape'); await g.waitForTimeout(200); assert.strictEqual(await g.locator(pop).count(), 0); assert.strictEqual(await marks(g, HL), 1);
+    await saved(g); await g.click('.rdbar [data-rd=back]'); await g.click('.rdlist [data-r]'); await ready(g); const p = await at(g, 0, 100, 97); await g.mouse.click(...p); await g.waitForSelector(pop); assert.match(await g.locator(pop).innerText(), /And then\?/);
+  });
+  await test('Ask on the page: one tap; a part of a page goes as a picture; a question not asked leaves nothing', async g => {
+    await ai(g); await note(g); await add(g, F.slides); await ready(g); await words(g); await g.click('.pdfbub [data-pb=ask]'); await g.click(pop + ' [data-mode=explain]'); await asked(g, 1); await g.waitForFunction(() => /plug in/.test((document.querySelector('.annpop') || {}).innerText));
+    await g.keyboard.press('Escape'); await g.waitForSelector(pop, { state: 'detached' });
+    await drag(g, 0, [430, 215], [660, 355]); await g.click('.pdfbub [data-pb=ask]'); await g.waitForSelector(pop + ' [data-creply]'); await g.fill(pop + ' [data-creply]', 'What is this?'); await g.keyboard.press('Enter'); assert.match(await asked(g, 2), /"type":"image"/); await g.waitForFunction(() => /plug in/.test((document.querySelector('.annpop') || {}).innerText)); await shot(g, 'asked-area');
+    await g.click('#dtitle'); await g.waitForTimeout(300); const n = await marks(g, HL); await drag(g, 0, [62, 97], [300, 97]); await g.click('.pdfbub [data-pb=ask]'); await g.waitForSelector(pop); await g.click('#dtitle'); await g.waitForTimeout(400);
+    assert.strictEqual(await g.locator(pop).count(), 0); assert.strictEqual(await marks(g, HL), n); assert.strictEqual(await g.evaluate(() => __nb.Ann.data.box.length), 2);
+  });
+  await test('a quoted passage is marked, and leads back to the note, from another note too', async g => {
+    const d = await note(g); await add(g, F.slides); await ready(g); await words(g); await g.click('.pdfbub [data-pb=quote]'); await g.waitForTimeout(400); assert.strictEqual(await marks(g, HL), 1); const q = (await blocks(g)).find(b => b.kind === 'read'); await saved(g);
+    await note(g); await ready(g); await g.evaluate(async r => { await __nb.Panel.closeReader(); await __nb.Panel.openReader(__nb.Panel.readings[0]); }); await ready(g); await g.waitForTimeout(500);
+    const p = await at(g, 0, 100, 97); await g.mouse.click(...p); await g.click('.pdfbub [data-pb=note]'); await g.waitForFunction(([d, b]) => __nb.state.docId === d && document.getElementById('b-' + b), [d, q.id]); await shot(g, 'quoted');
+  });
+  await test('the Ask tab: the words you selected and the page go with the question', async g => {
+    await ai(g); await note(g); await add(g, F.slides); await ready(g); await words(g); await g.click('[data-ptab=chat]'); await g.waitForSelector('#chatIn'); await g.fill('#chatIn', 'Why?'); await g.keyboard.press('Enter'); const q = await asked(g, 1);
+    assert.match(q, /Slutsky lets us replace/); assert.match(q, /Week 3 slides/); await g.waitForFunction(() => /plug in the estimate/.test(document.getElementById('rbody').innerText));
   });
   await test('the main area: same reading and marks, comments beside them, and back', async g => {
     await note(g); await add(g, F.slides); await ready(g); await words(g); await g.click('.pdfbub [data-pb=hl]'); await g.waitForTimeout(300); await g.click('.rdbar [data-rd=big]'); await ready(g); await g.waitForTimeout(500); await shot(g, 'main'); assert.strictEqual(await marks(g, HL), 1);

@@ -47,7 +47,7 @@
 .reader .rcmts{min-width:0;overflow-y:auto;overscroll-behavior:contain;background:var(--desk);display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));align-content:start;align-items:start;gap:8px;padding:8px;flex:0 0 auto;max-height:40%;border-top:1px solid var(--line)}
 .cmt.pcmt{position:relative;top:auto!important;left:auto;right:auto;transform:none!important;flex:none}.cmt.pcmt.ai-p{border-left-color:var(--accent)}
 .cmt.pcmt .pch{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--muted);margin-bottom:3px;white-space:nowrap;min-width:0}.cmt.pcmt .pch .grow{flex:1}.cmt.pcmt .pch .lnk{font-size:11.5px;padding:0}
-.cmt.pcmt .cq{-webkit-line-clamp:3}.cmt.pcmt .cthr{max-height:min(360px,48vh)}.cmt.pcmt.hot{box-shadow:0 0 0 2px var(--note),var(--shadow)}
+.cmt.pcmt .cq{-webkit-line-clamp:3}.cmt.pcmt .cthr{max-height:min(360px,48vh)}.annpop .cmt.pcmt .cthr{max-height:var(--room,360px)}.annpop .cmt.pcmt .cq{-webkit-line-clamp:1}.annpop .cmt .creply{display:block}.annpop .cmt .achips{display:flex}.cmt.pcmt.hot{box-shadow:0 0 0 2px var(--note),var(--shadow)}
 
 /* ---------- a reading in the main area: in the paper's column, comments in the margin beside their marks ---------- */
 .pgread{position:absolute;inset:0;container:pgr/inline-size}
