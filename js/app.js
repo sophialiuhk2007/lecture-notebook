@@ -2826,7 +2826,19 @@ function placePop(m, r) {
   else { m.style.top = Math.max(8, r.top - h - 4) + 'px'; if (h > over) m.style.maxHeight = Math.max(140, over) + 'px'; }
   const b = m.getBoundingClientRect(); if (b.bottom > H - 4) m.style.top = Math.max(8, H - 8 - b.height) + 'px';
 }
-// items: { html, fn, key?, danger?, on? (a tick), sub? (() => items, opens in place) } | { head } | { sep } | { row: html, act: k => … } (buttons data-r that keep the menu open)
+// a run of items with the same `cell` stands in a grid: t = small words, c = kinds of box in three columns, i = pictures (named on hover)
+const cellHtml = (it, k, attr) => '<button ' + (attr || '') + ' data-k="' + k + '" class="cell' + (it.danger ? ' danger' : '') + '" title="' + esc(it.name + (it.hint ? '   ' + it.hint : '')) + '" aria-label="' + esc(it.name) + '">' + it.html + '</button>';
+const cellRuns = (items, one) => items.map((it, k) => { const c = it.cell; return (c && (!k || items[k - 1].cell !== c) ? '<div class="cells c-' + c + '">' : '') + one(it, k) + (c && (!items[k + 1] || items[k + 1].cell !== c) ? '</div>' : ''); }).join('');
+// the arrow keys in a list or a grid: the button to go to from the one at i, or -1 (nothing beside it)
+function arrowTo(btns, i, key) {
+  btns = [...btns]; const n = btns.length; if (!n) return -1; if (i < 0) return key === 'ArrowUp' ? n - 1 : key === 'ArrowDown' ? 0 : -1;
+  const R = btns.map(b => b.getBoundingClientRect()), a = R[i], mid = r => (r.left + r.right) / 2, same = r => Math.abs((r.top + r.bottom) / 2 - (a.top + a.bottom) / 2) < 6;
+  if (key === 'ArrowLeft' || key === 'ArrowRight') { const j = i + (key === 'ArrowRight' ? 1 : -1); return btns[j] && same(R[j]) ? j : -1; }
+  const down = key === 'ArrowDown', y = r => down ? r.top : -r.bottom, all = R.map((_, j) => j).filter(j => !same(R[j])); if (!all.length) return i;
+  const past = all.filter(j => y(R[j]) > y(a)), from = past.length ? past : all, near = Math.min(...from.map(j => y(R[j])));
+  return from.filter(j => y(R[j]) - near < 6).sort((p, q) => Math.abs(mid(R[p]) - mid(a)) - Math.abs(mid(R[q]) - mid(a)))[0];
+}
+// items: { html, fn, key?, danger?, on? (a tick), sub? (() => items, opens in place) } | { cell, html, name, hint?, fn } | { head } | { sep } | { row: html, act: k => … } (buttons data-r that keep the menu open)
 let menuShut = null; // the button whose menu a press on it just closed: the click that follows doesn't open it again
 function openMenu(anchor, items) {
   if (menuShut && menuShut.a === anchor && Date.now() - menuShut.t < 500) { menuShut = null; return null; }
@@ -2835,9 +2847,9 @@ function openMenu(anchor, items) {
   document.body.appendChild(m); const rect = popRect(anchor), trail = []; let idx = -1, btns = [];
   const draw = () => {
     idx = -1;
-    m.innerHTML = (trail.length ? '<button role="menuitem" class="mback" data-back="1">' + esc(trail[trail.length - 1].name) + '</button>' : '') + items.map((it, k) => it.head ? '<div class="mh">' + esc(it.head) + '</div>' : it.sep ? '<hr>' : it.row ? '<div class="mrowx" data-k="' + k + '">' + it.row() + '</div>' :
-      '<button role="menuitem' + (it.on === undefined ? '' : 'checkbox" aria-checked="' + !!it.on) + '" data-k="' + k + '" class="' + (it.danger ? 'danger' : '') + (it.sub ? ' msub' : '') + (it.on ? ' ticked' : '') + '"' + (it.sub ? ' aria-haspopup="true"' : '') + '>' + it.html + '</button>').join('');
-    { const IC = /^\s*((?:\p{Extended_Pictographic}|\p{So}|\p{Sm}|[@＋⧉•?])\uFE0F?)\s+/u, bs = [...m.querySelectorAll('button[data-k]')], hit = bs.filter(b => b.firstChild && b.firstChild.nodeType === 3 && IC.test(b.firstChild.data));
+    m.innerHTML = (trail.length ? '<button role="menuitem" class="mback" data-back="1">' + esc(trail[trail.length - 1].name) + '</button>' : '') + cellRuns(items, (it, k) => it.cell ? cellHtml(it, k, 'role="menuitem"') : it.head ? '<div class="mh">' + esc(it.head) + '</div>' : it.sep ? '<hr>' : it.row ? '<div class="mrowx" data-k="' + k + '">' + it.row() + '</div>' :
+      '<button role="menuitem' + (it.on === undefined ? '' : 'checkbox" aria-checked="' + !!it.on) + '" data-k="' + k + '" class="' + (it.danger ? 'danger' : '') + (it.sub ? ' msub' : '') + (it.on ? ' ticked' : '') + '"' + (it.sub ? ' aria-haspopup="true"' : '') + '>' + it.html + '</button>');
+    { const IC = /^\s*((?:\p{Extended_Pictographic}|\p{So}|\p{Sm}|[@＋⧉•?])\uFE0F?)\s+/u, bs = [...m.querySelectorAll('button[data-k]:not(.cell)')], hit = bs.filter(b => b.firstChild && b.firstChild.nodeType === 3 && IC.test(b.firstChild.data));
       if (hit.length >= 2) bs.forEach(b => { const t = b.firstChild, g = t && t.nodeType === 3 && t.data.match(IC); if (!g && t && t.nodeType === 1) return; const i = document.createElement('i'); i.className = 'mic'; i.setAttribute('aria-hidden', 'true'); if (g) { i.textContent = g[1]; t.data = t.data.slice(g[0].length); } b.prepend(i); }); }
     btns = [...m.querySelectorAll('button')]; m.scrollTop = 0; placePop(m, rect);
   };
@@ -2850,7 +2862,8 @@ function openMenu(anchor, items) {
   const keys = (e) => {
     if (!m.isConnected) { shut(); return; }
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { stop(); idx = idx < 0 ? (e.key === 'ArrowDown' ? (trail.length ? 1 : 0) : btns.length - 1) : (idx + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length; btns.forEach((b, i) => b.classList.toggle('on', i === idx)); if (btns[idx]) btns[idx].scrollIntoView({ block: 'nearest' }); }
+    const side = /^Arrow(Left|Right)$/.test(e.key) && btns[idx] && btns[idx].matches('.cell') ? arrowTo(btns, idx, e.key) : -1;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || side >= 0) { stop(); idx = side >= 0 ? side : idx < 0 && e.key === 'ArrowDown' && trail.length ? 1 : arrowTo(btns, idx, e.key); btns.forEach((b, i) => b.classList.toggle('on', i === idx)); if (btns[idx]) btns[idx].scrollIntoView({ block: 'nearest' }); }
     else if ((e.key === 'Enter' || (e.key === 'ArrowRight' && btns[idx] && btns[idx].matches('.msub'))) && idx >= 0) { stop(); btns[idx].click(); }
     else if (e.key === 'ArrowLeft' && trail.length) { stop(); back(); }
     else if (e.key === 'Escape') { stop(); if (trail.length) back(); else shut(); } // (only the menu closes, not the block you're typing in)
@@ -2870,6 +2883,17 @@ function typeList(q) {
   const at = t => { const i = often.indexOf(t[0]); return i < 0 ? 50 + TYPES.indexOf(t) : i; }, starts = t => t[1].toLowerCase().startsWith(q) || t[2].toLowerCase().startsWith(q);
   return TYPES.filter(t => !q || t[1].toLowerCase().includes(q) || t[2].toLowerCase().includes(q) || t[0].includes(q)).sort((x, y) => (q ? starts(y) - starts(x) : 0) || at(x) - at(y));
 }
+// all of them at a glance: words for text, a coloured dot for each kind of box, pictures for the rest. `on(type)` is what a press does
+const PICS = (d => ({ ink: d('<path d="m11.5 3 3.5 3.5L7 14.5H3.5V11z"/>'), table: d('<rect x="2.500" y="3.500" width="13" height="11" rx="1.500"/><path d="M2.500 7.500h13M7.500 3.500v11"/>'), image: d('<rect x="2.500" y="3.500" width="13" height="11" rx="1.500"/><circle cx="6.500" cy="7" r="1.200"/><path d="m3 13 4-3.500 2.500 2 2.500-2.500 3.500 3.500"/>'),
+  code: d('<path d="m6 5.500-3.500 3.500L6 12.500M12 5.500 15.500 9 12 12.500"/>'), divider: d('<path d="M2.500 9h13"/>'), pdf: d('<path d="M4 2.500h7l3.500 3.500v9.500H4z"/><path d="M11 2.500V6h3.500M6.500 9.500h5M6.500 12h3"/>'), demo: d('<path d="M2.500 5.500h7M13 5.500h2.500M2.500 12.500h2.500M8.500 12.500h7"/><circle cx="11" cy="5.500" r="1.800"/><circle cx="6.500" cy="12.500" r="1.800"/>'),
+  copy: d('<rect x="6.500" y="6.500" width="9" height="9" rx="1.500"/><path d="M4 11.500h-.500a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1V4"/>'), up: d('<path d="M9 15V3.500M4.500 8 9 3.500 13.500 8"/>'), down: d('<path d="M9 3v11.500M4.500 10 9 14.500l4.500-4.500"/>'), del: d('<path d="M3.500 5h11M7 5V3.500h4V5M5 5l.7 9.500h6.600L13 5"/>') }))(p => '<svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>');
+const DOT = { def: 'def', thm: 'thm', prop: 'thm', lem: 'thm', cor: 'thm', claim: 'thm', proof: 'thm', ex: 'ex', pencil: 'ex', prob: 'ex', sol: 'ex', warn: 'warn', fix: 'warn' };
+function typeCells(on, skip) {
+  const info = t => TYPES.find(x => x[0] === t), has = t => !(skip || []).includes(t), cell = (c, t, html, name) => ({ cell: c, t, html, name: name || info(t)[1], hint: /^(p|ink|table|image)$/.test(t) ? '' : info(t)[2], fn: () => on(t) });
+  return [['p', 'Text'], ['h1', 'H1'], ['h2', 'H2'], ['h3', 'H3'], ['math', 'Equation']].map(([t, l]) => cell('t', t, l))
+    .concat(['def', 'thm', 'ex', 'proof', 'lem', 'prop', 'cor', 'claim', 'rmk', 'prob', 'sol', 'pencil', 'intu', 'motiv', 'warn', 'sum', 'fix', 'ask'].map(k => { const l = k === 'ask' ? 'Question' : info('box:' + k)[1]; return cell('c', 'box:' + k, '<i style="--c:var(--k-' + (DOT[k] || 'rmk') + ')"></i>' + esc(l), k === 'ask' ? '' : l); }),
+      ['ink', 'table', 'image', 'code', 'divider'].filter(has).map(t => cell('i', t, PICS[t])));
+}
 // put a new block after this one; an empty text block becomes the new block instead
 function insertType(id, type) {
   const b = state.blocks.get(id); if (state.editing) stopEdit();
@@ -2879,21 +2903,26 @@ function insertType(id, type) {
 function openInsertMenu(anchor, afterId) {
   if (menuShut && menuShut.a === anchor && Date.now() - menuShut.t < 500) { menuShut = null; return; }
   closePops(); const rect = popRect(anchor), p = document.createElement('div'); p.className = 'pop ins'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Insert');
-  p.innerHTML = '<input type="search" placeholder="Search" aria-label="Search kinds of block"><div class="inslist" role="listbox"></div>'; document.body.appendChild(p);
-  const inp = p.querySelector('input'), host = p.querySelector('.inslist'); let list = [], idx = 0;
-  const more = [['PDF pages', 'to write on', () => { if (state.editing) stopEdit(); pickPrintout(afterId); }], ['LaTeX', 'a .tex file or pasted', () => { if (state.editing) stopEdit(); importTex(afterId); }], ['Interactive demo', 'Claude builds it', () => askWidget(afterId)]];
+  p.innerHTML = '<div class="inshead"><input type="search" placeholder="Search" aria-label="Search kinds of block"><small aria-hidden="true"></small></div><div class="inslist" role="listbox"></div>'; document.body.appendChild(p);
+  const inp = p.querySelector('input'), host = p.querySelector('.inslist'), tip = p.querySelector('.inshead small'); let list = [], idx = 0;
+  const more = [['PDF pages', PICS.pdf, () => { if (state.editing) stopEdit(); pickPrintout(afterId); }], ['LaTeX', '<b>TeX</b>', () => { if (state.editing) stopEdit(); importTex(afterId); }], ['Interactive demo', PICS.demo, () => askWidget(afterId)]];
   const shut = () => { p.remove(); document.removeEventListener('pointerdown', off, true); };
   const draw = () => {
     const q = inp.value.trim().toLowerCase(); idx = 0;
-    list = typeList(q).map(t => ({ l: !q && t[0] === 'h2' ? 'Heading' : t[1], m: t[0] === 'p' ? '' : t[2], fn: () => insertType(afterId, t[0]), t: t[0] })).concat(more.filter(x => !q || x[0].toLowerCase().includes(q)).map(x => ({ l: x[0], m: x[1], fn: x[2] })));
-    host.innerHTML = list.map((it, k) => (!q && k === COMMON.length ? '<hr>' : '') + '<button role="option" data-k="' + k + '"' + (k === 0 ? ' class="on"' : '') + '>' + esc(it.l) + '<small>' + esc(it.m) + '</small></button>').join('') || '<div class="hint">No match</div>';
+    list = q ? typeList(q).map(t => ({ name: t[1], hint: t[0] === 'p' ? '' : t[2], fn: () => insertType(afterId, t[0]) })).concat(more.filter(x => x[0].toLowerCase().includes(q)).map(x => ({ name: x[0], hint: '', fn: x[2] })))
+      : typeCells(t => insertType(afterId, t)).concat(more.map(x => ({ cell: 'i', html: x[1], name: x[0], fn: x[2] })));
+    host.innerHTML = cellRuns(list, (it, k) => it.cell ? cellHtml(it, k, 'role="option"') : '<button role="option" data-k="' + k + '">' + esc(it.name) + '<small>' + esc(it.hint) + '</small></button>') || '<div class="hint">No match</div>'; show();
   };
+  // the one the keys are on, and beside the search box what the one under the pointer is called and what to type for it
+  const say = k => { const it = list[k]; tip.textContent = it && it.cell ? it.name + (it.hint ? '  ' + it.hint : '') : ''; };
+  const show = () => { host.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === idx)); say(idx); };
+  host.addEventListener('mouseover', e => { const b = e.target.closest('[data-k]'); say(b ? +b.dataset.k : idx); }); host.addEventListener('mouseleave', () => say(idx));
   const pick = k => { const it = list[k]; if (!it) return; shut(); it.fn(); };
   const off = ev => { if (!p.isConnected) { shut(); return; } if (!p.contains(ev.target)) { shut(); if (anchor && anchor.nodeType && anchor.contains(ev.target)) menuShut = { a: anchor, t: Date.now() }; } };
   inp.addEventListener('input', draw);
   inp.addEventListener('keydown', e => {
     e.stopPropagation();
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const bs = host.querySelectorAll('button'); if (!bs.length) return; idx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length; bs.forEach((b, k) => b.classList.toggle('on', k === idx)); bs[idx].scrollIntoView({ block: 'nearest' }); }
+    if (/^Arrow/.test(e.key)) { if (/Left|Right/.test(e.key) && inp.value) return; e.preventDefault(); const bs = host.querySelectorAll('button'), to = arrowTo(bs, idx, e.key); if (to < 0) return; idx = to; show(); bs[idx].scrollIntoView({ block: 'nearest' }); }
     else if (e.key === 'Enter') { e.preventDefault(); pick(idx); }
     else if (e.key === 'Escape') { e.preventDefault(); shut(); if (state.editing) startEdit(state.editing); }
   });
@@ -2907,23 +2936,22 @@ function openInsertMenu(anchor, afterId) {
 function askHere() { SelBub.hide(); Ask.open(); }
 function turnItems(ids) {
   const one = ids.length < 2;
-  return (one ? [] : [{ html: 'Join into one box', sub: () => ['prob', 'sol', 'proof', 'thm', 'lem', 'claim', 'def', 'ex', 'rmk'].map(k => ({ html: esc(KINDS[k].label), fn: () => combineBlocks(ids, k) })) }, { sep: 1 }])
-    .concat(typeList('').filter(t => !['image', 'divider'].concat(one ? [] : ['ink']).includes(t[0])).map(t => ({ html: esc(t[1]) + (t[0] === 'p' ? '' : '<small>' + esc(t[2]) + '</small>'), fn: () => convertBlocks(ids, t[0]) })), ids.some(canBeComment) ? [{ sep: 1 }, { html: ids.length > 1 ? 'Comments in the margin' : 'Comment in the margin', fn: () => blocksToComments(ids) }] : []);
+  return (one ? [] : [{ html: 'Join into one box', sub: () => ['prob', 'sol', 'proof', 'thm', 'lem', 'claim', 'def', 'ex', 'rmk'].map(k => ({ cell: 'c', html: '<i style="--c:var(--k-' + (DOT[k] || 'rmk') + ')"></i>' + esc(KINDS[k].label), name: KINDS[k].label, fn: () => combineBlocks(ids, k) })) }, { sep: 1 }])
+    .concat(typeCells(t => convertBlocks(ids, t), ['image', 'divider'].concat(one ? [] : ['ink'])), ids.some(canBeComment) ? [{ sep: 1 }, { html: ids.length > 1 ? 'Comments in the margin' : 'Comment in the margin', fn: () => blocksToComments(ids) }] : []);
 }
 function openBlockMenu(id, anchor) {
   const b = state.blocks.get(id); const ids = state.sel.has(id) && state.sel.size > 1 ? selIds() : [id];
   openMenu(anchor, [
     { html: 'Ask<small class="key">' + KEY + 'J</small>', fn: askHere },
-    { html: 'Lost here<small>mark it, come back later</small>', fn: () => Ask.lostHere() },
+    { html: 'Lost here', fn: () => Ask.lostHere() },
     { html: 'Comment<small class="key">' + KEY + SHIFT + 'M</small>', fn: () => addComment(id, '', '', 'me') },
     { html: 'Mark<small class="key">' + KEY + SHIFT + 'K</small>', sub: () => markItems(ids) }].concat(window.RecallView && window.RecallView.addBlocks ? [{ html: 'Add to Recall', fn: () => window.RecallView.addBlocks(ids) }] : [], [{ sep: 1 },
     { html: 'Turn into', sub: () => turnItems(ids) },
-    { html: 'Copy', sub: () => [{ html: ids.length > 1 ? 'Blocks' : 'Block', fn: () => copyBlocks(ids) }, { html: 'LaTeX', fn: () => copyText(ids.map(x => blockLatex(state.blocks.get(x), {})).join('\n\n'), 'LaTeX copied') }].concat(ids.length > 1 ? [] : [{ html: 'A link to this block<small>paste it in your notes</small>', fn: () => copyText('@[' + id + ']', 'Link copied. Paste it in another block.') }]) },
-    { html: 'Duplicate<small class="key">' + KEY + 'D</small>', fn: () => duplicateBlocks(ids) },
-    { html: 'Move up<small class="key">' + ALT + '↑</small>', fn: () => moveBlocks(ids, -1) }, { html: 'Move down<small class="key">' + ALT + '↓</small>', fn: () => moveBlocks(ids, 1) }, { sep: 1 },
+    { html: 'Copy', sub: () => [{ html: ids.length > 1 ? 'Blocks' : 'Block', fn: () => copyBlocks(ids) }, { html: 'LaTeX', fn: () => copyText(ids.map(x => blockLatex(state.blocks.get(x), {})).join('\n\n'), 'LaTeX copied') }].concat(ids.length > 1 ? [] : [{ html: 'A link to this block', fn: () => copyText('@[' + id + ']', 'Link copied. Paste it in another block.') }]) },
     { html: 'Claude tools', sub: () => claudeItems(id, ids) },
-    { html: 'Set aside', sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Make it an aside<small>added after lecture</small>', fn: () => makeAside(ids) }, Extras.menuItem(ids), { html: 'Whiteboard photo as an aside', fn: () => photoAside({ ids, quote: '' }) }] }, { sep: 1 },
-    { html: 'Delete<small class="key">⌫</small>', danger: 1, fn: () => deleteBlocks(ids) }]));
+    { html: 'Set aside', sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Make it an aside', fn: () => makeAside(ids) }, Extras.menuItem(ids), { html: 'Whiteboard photo as an aside', fn: () => photoAside({ ids, quote: '' }) }] }, { sep: 1 },
+    { cell: 'i', html: PICS.copy, name: 'Duplicate', hint: KEY + 'D', fn: () => duplicateBlocks(ids) }, { cell: 'i', html: PICS.up, name: 'Move up', hint: ALT + '↑', fn: () => moveBlocks(ids, -1) }, { cell: 'i', html: PICS.down, name: 'Move down', hint: ALT + '↓', fn: () => moveBlocks(ids, 1) },
+    { cell: 'i', html: PICS.del, name: 'Delete', hint: '⌫', danger: 1, fn: () => deleteBlocks(ids) }]));
 }
 // what the AI can do with a block (also in its ⋯ menu): ask about it, make something from it, tidy it
 function claudeItems(id, ids) {
@@ -2934,22 +2962,22 @@ function claudeItems(id, ids) {
   if (!multi && b && b.type === 'box' && RECALL.has(b.kind)) items.push({ html: 'Quiz me on this', fn: ask('quiz') });
   items.push({ html: 'Make a visual', sub: () => visualItems(multi ? ids : [id], sq) });
   if (multi || isProofBlock(b)) items.push({ html: 'Outline ' + (multi ? 'these blocks' : 'this proof'), fn: () => makeOutline(multi ? ids : [id]) });
-  if (!multi && b && (b.type === 'ink' || b.type === 'image')) items.push({ html: 'Type it up<small>text with math, below</small>', fn: () => photoAI(id, 'transcribe') }, { html: 'Redraw as a clean diagram', fn: () => photoAI(id, 'diagram') });
-  items.push({ html: 'Clean up<small>keeps a raw copy</small>', fn: () => cleanUp(multi ? ids : [id]) });
+  if (!multi && b && (b.type === 'ink' || b.type === 'image')) items.push({ html: 'Type it up', fn: () => photoAI(id, 'transcribe') }, { html: 'Redraw as a clean diagram', fn: () => photoAI(id, 'diagram') });
+  items.push({ html: 'Clean up', fn: () => cleanUp(multi ? ids : [id]) });
   return items;
 }
 function visualItems(ids, sq) {
-  const items = [{ html: 'Still visual<small>like a slide</small>', fn: () => askVisual(ids, false, sq) }, { html: 'Animated<small>built up step by step</small>', fn: () => askVisual(ids, true, sq) }];
-  if (ids.length === 1) items.push({ html: 'Interactive<small>sliders, a simulation</small>', fn: () => askWidget(ids[0], true) });
+  const items = [{ html: 'Still visual', fn: () => askVisual(ids, false, sq) }, { html: 'Animated', fn: () => askVisual(ids, true, sq) }];
+  if (ids.length === 1) items.push({ html: 'Interactive', fn: () => askWidget(ids[0], true) });
   return items;
 }
 // what Claude can do with the whole note
 function noteToolItems() {
-  return [{ html: 'Clean up these notes<small>keeps a copy</small>', fn: () => cleanUp(state.order.slice()) },
-    { html: 'Make an outline<small>at the top</small>', fn: () => makeOutline() },
-    { html: 'Summarize<small>adds a Summary box</small>', fn: summarizeDoc },
-    { html: 'Suggest Recall cards<small>cues and formulas to pick from</small>', fn: () => { setNoteView('recall'); window.RecallView.suggest(); } },
-    { html: 'Write a section<small>from your request</small>', fn: () => writeSection() },
+  return [{ html: 'Clean up these notes', fn: () => cleanUp(state.order.slice()) },
+    { html: 'Make an outline', fn: () => makeOutline() },
+    { html: 'Summarize', fn: summarizeDoc },
+    { html: 'Suggest Recall cards', fn: () => { setNoteView('recall'); window.RecallView.suggest(); } },
+    { html: 'Write a section', fn: () => writeSection() },
     { html: 'Make a visual', sub: () => visualItems([], '') }];
 }
 function slashMenu(b, f) {
@@ -2957,7 +2985,8 @@ function slashMenu(b, f) {
   const m = f.value.match(/^\/(\w*)$/);
   if (!m) { if (state.ac && state.ac.kind === 'slash') closePops(true); return; }
   const q = m[1];
-  showAc(f, typeList(q).map(t => ({ label: !q && t[0] === 'h2' ? 'Heading' : t[1], meta: t[0] === 'p' ? '' : t[2], fn: () => { b.text = ''; f.value = ''; if (t[0] === 'p') { refreshPreview(b); return; } convertBlocks([b.id], t[0]); } })), 'slash');
+  const go = t => { b.text = ''; f.value = ''; if (t === 'p') { refreshPreview(b); return; } convertBlocks([b.id], t); };
+  showAc(f, q ? typeList(q).map(t => ({ label: t[1], meta: t[0] === 'p' ? '' : t[2], fn: () => go(t[0]) })) : typeCells(go), 'slash');
 }
 function autoComplete(f) {
   const pos = f.selectionStart; const before = f.value.slice(0, pos);
@@ -2976,7 +3005,7 @@ function showAc(f, items, kind) {
   document.querySelectorAll('.pop.ac').forEach(p => p.remove());
   if (!items.length) return;
   const p = document.createElement('div'); p.className = 'pop ac';
-  p.innerHTML = items.map((it, k) => '<button data-k="' + k + '"' + (k === 0 ? ' class="on"' : '') + '><span>' + esc(it.label) + '</span><em>' + esc(it.meta) + '</em></button>').join('');
+  p.innerHTML = cellRuns(items, (it, k) => it.cell ? cellHtml(it, k) : '<button data-k="' + k + '"><span>' + esc(it.label) + '</span><em>' + esc(it.meta) + '</em></button>'); p.querySelector('button').classList.add('on');
   document.body.appendChild(p);
   // at the caret: a long block's own bottom can be far away. It follows the caret as the page scrolls under it, and closes once that is out of sight
   const place = () => { const r = f.getBoundingClientRect(), c = RT.is(f) && getSelection().rangeCount ? getSelection().getRangeAt(0).getClientRects()[0] : null, at = c ? { left: r.left, right: r.right, top: c.top, bottom: c.bottom } : r;
@@ -2988,7 +3017,7 @@ function showAc(f, items, kind) {
 function popKey(e) {
   const ac = state.ac; if (!ac || !document.body.contains(ac.el)) return false;
   const btns = ac.el.querySelectorAll('button');
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ac.idx = (ac.idx + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length; btns.forEach((b, k) => b.classList.toggle('on', k === ac.idx)); btns[ac.idx].scrollIntoView({ block: 'nearest' }); return true; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || (/^Arrow(Left|Right)$/.test(e.key) && btns[ac.idx].matches('.cell'))) { e.preventDefault(); const to = arrowTo(btns, ac.idx, e.key); if (to < 0) return true; ac.idx = to; btns.forEach((b, k) => b.classList.toggle('on', k === ac.idx)); btns[ac.idx].scrollIntoView({ block: 'nearest' }); return true; }
   if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); const it = ac.items[ac.idx]; closePops(true); it.fn(); return true; }
   if (e.key === 'Escape') { e.preventDefault(); closePops(true); return true; }
   return false;
