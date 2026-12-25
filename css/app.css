@@ -213,7 +213,7 @@ hr.div{border:0;border-top:1px solid var(--line);margin:34px auto;width:72px}
 .help td{border-top:1px solid var(--line-2);padding:4px 6px;vertical-align:middle}
 .help td:first-child{font-family:var(--f-mono);color:var(--note);width:52%}
 .help p{color:var(--muted);font-size:13px;margin:6px 0}
-.loading{display:grid;place-items:center;height:50vh;color:var(--muted)}
+.loading{display:grid;place-items:center;height:50vh;color:var(--muted)}#blocks>.loading{animation:nbwait 0s .35s both}@keyframes nbwait{from{visibility:hidden}to{visibility:visible}}
 /* narrower screens */
 @media (max-width:1240px){ .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz,1)))} .cmts{display:none} .cmtinline{display:block!important} }
 @media (max-width:900px){
