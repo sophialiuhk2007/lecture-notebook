@@ -707,3 +707,6 @@ body.scrfull .rpanel .rscr .rhead{padding-left:14px}
 .cffu textarea{display:block;width:100%;box-sizing:border-box;min-height:34px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:6px 8px;font:13px/1.4 var(--f-ui);color:var(--ink);resize:vertical}
 .cffu textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 45%,transparent);border-color:var(--accent);background:var(--paper)}
 @media (max-width:640px){.vlchg{max-width:100%}}
+
+/* a long formula goes on in the next line between two terms (the <wbr>s of eqBreaks, js/app.js), instead of being cut off at the edge */
+.katex-display:has(wbr) .katex-html{white-space:nowrap}.katex-display:has(wbr) .base{margin-block:.06em}

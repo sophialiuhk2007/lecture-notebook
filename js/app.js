@@ -47,7 +47,13 @@ function km(tex, display) {
     try { if (/Undefined control sequence/.test(e && e.message)) h = katex.renderToString(tex, Object.assign(o, { throwOnError: false, errorColor: '#8a6d5b', macros: Object.assign({}, KMAC) })); } catch (e2) {}
     if (h == null || h.includes('katex-error')) { h = '<span class="katex fbad" title="This formula isn’t finished: click it to edit"><span class="katex-mathml"><math><semantics><annotation encoding="application/x-tex">' + esc(tex) + '</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">' + esc(tex) + '</span></span>'; if (display) h = '<span class="katex-display">' + h + '</span>'; }
   }
-  if (KMK.size > 5000) KMK.clear(); KMK.set(kk, h); return h;
+  if (display) h = eqBreaks(h); if (KMK.size > 5000) KMK.clear(); KMK.set(kk, h); return h;
+}
+// where a long displayed formula may go on to the next line (<wbr>): between whole terms, never inside |…|, (…), […] or {…}
+function eqBreaks(h) {
+  const i = h.indexOf('<span class="katex-html"'), P = h.slice(i).split('<span class="base">'); if (i < 0 || P.length < 3 || h.includes('class="tag"')) return h;
+  let depth = 0, bar = false; const ok = P.slice(1).map(x => { for (const ch of x.replace(/<[^>]*>/g, '')) { if ('([{⟨'.includes(ch)) depth++; else if (')]}⟩'.includes(ch)) depth = Math.max(0, depth - 1); else if (!depth && '|∣‖∥'.includes(ch)) bar = !bar; } return !depth && !bar; }), any = ok.slice(0, -1).some(Boolean);
+  return h.slice(0, i) + P[0] + P.slice(1).map((x, k) => (k && (ok[k - 1] || !any) ? '<wbr>' : '') + '<span class="base">' + x).join('');
 }
 // Older versions could draw math by guessing it from plain words, when a device was set to "words" or "symbols". Blocks from then (no mv) are still
 // read that way on that device, so they look as they did; editing one turns what was guessed into real $ … $ formulas.
@@ -485,7 +491,7 @@ function boxHead(b) {
   const K = KINDS[b.kind] || KINDS.rmk; const n = state.nums[b.id] || {};
   if (b.kind === 'proof') {
     const m = (b.title || '').match(/^\s*(?:of\s+)?@\[([^\]]+)\]\s*$/);
-    const t = m ? 'Proof of ' + refHtml(m[1]) : 'Proof' + (b.title ? ' (' + inlineHtml(b.title) + ')' : '');
+    const t = m ? 'Proof of ' + refHtml(m[1]) : 'Proof' + (b.title ? (/^of\b/i.test(b.title) ? ' ' + inlineHtml(b.title) : ' (' + inlineHtml(b.title) + ')') : '');
     return '<div class="bh"><span>' + t + '.</span></div>';
   }
   const lab = K.num && n.num != null ? K.label + ' ' + n.num : K.label;
@@ -1393,7 +1399,7 @@ const { hash, renderSide, SideReads, sideReadingMenu, fmtShort, fmtDate, markSta
 });
 
 // a proof, theorem or definition written as plain text goes into its box (js/tidy.js)
-const Tidy = window.NBTidy({ KINDS, state, Store, change, renderAll, toast, undo, now, lsGet, lsSet, sortOrder, stayOpen: ids => ids.forEach(id => Extras.core.add(id)) });
+const Tidy = window.NBTidy({ KINDS, state, Store, change, renderAll, toast, undo, now, lsGet, lsSet, sortOrder, ordered, stayOpen: ids => ids.forEach(id => Extras.core.add(id)) });
 
 // ---------------------------------------------------------------- comments (with Claude replies)
 const cmtDrafts = {}, pendingReps = {}; // unsent words / answers being written, by comment

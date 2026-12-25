@@ -34,6 +34,17 @@ function plan(b) {
   return L;
 }
 
+// a proof in pieces: what belongs to it up to its end sign (or its last "continued" part), and what stands in the middle of it without being part of it.
+// { proof, parts, aside, join } or null; join = the parts can become one text (equations with a number, figures and tables stay blocks of their own)
+const HEAD = /^h[123]$|^page$|^divider$/, STATED = /^(def|thm|prop|lem|cor|claim|conj|sum|prob|sol|pencil|ex)$/, more = b => b.type === 'box' && b.kind === 'proof' && /^\(?continued\)?$/i.test((b.title || '').trim());
+function pieces(list, i) {
+  const p = list[i]; if (!p || p.type !== 'box' || p.kind !== 'proof' || more(p)) return null; let e = -1; const over = END.test(p.text || '');
+  for (let j = i + 1; j < list.length && j <= i + 14; j++) { const b = list[j]; if (HEAD.test(b.type) || (b.type === 'box' && STATED.test(b.kind)) || (b.type === 'box' && b.kind === 'proof' && !more(b))) break; if (more(b)) e = j; else if (!over && e < 0 && (b.type === 'p' || b.type === 'math') && END.test(b.text || '')) { e = j; break; } if (more(b) && END.test(b.text || '')) break; }
+  if (e < 0) return null; const R = list.slice(i + 1, e + 1), own = b => more(b) || (b.type !== 'box' && !b.aside), parts = R.filter(own);
+  return { proof: p, parts, aside: R.filter(b => !own(b)), join: parts.every(b => (b.type === 'p' || more(b)) && !b.folds) };
+}
+const glue = (a, b) => !a ? b : a + (/(?:[,:;]|[a-z])$/.test(a.trim()) && /^\s*(\$|[a-z])/.test(b) ? '\n' : '\n\n') + b; // (a sentence that runs into its formula stays one paragraph)
+
 window.NBTidy = function (H) {
   const { state, Store, change, renderAll, toast, undo, now, lsGet, lsSet, sortOrder } = H, KEY = 'nb.tidy';
   // what was looked at once is left alone, so an undo stays undone
@@ -43,7 +54,8 @@ window.NBTidy = function (H) {
   function run(ids, live) {
     if (!state.docId || !state.loadedDoc) return 0; const S = load(), todo = [];
     for (const id of ids) { const b = state.blocks.get(id); if (!b || state.editing === id || b.type !== 'p' || (b.aside && b.aside.by === 'claude')) continue; const L = plan(b); if (!L) continue; const h = hash(b.text); if (S.get(id) === h) continue; S.set(id, h); todo.push([b, L]); }
-    if (!todo.length) return 0; lsSet(KEY, JSON.stringify([...S].slice(-600))); const kinds = [];
+    if (!todo.length) return live ? 0 : join(S); if (!live && Store.saveVersion) Store.saveVersion(state.docId, 'Before results were put into sections', H.ordered()).catch(() => {});
+    lsSet(KEY, JSON.stringify([...S].slice(-600))); const kinds = [];
     change('put into sections', todo.map(x => x[0].id), () => { const made = [];
       for (const [b, L] of todo) {
         const cs = b.comments || [], at = state.order.indexOf(b.id), nx = state.blocks.get(state.order[at + 1]), step = ((nx ? nx.pos : b.pos + 1024) - b.pos) / L.length, share = L.map(() => []);
@@ -54,9 +66,20 @@ window.NBTidy = function (H) {
       sortOrder(); return made; });
     if (live) H.stayOpen(todo.map(x => x[0].id).concat([...state.order].filter(id => todo.some(x => id.startsWith(x[0].id + 's'))))); // just written: shut away the next time the note is opened
     const el = document.getElementById('blocks'); for (const [b] of todo) { const s = el.querySelector('#b-' + CSS.escape(b.id) + '>.slot'); if (s) s.innerHTML = ''; } renderAll();
-    const n = kinds.length, one = H.KINDS[kinds[0]].label.toLowerCase(); toast(n === 1 ? 'Made a ' + one + ' section' : 'Put ' + n + ' results into their sections', 'Undo', undo); return n;
+    const n = kinds.length, joined = !live && join(S, true), one = H.KINDS[kinds[0]].label.toLowerCase(); toast(n === 1 ? 'Made a ' + one + ' section' : 'Put ' + n + ' results into their sections', 'Undo', () => { undo(); if (joined) undo(); }); return n;
+  }
+  // nothing stands in the middle of a proof: its pieces become one, and a remark or question that was in between comes right after it
+  function join(S, quiet) {
+    const L = H.ordered(), todo = []; for (let i = 0; i < L.length; i++) { const x = pieces(L, i); if (!x || (!x.aside.length && !(x.join && x.parts.some(more)))) continue; const key = 'j' + x.proof.id, h = hash([x.proof].concat(x.parts, x.aside).map(b => b.id + b.text).join()); if (S.get(key) === h) continue; S.set(key, h);
+      if (x.join && x.parts.some(b => L.some(o => (o.text || '').includes('@[' + b.id)))) x.join = false; if (x.join || x.aside.length) todo.push(x); }
+    if (!todo.length) return 0; lsSet(KEY, JSON.stringify([...S].slice(-600))); if (!quiet && Store.saveVersion) Store.saveVersion(state.docId, 'Before proofs were joined up', L).catch(() => {});
+    change('join up the proof', todo.flatMap(x => [x.proof].concat(x.parts, x.aside).map(b => b.id)), () => {
+      for (const x of todo) { const p = x.proof;
+        if (x.join) { for (const b of x.parts) { p.text = glue(String(p.text || '').trim(), String(b.text || '').trim()); if ((b.comments || []).length) p.comments = (p.comments || []).concat(b.comments); state.blocks.delete(b.id); Store.deleteBlock(state.docId, b.id); } p.updated = now(); Store.saveBlock(state.docId, p, 0); }
+        else { const z = L[L.indexOf(x.parts[x.parts.length - 1]) + 1], a = x.parts[x.parts.length - 1].pos, step = ((z ? z.pos : a + 1024) - a) / (x.aside.length + 1); x.aside.forEach((b, i) => { b.pos = a + step * (i + 1); Store.saveBlock(state.docId, b, 0); }); } } });
+    sortOrder(); for (const x of todo) { const s = document.querySelector('#b-' + CSS.escape(x.proof.id) + '>.slot'); if (s) s.innerHTML = ''; } renderAll(); if (!quiet) toast('Joined up a proof', 'Undo', undo); return todo.length;
   }
   return { run, left: id => run([id], true), all: () => run(state.order.slice()) };
 };
-Object.assign(window.NBTidy, { plan, label, END });
+Object.assign(window.NBTidy, { plan, label, END, pieces, glue });
 })();

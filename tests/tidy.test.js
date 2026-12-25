@@ -29,10 +29,16 @@ T('labels: what becomes a box, and what stays a sentence', async () => {
   for (const t of ['so. $\\square$', 'so ∎', 'QED', 'so. □']) assert(END.test(t), t); assert(!END.test('a square'));
 });
 const LONG = ['thm|Ducks|All ducks float.', 'It is enough to show one duck.\n\n*Proof.* _Step 1._ Take a duck, so', 'rmk|Your question|Why one?', '$ a = b $\nSo it floats. $\\square$', 'h1||Geese', 'Geese are next.'];
-T('a proof in the middle of a paragraph, over several blocks, is one shut section', async g => {
-  await g.note(LONG); assert.deepEqual(await g.rows(), ['Proof']); assert.equal((await g.seen()).length, 4); assert.match(await g.innerText('.toast'), /proof section/);
-  await g.click('.xfbtn'); await g.wait(); const s = await g.seen(); assert.equal(s.length, 7); assert.match(s[2], /^Proof\..*Step 1/); assert(!s[2].includes('∎')); assert.match(s[4], /it floats/);
-  await g.again(); assert.deepEqual(await g.rows(), ['Proof']); assert.equal(await g.locator('.toast').count(), 0, 'done once'); assert.equal(await g.locator('#blocks .blk').count(), 7);
+T('a proof in the middle of a paragraph, over several blocks, is one shut section; a question in it comes after it', async g => {
+  await g.note(LONG); assert.deepEqual(await g.rows(), ['Proof | Remark · Your question']); assert.equal((await g.seen()).length, 4); assert.match(await g.innerText('.toast'), /proof section/);
+  await g.click('.xfbtn'); await g.wait(); const s = await g.seen(); assert.equal(s.length, 5); assert.match(s[2], /^Step 1.*so.*it floats/); assert(!s[2].includes('∎')); assert.equal(await g.evaluate(() => { const s = window.__nb.state; return s.blocks.get(s.order[2]).text; }), '_Step 1._ Take a duck, so\n$ a = b $\nSo it floats. $\\square$');
+  await g.again(); assert.deepEqual(await g.rows(), ['Proof | Remark · Your question']); assert.equal(await g.locator('.toast').count(), 0, 'done once'); assert.equal(await g.locator('#blocks .blk').count(), 6);
+});
+T('a proof cut in two by an earlier version is joined; one with a numbered equation keeps it, and undo takes one press', async g => {
+  const kinds = () => g.evaluate(() => window.__nb.state.order.map(i => window.__nb.state.blocks.get(i)).map(b => b.kind || b.type));
+  await g.note(['a', 'b', 'c', 'proof||Take a duck, so', 'rmk|Q|Why?', 'proof|continued|$ a = b $ holds. $\\square$', 'd']); assert.deepEqual(await kinds(), ['p', 'p', 'p', 'proof', 'rmk', 'p']);
+  await g.note(['a', 'b', 'c', '*Proof.* Take a duck, so', 'rmk|Q|Why?', 'math||a = b', 'which floats. $\\square$', 'd']); assert.deepEqual(await kinds(), ['p', 'p', 'p', 'proof', 'math', 'p', 'rmk', 'p']); assert.deepEqual(await g.rows(), ['Proof | Remark · Q']);
+  await g.locator('.toast button').click(); await g.wait(500); assert.deepEqual(await kinds(), ['p', 'p', 'p', 'p', 'rmk', 'math', 'p', 'p']);
 });
 T('comments go with their words; undo puts it all back, for good', async g => {
   await g.note(LONG.slice(0, 2)); await g.locator('.toast button, .toast a, .toast .lnk').first().click(); await g.wait(700); const all = () => g.evaluate(() => window.__nb.state.order.map(i => window.__nb.state.blocks.get(i)).map(b => [b.kind || b.type, (b.comments || []).length])); assert.deepEqual(await all(), [['thm', 0], ['p', 0]]);

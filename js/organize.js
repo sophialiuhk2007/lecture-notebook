@@ -554,6 +554,7 @@ const Extras = {
   name(b) {
     const n = state.nums[b.id] || {}, K = KINDS[b.kind] || {}, pf = this.proofName(b);
     if (pf) return { k: /\n\s*[*_]+Proof\b/.test(b.text) ? 'Proofs' : pf, t: '' };
+    if (b.kind === 'proof' && /^of\b/i.test(b.title || '')) return { k: 'Proof ' + plain(b.title), t: '' };
     if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', src: b.title && plain(b.title) !== K.label ? b.title : '', t: b.title && plain(b.title) !== K.label ? plain(b.title) : b.kind === 'warn' || b.kind === 'fix' ? this.words(b.text, 6) : '' };
     if (/^h[123]$/.test(b.type)) return { k: plain(b.text), t: '' };
     if (b.type === 'widget') return { k: 'Interactive', t: this.words(b.ask, 6) };
@@ -588,7 +589,8 @@ const Extras = {
     this.any = L.some(x => x.w); if (!this.on()) return;
     let g = null;
     for (const x of L) {
-      if (!x.w) { g = null; continue; } if (!g) g = { first: x.b.id, items: [], ids: [] };
+      if (!x.w) { g = null; continue; } const last = g && g.items[g.items.length - 1]; if (last && /^Proof/.test(last.k) && this.isOpen(last) && last.id !== (x.with || x.b.id)) g = null; // (what follows an open proof has its button under it)
+      if (!g) g = { first: x.b.id, items: [], ids: [] };
       const key = x.w === 'sec' ? x.sec.id : x.with || x.b.id; let it = g.items[g.items.length - 1];
       if (!it || it.id !== key) { it = Object.assign({ id: key, ids: [], warn: x.w !== 'sec' && x.b.type === 'box' && (x.b.kind === 'warn' || x.b.kind === 'fix') }, this.name(x.b)); g.items.push(it); if (!it.t && g.items.some(o => o !== it && o.k === it.k && !o.t)) it.t = this.words(x.b.text, 5); }
       it.ids.push(x.b.id); g.ids.push(x.b.id); this.map.set(x.b.id, { g, it, i: g.ids.length - 1 });
