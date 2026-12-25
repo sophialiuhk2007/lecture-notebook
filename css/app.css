@@ -80,8 +80,8 @@ body.blkdragging,body.blkdragging *{cursor:grabbing!important;user-select:none!i
 .view{font-family:var(--f-body);font-size:16.5px;line-height:1.6;cursor:text;min-height:1.6em;overflow-wrap:break-word}
 .view p{margin:0 0 .45em}.view p:last-child,.view .bx .bb>p:has(+ .qed:last-child){margin-bottom:0}
 .view ul,.view ol{margin:.2em 0 .45em;padding-left:1.4em}.blk .view ul,.blk .view ol{margin:0 0 .45em}.blk .view li>ul,.blk .view li>ol{margin:0}.blk .view ul+*,.blk .view ol+*{margin-top:0}.blk .view ul>li:not(.task),.blk .view ol>li:not(.task){list-style:none;position:relative}.blk .view ul>li:not(.task)::before,.blk .view ol>li:not(.task)::before{position:absolute;right:100%;white-space:pre;content:'• '}.blk .view ul ul>li:not(.task)::before,.blk .view ol ul>li:not(.task)::before{content:'◦ '}.blk .view ul ul ul>li:not(.task)::before,.blk .view ol ul ul>li:not(.task)::before,.blk .view ul ol ul>li:not(.task)::before,.blk .view ol ol ul>li:not(.task)::before{content:'▪ '}.blk .view ol>li:not(.task)::before{content:counter(list-item) '. '}.blk .view li.task{margin-left:0;position:relative}.blk .view li.task>.tbox{position:absolute;left:-1.4em;top:.28em;margin:0}.blk .view li.task>ul,.blk .view li.task>ol{padding-left:1.4em}.blk>.slot,.blk>.slot>.view{display:flow-root}.rt .rtl.gt{margin-top:.45em}.rt .rtl.gb{margin-bottom:.45em}.ed .edfig figcaption .rt.ip-cap{padding:0;margin:0;border:0;background:transparent;box-shadow:none;border-radius:0}.edfig figcaption .rt{display:inline-block;position:relative;min-width:1em;min-height:0;text-align:left;font:inherit;line-height:inherit;color:inherit;vertical-align:baseline;outline:none;max-width:100%}.edfig figcaption .rt .rtp{margin:0;display:inline}.edfig figcaption .rt.empty{min-width:11em}.rt .matom.disp.dend{margin-bottom:-1.6em}.rt .matom.disp.dend.dpar{margin-bottom:-2em}.matom.editing:not(.disp) math-field{min-width:0}.matom math-field{font-size:1.04em;--text-font-family:var(--f-body)}math-field{--text-font-family:var(--f-body)}.matom.editing:not(.disp) math-field::part(content){overflow:visible;padding:0}.matom.editing:not(.disp) math-field::part(container){overflow:visible}.rt .rtl .matom,.rt .rtl .katex,.rt .rtl math-field{text-indent:0}.matom.disp.editing math-field{text-align:center}.matom.disp.editing math-field::part(content),.ip-math .eqmf::part(content){justify-content:safe center;text-align:center}.katex.mlr{font-family:inherit;line-height:normal}
-/* formulas can be selected and copied like the words around them (MathLive's markup turns selection off): a drag that starts on a formula selects instead of opening it */
-.katex.mlr .ML__latex,.katex.mlr .ML__latex *{-webkit-user-select:text;user-select:text}.rt .rtl{display:block;padding-left:calc(1.4em * (var(--lv) + 1));text-indent:calc(-1 * var(--mw))}.rt .rtl+:not(.rtl):not(br){}
+/* a drag that starts on a formula selects instead of opening it */
+.rt .rtl{display:block;padding-left:calc(1.4em * (var(--lv) + 1));text-indent:calc(-1 * var(--mw))}.rt .rtl+:not(.rtl):not(br){}
 .view code{font:13.5px var(--f-mono);background:var(--panel-2);padding:1px 4px;border-radius:4px}
 .view pre code,.codeb code{background:none;padding:0;border-radius:0;font:inherit}
 .view .katex{font-size:1.04em}
@@ -353,7 +353,7 @@ mark.findhit.cur{background:#FF9F43}
 .ip-h3{display:flex;align-items:baseline;margin-top:6px}.ip-h3 .ip-text{font:600 17px/1.35 var(--f-body)!important}
 .ip-math .ip-text{font:14.5px/1.55 var(--f-mono)!important;color:var(--muted);text-align:center}
 .eqlive{margin-top:2px}
-.ip-math .eqlivew{margin:.3em 0 .2em}.ip-math .eqlivew .eqb{min-height:1.4em}.ip-math .eqlive.stale{opacity:.5}.ip-math.ty .ip-text{color:var(--ink)}
+.ip-math .eqlivew{margin:.3em 0 .2em}.ip-math .eqlivew .eqb{min-height:1.4em}.ip-math .ip-text{color:var(--ink)}
 .ip-code{font:13px/1.55 var(--f-mono)!important;padding:10px 12px!important;color:var(--code-ink)}
 .codeed{position:relative}
 .codeed .codehl{position:absolute;inset:0;margin:0;padding:10px 12px;box-sizing:border-box;font:13px/1.55 var(--f-mono);color:var(--code-ink);white-space:pre-wrap;overflow-wrap:break-word;pointer-events:none;overflow:hidden;tab-size:4;background:transparent}
@@ -361,9 +361,6 @@ mark.findhit.cur{background:#FF9F43}
 .codeed .ip-code::placeholder{-webkit-text-fill-color:var(--muted)}
 .codeb .lang select{border:1px solid var(--line);border-radius:5px;background:var(--panel);font-size:11px;padding:1px 4px}
 .ip-title{flex:1;min-width:120px;border:0;background:transparent;color:inherit;font:400 14.5px var(--f-body);outline:none;padding:0}
-.peek{position:absolute;left:-12px;right:-12px;z-index:15;background:var(--paper);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:6px 12px;font:15.5px/1.55 var(--f-body);pointer-events:none}
-.peek p{margin:0 0 .3em}.peek p:last-child{margin:0}
-.peek::before{content:"preview";position:absolute;right:8px;top:-9px;font:600 10px var(--f-ui);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);background:var(--paper);padding:0 4px}
 .imgwrap{position:relative;text-align:center}
 .imgwrap img{max-width:100%;border-radius:4px;border:1px solid var(--line-2);background:#fff}
 .imgbar{position:absolute;top:6px;right:6px;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;background:color-mix(in srgb,var(--panel) 92%,transparent);padding:4px;border-radius:8px;box-shadow:var(--shadow)}
@@ -406,20 +403,8 @@ canvas.inkview{display:block;border:1px solid var(--line-2);border-radius:6px;ma
 .ed.ip .bx.k-proof .bh .rt.ip-title{font:italic 400 16.5px/normal var(--f-body)}
 .matom{display:inline;cursor:pointer;border-radius:3px;padding:0;margin:0;transition:background .12s}
 .rt .katex{font-size:1.04em}.rt .rtp{margin:0 0 .45em}.rt .rtp:last-child{margin-bottom:0}
-.matom.editing{display:inline-block}
 
 .matom.disp{display:block;text-align:center;margin:4px 0}
-.matom.editing{background:transparent;box-shadow:none;padding:0;line-height:1}.matom.editing math-field::part(container),.matom.editing math-field::part(content){min-height:0}
-.matom.disp.editing{display:block}
-math-field{font-size:1.06em;background:transparent;border:0;outline:none;padding:0;min-width:1.4em;color:inherit;--caret-color:var(--accent);--selection-background-color:color-mix(in srgb,var(--accent) 22%,transparent);--contains-highlight-background-color:transparent;--smart-fence-color:var(--muted);--primary-color:var(--accent)}
-.matom math-field{display:inline-block;vertical-align:baseline}
-math-field::part(virtual-keyboard-toggle){display:none}
-math-field::part(menu-toggle){display:none}
-math-field::part(container){padding:0}
-math-field::part(content){padding:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
-.matom.editing{max-width:100%;box-sizing:border-box}.matom.editing math-field{max-width:100%;display:block}
-.ip-math .eqmf{width:100%;font-size:17.2px;text-align:center;display:block;margin:.4em 0}
-
 .refc{color:var(--accent);font-family:var(--f-ui);font-size:.9em;font-weight:600;background:color-mix(in srgb,var(--accent) 9%,transparent);border-radius:4px;padding:0 4px;cursor:default}
 .rt mark.hl{border-radius:2px}
 /* ---- drawings */
@@ -512,9 +497,7 @@ body.inkfull .sheet{padding:8px 12px 16px;gap:0 16px;grid-template-columns:minma
 .cmt .rep .ract .lnk{font-size:11px;padding:0}.cmt .redited{font-weight:400;color:var(--muted);font-size:11px}
 .cmt .rep textarea[data-repedit]{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:5px 7px;font:13px/1.4 var(--f-ui);resize:vertical;min-height:52px;color:var(--ink);margin-top:3px}.cmt .rep .cbtns{display:flex;gap:6px;justify-content:flex-end;margin-top:4px}
 .rt .msrc{font-family:var(--f-mono);font-size:.86em;background:color-mix(in srgb,var(--accent) 8%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent);border-radius:3px;padding:0 2px;color:var(--ink);white-space:pre-wrap}
-.rt .msrc.w{white-space:pre-wrap;padding:1px 3px}
-.rt .msrc.w.disp{display:block;width:fit-content;max-width:100%;margin:.35em auto;text-align:left}
-.msrcprev.above{border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.rt .msrc.disp{display:block;width:fit-content;max-width:100%;margin:.35em auto;text-align:left}
 .sss{display:inline-flex;flex-direction:column;align-items:flex-start;vertical-align:.42em;font-size:.72em;line-height:1;margin:0 .04em 0 .02em}.sss>sub,.sss>sup{font-size:1em;line-height:1;vertical-align:baseline;position:static}.sss>sup{order:-1}
 /* reading a PDF: annotation tools, marks, full screen with the chat beside it (Nov 10) */
 .rann .at svg{width:14px;height:14px;vertical-align:-2px}
@@ -559,10 +542,13 @@ body.readfull .rpanel .rmain{display:flex!important;flex:1 1 auto;min-width:0}
 body.readfull .rpanel .rchat{display:flex;flex-direction:column;flex:0 0 min(400px,36vw);border-left:1px solid var(--line);min-height:0;background:var(--panel)}
 body.readfull .rpanel .rchat > .chat{flex:1;min-height:0}
 @media (max-width:760px){body.readfull .rpanel{flex-direction:column}body.readfull .rpanel .rchat{flex:0 0 42vh;border-left:0;border-top:1px solid var(--line)}}
-.msrcprev.stale{opacity:.5}.msrcprev .pvwait{font:12.5px/1.4 var(--mono,ui-monospace,Menlo,monospace);color:var(--muted)}
-.pop.pal .fmode{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
-.pop.pal .fmode button{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:4px 9px;font:inherit;font-size:12.5px;cursor:pointer}
-.pop.pal .fmode button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+/* a formula being typed: what is still missing, said quietly; a formula that can't be drawn: its source */
+.pverr{font:12px/1.4 var(--f-ui);color:var(--muted)}.msrcprev .pverr:not(:only-child){margin-top:4px}.eqerr{min-height:17px;margin-top:2px}
+.katex.fbad{font:.88em/1.4 var(--f-mono);color:var(--muted);white-space:pre-wrap;border-bottom:1px dotted var(--muted)}.katex.fbad .katex-html{white-space:inherit}
+/* the formula a phrase would make, offered at the caret */
+.mathtip{position:fixed;z-index:120;display:flex;align-items:center;gap:8px;max-width:min(520px,92vw);overflow:hidden;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:7px;box-shadow:var(--shadow);padding:3px 8px;font:14px/1.5 var(--f-body);cursor:pointer}.mathtip[hidden]{display:none}.mathtip kbd{font:11px var(--f-ui);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;background:none}
+@media(hover:none){.mathtip{padding:7px 11px}.mathtip kbd{font-size:0}.mathtip kbd::after{content:'Use';font-size:11px}}
+.pop.pal .amath{display:flex;gap:7px;align-items:flex-start;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font:13px/1.35 var(--f-ui);cursor:pointer}.pop.pal .amath small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
 .msrcprev{position:fixed;z-index:120;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:6px 10px;max-width:min(640px,92vw);overflow-x:auto;pointer-events:none;color:var(--ink)}.msrcprev .katex-display{margin:0}
 .hlbub .hlkeep{width:auto!important;padding:0 8px!important;font-size:12px;white-space:nowrap}
 .scr{display:flex;flex-direction:column;min-height:0;flex:1}.scr .inkbar{flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 8px;position:sticky;top:0;z-index:3;background:var(--panel)}

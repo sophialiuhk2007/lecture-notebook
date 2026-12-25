@@ -230,6 +230,7 @@
     throw { code: 'upstream_error', message: last && last.body };
   }
   async function sample(input, o) {
+    input = window.AnnCore.explicitTex(input); // formulas typed in short forms go to Claude as LaTeX
     o = o || {};
     const pv = provider(), key = getKey(pv); if (!key) throw noKey();
     const LV = ['low', 'medium', 'high', 'xhigh', 'max'], pref = ls.get(EFF);
@@ -500,7 +501,7 @@
       ['h2', 'Recall, after the lecture'],
       ['p', '☐ Choose Recall at the top of the page. It is a short sheet of this note in your own words: what the theorem says, and why it is true.'],
     ];
-    let pos = 1024; for (const [type, text, title] of B) { const id = 'b' + d1.slice(6) + pos; const b = { id, type: type.startsWith('box:') ? 'box' : type, text, pos, created: t }; if (type.startsWith('box:')) { b.kind = type.slice(4); b.title = title; } await put2('docs/' + d1 + '/blocks/' + id, b); pos += 1024; }
+    let pos = 1024; for (const [type, text, title] of B) { const id = 'b' + d1.slice(6) + pos; const b = { id, type: type.startsWith('box:') ? 'box' : type, text, pos, created: t, mv: 2 }; if (type.startsWith('box:')) { b.kind = type.slice(4); b.title = title; } await put2('docs/' + d1 + '/blocks/' + id, b); pos += 1024; }
     try { localStorage.setItem('nb.last', d1); } catch (e) {}
   }
   // ---------------------------------------------------------------- what the notebook asks for
