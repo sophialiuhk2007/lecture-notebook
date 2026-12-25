@@ -1495,18 +1495,18 @@ function remarkSpan(c, host) { for (const x of (c && c.span) || []) { if (x.b ==
 // ---- one small mark at the line of a commented block; its thread opens on a click, one at a time
 const cmtOpen = () => state.activeCmt || state.editingCmt || null;
 const CMK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 2.8h8.8a1.6 1.6 0 0 1 1.6 1.6v5a1.6 1.6 0 0 1-1.6 1.6H8.2L5 13.6V11H3.6A1.6 1.6 0 0 1 2 9.4v-5a1.6 1.6 0 0 1 1.6-1.6z"/></svg>';
-const cmtWords = c => { const t = String(c.text || (c.lost ? 'Lost here' : '') || c.quote || ((c.replies || []).find(r => r && r.text) || {}).text || 'Area of the drawing').replace(/\s+/g, ' ').trim(); if (t.length < 100) return t; let k = t.lastIndexOf(' ', 100); if ((t.slice(0, k).match(/\$/g) || []).length % 2) k = t.indexOf('$', k) + 1 || t.length; return t.slice(0, k) + '…'; };
+const cmtWords = c => { const g = Ask.gist.line(c), t = String((g && g.q) || c.text || (c.lost ? 'Lost here' : '') || c.quote || ((c.replies || []).find(r => r && r.text) || {}).text || 'Area of the drawing').replace(/\s+/g, ' ').trim(); if (t.length < 100) return t; let k = t.lastIndexOf(' ', 100); if ((t.slice(0, k).match(/\$/g) || []).length % 2) k = t.indexOf('$', k) + 1 || t.length; return t.slice(0, k) + '…'; };
 function paintCmtMarks(items) {
   const per = new Map(); for (const { b, c } of items) { if (!per.has(b.id)) per.set(b.id, []); per.get(b.id).push(c); }
   document.querySelectorAll('#blocks .cmk').forEach(x => { if (!per.has(x.dataset.cb)) x.remove(); });
   for (const [id, cs] of per) { const el = $('b-' + id); if (!el) continue; let k = el.querySelector(':scope>.cmk');
     if (!k) { k = document.createElement('button'); k.type = 'button'; k.className = 'cmk'; k.dataset.cb = id; el.appendChild(k); }
-    const n = cs.length, sig = [n, cs[0].id, cmtWords(cs[0]), cs.some(c => c.lost), cs.some(c => Ask.busy(c))].join('|'); if (k.dataset.sig === sig) continue; k.dataset.sig = sig; k.dataset.cid = cs[0].id;
+    const n = cs.length, sig = [n, cs[0].id, cmtWords(cs[0]), cs.some(c => c.lost), cs.some(c => Ask.busy(c)), (Ask.gist.line(cs[0]) || {}).a].join('|'); if (k.dataset.sig === sig) continue; k.dataset.sig = sig; k.dataset.cid = cs[0].id;
     k.classList.toggle('lost', cs.some(c => c.lost)); k.classList.toggle('busy', cs.some(c => Ask.busy(c)));
     k.setAttribute('aria-label', (n > 1 ? n + ' comments: ' : 'Comment: ') + cmtWords(cs[0])); k.innerHTML = CMK_SVG + (n > 1 ? '<b>' + n + '</b>' : '') + '<span class="cmpv" aria-hidden="true"></span>'; }
 }
 const blockCmts = bid => { const b = state.blocks.get(bid); return ((b && b.comments) || []).filter(c => !c.resolved || state.showResolved); };
-function cmkPreview(e) { const k = e.target.closest && e.target.closest('.cmk'); if (!k) return; const v = k.querySelector('.cmpv'); if (v && !v.firstChild) { const c = blockCmts(k.dataset.cb).find(x => x.id === k.dataset.cid); if (c) v.innerHTML = inlineHtml(cmtWords(c)); } }
+function cmkPreview(e) { const k = e.target.closest && e.target.closest('.cmk'); if (!k) return; const v = k.querySelector('.cmpv'); if (v && !v.firstChild) { const c = blockCmts(k.dataset.cb).find(x => x.id === k.dataset.cid); if (c) { const g = Ask.gist.line(c); v.innerHTML = g ? Ask.gist.pair(g) : inlineHtml(cmtWords(c)); } } }
 document.addEventListener('mouseover', cmkPreview); document.addEventListener('focusin', cmkPreview);
 ['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, e => { if (e.target.closest && e.target.closest('.cmk')) e.stopPropagation(); }, true));
 const shownCmt = cid => [...document.querySelectorAll('.cmt[data-cid="' + CSS.escape(cid) + '"]')].find(x => x.offsetParent);
@@ -2949,7 +2949,7 @@ function visualItems(ids, sq) {
 }
 // what Claude can do with the whole note
 function noteToolItems() {
-  return [{ html: 'Clean up these notes<small>keeps a copy</small>', fn: () => cleanUp(state.order.slice()) },
+  return [{ html: 'Clean up these notes<small>keeps a copy</small>', fn: () => cleanUp(state.order.slice()) }, { html: 'Condense comments<small>keeps the conversations</small>', fn: () => Ask.condenseAll() },
     { html: 'Make an outline<small>at the top</small>', fn: () => makeOutline() },
     { html: 'Summarize<small>adds a Summary box</small>', fn: summarizeDoc },
     { html: 'Suggest Recall cards<small>cues and formulas to pick from</small>', fn: () => { setNoteView('recall'); window.RecallView.suggest(); } },
@@ -4827,7 +4827,7 @@ function srcSpanOfText(src, body, range) {
   for (const h of touched()) { s = Math.min(s, h[0]); e = Math.max(e, h[3]); }
   return { s, e, hl: touched() };
 }
-window.__nb = { texParts: (t) => texParts(t), texPieces: (t) => texPieces(t), partialTex: (k, r) => partialTex(k, r), convertBlocks: (ids, t) => convertBlocks(ids, t), get Ink() { return Ink; }, get Store() { return Store; }, setPts: (s, a) => setPts(s, a), sPts: (s) => sPts(s), stats: NBSTATS, get state() { return state; }, get RT() { return RT; }, get Panel() { return Panel; }, get Books() { return Books; }, get renderCmts() { return renderCmts; }, selSource: (r) => selSource(r), selBlock: (x) => selBlock(x), srcSpanOf: (b, body, r) => srcSpanOf(b, body, r), srcSpanOfText: (s, body, r) => srcSpanOfText(s, body, r), linearOf: (x) => linearOf(x), markAnchors: (el, b) => markAnchors(el, b), exportZip: (o) => exportZip(o) };
+window.__nb = { condenseComments: () => Ask.condenseAll(), texParts: (t) => texParts(t), texPieces: (t) => texPieces(t), partialTex: (k, r) => partialTex(k, r), convertBlocks: (ids, t) => convertBlocks(ids, t), get Ink() { return Ink; }, get Store() { return Store; }, setPts: (s, a) => setPts(s, a), sPts: (s) => sPts(s), stats: NBSTATS, get state() { return state; }, get RT() { return RT; }, get Panel() { return Panel; }, get Books() { return Books; }, get renderCmts() { return renderCmts; }, selSource: (r) => selSource(r), selBlock: (x) => selBlock(x), srcSpanOf: (b, body, r) => srcSpanOf(b, body, r), srcSpanOfText: (s, body, r) => srcSpanOfText(s, body, r), linearOf: (x) => linearOf(x), markAnchors: (el, b) => markAnchors(el, b), exportZip: (o) => exportZip(o) };
 
 // ---------------------------------------------------------------- PDF printout (like OneNote): each page becomes a picture you can write on
 function pickPrintout(afterId) {
