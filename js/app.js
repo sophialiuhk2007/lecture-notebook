@@ -9960,7 +9960,7 @@ const Panel = {
   },
   async mountEP(R, buf) {
     const L = $('epLayer'); if (!L) return;
-    const EP = this.EP || (this.EP = await import('./ep/embedpdf.js')); const mod = EP.default || EP; if (this.reader !== R) return;
+    const EP = this.EP || (this.EP = await import(new URL('ep/embedpdf.js', document.baseURI).href)); const mod = EP.default || EP; if (this.reader !== R) return;
     L.innerHTML = ''; const box = document.createElement('div'); box.className = 'epbox'; L.appendChild(box);
     const abs = (p) => new URL(p, location.href).href; const theme = isDarkUI() ? 'dark' : 'light';
     const host = mod.init({ type: 'container', target: box, worker: true, wasmUrl: abs('ep/pdfium.wasm'), theme: { preference: theme }, disabledCategories: EP_OFF, tabBar: 'never', stamp: { manifests: [] } }); // (no stamps: don't fetch their list from a CDN)
