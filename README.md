@@ -15,7 +15,7 @@ Three jobs, in the order you need them: **write** during the lecture, **ask** ab
 - **Handwriting.** Pages for Apple Pencil, Windows pens or a mouse, plus scratch paper beside your typed notes.
 - **Course readings.** Keep PDFs next to your notes: highlight, draw, box a formula and comment on it.
 - **Comments and marks.** Comment in the margin; Marks in the sidebar collects your to-dos and questions for the teacher.
-- **Study tools.** Study mode hides definitions and theorems to test yourself; Review makes flashcards; Results shows a cheat sheet.
+- **Recall.** A short sheet per lecture: cues, one line each in your own words, a key formula. Test yourself on it, search or print a whole course.
 - **Export** to PDF or Overleaf-ready LaTeX (including a clean “for handing in” version).
 - **Optional AI help** (Claude, OpenAI, or Harvard’s free OpenAI access): explain a passage, check a proof, build an interactive demo, turn handwriting or PDFs into typed notes.
 - **Optional Google Drive backup** to use your notes on several devices.
