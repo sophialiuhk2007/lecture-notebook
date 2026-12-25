@@ -313,11 +313,12 @@ window.NBAsk = function (H) {
   let box = null, draft = '';
   function closeBox(back) { if (!box) return; const { el, t } = box; box = null; const ta = el.querySelector('textarea'); draft = ta.value; if (back) giveBack(t.ret); el.remove(); }
   function giveBack(r) { if (!r || !document.body.contains(r.f)) return; r.f.focus({ preventScroll: true }); try { r.f.setSelectionRange(r.s, r.e); } catch (e) {} } // the caret (or the selection) is back where it was
+  function shorten(s) { if (s.length <= 300) return s; const c = s.slice(0, 300); return ((c.split('$').length % 2 ? c : c.slice(0, c.lastIndexOf('$'))).replace(/\s+\S*$/, '')) + '…'; } // never cut inside a formula
   function openBox(t) {
-    H.closePops(); if (box) closeBox(); H.hideBubbles(); const b = state.blocks.get(t.bid); const about = t.quote || H.plain((b.title ? b.title + '. ' : '') + (b.text || '')) || (t.blocks ? '' : (state.nums[b.id] || {}).label || 'this block');
+    H.closePops(); if (box) closeBox(); H.hideBubbles(); const b = state.blocks.get(t.bid); const about = t.quote || (b.type === 'math' ? H.eqToText(b.text) : [b.title, b.text].filter(Boolean).join(': ').trim()) || (t.blocks ? '' : (state.nums[b.id] || {}).label || 'this block');
     const el = document.createElement('div'); el.className = 'pop askbox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Ask');
     const quick = b.type === 'widget' || b.type === 'ink' || b.type === 'image' ? ['explain'] : H.isProofBlock(b) && !t.quote ? ['explain', 'proof'] : ['explain', 'example', 'why'];
-    el.innerHTML = '<div class="cq">' + (t.blocks ? t.blocks.length + ' blocks' : t.quote ? H.inlineHtml(about.slice(0, 300)) : esc(about.slice(0, 160))) + '</div><div class="abin"><textarea rows="1" placeholder="What is unclear? Enter alone explains it" aria-label="Your question"></textarea><button class="btn go" data-ab="send">Ask</button></div>' +
+    el.innerHTML = '<div class="cq">' + (t.blocks ? t.blocks.length + ' blocks' : H.inlineHtml(shorten(about))) + '</div><div class="abin"><textarea rows="1" placeholder="What is unclear? Enter alone explains it" aria-label="Your question"></textarea><button class="btn go" data-ab="send">Ask</button></div>' +
       '<div class="achips">' + quick.map(m => '<button data-ab="' + m + '">' + MODES[m].label + '</button>').join('') + '<button data-ab="lost" title="' + H.keyName('J') + ' again. Marks the place to come back to, without asking">Lost here</button></div>';
     document.body.appendChild(el); box = { el, t }; const ta = el.querySelector('textarea'); ta.value = draft; const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight + 2) + 'px'; };
     const r = t.rect || $('b-' + t.bid).getBoundingClientRect(), h = el.offsetHeight + 24, w = el.offsetWidth; const below = r.bottom + 8;

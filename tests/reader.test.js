@@ -156,7 +156,7 @@ const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { 
       for (const m of v.matchAll(/\\(begin|end)\{([^}]*)\}/g)) { if (m[1] === 'begin') { st.push(m[2]); if (/^nb/.test(m[2])) assert(new RegExp('(newtheorem\\*?|newtcolorbox)\\{' + m[2] + '\\}').test(pre), m[2] + ' is defined'); } else assert.strictEqual(st.pop(), m[2]); } assert.strictEqual(st.length, 0);
       const x = v.replace(/\\[\\{}$%&#_]/g, ''); assert.strictEqual(x.split('{').length, x.split('}').length); assert.strictEqual(x.split('$').length % 2, 1); assert.match(pre, /DeclareUnicodeCharacter\{2713\}/); assert.strictEqual(/Only an aside/.test(v), !o.noAsides); assert.strictEqual(/50\\% of A\\&B''/.test(v), !o.plain); }
     const fonts = new Set(); g.on('response', r => { if (r.ok() && /KaTeX_\w+-\w+\.woff2/.test(r.url())) fonts.add(r.url().split('/').pop()); });
-    const [d] = await Promise.all([g.waitForEvent('download', { timeout: 30000 }), (async () => { await g.click('#exportBtn'); await g.click('.menu >> text=/PDF/ >> nth=0'); await g.click('.modal .btn.go'); })()]);
+    const [d] = await Promise.all([g.waitForEvent('download', { timeout: 30000 }), (async () => { await g.click('#barMore'); await g.click('.menu [role^=menuitem]:has-text("Export")'); await g.click('.menu [role^=menuitem]:has-text("PDF") >> nth=0'); await g.click('.modal .btn.go'); })()]);
     assert(fs.readFileSync(await d.path()).subarray(0, 5).equals(Buffer.from('%PDF-'))); assert(fonts.has('KaTeX_Main-Regular.woff2') && fonts.has('KaTeX_Math-Italic.woff2'), 'formulas are drawn with their fonts');
   });
 
