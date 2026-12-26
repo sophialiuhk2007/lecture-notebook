@@ -66,8 +66,8 @@ function onInkRegion(bid, r, more, about) {
   const c = { id: uid('c'), quote: '', region: r, text: '', who: 'me', created: now() };
   if (more && more.length) c.more = more.map(x => ({ b: x.b, region: x.region })); // the rest of the box, on the following page(s)
   else if (b.ink && !b.ink.img) keepAbout(c, about || aboutOf(c, b.ink));
-  b.comments = (b.comments || []).concat([c]); Store.saveBlock(state.docId, b, 0);
-  if (freshCmts) freshCmts.add(c.id); state.editingCmt = c.id; state.activeCmt = c.id; state.cmtBorn = performance.now();
+  freshCmts.add(c.id); b.comments = (b.comments || []).concat([c]); // (not saved until something is written in it)
+  state.editingCmt = c.id; state.activeCmt = c.id; state.cmtBorn = performance.now();
   refreshCmtCards(b);
 }
 const inArea = (r, q) => q.x + q.w / 2 >= r.x && q.x + q.w / 2 <= r.x + r.w && q.y + q.h / 2 >= r.y && q.y + q.h / 2 <= r.y + r.h; // an area holds what has its middle in it
@@ -1427,11 +1427,11 @@ function inkDocBar() {
   if (!isInkDoc()) { placeInkBar(); return; }
   const z = Math.round((typeof PZ !== 'undefined' ? PZ.z : 1) * 100);
   const typed = m.typed && state.docs.get(m.typed) && !state.docs.get(m.typed).trashed;
-  // one slim row: drawing tools + full page + "⋯" (everything you set once per page lives in the menu)
+  // one slim row: drawing tools + full page + the page button (everything you set once per page lives in the menu)
   const pb = (k, ic, t, x) => '<button class="btn ib' + (x && x.on ? ' on' : '') + '" data-pa="' + k + '" title="' + t + '" aria-label="' + t.replace(/ \(.*$/, '') + '"' + (x && x.a || '') + '>' + ic + '</button>', I = NBH.Panel.IC, tile = (k, l, t, c) => '<button class="imt' + (c ? ' ' + c : '') + '" data-pa="' + k + '" title="' + t + '">' + MPIC[k] + l + '</button>';
   bar.innerHTML = '<div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="page"><span class="fsonly">' + pb('undo', I.undo, 'Undo (⌘Z)') + pb('redo', I.redo, 'Redo (⇧⌘Z)') + '<span class="vsep"></span></span>' + Ink.toolsHtml() + '<span class="vsep"></span>' + Ink.toolBtn('cbox', 'Comment on an area: drag a box around it') +
     pb('full', I.big, PZ.full ? 'Leave full screen (Esc)' : 'Full screen (Esc to leave)', { on: PZ.full }) +
-    '<span class="imwrap"><button class="btn ib" data-pa="more" title="Paper, pages, zoom and more" aria-label="Paper, pages, zoom and more" aria-haspopup="true">⋯</button><div class="inkmore" hidden>' +
+    '<span class="imwrap"><button class="btn ib" data-pa="more" title="Paper, pages, zoom and more" aria-label="Paper, pages, zoom and more" aria-haspopup="true"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 1.800h6l3 3v9.400h-9zM9.500 1.800v3h3M5.800 8h4.400M5.800 10.800h4.400"/></svg></button><div class="inkmore" hidden>' +
       '<div class="imz">' + [['lines', 'Lined'], ['grid', 'Grid'], ['plain', 'Blank']].map(([v, l]) => '<label class="imt" title="' + l + ' paper"><input type="radio" name="inkbg" data-pa="bg" value="' + v + '" aria-label="' + l + ' paper"' + ((m.bg || 'lines') === v ? ' checked' : '') + '>' + MPIC[v] + '</label>').join('') + '<span class="grow"></span><button class="btn ib" data-pa="zo" title="Zoom out (⌘−)" aria-label="Zoom out">−</button><button class="btn zl" data-pa="zfit" title="Back to 100% (⌘0)">' + z + '%</button><button class="btn ib" data-pa="zi" title="Zoom in (⌘+)" aria-label="Zoom in">+</button></div><div class="img"><label class="imt" title="Only the pen writes; a finger scrolls"><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '>' + MPIC.pen + 'Pen only</label>' +
       '<label class="imt" title="Draw a shape, hold still: it turns neat"><input type="checkbox" data-ia="snap"' + (Ink.snapPages ? ' checked' : '') + '>' + MPIC.neat + 'Neat</label>' +
       tile('convert', 'Type up', 'Claude types your pages into a new note') + tile('add', 'Add', 'Add a page') + tile('clear', 'Clear', 'Clear this page (you can undo)') + tile('delpg', 'Delete', 'Delete pages (you can undo)') + tile('pdf', 'Add PDF', 'Put in a PDF to write on') + tile('export', 'Save PDF', 'Save the pages as a PDF') +
