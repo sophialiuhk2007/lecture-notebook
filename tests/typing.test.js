@@ -35,6 +35,16 @@ const show = s => s == null ? s : String(s).replace(/\uE0A1/g, '').replace(/\uE0
       for (const [t, w] of S) { await fresh(g); await T(g, t); eq('type ' + JSON.stringify(t), await val(g), w || t); }
       eq('no errors', g.errs, []);
     },
+    async steady() { // a formula that goes over the end of a line stays where it is when you click into it, and its box stays on the page
+      g = await page(); const tex = '\\mathcal{F}_{n}=\\sigma(X_{0},\\dots,X_{n})';
+      for (const words of [9, 10, 11, 12, 13]) {
+        await setup(g, [{ type: 'p', text: 'measure '.repeat(words) + '$' + tex + '$ and more words after it.' }]); await g.waitForTimeout(150);
+        const at = () => g.evaluate(() => { const b = [...document.querySelectorAll('#blocks .blk')].pop(), o = b.getBoundingClientRect(); return [...b.querySelectorAll('.katex .base')].map(x => { const r = x.getBoundingClientRect(); return [Math.round((r.left - o.left) / 3), Math.round((r.top - o.top) / 3)].join(); }).join(' '); });
+        await g.locator('#blocks .blk').last().scrollIntoViewIfNeeded(); await g.evaluate(() => { document.getElementById('scroll').scrollTop += 200; }); await g.waitForTimeout(80); const was = await at(), r = await g.locator('#blocks .blk').last().locator('.katex .base').first().boundingBox(); await g.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await g.waitForTimeout(200);
+        eq('formula after ' + words + ' words stays', await at(), was); eq('its box is on the page', await g.evaluate(() => { const c = document.querySelector('.msrc.float .mcard'), r = c && c.getBoundingClientRect(), s = document.getElementById('scroll').getBoundingClientRect(); return !!r && r.left >= s.left && r.right <= s.right; }), true); await K(g, 'Escape', 'Escape');
+      }
+      eq('no errors', g.errs, []);
+    },
     async undoing() {
       g = await page();
       await fresh(g); await K(g, 'Control+i'); await T(g, 'see x_i now '); await K(g, 'Control+i'); await T(g, 'and y_j '); eq('in italics', await val(g), '_see $x_i$ now_ and $y_j$ '); await K(g, 'Escape'); eq('italics drawn', await g.evaluate(() => { const v = [...document.querySelectorAll('#blocks .view')].pop(); return [v.querySelectorAll('i .katex, em .katex').length, v.querySelectorAll('.katex').length]; }), [1, 2]);
