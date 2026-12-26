@@ -730,3 +730,8 @@ body.scrfull .rpanel .rscr .rhead{padding-left:14px}
   .scr .inkbar{gap:2px;padding-inline:4px}.scr .inkbar .vsep{margin-inline:1px}
 }
 .pentally{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:90;padding:6px 10px;border-radius:8px;background:#1B2430;color:#fff;font:13px/1.4 var(--f-ui);pointer-events:none}
+/* a page in tldraw's hands (js/tlpage.js): it lies on the paper and gets its presses from the page */
+.drawbox .tlink{position:absolute;inset:0;z-index:1;pointer-events:none;visibility:hidden;--tl-color-background:transparent}.drawbox.tl .tlink{visibility:visible}.drawbox.tl svg.dsvg{z-index:2}.drawbox.tlmul .tlink{mix-blend-mode:multiply}
+.drawbox .tlink .tl-container{background:transparent}.drawbox .tlink *{pointer-events:none!important}
+:root[data-theme="dark"] .drawbox .tlink{filter:invert(.9) hue-rotate(180deg);mix-blend-mode:normal}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .drawbox .tlink{filter:invert(.9) hue-rotate(180deg);mix-blend-mode:normal}}
