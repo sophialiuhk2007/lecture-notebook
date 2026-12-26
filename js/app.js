@@ -769,8 +769,14 @@ if (window.IntersectionObserver) new IntersectionObserver(es => { const e = es[e
 // the open note's name in the top bar (the window's title too)
 function barTitle() {
   const m = state.docs.get(state.docId), b = $('barTitle'); b.hidden = !m; if (!m) return; const t = m.title || 'Untitled';
-  b.querySelector('span').textContent = m.course || ''; b.querySelector('b').textContent = (splitTitle(t) || { name: t }).name; b.title = t; titleShow(); b.setAttribute('aria-label', t + ', go to the top'); document.title = t + ' · Lecture Notebook'; starterBar();
+  b.querySelector('span').textContent = m.course || ''; b._name = (splitTitle(t) || { name: t }).name; b.title = t; titleShow(); b.setAttribute('aria-label', t + ', go to the top'); document.title = t + ' · Lecture Notebook'; starterBar(); fitBarTitle();
 }
+// only as much of it as can be read: course and name, the name, its first words ("Lecture 10"), else nothing (never two words cut to a few letters)
+function fitBarTitle() {
+  const b = $('barTitle'), [course, name] = b.children, cut = x => x.scrollWidth > x.clientWidth + 1; b.classList.remove('short', 'tight'); name.textContent = b._name || '';
+  if (cut(course) || cut(name)) b.classList.add('short'); if (cut(name)) name.textContent = (b._name || '').split(/\s*[:–—]\s/)[0]; if (cut(name) && name.clientWidth < 150) b.classList.add('tight');
+}
+if (window.ResizeObserver) { const o = new ResizeObserver(() => fitBarTitle()); [document.querySelector('header.bar'), $('topf'), $('saveState'), $('chatBtn')].forEach(x => o.observe(x)); }
 $('barTitle').onclick = () => $('scroll').scrollTo({ top: 0, behavior: 'smooth' });
 // ---------------------------------------------------------------- editors
 function editorHtml(b) {
