@@ -61,20 +61,30 @@ function inkEditing() { const eb = state.editing && state.blocks.get(state.editi
 function repaintInk() { for (const c of Object.values(Ink.ctl)) { if (!document.body.contains(c.box)) { delete Ink.ctl[c.id]; continue; } c.sel.clear(); c.repaint(); } Ink.syncBars(); }
 
 // ---------------------------------------------------------------- comments on an area of a drawing / printout page
-function onInkRegion(bid, r, more) {
+function onInkRegion(bid, r, more, about) {
   inkDropEmptyCmt(); const b = state.blocks.get(bid); if (!b) return;
   const c = { id: uid('c'), quote: '', region: r, text: '', who: 'me', created: now() };
   if (more && more.length) c.more = more.map(x => ({ b: x.b, region: x.region })); // the rest of the box, on the following page(s)
+  else if (b.ink && !b.ink.img) keepAbout(c, about || aboutOf(c, b.ink));
   b.comments = (b.comments || []).concat([c]); Store.saveBlock(state.docId, b, 0);
   if (freshCmts) freshCmts.add(c.id); state.editingCmt = c.id; state.activeCmt = c.id; state.cmtBorn = performance.now();
   refreshCmtCards(b);
 }
 const inArea = (r, q) => q.x + q.w / 2 >= r.x && q.x + q.w / 2 <= r.x + r.w && q.y + q.h / 2 >= r.y && q.y + q.h / 2 <= r.y + r.h; // an area holds what has its middle in it
+// what an area comment is about: the strokes and shapes in its area when it was made. c.of keeps their keys (a shape's id, a stroke's
+// fingerprint), so that ink written there later is not part of it. A comment from before this has no c.of: all that is in its area counts
+const inkKey = (s) => s.id || (strokeHash(s) >>> 0).toString(36) + '.' + (s.z || '').length;
+const keepAbout = (c, items) => { if (items.length && items.length <= 3000) c.of = items.map(inkKey); else delete c.of; };
+function aboutOf(c, ink) {
+  const r = c.region, of = c.of && new Set(c.of), near = Ink.ix(ink).query(r.x, r.y, r.x + r.w, r.y + r.h);
+  return of ? ink.shapes.filter(s => of.has(s.id)).concat(near.filter(s => of.has(inkKey(s)))) : ink.shapes.filter(s => inArea(r, Ink.bboxOf(s, ink))).concat(near.filter(s => inArea(r, s._ib)));
+}
+function boxOfAll(items, ink) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const s of items) { const b = Ink.bboxOf(s, ink); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); } return [x0, y0, x1, y1]; }
 // what an area comment was about is gone (boxes: the ink just taken away): the comment goes with it → [[place, comment]] for undo
 function dropCmts(b, boxes) {
   const ink = b.ink, mid = inArea; if (!(b.comments || []).some(c => c.region) || ink.img) return null;
   const left = (k, r) => !!k && (k.img || (k.shapes || []).some(s => mid(r, Ink.bboxOf(s, k))) || Ink.ix(k).query(r.x, r.y, r.x + r.w, r.y + r.h).some(s => mid(r, s._ib)));
-  const out = []; b.comments.forEach((c, i) => { if (c.region && boxes.some(q => mid(c.region, q)) && !left(ink, c.region) && !(c.more || []).some(m => { const o = state.blocks.get(m.b); return left(o && o.ink, m.region); })) out.push([i, c]); });
+  const out = []; b.comments.forEach((c, i) => { if (c.region && boxes.some(q => mid(c.region, q)) && !(c.of ? aboutOf(c, ink).length : left(ink, c.region)) && !(c.more || []).some(m => { const o = state.blocks.get(m.b); return left(o && o.ink, m.region); })) out.push([i, c]); });
   if (!out.length) return null; const ids = new Set(out.map(o => o[1].id)); b.comments = b.comments.filter(c => !ids.has(c.id)); if (ids.has(state.editingCmt)) state.editingCmt = null; if (ids.has(state.activeCmt)) state.activeCmt = null; refreshCmtCards(b); return out;
 }
 function backCmts(b, l) { b.comments = (b.comments || []).slice(); for (const [i, c] of l) if (!b.comments.some(x => x.id === c.id)) b.comments.splice(Math.min(i, b.comments.length), 0, c); refreshCmtCards(b); }
@@ -965,13 +975,11 @@ const Ink = {
     };
     const inBox = (q, g, pad) => g && q[0] >= g.x - pad && q[0] <= g.x + g.w + pad && q[1] >= g.y - pad && q[1] <= g.y + g.h + pad;
     ctl.cancel = () => { if (!act) return; if (act.k === 'stroke') { act = null; state.inkActive = false; liveClear(); ctl.temp = null; ctl.repaint(); } else end(null); };
-    // an area comment goes along when everything in its area is moved or resized. begin: what each area holds; ride: put the areas where `to` sends them
-    const areas = () => { const b = B(), ink = b && b.ink; return !ink || Ink.ext[id] ? [] : (b.comments || []).filter(c => c.region && !(c.more || []).length).map(c => { const r = c.region; return { cid: c.id, r: Object.assign({}, r), of: ink.shapes.filter(s => inArea(r, Ink.bboxOf(s, ink))).concat(Ink.ix(ink).query(r.x, r.y, r.x + r.w, r.y + r.h).filter(s => inArea(r, s._ib))) }; }).filter(a => a.of.length); };
-    const ride = (items, to) => { const b = B(); for (const a of ctl.areas || []) { if (!a.of.every(s => items.includes(s))) continue; const c = (b.comments || []).find(x => x.id === a.cid); if (!c) continue;
-      const p = to(a.r.x, a.r.y), q = to(a.r.x + a.r.w, a.r.y + a.r.h), n = c.region = { x: Math.round(Math.min(p[0], q[0])), y: Math.round(Math.min(p[1], q[1])), w: Math.max(8, Math.round(Math.abs(q[0] - p[0]))), h: Math.max(8, Math.round(Math.abs(q[1] - p[1]))) }, d = box.querySelector('.cbox[data-cid="' + a.cid + '"]'), W = b.ink.w || 1000, H = b.ink.h || 420;
+    // an area always lies around what its comment is about. begin: the room there is on each side of it; fit: the same room around where it is now
+    const areas = () => { const b = B(), ink = b && b.ink; return !ink || ink.img || Ink.ext[id] ? [] : (b.comments || []).filter(c => c.region && !(c.more || []).length).map(c => { const of = aboutOf(c, ink), q = boxOfAll(of, ink), r = c.region; return { cid: c.id, of, pad: [q[0] - r.x, q[1] - r.y, r.x + r.w - q[2], r.y + r.h - q[3]].map(v => Math.max(4, v)) }; }).filter(a => a.of.length); };
+    const fit = (items, done) => { const b = B(), on = new Set(items); for (const a of ctl.areas || []) { if (!a.of.some(s => on.has(s))) continue; const c = (b.comments || []).find(x => x.id === a.cid); if (!c) continue;
+      const q = boxOfAll(a.of, b.ink), x = Math.round(q[0] - a.pad[0]), y = Math.round(q[1] - a.pad[1]), n = c.region = { x, y, w: Math.round(q[2] + a.pad[2]) - x, h: Math.round(q[3] + a.pad[3]) - y }, d = box.querySelector('.cbox[data-cid="' + a.cid + '"]'), W = b.ink.w || 1000, H = b.ink.h || 420; if (done) keepAbout(c, a.of);
       if (d) Object.assign(d.style, { left: n.x / W * 100 + '%', top: n.y / H * 100 + '%', width: n.w / W * 100 + '%', height: n.h / H * 100 + '%' }); } };
-    const slide = (items, dx, dy) => ride(items, (x, y) => [x + dx, y + dy]), span = o => BOXY.has(o.t) ? [o.x, o.y, o.w || 0, o.h || 0] : [Math.min(o.x1, o.x2), Math.min(o.y1, o.y2), Math.abs(o.x2 - o.x1), Math.abs(o.y2 - o.y1)];
-    const stretch = (it, g) => { const a = span(Object.assign({ t: it.t }, g)), n = span(it), f = i => a[i + 2] > 1 && n[i + 2] ? n[i + 2] / a[i + 2] : 1; ride([it], (x, y) => [n[0] + (x - a[0]) * f(0), n[1] + (y - a[1]) * f(1)]); };
     const begin = () => { const m = snap([id]); ctl.areas = areas(); return m; }, shapesText = (ink) => JSON.stringify(Scratch.clean(ink.shapes)), rubbed = (ink) => { if (ink.shapes.length || act.sh) ctl.repaintSoon(); else ctl.repaintPart(); };
     // typing in a shape happens right inside it (like Google Drawings): no box, same font, centred where the text will sit
     const editLabel = (s, before, initial) => {
@@ -1087,7 +1095,7 @@ const Ink = {
         ctl.repaintSoon(); return;
       }
       if (act.k === 'cells') { const cs = Ink.cellSel(ctl); if (cs) { const c = Ink.cellAt(cs.s, q[0], q[1]); if (c[0] !== cs.b[0] || c[1] !== cs.b[1]) { cs.b = c; ctl.repaintSoon(); } } return; }
-      if (act.k === 'move') { const dx = q[0] - act.x0, dy = q[1] - act.y0; if (Math.abs(dx) + Math.abs(dy) > 1) act.moved = true; act.items.forEach((it, i) => moveTo(it, act.g[i], dx, dy, false)); slide(act.items, dx, dy); ctl.repaintSoon(); return; }
+      if (act.k === 'move') { const dx = q[0] - act.x0, dy = q[1] - act.y0; if (Math.abs(dx) + Math.abs(dy) > 1) act.moved = true; act.items.forEach((it, i) => moveTo(it, act.g[i], dx, dy, false)); fit(act.items); ctl.repaintSoon(); return; }
       if (act.k === 'resize') {
         const it = act.it, g = act.g;
         if (BOXY.has(it.t)) {
@@ -1095,7 +1103,7 @@ const Ink = {
           else { const opp = [[g.x + g.w, g.y + g.h], [g.x, g.y + g.h], [g.x, g.y], [g.x + g.w, g.y]][act.i]; it.x = Math.min(opp[0], q[0]); it.y = Math.min(opp[1], q[1]); it.w = Math.max(8, Math.abs(q[0] - opp[0])); it.h = Math.max(8, Math.abs(q[1] - opp[1])); }
         } else if (act.i === 2) { if (it.style !== 'elbow') { if (act.b0 == null) act.b0 = it.bend || 0; it.style = 'curve'; const g2 = Ink.lineGeo(Object.assign({}, it, { bend: 0 }), Ink.shapeMap(ink)); const pj = (pt) => (pt[0] - g2.m[0]) * g2.n[0] + (pt[1] - g2.m[1]) * g2.n[1]; it.bend = act.b0 + pj(q) - pj(act.q0 || q); if (Math.abs(it.bend) < 4) { delete it.style; delete it.bend; } } }
         else { if (act.i === 0) { it.x1 = q[0]; it.y1 = q[1]; } else { it.x2 = q[0]; it.y2 = q[1]; } }
-        ctl.repaintSoon(); return;
+        fit([it]); ctl.repaintSoon(); return;
       }
       if (act.k === 'marquee' || act.k === 'cbox') { ctl.marquee[2] = q[0]; ctl.marquee[3] = q[1]; ctl.repaintSoon(); if (act.k === 'cbox' && mode === 'page' && typeof inkRegionLive === 'function') inkRegionLive(ctl, e); }
       if (act.k === 'lasso') { const L = ctl.lasso; if (Math.hypot(q[0] - L[L.length - 2], q[1] - L[L.length - 1]) > 2 / k) { L.push(q[0], q[1]); ctl.repaintSoon(); } }
@@ -1112,6 +1120,7 @@ const Ink = {
         // the pieces left go last, so undo and redo find them; a stroke gone comes back at its old place
         const x = Ink.ix(ink), add = [...a.ch.add]; for (const s of add) { x.remove(s); x.push(s); }
         const rm = a.ch.rm.sort((p, q) => p._o - q._o).map(s => [x.place(s), s]), sh = a.sh ? shapesText(ink) : '', op = {}; if (rm.length) op.rm = rm; if (add.length) { op.add = add; op.at = 1e9; } if (sh !== a.sh) op.sh = [a.sh, sh];
+        if (!Ink.ext[id] && add.length) { const cut = new Set(a.ch.rm.map(inkKey)); for (const c of B().comments || []) if (c.of && c.of.some(k => cut.has(k))) c.of = c.of.concat(add.filter(s => inArea(c.region, s._ib)).map(inkKey)); } // (what is left of a stroke still belongs to its comment)
         if (!Ink.ext[id]) op.cm = dropCmts(B(), a.ch.rm.map(s => s._ib).concat(op.sh ? goneShapes(JSON.parse(op.sh[0]), ink.shapes) : []));
         if (rm.length || op.sh) { ctl.save(); recordInk('erase', id, op); }
         if (Ink.rub.back && a.ch.rm.length && Ink.tool === 'erase') Ink.setTool(Ink.lastInk || 'pen');
@@ -1135,8 +1144,8 @@ const Ink = {
         add(s); ctl.sel = new Set([s]); if (a.pt === 'pen') { ctl._tmpSel = true; Ink.setTool(Ink.lastInk || 'pen'); } else Ink.setTool('select'); ctl.repaint(); ctl.save('add shape', a.before); Ink.syncBars(); return;
       }
       if (a.k === 'cells') { Ink.syncBars(); return; }
-      if (a.k === 'move') { ctl.hide = null; if (!a.moved && a.cell) ctl.cs = { s: a.items[0], a: a.cell, b: a.cell }; const q = e ? P(e) : [a.x0, a.y0]; if (a.moved) { a.items.forEach((it, i) => moveTo(it, a.g[i], q[0] - a.x0, q[1] - a.y0, true)); slide(a.items, q[0] - a.x0, q[1] - a.y0); } ctl.repaint(); if (a.moved) { ctl.save('move', a.before); layoutCmts(); } return; }
-      if (a.k === 'scale') { ctl.hide = null; if (a.sx) { a.items.forEach((it, i) => scaleTo(it, a.g[i], a.opp[0], a.opp[1], a.sx, a.sy, true)); ride(a.items, (x, y) => [a.opp[0] + (x - a.opp[0]) * a.sx, a.opp[1] + (y - a.opp[1]) * a.sy]); } ctl.repaint(); if (a.sx) { ctl.save('resize', a.before); layoutCmts(); } return; }
+      if (a.k === 'move') { ctl.hide = null; if (!a.moved && a.cell) ctl.cs = { s: a.items[0], a: a.cell, b: a.cell }; const q = e ? P(e) : [a.x0, a.y0]; if (a.moved) { a.items.forEach((it, i) => moveTo(it, a.g[i], q[0] - a.x0, q[1] - a.y0, true)); fit(a.items, true); } ctl.repaint(); if (a.moved) { ctl.save('move', a.before); layoutCmts(); } return; }
+      if (a.k === 'scale') { ctl.hide = null; if (a.sx) { a.items.forEach((it, i) => scaleTo(it, a.g[i], a.opp[0], a.opp[1], a.sx, a.sy, true)); fit(a.items, true); } ctl.repaint(); if (a.sx) { ctl.save('resize', a.before); layoutCmts(); } return; }
       if (a.k === 'lasso') { ctl._tmpSel = !!a.barrel || (ctl._tmpSel && !['select', 'lasso'].includes(Ink.tool));
         const L = ctl.lasso || []; ctl.lasso = null;
         let lb = null; if (L.length >= 8) { lb = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < L.length; i += 2) lb = [Math.min(lb[0], L[i]), Math.min(lb[1], L[i + 1]), Math.max(lb[2], L[i]), Math.max(lb[3], L[i + 1])]; }
@@ -1146,7 +1155,7 @@ const Ink = {
         }
         ctl.repaint(); Ink.syncBars(); return;
       }
-      if (a.k === 'resize') { const it = a.it; if (LINEY.has(it.t)) { const end1 = Ink.boxAt(ink, it.x1, it.y1, it, 12), end2 = Ink.boxAt(ink, it.x2, it.y2, it, 12); if (a.i === 0 && end1 && end1.id !== it.a2) Ink.bindEnd(it, 1, end1, it.x1, it.y1); if (a.i === 1 && end2 && end2.id !== it.a1) Ink.bindEnd(it, 2, end2, it.x2, it.y2); } if (a.i !== 2 || BOXY.has(it.t)) stretch(it, a.g); ctl.repaint(); ctl.save('resize', a.before); layoutCmts(); return; }
+      if (a.k === 'resize') { const it = a.it; if (LINEY.has(it.t)) { const end1 = Ink.boxAt(ink, it.x1, it.y1, it, 12), end2 = Ink.boxAt(ink, it.x2, it.y2, it, 12); if (a.i === 0 && end1 && end1.id !== it.a2) Ink.bindEnd(it, 1, end1, it.x1, it.y1); if (a.i === 1 && end2 && end2.id !== it.a1) Ink.bindEnd(it, 2, end2, it.x2, it.y2); } fit([it], true); ctl.repaint(); ctl.save('resize', a.before); layoutCmts(); return; }
       if (a.k === 'cbox') {
         const m = ctl.marquee; ctl.marquee = null; ctl.repaint(); if (typeof inkRegionLive === 'function') inkRegionLive(null);
         // on handwritten pages the box may run on over the next page(s): it is split per page, the first page holds the comment
@@ -1197,7 +1206,7 @@ const Ink = {
       if (mod && k === 'z') { stop(); if (scr) Scratch.undo(e.shiftKey ? 1 : -1); else if (e.shiftKey) redo(); else undo(); return; }
       if (mod && k === 'y') { stop(); if (scr) Scratch.undo(1); else redo(); return; }
       if (e.key === 'Enter' && ctl.sel.size === 1) { const it = [...ctl.sel][0]; if (it.id) { stop(); editLabel(it); } return; }
-      if (e.key.startsWith('Arrow') && ctl.sel.size) { stop(); const d = e.shiftKey ? 10 : 2; const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0; const before = begin(); for (const it of ctl.sel) moveTo(it, geom(it), dx, dy, true); slide([...ctl.sel], dx, dy); ctl.repaint(); ctl.save('nudge', before); layoutCmts(); return; }
+      if (e.key.startsWith('Arrow') && ctl.sel.size) { stop(); const d = e.shiftKey ? 10 : 2; const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0; const before = begin(); for (const it of ctl.sel) moveTo(it, geom(it), dx, dy, true); fit([...ctl.sel], true); ctl.repaint(); ctl.save('nudge', before); layoutCmts(); return; }
       if (ctl.label && !mod && e.key.length === 1) { stop(); ctl.label.ed.focus(); RT.insert(ctl.label.ed, e.key); return; }
       if (!mod && !e.altKey && e.key.length === 1 && ctl.sel.size === 1) { const it = [...ctl.sel][0]; if (it.id && !(shpGeo(it) || {}).notext) { stop(); editLabel(it, null, e.key); return; } }
       if (!mod && !e.altKey && INK_KEYS[k]) { stop(); Ink.setTool(INK_KEYS[k]); return; }
@@ -1243,8 +1252,8 @@ const Ink = {
       if (withSel && k === 'style') { const before = snap([ctl.id]); for (const it of ctl.sel) if (it.id && LINEY.has(it.t)) { if (!it.style) { it.style = 'curve'; const L = Math.hypot((it.x2 || 0) - (it.x1 || 0), (it.y2 || 0) - (it.y1 || 0)); it.bend = it.bend || -Math.max(30, 0.22 * L); } else if (it.style === 'curve') it.style = 'elbow'; else { delete it.style; delete it.bend; } } ctl.repaint(); ctl.save('line style', before); }
       if (withSel && k === 'asksel') { // what you circled, as a comment on that part of the page: it can be asked about like any other
         const ink = Ink.data(inkB(ctl.id)); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const it of ctl.sel) { const b = Ink.bboxOf(it, ink); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
-        x0 = Math.max(0, x0 - 8); y0 = Math.max(0, y0 - 8); x1 = Math.min(ink.w || 1000, x1 + 8); y1 = Math.min(ink.h || 420, y1 + 8); ctl.sel.clear(); ctl.repaint(); Ink.syncBars();
-        onInkRegion(ctl.id, { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) }); return; }
+        x0 = Math.max(0, x0 - 8); y0 = Math.max(0, y0 - 8); x1 = Math.min(ink.w || 1000, x1 + 8); y1 = Math.min(ink.h || 420, y1 + 8); const items = [...ctl.sel]; ctl.sel.clear(); ctl.repaint(); Ink.syncBars();
+        onInkRegion(ctl.id, { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) }, null, items); return; }
       if (withSel && k === 'del') Ink.delSel(ctl);
       if (withSel && (k === 'copy' || k === 'cut') && Ink.cellSel(ctl)) { const cs = Ink.cellSel(ctl); const t = Ink.cellsTsv(cs); try { navigator.clipboard.writeText(t); } catch (x) {} Ink.cellClip = t; if (k === 'cut') { const before = snap([ctl.id]); for (let i = cs.r0; i <= cs.r1; i++) for (let j = cs.c0; j <= cs.c1; j++) cs.s.cells[i][j] = ''; ctl.repaint(); ctl.save('cut cells', before); } toast(k === 'cut' ? 'Cut' : 'Copied'); ctl.box.focus({ preventScroll: true }); }
       else if (withSel && (k === 'copy' || k === 'cut')) Ink.copySel(ctl, k === 'cut');
