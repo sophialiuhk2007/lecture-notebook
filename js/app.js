@@ -106,7 +106,7 @@ const {
   // notes and blocks
   viewHtml, renderAll, openDoc,
   // drawing
-  get INK_CHUNK() { return INK_CHUNK; }, get chunkSig() { return chunkSig; },
+  get INK_CHUNK() { return INK_CHUNK; }, get Ink() { return Ink; }, get chunkSig() { return chunkSig; },
   // courses, notes and outline
   get hash() { return hash; }, get renderSide() { return renderSide; }, get fmtDate() { return fmtDate; },
   // export
@@ -497,7 +497,7 @@ function openDoc(id) {
   if (state.courseDoc) commitCourse();
   Place.note(); Place.save(); Store.flushAll(); stopEdit(); clearSel();
   if (state.unsub) { state.unsub(); state.unsub = null; }
-  state.docId = id; state.blocks = new Map(); state.order = []; state.loadedDoc = false; state.undo = []; state.redo = [];
+  state.docId = id; state.blocks = new Map(); state.order = []; state.loadedDoc = false; state.undo = []; state.redo = []; state.back = []; showBack();
   lsSet('nb.last', id);
   $('blocks').innerHTML = '<div class="loading">Opening…</div>';
   const m = state.docs.get(id) || {};
@@ -537,7 +537,7 @@ function openDoc(id) {
 function setNoteView(v) {
   const on = v === 'recall' && !!state.docId && !isInkDoc(), was = document.body.classList.contains('recallmode'), sc = $('scroll'), id = state.docId; if (state.editing) stopEdit(); clearSel();
   if (on && !was) { Place.note(); Place.save(); } else if (was && Place.rcd) Place.rcp.set(Place.rcd, sc.scrollTop); Place.rcd = on ? id : null; // each view keeps its own place
-  state.noteView = on ? 'recall' : 'notes';
+  if (on !== was) { state.back = []; showBack(); } state.noteView = on ? 'recall' : 'notes';
   document.body.classList.toggle('recallmode', on);
   document.querySelectorAll('#viewSeg [data-nv]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.nv === 'recall') === on)));
   if (window.RecallView) { if (on) { const y = Place.rcp.get(id) || 0; sc.scrollTop = 0; const p = window.RecallView.show(id); if (y && p) p.then(() => { if (Place.rcd === id && sc.scrollTop < 2) sc.scrollTop = y; }); } else window.RecallView.hide(); }
@@ -687,7 +687,7 @@ const { hash, renderSide, SideReads, sideReadingMenu, fmtShort, fmtDate, markSta
   esc, now, uid, plainData, isMac, lsGet, lsSet,
   C, KINDS, MARKS, state, ordered, plain, rowsOf, splitTitle: (...a) => splitTitle(...a), selSource, isInkDoc: (...a) => isInkDoc(...a),
   Store, setSave, change, undo,
-  km, claudeHtml, inlineHtml, renderBlock, renderAll, viewHidden, barTitle: (...a) => barTitle(...a), hlKeepText, wrapQuote,
+  km, get mathBlockTex() { return mathBlockTex; }, claudeHtml, inlineHtml, renderBlock, renderAll, viewHidden, barTitle: (...a) => barTitle(...a), hlKeepText, wrapQuote,
   openDoc, newDoc, importTex: (...a) => importTex(...a), duplicateDoc, convertInkDoc: (...a) => convertInkDoc(...a), trashDoc, trashDocs, restoreDoc, purgeDoc, liveDocs, moveDocToCourse, courseNames, sectionNames, renameCourse, makeFolder, folderDocs, dropFolders, newTarget,
   jumpTo, openFind, openMenu: (...a) => openMenu(...a), toast, stopEdit: (...a) => stopEdit(...a), insertAfter, selIds, setCmtsHidden, openCmt, refreshCmtCards, askMark, Place,
   get SideNote() { return SideNote; }, get Panel() { return Panel; }, get Ask() { return Ask; }, convertReading: (r) => convertReading(r)

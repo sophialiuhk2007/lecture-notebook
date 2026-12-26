@@ -38,6 +38,7 @@ T('notes and courses: create, move, rename, reorder, trash', async g => {
   await g.drag('#sideBody .docrow:has-text("Lecture 2")', '#sideBody .fhead[data-course="Stat 210"]'); // (while the text just typed is still being saved)
   s = await g.side(); assert.deepEqual(s['Math 55'], ['Lecture 1']); assert(s['Stat 210'].includes('Lecture 2')); assert.equal(await g.inputValue('#dcourse'), 'Stat 210');
   await g.drag('#sideBody .fhead[data-course="Stat 210"]', '#sideBody .fhead[data-course="Math 55"]', -8); assert.deepEqual(Object.keys(await g.side()).slice(0, 2), ['Stat 210', 'Math 55']);
+  await g.drag('#sideBody .fhead[data-course="Stat 210"]', '#sideBody .fhead[data-course="Math 55"]'); assert.deepEqual(Object.keys(await g.side()).slice(0, 2), ['Math 55', 'Stat 210'], 'down onto the next one: after it'); await g.drag('#sideBody .fhead[data-course="Stat 210"]', '#sideBody .fhead[data-course="Math 55"]'); assert.deepEqual(Object.keys(await g.side()).slice(0, 2), ['Stat 210', 'Math 55'], 'and up again');
   await g.dblclick('#sideBody .fhead[data-course="Math 55"] b'); await g.wait(); await g.keys('Control+a'); await g.keyboard.type('Math 56'); await g.keys('Enter'); await g.wait(); assert.deepEqual((await g.side())['Math 56'], ['Lecture 1']);
   await g.locator('#sideBody .docrow:has-text("Lecture 2")').click({ button: 'right' }); await g.menu('Move to Trash'); assert(!(await g.side())['Stat 210'].includes('Lecture 2'));
   await g.locator('.toast button').click(); await g.wait(); assert((await g.side())['Stat 210'].includes('Lecture 2'), 'Undo brings it back');
@@ -233,6 +234,18 @@ T('a deleted comment comes back with Ctrl+Z, or with the message’s Undo, once'
   const del = async () => { if (!await g.locator('.cmt [data-c=tools]:visible').count()) await g.click('.cmk'); await g.wait(); await g.locator('.cmt [data-c=tools]:visible').first().click(); await g.menu(/^Delete/); await g.wait(); assert.equal(await n(), ',0,0'); };
   await del(); await g.keys('Control+z'); assert.equal(await n(), was); assert.match(await g.innerText('.toast'), /delete comment/); await g.keys('Control+Shift+z'); assert.equal(await n(), ',0,0'); await g.keys('Control+z'); assert.equal(await n(), was);
   await del(); await g.click('.toast button'); await g.wait(); assert.equal(await n(), was); assert(await g.evaluate(() => !__nb.state.undo.some(e => e.label === 'delete comment')), 'not left as a step');
+});
+T('search: dashes, quotes, accents and Greek letters are found as you type them; formulas are drawn', async g => {
+  await g.note('The Marchenko–Pastur law.', 'It doesn’t end with Itô.', 'Let $\\sigma$-fields be'); await g.wait(900); const f = async q => { await g.fill('#docSearch', q); await g.wait(500); return g.$$eval('.fts-hit>span', L => L.map(x => x.querySelector('.katex') ? 'math' : x.textContent)); };
+  for (const q of ['Marchenko-Pastur', 'marchenko–pastur']) assert.deepEqual(await f(q), ['The Marchenko–Pastur law.']); for (const q of ["doesn't", 'doesn’t', 'ito']) assert.deepEqual(await f(q), ['It doesn’t end with Itô.'], q);
+  for (const q of ['σ', 'Σ', 'sigma', 'sigma-field', 'σ-field']) assert.deepEqual(await f(q), ['math'], q); assert.equal(await g.locator('.fts-hit mark .katex').count(), 1);
+  await f('Marchenko-Pastur'); await g.click('.fts-hit'); await g.wait(500); assert.equal(await g.inputValue('#findIn'), 'Marchenko–Pastur');
+});
+T('Trash opens into view; a jump’s way back stays in its note', async g => {
+  await g.evaluate(() => { const { state, Store } = __nb; for (let i = 0; i < 40; i++) { const m = { id: 'k' + i, title: 'Note ' + i, course: i > 36 ? 'Z' : 'C' + i, created: '2026-01-01T00:00:00Z', updated: '2026-01-01T00:00:00Z' }; if (i > 36) m.trashed = m.created; state.docs.set(m.id, m); Store.saveDoc(m); } }); await g.wait(600);
+  await g.evaluate(() => { const h = document.querySelector('#sideBody'); h.scrollTop = 1e6; }); await g.wait(); await g.click('.folder.trash .fhead'); await g.wait(); const r = await g.evaluate(() => [document.querySelector('#emptyTrash'), document.querySelector('.folder.trash .fhead')].map(x => { const q = x.getBoundingClientRect(), h = document.querySelector('#sideBody').getBoundingClientRect(); return q.top >= h.top - 1 && q.bottom <= h.bottom + 1; })); assert.deepEqual(r, [true, true]);
+  const L = ['# One']; for (let i = 0; i < 40; i++) L.push('Words.'); await g.note(...L, '# Two', 'End'); await g.wait(500); const back = () => g.locator('.backbtn').count(), go = async () => { await g.locator('#noteBody .ol a').last().click(); await g.wait(500); await g.locator('#noteBody .ol a').first().click(); await g.wait(500); assert.equal(await back(), 1); };
+  await g.click('#tOutline'); await go(); await g.click('[data-nv=recall]'); await g.wait(); assert.equal(await back(), 0); await g.click('[data-nv=notes]'); await g.wait(500); await go(); await g.evaluate(() => NB.openDoc('k1')); await g.wait(); assert.equal(await back(), 0);
 });
 T('a heading moves with its section, in one step', async g => {
   await g.note('# A', 'a', '## In A', 'x', '# B', 'b'); const o = async () => (await kinds(g)).map(x => x.split(':')[1]).join(), was = 'A,a,In A,x,B,b'; assert.equal(await o(), was);

@@ -52,10 +52,10 @@ function sortCourses(names) {
   const o = courseOrder(), at = g => { const i = o.indexOf(g); return i < 0 ? 1e6 : i; };
   return names.sort((a, b) => a === 'No course' ? 1 : b === 'No course' ? -1 : at(a) - at(b) || a.localeCompare(b, undefined, { numeric: true }));
 }
-function moveCourse(g, to) { // to: -1 / 1 for one step, or the course it goes in front of ('' = the end)
-  const names = sortCourses([...new Set([...state.docs.values()].filter(d => !d.trashed && d.course).map(d => d.course))]); const i = names.indexOf(g); if (i < 0) return;
+function moveCourse(g, to) { // to: -1 / 1 for one step, or the course it is dropped on: in front of it going up, after it going down ('' = the end)
+  const names = sortCourses([...new Set([...state.docs.values()].filter(d => !d.trashed && d.course).map(d => d.course))]); const i = names.indexOf(g), down = names.indexOf(to) > i; if (i < 0) return;
   names.splice(i, 1);
-  if (typeof to === 'number') names.splice(Math.max(0, Math.min(names.length, i + to)), 0, g); else { const j = names.indexOf(to); names.splice(j < 0 ? names.length : j, 0, g); }
+  if (typeof to === 'number') names.splice(Math.max(0, Math.min(names.length, i + to)), 0, g); else { const j = names.indexOf(to); names.splice(j < 0 ? names.length : j + down, 0, g); }
   lsSet('nb.courseOrder', JSON.stringify(names)); renderSide();
 }
 // the day a note was made; left out when the title already says it
@@ -73,11 +73,11 @@ function renderSide() {
   $('courseList').innerHTML = courseNames().map(c => '<option value="' + esc(c) + '">').join(''); barTitle();
   renderNoteSide();
   if (state.sideDrag || host.querySelector('.inlinein')) return; // a drag, or a name being typed: the list is redrawn when it is done
-  const q = $('docSearch').value.trim().toLowerCase();
-  const docs = liveDocs().filter(d => !q || ((d.title || '') + ' ' + (d.course || '')).toLowerCase().includes(q));
+  const q = fold($('docSearch').value.trim());
+  const docs = liveDocs().filter(d => !q || fold((d.title || '') + ' ' + (d.course || '')).includes(q));
   const groups = new Map();
   for (const d of docs) { const g = d.course || 'No course'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(d); }
-  for (const f of folderDocs()) { const g = f.course || 'No course'; if (!groups.has(g) && (!q || (g + ' ' + (f.section || '')).toLowerCase().includes(q))) groups.set(g, []); } // empty courses
+  for (const f of folderDocs()) { const g = f.course || 'No course'; if (!groups.has(g) && (!q || fold(g + ' ' + (f.section || '')).includes(q))) groups.set(g, []); } // empty courses
   if (q) for (const d of liveDocs()) { const g = d.course || 'No course'; if (!groups.has(g) && sideReadMatch(g, q)) groups.set(g, []); } // a course whose readings match
   const ae0 = document.activeElement, refocus = ae0 && host.contains(ae0) ? sideKey(ae0) : null;
   let h = '';
@@ -118,7 +118,7 @@ function renderSide() {
   if (q !== sideQ) { host.scrollTop = q ? 0 : sideTop; sideQ = q; }
   if (SS.size) host.querySelectorAll('.docrow[data-doc]').forEach(r => r.classList.toggle('msel', SS.has(r.dataset.doc)));
   if (refocus && !host.contains(document.activeElement)) { const x = host.querySelector(refocus); if (x) x.focus({ preventScroll: true }); }
-  if (q.length >= 2) Search.schedule($('docSearch').value.trim());
+  if (q.length >= 2) Search.schedule($('docSearch').value.trim()); // (counted after folding: σ is a word)
 }
 // ---- after class: what to sort out in the open note. Places you were lost and questions you asked, each closed by one line in your own words
 // (it goes to the Recall sheet), then the marks you made
@@ -144,7 +144,7 @@ function acClick(e) {
   const k = e.target.closest('[data-ac]'), row = k && k.closest('.ac'); if (!row) return false; const b = state.blocks.get(row.dataset.acb), c = b && (b.comments || []).find(x => x.id === row.dataset.acid); if (!c) return true;
   const to = k.dataset.ac;
   if (to === 'got') { acAt = c.id; renderNoteSide(); const ta = $('noteBody').querySelector('[data-acline]'); if (ta) ta.focus(); }
-  else if (to === 'show') { jumpTo(b.id); $('side').classList.remove('open'); }
+  else if (to === 'show') { jumpTo(b.id); $('side').classList.remove('open'); H.openCmt(c.id); }
   else if (to === 'explain') { jumpTo(b.id); $('side').classList.remove('open'); const w = H.Ask.waiting(c)[0]; H.Ask.askIn(H.Ask.onBlock(b.id, c.id), '', w ? '' : 'explain'); H.openCmt(c.id); }
   else if (to === 'skip') { delete acText[c.id]; acKeep(); toast('Done with that one', 'Undo', acClose(b, c)); }
   else if (to === 'save') { const v = (acText[c.id] || '').trim(), ta = row.querySelector('textarea'); if (!v) { ta.focus(); return true; } delete acText[c.id]; acKeep(); acClose(b, c); window.RecallView.addLine(state.docId, b.id, v, { mine: true }); }
@@ -206,7 +206,7 @@ const SideReads = {
   set(key, rs) { this.m.set(key, rs); renderSide(); }
 };
 // does any reading of course g match the search q? (decides whether a course with no matching notes is listed while searching)
-function sideReadMatch(g, q) { return SideReads.get(g).some(r => r.kind !== 'link' && (r.title || '').toLowerCase().includes(q)); }
+function sideReadMatch(g, q) { return SideReads.get(g).some(r => r.kind !== 'link' && fold(r.title).includes(q)); }
 // a selector that finds the same row / header again after the list is redrawn (keeps keyboard focus)
 function sideKey(el) {
   const E = v => '"' + CSS.escape(v) + '"';
@@ -251,7 +251,7 @@ function olHere() {
 }
 { let raf = 0; $('scroll').addEventListener('scroll', () => { if (state.side !== 'outline' || raf) return; raf = requestAnimationFrame(() => { raf = 0; olHere(); }); }, { passive: true }); }
 function sideReadRows(g, q) {
-  const rs = SideReads.get(g).filter(r => r.kind !== 'link' && (!q || (r.title || '').toLowerCase().includes(q))); if (!rs.length) return '';
+  const rs = SideReads.get(g).filter(r => r.kind !== 'link' && (!q || fold(r.title).includes(q))); if (!rs.length) return '';
   const cur = H.Panel.reader && H.Panel.reader.r && H.Panel.reader.r.id;
   return rs.map(r => '<div class="docrow rdrow" data-read="' + esc(r.id) + '"' + (r.id === cur ? ' aria-current="true"' : '') + '><button class="docitem" data-sread="' + esc(r.id) + '" data-scourse="' + esc(g) + '" title="Open “' + esc(r.title) + '” in the reader"><b>' + esc(r.title || 'Reading') + '</b><span>PDF' + (r.pages ? ' · ' + r.pages + ' p.' : '') + '</span></button><button class="more" data-srm="' + esc(r.id) + '" data-scourse="' + esc(g) + '" aria-label="Reading options">⋯</button></div>').join('');
 }
@@ -380,7 +380,9 @@ $('sideBody').addEventListener('click', e => {
     // a second click on the same course renames it (each click redraws the list, so the browser sees no double-click)
     const L = state.lastFold; state.lastFold = { g, t: Date.now() };
     if (L && L.g === g && Date.now() - L.t < 400 && g !== '__trash') { state.lastFold = null; state.closed[g] = !L.open; renderSide(); const el = $('sideBody').querySelector('.fhead[data-course="' + CSS.escape(g) + '"] b'); if (el) inlineInput(el, g === 'No course' ? '' : g, v => renameCourse(g, v)); return; }
-    state.lastFold.open = !fh.classList.contains('closed'); state.closed[g] = !fh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); foldHere(sideKey(fh)); return;
+    state.lastFold.open = !fh.classList.contains('closed'); state.closed[g] = !fh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); foldHere(sideKey(fh));
+    if (g === '__trash' && !state.closed[g]) { const f = $('sideBody').querySelector('.folder.trash').getBoundingClientRect(), h = $('sideBody').getBoundingClientRect(); if (f.bottom > h.bottom) $('sideBody').scrollTop += Math.min(f.bottom - h.bottom, f.top - h.top); } // (the last row: what it opens would be out of sight)
+    return;
   }
 });
 $('noteBody').addEventListener('click', e => {
@@ -420,14 +422,14 @@ $('noteBody').addEventListener('input', e => {
   clearTimeout(state.qaT); state.qaT = setTimeout(() => { if (b.id !== state.editing) renderBlock(b); }, 900);
 });
 // drag notes onto any part of a course or section; drag a course heading to reorder courses
-{ const side = $('sideBody'), NOTE = 'text/x-nbdoc', CRS = 'text/x-nbcourse'; const clear = () => side.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
+{ const side = $('sideBody'), NOTE = 'text/x-nbdoc', CRS = 'text/x-nbcourse'; let crsOf = null; const clear = () => side.querySelectorAll('.drop').forEach(x => x.classList.remove('drop', 'crs', 'dn'));
   const spot = e => { const ty = [...e.dataTransfer.types], f = e.target.closest('.folder:not(.trash)'); return !f ? null : ty.includes(NOTE) ? e.target.closest('.sec') || f : ty.includes(CRS) ? f : null; };
   side.addEventListener('dragstart', e => {
     const r = e.target.closest('.docrow[draggable]'), fh = e.target.closest('.fhead[draggable]');
-    if (r) e.dataTransfer.setData(NOTE, (state.sideSel.has(r.dataset.doc) ? [...state.sideSel] : [r.dataset.doc]).join(',')); else if (fh) e.dataTransfer.setData(CRS, fh.dataset.course); else return;
+    if (r) e.dataTransfer.setData(NOTE, (state.sideSel.has(r.dataset.doc) ? [...state.sideSel] : [r.dataset.doc]).join(',')); else if (fh) e.dataTransfer.setData(CRS, fh.dataset.course); else return; crsOf = r ? null : fh.closest('.folder');
     e.dataTransfer.effectAllowed = 'move'; state.sideDrag = 1; // (saving in the background must not redraw the list under the pointer: that ends the drag)
   });
-  side.addEventListener('dragover', e => { const f = spot(e); if (!f) return; e.preventDefault(); if (!f.classList.contains('drop')) { clear(); f.classList.add('drop'); } });
+  side.addEventListener('dragover', e => { const f = spot(e); if (!f) return; e.preventDefault(); if (!f.classList.contains('drop')) { clear(); f.classList.add('drop'); if (crsOf) { f.classList.add('crs'); f.classList.toggle('dn', f.dataset.course !== 'No course' && !!(crsOf.compareDocumentPosition(f) & 4)); } } });
   side.addEventListener('dragleave', e => { if (!side.contains(e.relatedTarget)) clear(); });
   const over = () => { clear(); if (state.sideDrag) { state.sideDrag = 0; renderSide(); } }; document.addEventListener('dragend', over);
   side.addEventListener('drop', e => {
@@ -464,41 +466,53 @@ function openMarkChip(chip, bid) {
     { html: 'Remove mark', fn: () => toggleMark([bid], k) }]);
 }
 // ---------------------------------------------------------------- search inside every note (sidebar search box)
+// what is searched, and the words searched for, in one spelling: small letters, plain dashes and quotes, no accents, Greek letters by name
+const GREEK = {}; 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma sigma tau upsilon phi chi psi omega'.split(' ').forEach((w, i) => { GREEK[String.fromCharCode(945 + i)] = w; }); Object.assign(GREEK, { 'ϵ': 'epsilon', 'ϑ': 'theta', 'ϕ': 'phi', 'µ': 'mu' });
+function fold(s) { s = String(s || '').toLowerCase(); return /[^\0-\x7f]/.test(s) ? s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[‐-―−]/g, '-').replace(/[‘’ʼ′]/g, "'").replace(/[“”]/g, '"').replace(/[α-ωϵϑϕµ]/g, c => GREEK[c]) : s; }
 const Search = {
   idx: new Map(), timer: null, seq: 0, more: new Set(), moreQ: '',
-  text(b) {
-    const parts = [b.title || '', b.text || '', b.type === 'table' ? rowsOf(b).map(r => r.join(' ')).join(' ') : '', b.img && b.img.cap || '', b.ink && b.ink.cap || '', b.ink && b.ink.text || '', (b.ink && b.ink.shapes || []).map(s => s.txt || '').join(' '), (b.comments || []).map(c => (c.text || '') + ' ' + (c.replies || []).map(r => r.text).join(' ')).join(' ')];
+  src(b) {
+    const parts = [b.title || '', b.type === 'math' && b.text ? '$' + H.mathBlockTex(b.text).replace(/\s+/g, ' ') + '$' : b.text || '', b.type === 'table' ? rowsOf(b).map(r => r.join(' ')).join(' ') : '', b.img && b.img.cap || '', b.ink && b.ink.cap || '', b.ink && b.ink.text || '', (b.ink && b.ink.shapes || []).map(s => s.txt || '').join(' '), (b.comments || []).map(c => (c.text || '') + ' ' + (c.replies || []).map(r => r.text).join(' ')).join(' ')];
     if (b.type === 'box' && KINDS[b.kind]) parts.unshift(KINDS[b.kind].label);
-    return parts.join(' ').replace(/@\[[^\]]+\]/g, ' ').replace(/\\(?:mathcal|mathbb|mathrm|operatorname|text)\{([^}]*)\}/g, '$1').replace(/\\([a-zA-Z]+)/g, ' $1 ').replace(/[{}$*_=?`^]/g, ' ').replace(/\s+/g, ' ').trim();
+    return parts.join(' ').replace(/@\[[^\]]+\]/g, ' ');
   },
+  text(s) { return s.replace(/\\(?:mathcal|mathbb|mathrm|operatorname|text)\{([^}]*)\}/g, '$1').replace(/\\([a-zA-Z]+)/g, ' $1 ').replace(/[{}$*_=?`^]/g, ' ').replace(/\s+/g, ' ').trim(); },
+  key(s) { return fold(this.text(s)).replace(/ -(?=\w)/g, '-'); },
+  entry(b, label) { const s = this.src(b); return { id: b.id, s, f: this.key(s), label }; }, // s: as written, f: to look in (“$\sigma$-field” is sigma-field)
   async ensure() {
     for (const d of liveDocs()) {
-      if (d.id === state.docId && state.loadedDoc) { this.idx.set(d.id, { updated: null, blocks: ordered().map(b => ({ id: b.id, t: this.text(b), label: (state.nums[b.id] || {}).label || '' })) }); continue; }
+      if (d.id === state.docId && state.loadedDoc) { this.idx.set(d.id, { updated: null, blocks: ordered().map(b => this.entry(b, (state.nums[b.id] || {}).label || '')) }); continue; }
       const c = this.idx.get(d.id); if (c && c.updated === d.updated && !Store.touched[d.id]) continue;
-      try { const blocks = (await Store.blocksOf(d.id)).sort((a, b) => a.pos - b.pos); this.idx.set(d.id, { updated: d.updated, blocks: blocks.map(b => ({ id: b.id, t: this.text(b), label: '' })) }); } catch (e) {}
+      try { const blocks = (await Store.blocksOf(d.id)).sort((a, b) => a.pos - b.pos); this.idx.set(d.id, { updated: d.updated, blocks: blocks.map(b => this.entry(b, '')) }); } catch (e) {}
     }
   },
   schedule(q) { clearTimeout(this.timer); this.timer = setTimeout(() => this.show(q), 180); },
   async show(q) {
     const my = ++this.seq; await this.ensure(); if (my !== this.seq) return;
     const host = $('ftsHits'); if (!host) return;
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean); const hits = [];
+    const words = fold(q).split(/\s+/).filter(Boolean); const hits = [];
     for (const d of liveDocs()) {
       const e = this.idx.get(d.id); if (!e) continue;
-      for (const b of e.blocks) { const low = b.t.toLowerCase(); if (words.every(w => low.includes(w))) { const i = low.indexOf(words[0]); hits.push({ d, b, i }); } }
+      for (const b of e.blocks) if (words.every(w => b.f.includes(w))) hits.push({ d, b });
     }
     if (!hits.length) { host.innerHTML = '<div class="hint fts-none">Nothing inside your notes matches “' + esc(q) + '”.</div>'; return; }
-    const snip = (t, i) => { // find the words in the plain text first, then escape each piece (a word like "amp" or "lt" can't break the HTML)
-      const a = Math.max(0, i - 40), e = Math.min(t.length, i + 80), s = t.slice(a, e), low = s.toLowerCase(); const R = [];
+    const mark = s => { // a word, with what was looked for marked in it (escaped piece by piece: "amp" or "lt" can't break the HTML)
+      const low = fold(s), R = []; if (low.length !== s.length) return words.some(w => low.includes(w)) ? '<mark>' + esc(s) + '</mark>' : esc(s);
       for (const w of words) for (let k = low.indexOf(w); k >= 0; k = low.indexOf(w, k + w.length)) R.push([k, k + w.length]);
-      R.sort((x, y) => x[0] - y[0]); let h = a ? '…' : '', p = 0;
+      R.sort((x, y) => x[0] - y[0]); let h = '', p = 0;
       for (const [x, y] of R) { if (y <= p) continue; const x0 = Math.max(x, p); h += esc(s.slice(p, x0)) + '<mark>' + esc(s.slice(x0, y)) + '</mark>'; p = y; }
-      return h + esc(s.slice(p)) + (e < t.length ? '…' : ''); };
+      return h + esc(s.slice(p)); };
+    // the words around the first one found; formulas are drawn, and never cut
+    const snip = h => {
+      const T = (h.b.s.match(/\$\$[^$]+\$\$|[^\s$]*\$[^$]+\$[^\s$]*|\S+/g) || []).map(t => { const m = /\$[^$]+\$/.test(t); return { t: m ? t.replace(/^[*_=]+|[*_=]+$/g, '').replace(/\$\$/g, '$') : t.replace(/[*`$]|==(\{\w+\})?|\?\?|^_+|_+$/g, ''), m, f: this.key(t) }; }).filter(x => x.t);
+      let i = -1; for (const w of words) if (i < 0) i = T.findIndex(x => x.f.includes(w)); if (i >= 0 && !T[i].m) h.w = T[i].t.replace(/^\W+|\W+$/g, ''); i = Math.max(0, i);
+      let a = i, e = i + 1; for (let n = 0; a > 0 && (n += T[a - 1].f.length + 1) < 40;) a--; for (let n = 0; e < T.length && (n += T[e].f.length + 1) < 80;) e++;
+      return (a ? '… ' : '') + T.slice(a, e).map(x => { if (!x.m) return mark(x.t); const k = inlineHtml(x.t); return /katex-error/.test(k) ? mark(this.text(x.t)) : words.some(w => x.f.includes(w)) ? '<mark>' + k + '</mark>' : k; }).join(' ') + (e < T.length ? ' …' : ''); };
     // one heading for each note with its count, its first three places, and the rest on a press
     if (this.moreQ !== q) { this.moreQ = q; this.more.clear(); } const n = new Map(); for (const h of hits) n.set(h.d.id, (n.get(h.d.id) || 0) + 1); let at = '', k0 = 0;
     host.innerHTML = '<div class="fts-h">Inside notes · ' + hits.length + '</div>' + hits.map((h, k) => { const id = h.d.id, t = h.d.title || 'Untitled', N = n.get(id); let o = ''; if (id !== at) { at = id; k0 = k; o = '<div class="fts-d" title="' + esc(t) + '"><b>' + esc((h.d.course ? h.d.course + ' · ' : '') + (splitTitle(t) || { name: t }).name) + '</b><i>' + N + '</i></div>'; }
       if (k - k0 > 2 && N > 4 && !this.more.has(id)) return k - k0 === 3 ? '<button class="fts-hit fts-more" data-ftm="' + esc(id) + '" data-k="' + k + '">' + (N - 3) + ' more</button>' : '';
-      return o + '<button class="fts-hit" data-fts="' + k + '">' + (h.b.label ? '<b>' + esc(h.b.label) + '</b>' : '') + '<span>' + snip(h.b.t, h.i) + '</span></button>'; }).join('');
+      return o + '<button class="fts-hit" data-fts="' + k + '">' + (h.b.label ? '<b>' + esc(h.b.label) + '</b>' : '') + '<span>' + snip(h) + '</span></button>'; }).join('');
     host._hits = hits; host._q = q;
   },
   async go(h, q) {
@@ -506,7 +520,7 @@ const Search = {
     for (let i = 0; i < 40 && !state.blocks.has(h.b.id); i++) await new Promise(r => setTimeout(r, 75));
     if (!state.blocks.has(h.b.id)) return;
     jumpTo(h.b.id); $('side').classList.remove('open');
-    setTimeout(() => { $('findIn').value = q.split(/\s+/)[0]; openFind(h.b.id); }, 120);
+    setTimeout(() => { $('findIn').value = h.w || q.split(/\s+/)[0]; openFind(h.b.id); }, 120);
   }
 };
 // keyboard: ↓ from the search box into the list, ↑/↓ between rows and headers, ←/→ fold / unfold, Enter opens, Esc clears a selection
