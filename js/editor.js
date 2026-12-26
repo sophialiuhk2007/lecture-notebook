@@ -209,7 +209,7 @@ blocksEl.addEventListener('focusout', e => {
     if (ae && (blk.contains(ae) || ae.closest('.pop,.menu,.modal,.bar,.cmt,.selbar,.fmtbar,.rpanel'))) return;
     if (document.querySelector('.modal') || state.inkActive) return;
     const eb = state.blocks.get(state.editing); if (eb && eb.type === 'ink') return; // sketches end on Done or a click elsewhere
-    const keep = ae && ae.closest('#side') ? [...document.querySelectorAll('.menu[data-side]')] : []; // a ⋯ menu just opened in the notes list stays open
+    const keep = ae && ae.closest('#side') ? [...document.querySelectorAll('.menu[data-side]')] : !ae || ae === document.body ? [...document.querySelectorAll('.menu')] : []; // a ⋯ menu just opened in the notes list, or on a comment, stays open
     stopEdit(); keep.forEach(m => { if (!m.isConnected) document.body.appendChild(m); });
   }, 150);
 });

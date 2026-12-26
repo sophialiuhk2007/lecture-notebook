@@ -52,7 +52,7 @@ const Ann = {
   // a comment goes, and its mark with it (unless you had highlighted it before commenting: b.mk). Undo or ⌘Z on the PDF brings both back
   remove(key, quiet) {
     const id = String(key).replace(/^box:/, ''), D = this.data, i = D ? D.box.findIndex(x => x.id === id) : -1; if (i < 0) return; const [b] = D.box.splice(i, 1);
-    const g = this.gone(b); if (b.aid && !b.mk) Panel.boxDelete(b); if (!quiet && (b.text || (b.replies || []).length)) toast('Comment deleted', 'Undo', () => this.restoreGone(g));
+    const g = this.gone(b); if (b.aid && !b.mk) Panel.boxDelete(b); const open = this.isOpen(id); if (!quiet && (b.text || (b.replies || []).length)) toast('Comment deleted', 'Undo', () => { this.restoreGone(g); if (open) this.showPop(id); });
     this.save(); this.closePop(); this.renderCmts();
   },
   // deleted PDF comments, kept aside by their mark's id (the mark itself is kept too, from EmbedPDF's delete event)
@@ -208,7 +208,7 @@ const Ann = {
     if (R && R.reg && this.data && !this.cmtsShown()) { const b0 = L.getBoundingClientRect(); let last = -99;
       for (const b of this.cmtList()) { if (b.kind === 'new' && (!(cmtDrafts[b.id] || '').trim() || this.isOpen(b.id))) continue; const W = (Panel.epPageSize(R, b.p - 1) || { width: 612 }).width, u = Panel.epScreenRect(R, b.p - 1, { origin: { x: 0, y: b.r[1] * W }, size: { width: W, height: 8 } }); if (!u || u.top < b0.top - 20 || u.top > b0.bottom) continue;
         const y = Math.max(last + 20, u.top - b0.top - 4); last = y; let p = old.get(b.id); if (p) old.delete(b.id); else { p = document.createElement('button'); p.dataset.pin = b.id; p.innerHTML = Panel.IC.cmt; p.title = 'Open the comment'; p.setAttribute('aria-label', 'Open the comment'); L.append(p); }
-        p.className = 'epin' + (pendingReps[b.id] ? ' busy' : '') + (this.unread.has(b.id) ? ' unread' : '') + (this.isOpen(b.id) ? ' on' : ''); p.style.top = y + 'px'; p.style.left = Math.max(2, u.right - b0.left - 22) + 'px'; } }
+        p.className = 'epin' + (pendingReps[b.id] ? ' busy' : '') + (this.unread.has(b.id) ? ' unread' : '') + (this.isOpen(b.id) ? ' on' : ''); p.style.top = y + 'px'; p.style.left = Math.max(2, Math.min(b0.width - 24, u.right - b0.left - 22)) + 'px'; } }
     old.forEach(x => x.remove());
   },
   pageBox(R, p) { const s = Panel.epPageSize(R, p - 1) || { width: 612, height: 792 }; return [0, 0, 1, s.height / s.width]; },
@@ -242,13 +242,13 @@ const Ann = {
     const after = () => { this.save(); Panel.boxLabel(b); this.renderCmts(); };
     if (k === 'keephl') { keepHighlights(o, b); return; }
     if (k === 'del') { if (state.editingCmt === id) state.editingCmt = null; this.remove('box:' + id); return; }
-    if (k === 'tonotes') { Ask.keepOff(); const R = Panel.reader; const body = [b.quote ? plainSrc(b.quote) : '', b.text || ''].concat((b.replies || []).map(r => r.text)).filter(Boolean).join('\n\n'); Panel.toNotes(R, 'box', { kind: 'read', title: plainSrc(Panel.src(R, b.p)), text: body }, b.p); return; }
+    if (k === 'tonotes') { Ask.keepOff(); const R = Panel.reader; const ans = (b.replies || []).filter(r => r.who === 'claude').pop(), body = ans ? ans.text : [b.text].concat((b.replies || []).map(r => r.text)).filter(Boolean).join('\n\n'); Panel.toNotes(R, 'box', { kind: 'read', title: plainSrc(Panel.src(R, b.p)), text: body }, b.p); return; }
     if (k === 'edit') { state.editingCmt = id; state.editingRep = null; delete cmtDrafts['e:' + id]; this.renderCmts(); const ta = card.isConnected ? card.querySelector('textarea[data-ctext]') : document.querySelector('.pcmt[data-cid="' + id + '"] textarea[data-ctext]'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } return; }
     if (k === 'redit' || k === 'rsave' || k === 'rcancel' || k === 'rdel') {
       const rk = act.dataset.rk; const r = repOf(b, rk); if (!r) return;
       if (k === 'redit') { state.editingRep = { cid: id, rk }; state.editingCmt = null; }
-      if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const v = ta ? markMath(ta.value.trim(), r.text) : r.text;
-        if (v) { if (v !== r.text) { r.text = v; r.edited = now(); } } else b.replies = b.replies.filter(x => x !== r); state.editingRep = null; delete cmtDrafts['r:' + id + ':' + rk]; }
+      if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const was = r.text, v = ta ? markMath(ta.value.trim(), r.text) : r.text;
+        if (v) { if (v !== r.text) { r.text = v; r.edited = now(); } } else b.replies = b.replies.filter(x => x !== r); state.editingRep = null; delete cmtDrafts['r:' + id + ':' + rk]; if (v && v !== was && r.ask) { this.save(); Ask.again(this.thread(b), rk); return; } }
       if (k === 'rcancel') { state.editingRep = null; delete cmtDrafts['r:' + id + ':' + rk]; }
       if (k === 'rdel') { b.replies = b.replies.filter(x => x !== r); if (state.editingRep && state.editingRep.cid === id) state.editingRep = null; }
       after(); if (k === 'redit') { const ta = document.querySelector('.pcmt[data-cid="' + id + '"] textarea[data-repedit]'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } } return;
@@ -256,7 +256,7 @@ const Ann = {
     if (k === 'save' || k === 'saveask') { const ta = card.querySelector('textarea[data-ctext]'); const v = ta ? markMath(ta.value.trim(), b.text) : ''; delete cmtDrafts['e:' + id]; state.editingCmt = null;
       if (!v && k === 'save' && !(b.replies || []).length) { this.remove('box:' + id); this.renderCmts(); return; }
       const was = b.text; b.text = v || was; if (b.kind === 'new') b.kind = 'note'; after(); // (a question that was changed is asked again, and its answer replaced)
-      if (Ask.isThread(b) && b.text !== was) { const r = (b.replies || [])[0]; if (r && r.who === 'claude') b.replies = b.replies.slice(1); b.ask = 1; delete b.mode; this.save(); Ask.stop(id); Ask.run(this.thread(b), ''); } return; }
+      if (Ask.isThread(b) && b.text !== was) Ask.again(this.thread(b), ''); return; }
     if (k === 'cancel') { delete cmtDrafts['e:' + id]; state.editingCmt = null; if (b.kind === 'new' && !b.text) { this.remove('box:' + id); this.renderCmts(); return; } this.renderCmts(); return; }
     if (k === 'resolve') { b.resolved = !b.resolved; if (b.resolved) { this._peek = null; this.closePop(); if (this.pgAct === id) this.pgAct = null; toast('Resolved', 'Undo', () => { b.resolved = false; after(); }); } after(); return; }
     if (k === 'reply') { const inp = card.querySelector('[data-creply]'); const v = inp ? markMath(inp.value.trim()) : '';
@@ -288,8 +288,8 @@ const Ann = {
 document.addEventListener('click', e => {
   const gb = e.target.closest && e.target.closest('[data-gobox]'); if (gb) { Ann.goBox(gb.dataset.gobox); return; }
   // (writing in the notes leaves the open comment where it is, to read from; one you left empty goes)
-  if (!e.target.closest('.annpop,.selbub,.pcmt,.menu,.toast,.modal,#epLayer') && (document.querySelector('.annpop') || Ann.pgAct) && !(e.target.closest('#scroll,#fmt') && !Panel.page && !document.querySelector('.pcmt.fresh'))) Ann.shut();
-  const pin = e.target.closest('.epin'); if (pin) { const id = pin.dataset.pin, on = Ann.isOpen(id); Ann.dismissPop(); if (!on) Ann.showPop(id); }
+  if (!e.target.closest('.annpop,.selbub,.pcmt,.menu,.toast,.modal,#epLayer,.rdbar') && (document.querySelector('.annpop') || Ann.pgAct) && !(e.target.closest('#scroll,#fmt') && !e.target.closest('.cmt,mark,[data-cid],[data-cmt]') && !Panel.page && !document.querySelector('.pcmt.fresh'))) Ann.shut();
+  const pin = e.target.closest('.epin'); if (pin && !(e.detail > 1)) { const id = pin.dataset.pin, on = Ann.isOpen(id); Ann.dismissPop(); if (!on) Ann.showPop(id); }
 }, true);
 for (const k of ['wheel', 'touchmove', 'pointerdown']) document.addEventListener(k, e => { if (e.target.closest && e.target.closest('.pcmt>.cthr')) Ann._fol = null; }, { capture: true, passive: true });
 // a press on the page closes the open comment (one on a mark opens that mark's)
@@ -621,7 +621,7 @@ const Panel = {
     const enter = ChatPrefs.get('enter');
     const tab = host.id === 'rbody', onPdf = this.page, put = keep && m0 && host.contains(m0) && !host.querySelector('.cren') ? h => patchHtml(host, h) : h => { host.innerHTML = h; }; keepFocus(() => { put('<div class="chat">' + (tab ? '<div class="athr" hidden></div><div class="athgrip" role="separator" aria-orientation="horizontal" aria-label="Resize the list of threads" title="Drag to resize, double-click to reset" tabindex="0"></div>' : '') + head + '<div class="msgs" id="msgs">' + (msgs.length ? msgs.map((x, k) => '<div class="msg ' + x.role + (x.err ? ' err' : '') + '" data-mk="' + k + '">' + (x.role === 'user' ? userHtml(x, k) : '<div class="view">' + (x.err ? esc(x.text) : linked(Ask.answerHtml(Object.assign({}, x, { id: 'm' + x.t, text: x.live ? stripHlTags(x.text) : normClaude(x.text) }), x.live), x)) + '</div>' + ansRow(x, k)) + '</div>').join('') :
       '<div class="achips">' + (onPdf ? [['What is the main idea of this page?', 'idea', 'Main idea'], ['Which terms on this page do I need to know? One line each.', 'line', 'Key terms'], ['Quiz me on this page', 'quiz', 'Quiz me']] : [['What is the main idea here?', 'idea', 'Main idea'], ['What should I review first?', 'retry', 'Review'], ['Quiz me on this note', 'quiz', 'Quiz me']]).map(q => '<button data-q="' + esc(q[0]) + '" title="' + esc(q[0]) + '">' + Ask.icon(q[1]) + q[2] + '</button>').join('') + '</div>') + '</div>' +
-      '<div class="cin"><div class="cchips">' + this.chipsHtml() + '</div><div class="cbox"><textarea id="chatIn" rows="' + (onPdf ? 1 : 2) + '" placeholder="' + (this.chk ? 'Say it in your own words…' : onPdf ? 'Ask about this PDF…' : 'Ask about this note…') + '" aria-label="' + (onPdf ? 'Ask about this PDF' : 'Ask about this note') + '" title="Name the slides, the book or a page (e.g. “p. 114”) to have Claude read more of them"></textarea>' + (busy ? '<button class="csend" id="chatStop"' + Ask.says('Stop the answer') + '>' + Ask.icon('stop') + '</button>' : '<button class="csend" id="chatSend"' + Ask.says((this.chk ? 'Check' : 'Ask') + (enter ? ' (Enter)' : isMac ? ' (⌘ Enter)' : ' (Ctrl Enter)')) + '>' + Ask.icon('send') + '</button>') + '</div></div></div>'); if (tab) Ask.paintTab(true); });
+      '<div class="cin"><div class="cchips">' + this.chipsHtml() + '</div><div class="cbox"><textarea id="chatIn" rows="' + (onPdf ? 1 : 2) + '" placeholder="' + (onPdf ? 'Ask about this PDF…' : 'Ask about this note…') + '" aria-label="' + (onPdf ? 'Ask about this PDF' : 'Ask about this note') + '" title="Name the slides, the book or a page (e.g. “p. 114”) to have Claude read more of them"></textarea>' + (busy ? '<button class="csend" id="chatStop"' + Ask.says('Stop the answer') + '>' + Ask.icon('stop') + '</button>' : '<button class="csend" id="chatSend"' + Ask.says((this.chk ? 'Check' : 'Ask') + (enter ? ' (Enter)' : isMac ? ' (⌘ Enter)' : ' (Ctrl Enter)')) + '>' + Ask.icon('send') + '</button>') + '</div></div></div>'); if (tab) Ask.paintTab(true); });
     const cc = host.querySelector('.cchips'); if (cc) cc.hidden = !cc.innerHTML;
     const ti = $('chatIn'); if (ti && ti === ti0) ti.style.height = dr.h; else if (ti) { ti.value = this.draft || ''; if (dr && dr.h) ti.style.height = dr.h; if (dr && dr.f) { ti.focus({ preventScroll: true }); try { ti.setSelectionRange(dr.a, dr.b); } catch (e) {} } }
     const ms = $('msgs'); ms.scrollTop = st0 != null ? st0 : ms.scrollHeight; // a finished answer stays where you are reading
@@ -724,7 +724,7 @@ const Panel = {
     const a = ms.querySelector('.msg[data-mk="' + (k + 1) + '"]'); sp.style.height = Math.max(0, ms.clientHeight - q.offsetHeight - (a ? a.offsetHeight : 0) - 30) + 'px'; ms.scrollTop = q.offsetTop - 8; },
   stopChat() { const ac = this.aborts && this.chat && this.aborts.get(this.chat); if (ac) ac.abort(); },
   async send(q, opts) {
-    q = (q || '').trim(); if (!q) return; const mode = opts && 'mode' in opts ? opts.mode : this.chk ? 'check' : ''; 
+    q = (q || '').trim(); if (!q) return; const mode = opts && 'mode' in opts ? opts.mode : ''; 
     if (this.chat && this.chat.some(x => x.live)) { toast('Claude is still answering'); return; }
     // what goes with this message (the chips above the Ask box): the reading you have open, text you selected in it, an area you boxed
     const R0 = this.reader, rid0 = R0 && R0.r ? R0.r.id : null, noCtx = !!(opts && opts.noCtx);
@@ -732,7 +732,7 @@ const Panel = {
     const selC = !noCtx && ChatPrefs.get('sel') && this.ctx.sel && this.ctx.sel.rid === rid0 ? this.ctx.sel : null;
     const areaC = !noCtx && ChatPrefs.get('area') && this.ctx.area && this.ctx.area.rid === rid0 ? this.ctx.area : null;
     const sample = await getSample(); if (!sample) { toast('Asking Claude isn’t available in this view.'); return; }
-    this.chk = false; if (!noCtx) { this.ctx.sel = this.ctx.area = null; this.noRead = false; this.paintChips(); }
+    if (!noCtx) { this.ctx.sel = this.ctx.area = null; this.noRead = false; this.paintChips(); }
     // everything below belongs to the note you asked from, even if you switch notes before the answer is done
     const docId = state.docId; if (!this.chat || this.chatDoc !== docId) this.chat = null; await this.loadChat(); if (state.docId !== docId || this.chatDoc !== docId) return; // (the saved conversation is loaded first, so saving can't overwrite it)
     const chat = this.chat; const meta = chat._c; this.liveChat = this.liveChat || {}; this.liveChat[docId] = chat;
@@ -982,10 +982,10 @@ const Panel = {
     else { $('pgread').innerHTML = ''; if (was) { lsSet('nb.lastRead', ''); if (this._nsDoc === state.docId) $('scroll').scrollTop = this._nsTop || 0; setTimeout(layoutCmts, 30); } }
   },
   setPage(on) {
-    const R = this.reader; if (!R || !!on === this.page) return; PdfBub.hide();
+    const R = this.reader; if (!R || !!on === this.page) return; PdfBub.hide(); const pop = document.querySelector('.annpop.pcpop'), cid = Ann.pgAct || (pop && pop.dataset.abox); Ann.closePop(); Ann.pgAct = null;
     this.page = !!on; this.pgMode();
     if (on) { if (this.tab === 'read') this.close(); this.renderReader(); } else { this.tab = 'read'; lsSet('nb.lastR.' + state.docId, R.r.id); this.sync(); this.render(); }
-    this.syncEp(); this.rdBar(); this.placeView(R); renderSide();
+    this.syncEp(); this.rdBar(); this.placeView(R); renderSide(); if (cid) Ann.showPop(cid); // (the comment you are in comes along)
   },
   // zoom as you left it (panel and main area each have their own), and back to the same spot on the same page
   placeView(R) {
@@ -1404,7 +1404,7 @@ const Panel = {
     if (!state.docId) return null; if (isInkDoc()) { toast('This is a handwritten note. Open a typed note to put it in.'); return null; } if (this.page) this.setPage(false);
     const at = [state.editing, selIds().pop(), lastBlk.d === state.docId && lastBlk.id].find(i => i && state.blocks.has(i)) || state.order[state.order.length - 1] || null; if (state.editing) stopEdit();
     const a = state.blocks.get(at), empty = a && a.type === 'p' && !String(a.text || '').trim() && !(a.comments || []).length;
-    const id = insertBlocksAfter(at, [Object.assign({ type, pg: { r: R.r.id, p, q: 1 } }, x, state.asideMode ? { aside: { t: now() } } : {})], 'add from the reading')[0];
+    const id = insertBlocksAfter(at, [Object.assign({ type, pg: { r: R.r.id, p, q: 1 } }, x, state.asideMode ? { aside: { t: now() } } : {})], 'added to your notes')[0];
     if (empty) { const b = state.blocks.get(id), i = state.order.indexOf(at); b.pos = i > 0 ? (state.blocks.get(state.order[i - 1]).pos + a.pos) / 2 : a.pos - 1024; Store.saveBlock(state.docId, b, 0); sortOrder(); renderAll(); } // (the empty line stays under it, ready for your own words)
     else lastBlk.id = id;
     lastBlk.d = state.docId; const nm = state.docs.get(state.docId) || {}, far = R.course != null && (nm.course || '') !== (R.course === 'No course' ? '' : R.course || ''); const el = $('b-' + id); if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
@@ -1512,7 +1512,7 @@ const rpClick = e => {
   if (e.target.closest('#chatStop')) { P.stopChat(); return; }
   if (e.target.closest('#chatClear')) { const old = P.chat, cd = P.chatDoc || state.docId; if (!old || !old.length) return; P.chat = []; P.saveChatFor(cd, P.chat); P.render(); toast('Chat cleared', 'Undo', () => { P.saveChatFor(cd, old); if (P.chatDoc === cd && state.docId === cd) { P.chat = old; P.render(); } }); return; }
   const cm = e.target.closest('[data-cm]');
-  if (cm && cm.dataset.cm === 'mode') { const m = cm.dataset.mode; if (m === 'check') { P.chk = true; P.render(true); const t = $('chatIn'); if (t) t.focus(); } else P.send(Ask.MODES[m].label, { noCtx: true, mode: m }); return; }
+  if (cm && cm.dataset.cm === 'mode') { const m = cm.dataset.mode; P.send(Ask.MODES[m].label, { noCtx: true, mode: m }); return; }
   if (cm && cm.dataset.cm === 'connect') { Ask.connect(); return; }
   if (cm && cm.dataset.cm === 'keep') { const x = P.chat[+cm.dataset.k]; if (x) Ask.keepOpen({ cid: 'chat:' + cm.dataset.k, bid: [x.bid, state.editing, selIds().pop()].find(i => i && state.blocks.has(i)), text: normClaude(x.text), paint: () => P.render(true) }); return; }
   if (cm && cm.dataset.cm === 'opensaved') { const x = P.chat[+cm.dataset.k]; const s = x && x.saved; if (!s) return;

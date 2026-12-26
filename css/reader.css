@@ -58,19 +58,20 @@ button.mq{cursor:pointer}button.mq:hover{color:var(--accent)}
 
 /* ---------- comments on a reading ---------- */
 .annpop{position:fixed;z-index:990;width:min(290px,calc(100vw - 16px))}
+.menu{z-index:991}
 /* small cards: a new one is a single line; at rest a thread is its question and the point of the answer */
 .pcmt{font-size:13px}.cmt.pcmt{padding:6px 9px 5px}.cmt.pcmt.fresh{padding:3px;border-left-width:1px}.cmt.pcmt:not(.inlist)>.cq{display:none}
 .cmt.pcmt .cthr{font:13.5px/1.42 var(--f-body)}.cmt.pcmt .ga{font-size:13.5px}.cmt.pcmt .cdate{display:none}
-.cmt.pcmt .creply{position:relative}.cmt.pcmt.fresh .creply{margin:0;display:block}.cmt.pcmt .creply textarea{width:100%;box-sizing:border-box;min-height:28px;padding:4px 34px 4px 8px;font-size:13px;line-height:19px;resize:none;field-sizing:content;max-height:120px}.cmt.pcmt.fresh .creply textarea{padding-right:70px;border-color:transparent;background:transparent;outline:none}
-.cmt.pcmt .cr2.ci{display:flex;position:absolute;right:3px;bottom:3px;margin:0;gap:2px;align-items:center}.cr2.ci .btn{width:22px;height:22px;padding:0;display:grid;place-items:center;border-radius:6px}.cr2.ci .lnk{font-size:12.5px;padding:0 5px;height:22px}@media (pointer:coarse){.cmt.pcmt .cr2.ci .btn{width:28px;height:28px;min-height:0}.cmt.pcmt .cr2.ci .lnk{height:28px;min-height:0}}.cr2.ci svg{width:14px;height:14px}
+.cmt .creply{position:relative}.cmt .creply textarea{display:block}.cmt.pcmt.fresh .creply{margin:0;display:block}.cmt .creply textarea[data-creply],.cmt .creply textarea[data-ctext],.cmt.pcmt .creply textarea{width:100%;box-sizing:border-box;min-height:28px;padding:4px 34px 4px 8px;font-size:13px;line-height:19px;resize:none;field-sizing:content;max-height:120px}.cmt.pcmt.fresh .creply textarea{padding-right:70px;border-color:transparent;background:transparent;outline:none}
+.cmt .cr2.ci{display:flex;position:absolute;right:3px;bottom:3px;margin:0;gap:2px;align-items:center}.cr2.ci .btn{width:22px;height:22px;padding:0;display:grid;place-items:center;border-radius:6px}.cr2.ci .lnk{font-size:12.5px;padding:0 5px;height:22px}@media (pointer:coarse){.cmt .cr2.ci .btn{width:28px;height:28px;min-height:0}.cmt .cr2.ci .lnk{height:28px;min-height:0}}.cr2.ci svg{width:14px;height:14px}
 /* at rest in the margin: what was asked, and the point */
-.cmt.pcmt.rest{cursor:pointer;padding:5px 9px}.rest :is(.gq,.ga){display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}.rest .gq{-webkit-line-clamp:1;font-size:12.5px;color:var(--ink)}.cmt.pcmt.rest .ga{-webkit-line-clamp:2;font-size:13px;line-height:1.35;color:var(--muted)}.rest p{display:inline;margin:0}
-.cmt.pcmt .cthr{overflow:auto;overscroll-behavior:contain}.cmt.pcmt .cb.tap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pcmt .ced2{cursor:text;border-radius:4px}.pcmt .ced2:hover{background:var(--panel-2)}
+.cmt.pcmt.rest{cursor:pointer;padding:5px 9px}.rest :is(.gq,.ga){display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}.rest .gq{-webkit-line-clamp:1;font-size:12.5px;color:var(--ink)}.cmt.pcmt.rest .ga{-webkit-line-clamp:2;font-size:13px;line-height:1.35;color:var(--muted)}.cmt.pcmt.rest .ga{max-height:2.7em}.rest .katex-display{display:inline;margin:0}.rest p{display:inline;margin:0}
+.cmt.pcmt .cthr{overflow:auto;overscroll-behavior:contain}.cmt.pcmt .cb.tap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cmt .ced2{cursor:text;border-radius:4px}.cmt .ced2:hover{background:var(--panel-2)}
 .pcmt .px{position:absolute;right:3px;top:3px;z-index:1;width:22px;height:22px;font-size:11px;background:var(--panel)}.pcmt:has(>.px) .cthr>:first-child{padding-right:20px}.pcmt:has(>.px) .cthr>.creply:first-child{padding:0;margin-right:22px}
 /* its one row of buttons */
-.cmt.pcmt .creply textarea[data-ctext]{min-height:28px;font-weight:500}.cmt.pcmt .cthr>.creply{margin:0 0 5px}@supports (field-sizing:content){.cmt.pcmt textarea{height:auto!important}}
+.cmt.pcmt .creply textarea[data-ctext]{min-height:28px;font-weight:500}.cmt.pcmt .cthr>.creply{margin:0 0 5px}@supports (field-sizing:content){.cmt .creply textarea,.cmt.pcmt textarea{height:auto!important}}
 .cmt.pcmt textarea[data-repedit]{field-sizing:content;max-height:200px}
-.cmt.pcmt .cr{gap:14px;margin-top:5px}.cmt.pcmt .cr .icb{width:24px;margin-right:-4px}
+.cmt .cr{gap:14px;margin-top:5px}.cmt.pcmt .cr .icb{width:24px;margin-right:-4px}
 .epin{position:absolute;z-index:2;width:20px;height:18px;padding:0;border:0;border-radius:5px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 14%,#fff);color:#1f5a60;cursor:pointer;opacity:.85}.epin svg{width:13px;height:13px}.epin:is(:hover,.on){opacity:1;background:var(--accent);color:var(--accent-ink)}.epin.unread::after{content:"";position:absolute;right:-2px;top:-2px;width:7px;height:7px;border-radius:50%;background:var(--ask)}.epin.busy svg{animation:aw 1.2s ease-in-out infinite}
 .epin::before{content:"";position:absolute;inset:-4px}.annpop>.cmt{margin:0;box-shadow:var(--shadow)}
 .reader .rcmts{min-width:0;overflow-y:auto;overscroll-behavior:contain;background:var(--desk);display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));align-content:start;align-items:start;gap:8px;padding:8px;flex:0 0 auto;max-height:40%;border-top:1px solid var(--line)}

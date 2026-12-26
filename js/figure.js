@@ -23,8 +23,13 @@ window.NBFigure = function (H) {
   function curve(p) { const m = p.match(/^(.*?):?\s*((?:[-−+]?[\d.]+\s*,\s*[-−+]?[\d.]+[\s;]*){3,})$/); if (!m) return null; const pts = m[2].match(/[-−+]?[\d.]+\s*,\s*[-−+]?[\d.]+/g).map(x => x.split(',').map(num)).filter(x => x.every(isFinite)).sort((a, b) => a[0] - b[0]); return pts.length > 2 && pts[0][0] < pts[pts.length - 1][0] ? { t: m[1].trim(), pts } : null; }
   function good(k, a) { return k === 'line' ? a.length > 0 && a.every(span) : k === 'plot' ? a.length > 0 && a.every(curve) : a.length > 1; }
 
+  // a table written the Markdown way is drawn as one
+  function grid(text) {
+    const m = text.match(/^[ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|[ \t]*\n(?:[ \t]*\|.+\|[ \t]*(?:\n|$))+/m); if (!m || m[0].includes(';')) return null;
+    const a = m[0].trim().split('\n').filter((_, i) => i !== 1).map(r => split(r.trim().slice(1, -1), '|').join(' ; ')); return { text: text.replace(m[0], '').replace(/\n{3,}/g, '\n\n').trim(), fig: { k: 'table', a: a.slice(0, 8) } };
+  }
   // takes the figure out of an answer
-  function take(text) { text = String(text || ''); const m = text.match(ONE); if (!m) return { text }; const k = m[1].toLowerCase(), a = split(m[2], '|').slice(0, 5); return { text: text.replace(ANY, '').replace(/\n{3,}/g, '\n\n').trim(), fig: good(k, a) ? { k, a } : null }; }
+  function take(text) { text = String(text || ''); const m = text.match(ONE); if (!m) return grid(text) || { text }; const k = m[1].toLowerCase(), a = split(m[2], '|').slice(0, 5); return { text: text.replace(ANY, '').replace(/\n{3,}/g, '\n\n').trim(), fig: good(k, a) ? { k, a } : null }; }
   // while the answer is written: without the line that is still coming
   const hide = t => String(t || '').replace(ANY, '').replace(/\n[ \t]*\[\[?[ \t]*[a-z]*$/i, '').trimEnd();
 

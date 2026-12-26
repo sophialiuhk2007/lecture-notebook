@@ -109,14 +109,13 @@ window.NBGist = function (H) {
     if (E) return '<div class="gist">' + E.map((x, i) => '<textarea data-gist="q" data-i="' + i + '" rows="2" aria-label="What was unclear">' + esc(x.q) + '</textarea><textarea data-gist="a" data-i="' + i + '" rows="3" aria-label="The short answer">' + esc(x.a) + '</textarea>').join('') + '<div class="cbtns"><button class="btn" data-c="gcancel">Cancel</button><button class="btn go" data-c="gsave">Save</button></div></div>';
     const short = fresh(c), own = !short && plain(c), L = short ? c.gist.items : own ? talk(c).map(t => ({ q: '', a: H.typed(t.text) })) : [lead(c)];
     return '<div class="gist">' + L.map(x => (x.q ? '<div class="gq">' + H.inlineHtml(x.q) + '</div>' : '') + '<div class="ga">' + (own ? H.textHtml : H.claudeHtml)(x.a) + '</div>').join('') + H.figHtml(c) + '</div>'
-      + '<div class="cr gfoot">' + (own ? btn('gfull', 'Reply', 'Add to it, or ask about it') : btn('gfull', n ? 'Conversation' + (n > 1 ? ' (' + n + ')' : '') : 'Full note', n ? 'Every question and answer, and a follow-up' : 'Everything you wrote here')) + '<span class="grow"></span>' + (own ? btn('edit', 'Edit') : short ? btn('gedit', 'Edit', 'Put it in your own words') : making.has(c.id) ? '<span class="gbar">Shortening…</span>' : '')
-      + (c.resolved ? btn('resolve', 'Reopen') : '<button class="icb" data-c="resolve"' + H.says('Resolve') + '>' + H.icon('done') + '</button>') + '</div>';
+      + '<div class="cr gfoot">' + (own ? btn('gfull', 'Reply', 'Add to it, or ask about it') : btn('gfull', n ? 'Full answer' : 'Full note', n ? 'Every question and answer, and a follow-up' : 'Everything you wrote here')) + (making.has(c.id) ? '<span class="gbar">Condensing…</span>' : '') + '<span class="grow"></span><button class="icb ctools" data-c="tools"' + H.says('More') + '>⋯</button>' + '</div>';
   }
   // in the open conversation: back to the short version, or make it
   function bar(c) {
-    if (H.busy(c)) return ''; if (long(c) || plain(c)) return btn('gmake', 'Short version'); if (!can(c)) return '';
+    if (H.busy(c)) return ''; if (long(c) || plain(c)) return btn('gmake', 'Condense'); if (!can(c)) return '';
     if (making.has(c.id)) return '<span class="gbar">Condensing…</span>';
-    const f = failed[c.id]; return (f ? '<span class="gbar rerr">' + esc(f.msg) + '</span>' : '') + btn('gmake', fresh(c) && !pdf(c) ? 'Short version' : 'Condense', 'What was unclear, and a very short answer. Words you highlight here count most');
+    const f = failed[c.id]; return (f ? '<span class="gbar rerr">' + esc(f.msg) + '</span>' : '') + btn('gmake', 'Condense', 'What was unclear, and a very short answer. Words you highlight here count most');
   }
   function act(k, T, el, card) {
     const c = T.get(); if (!c) return false; const id = c.id;
