@@ -931,13 +931,15 @@ document.addEventListener('click', e => {
   if (performance.now() - state.cmtBorn < 300) return; // the click that ends dragging out a new comment's box
   if (state.activeCmt && !t.closest('.menu,.pop,.modal,.fmtbar,.toast,.arow,.keepbox')) selectCmt(null);
 }, true);
+let cmtRet = null; // where the caret was when a new comment was begun: it goes back there
+function cmtBack(cid) { const r = cmtRet; if (!r || r.id !== cid) return; cmtRet = null; if (!r.f.isConnected || !state.editing) return; r.f.focus({ preventScroll: true }); try { r.f.setSelectionRange(r.at, r.at); } catch (e) {} }
 function addComment(bid, quote, text, who, span) {
   const b = state.blocks.get(bid); if (!b) return;
   if (document.body.classList.contains('nocmts')) setCmtsHidden(false);
   const c = { id: uid('c'), quote: (quote || '').slice(0, 4000), text: text || '', who: who || 'me', created: now() };
   if (span && span.length > 1) { c.span = span.map(x => ({ b: x.b, q: String(x.q).slice(0, 4000) })); setTimeout(() => remarkSpan(c, bid), 0); }
   b.comments = (b.comments || []).concat([c]);
-  if (!text) { state.editingCmt = c.id; freshCmts.add(c.id); }
+  if (!text) { state.editingCmt = c.id; freshCmts.add(c.id); const f = state.editing && state.field; cmtRet = f && f.isConnected && f.setSelectionRange ? { id: c.id, f, at: f.selectionEnd } : null; }
   Store.saveBlock(state.docId, b, 0); // (without the comment while it is empty: Store.stored)
   state.activeCmt = c.id;
   refreshCmtCards(b);
@@ -972,7 +974,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (k === 'save' || k === 'saveask' || k === 'cancel' || k === 'edit') delete cmtDrafts['e:' + c.id];
-  if (k === 'save' || k === 'saveask') { const was = c.text, ta = card.querySelector('textarea[data-ctext]'); c.text = ta ? markMath(ta.value.trim(), c.text) : c.text; state.editingCmt = null; freshCmts.delete(c.id); if (Ask.isThread(c) && c.text && c.text !== was) { Store.saveBlock(state.docId, b, 0); Ask.again(T, ''); return; } if (k === 'save' && blankCmt(c) && !c.from) b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); if (k === 'saveask') { Ask.askIn(T, ''); return; } }
+  if (k === 'save' || k === 'saveask') { const was = c.text, ta = card.querySelector('textarea[data-ctext]'); c.text = ta ? markMath(ta.value.trim(), c.text) : c.text; state.editingCmt = null; freshCmts.delete(c.id); if (Ask.isThread(c) && c.text && c.text !== was) { Store.saveBlock(state.docId, b, 0); Ask.again(T, ''); return; } if (k === 'save' && blankCmt(c) && !c.from) b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); if (k === 'saveask') { Ask.askIn(T, ''); cmtBack(c.id); return; } }
   // Cancel only throws away a comment you just started (never an existing thread, even one with no words of its own)
   if (k === 'cancel') { state.editingCmt = null; if (blankCmt(freshCmts.has(c.id) ? Object.assign({}, c, { text: '' }) : c) && (freshCmts.has(c.id) || c.region)) { b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); } freshCmts.delete(c.id); }
   if (k === 'resolve') { const bid = b.id, cid = c.id, was = !!c.resolved; c.resolved = !was; Store.saveBlock(state.docId, b, 0);
@@ -986,7 +988,7 @@ document.addEventListener('click', e => {
   }
   refreshCmtCards(b);
   if (c.span) remarkSpan(c, b.id);
-  renderCmts();
+  renderCmts(); if (k === 'save' || k === 'cancel') cmtBack(c.id);
 });
 document.addEventListener('keydown', e => {
   const re = e.target.closest && e.target.closest('.cmt textarea[data-repedit]');
@@ -1382,7 +1384,7 @@ const {
   // courses, notes and outline
   renderSide, markItems, openMarkMenu, Extras, Tidy,
   // comments and references
-  renderCmts, layoutCmts, addComment, hidePreview, clearArrows, drawArrowsFor, COARSE, SelBub,
+  renderCmts, layoutCmts, addComment, closeCmt, hidePreview, clearArrows, drawArrowsFor, COARSE, SelBub,
   // Claude
   selBlock, selBlocks, srcSpanOf, widgetDoc,
   // the top bar

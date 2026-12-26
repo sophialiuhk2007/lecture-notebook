@@ -26,7 +26,7 @@ const { newBlock, insertAfter, deleteBlocks, moveBlocks, convertBlocks, duplicat
 // courses, notes and outline
 const { renderSide, markItems, openMarkMenu, Extras, Tidy } = H;
 // comments and references
-const { renderCmts, layoutCmts, addComment, hidePreview, clearArrows, drawArrowsFor, COARSE, SelBub } = H;
+const { renderCmts, layoutCmts, addComment, closeCmt, hidePreview, clearArrows, drawArrowsFor, COARSE, SelBub } = H;
 // Claude
 const { selBlock, selBlocks, srcSpanOf, widgetDoc } = H;
 // the top bar, made later, so read when needed: H.updateDocStat
@@ -159,6 +159,13 @@ function showCaret(f, room) { // room: this much free below it
   const d = q.bottom > bot ? Math.min(q.bottom - bot, q.top - top) : q.top < top ? q.top - top : 0; if (Math.abs(d) < 1) return;
   sc.scrollTop += Math.abs(d) > s.height / 2 ? q.top - s.top - 140 : d;
 }
+// a name and a statement written on a box's name line: "thm: Eve. Var(Y) = …" → true when the statement moved to the text
+function splitName(b) {
+  if (b.type !== 'box' || b.text || b.kind === 'proof') return false; const tl = String(b.title || '').match(/^((?:\$[^$]*\$|[^$.]|\.(?!\s))+)\.\s+(\S[\s\S]*)$/);
+  if (tl && !/^[a-z]/.test(tl[2]) && !/(?:^|[\s.])(?:[A-Z]|St|vs|Dr|Mr|Prof|cf|e\.g|i\.e|resp|no|al)$/.test(tl[1])) { const nm = tl[1].trim(), ok = nm.length < 60 && nm.split(/\s+/).length < 8 && !/[=<>]|\b(?:is|are|be|has|have|let|if|then|suppose|for|assume)\b/i.test(nm); b.text = ok ? tl[2].trim() : b.title.trim(); b.title = ok ? nm : ''; }
+  else if (/[^.]\.\s*$/.test(b.title || '')) { b.text = b.title.trim(); b.title = ''; } // a whole sentence written after "def:" is the statement, not a name
+  return !!b.text;
+}
 function stopEdit(keepSel) {
   const id = state.editing; if (!id) return;
   const ic = H.Ink.ctl[id]; if (ic && ic.commitLabel) ic.commitLabel();
@@ -166,9 +173,7 @@ function stopEdit(keepSel) {
   state.editing = null; state.field = null; state.lastAuto = null; closePops();
   const b = state.blocks.get(id);
   if (b) {
-    const tl = b.type === 'box' && !b.text && b.kind !== 'proof' && String(b.title || '').match(/^((?:\$[^$]*\$|[^$.]|\.(?!\s))+)\.\s+(\S[\s\S]*)$/); // "thm: Eve. Var(Y) = …": the name, then the statement
-    if (tl && !/^[a-z]/.test(tl[2]) && !/(?:^|[\s.])(?:[A-Z]|St|vs|Dr|Mr|Prof|cf|e\.g|i\.e|resp|no|al)$/.test(tl[1])) { const nm = tl[1].trim(), ok = nm.length < 60 && nm.split(/\s+/).length < 8 && !/[=<>]|\b(?:is|are|be|has|have|let|if|then|suppose|for|assume)\b/i.test(nm); b.text = ok ? tl[2].trim() : b.title.trim(); b.title = ok ? nm : ''; }
-    else if (b.type === 'box' && !b.text && b.kind !== 'proof' && /[^.]\.\s*$/.test(b.title || '')) { b.text = b.title.trim(); b.title = ''; } // a whole sentence written after "def:" is the statement, not a name
+    splitName(b);
     tidyBlank(b);
     if (b.text && /\b(theorem|thm|definition|defn|def|proposition|prop|lemma|lem|corollary|cor|example|ex|exercise|conjecture|conj|claim|problem|prob|figure|fig|eq|eqn|equation)\.?\s?\(?\d/i.test(b.text)) b.text = autoLink(b.text, id);
     if (b.title && /\d/.test(b.title)) b.title = autoLink(b.title.replace(/^\s*of\s+/i, 'of '), id);
@@ -234,7 +239,7 @@ blocksEl.addEventListener('input', e => {
   else if (f.dataset.eq) { RT.eqInput(f, e); b[field] = f.value === f._was.v ? f._was.text : eqStore(f.value); }
   else b[field] = f.value;
   b.updated = now();
-  if (f.tagName === 'TEXTAREA') { autoSize(f); f._new = !(e.inputType === 'historyUndo' && f.value === f._v0); }
+  if (f.tagName === 'TEXTAREA') { autoSize(f); f._new = !(e.inputType === 'historyUndo' && f.value === f._v0); if (!/^history/.test(e.inputType)) f._top = f.value; }
   state.lastAuto = null;
   if (field === 'text' && maybeShortcut(b, f)) return;
   if (field === 'kind') { blk.querySelector('.slot').innerHTML = ''; renderBlock(b); focusField(b.id, {}); }
@@ -263,6 +268,8 @@ function ownLine(id, f, type) {
   if (type.startsWith('box:')) state.lastAuto = { id: nid, text: line, split: 1 }; return true;
 }
 function maybeShortcut(b, f) {
+  if (b.type === 'box' && RT.is(f) && f.dataset.field === 'text' && !RT.curSrc()) { // on the last line of a box a theorem, proof, example or heading ends the box
+    const v = f.value, ls = v.lastIndexOf('\n') + 1, l = v.slice(ls), t = f.selectionStart === v.length && v.slice(0, ls).trim() && /^(?:#{1,3}|(?:defn?|thm|prop|lem|cor|conj|ex|pf):)\s$/i.test(l) && laterShortcut(l); return t ? ownLine(b.id, f, t) : false; }
   if (b.type !== 'p') return false;
   if (RT.is(f)) { const v = f.value, c = f.selectionStart, ls = v.lastIndexOf('\n', c - 1) + 1, t = ls && c - ls < 20 && /^(\n|$)/.test(v.slice(c)) && !RT.curSrc() && laterShortcut(v.slice(ls, c)); if (t) return ownLine(b.id, f, t); }
   if (f.selectionStart !== f.value.length) return false;
@@ -292,20 +299,25 @@ function revertAuto(id) {
   if (prev) state.editBefore = { [id]: snapBlock(prev) };
   return true;
 }
+// words typed in the block and taken back with ⌘Z in its own fields: they are kept as a step to redo when the undoing goes on past the block
+function takenBack(id) {
+  const t = {}; $('b-' + id).querySelectorAll('[data-field="text"],[data-field="title"]').forEach(f => { const h = f._h, v = h ? h.i < h.st.length - 1 && h.st[h.st.length - 1].v : f._top; if (v && v !== f.value) t[f.dataset.field] = f.dataset.eq ? eqStore(v) : v; });
+  return Object.keys(t).length ? t : null;
+}
 // ⌘Z (⇧⌘Z) past the block's own typing: the note's last step, and the caret where that changed something. With no step left nothing happens, and a note keeps its first line
 function undoPast(dir) {
   const id = state.editing, i = state.order.indexOf(id), J = b => JSON.stringify(b, (k, v) => k === 'updated' || v === '' ? undefined : v), dirty = state.editBefore && J(state.editBefore[id]) !== J(state.blocks.get(id));
   const L = dir < 0 ? state.undo : state.redo, e = L[L.length - 1], first = e && dir < 0 && e.before && state.order.every(x => x in e.before && !e.before[x]);
   if (dir > 0 ? dirty || !e || e.doc !== state.docId : !dirty && (!e || e.doc !== state.docId || first)) return;
-  const was = new Map([...state.blocks].map(([k, b]) => [k, J(b)])), old = new Map([...state.blocks].map(([k, b]) => [k, b.text || ''])); if (!dirty) state.editBefore = null; if (dir < 0) undo(); else redo();
+  const was = new Map([...state.blocks].map(([k, b]) => [k, J(b)])), old = new Map([...state.blocks].map(([k, b]) => [k, b.text || ''])); if (!dirty) state.editBefore = null; if (dir < 0) { const t = takenBack(id); stopEdit(); if (t) { const m = snap([id]), z = snap([id]); Object.assign(z[id], t); state.redo = [{ label: 'edit', before: m, after: z, doc: state.docId }]; } undo(); } else redo();
   const ok = x => { const b = state.blocks.get(x); return b && /^(p|h[123]|box|math|code|table)$/.test(b.type); }, ch = state.order.filter(x => ok(x) && was.get(x) !== J(state.blocks.get(x))), to = ch.includes(id) ? id : ch[0] || (ok(id) ? id : state.order[Math.max(0, i - 1)]); if (!ok(to)) return;
   const t = state.blocks.get(to).text || '', o = old.get(to) || ''; let q = 0; while (q < t.length && q < o.length && t[t.length - 1 - q] === o[o.length - 1 - q]) q++; startEdit(to, ch.includes(to) && t !== o ? { caret: t.length - q } : {});
 }
-// out of an equation: to the text under it, or a new line there
+// out of an equation or a table: to the text under it, or a new line there
 function eqOut(id) { const n = Extras.step(id, 1), b = n && state.blocks.get(n); if (b && b.type === 'p') startEdit(n, { at: 'start' }); else insertAfter(id, 'p'); }
 blocksEl.addEventListener('keydown', e => {
   const cell = e.target.closest('[data-cell]');
-  if (cell && e.key === 'Enter') {
+  if (cell && e.key === 'Enter' && !MOD(e)) {
     e.preventDefault(); const b = state.blocks.get(cell.closest('.blk').dataset.id); const [i, j] = cell.dataset.cell.split(',').map(Number);
     const rows = rowsOf(b); if (i === rows.length - 1) { tableAction(b, { dataset: { tb: 'addrow' } }); }
     setTimeout(() => focusField(b.id, { field: (i + 1) + ',' + j }), 0); return;
@@ -321,12 +333,12 @@ blocksEl.addEventListener('keydown', e => {
   if (f.dataset.eq && !MOD(e) && !e.altKey && !e.shiftKey && !e.isComposing) { const v = f.value, c = f.selectionStart, last = !v.slice(c).trim() && v.slice(0, c), eid = f.closest('.blk').dataset.id; // Tab after the last place, ↓ at the end and Enter on an empty last row leave the equation
     if (e.key === 'Tab' || (e.key === 'ArrowDown' && last !== false)) { e.preventDefault(); eqOut(eid); return; }
     if (e.key === 'Enter' && last && last.trim() && /\n[ \t]*$/.test(last) && (last.match(/\\begin\{/g) || []).length <= (last.match(/\\end\{/g) || []).length) { e.preventDefault(); f.setRangeText('', last.trimEnd().length, v.length, 'end'); f.dispatchEvent(new Event('input', { bubbles: true })); eqOut(eid); return; } }
-  if (f.tagName === 'TEXTAREA' && MOD(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !f._new) { e.preventDefault(); undoPast(-1); return; }
+  if (f.tagName === 'TEXTAREA' && MOD(e) && !e.altKey && e.key.toLowerCase() === 'z' && (e.shiftKey ? f._top == null : !f._new)) { e.preventDefault(); undoPast(e.shiftKey ? 1 : -1); return; }
   const blk = f.closest('.blk'); const id = blk.dataset.id; const b = state.blocks.get(id);
   const mod = MOD(e);
   if (mod && e.key === 'Enter') { e.preventDefault(); insertAfter(id, 'p'); return; }
   if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') { e.preventDefault(); stopEdit(); duplicateBlocks([id]); return; }
-  if (e.key === 'Escape') { e.preventDefault(); if (document.querySelector('.pop.ac,.pop.pal,.pop.ins,.menu')) { closePops(); return; } stopEdit(true); return; } // a menu open: Esc closes it first
+  if (e.key === 'Escape') { e.preventDefault(); if (document.querySelector('.pop.ac,.pop.pal,.pop.ins,.menu')) { closePops(); return; } if (state.activeCmt && !state.editingCmt && [...document.querySelectorAll('.cmt.sel')].some(x => x.offsetParent)) { closeCmt(); return; } stopEdit(true); return; } // a menu open: Esc closes it first
   if (mod && !e.shiftKey && !e.altKey && ['b', 'i', 'u'].includes(e.key.toLowerCase())) { e.preventDefault(); format({ b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()]); return; }
   if (mod && e.shiftKey && (e.code === 'Digit8' || e.code === 'Digit7' || e.code === 'Digit9')) { e.preventDefault(); format(e.code === 'Digit8' ? 'ul' : e.code === 'Digit7' ? 'ol' : 'task'); return; } // like Google Docs
   if (mod && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); format('hl'); return; }
@@ -346,12 +358,19 @@ blocksEl.addEventListener('keydown', e => {
   // ```python + Enter: a code block in that language (the space version is in maybeShortcut)
   if (e.key === 'Enter' && !e.shiftKey && !mod && b && b.type === 'p' && f.dataset.field === 'text') { const m = String(f.value || '').replace(/[\u200b\uFEFF]/g, '').match(/^\s*```([\w+#.-]*)\s*$/); if (m) { e.preventDefault(); b.text = ''; b.lang = codeLang(m[1]); convertBlocks([b.id], 'code'); return; }
     const v = f.value, c = f.selectionStart, l = /^(\n|$)/.test(v.slice(c)) && v.slice(v.lastIndexOf('\n', c - 1) + 1, c).match(/^```([\w+#.-]+)$/); if (l) { e.preventDefault(); ownLine(b.id, f, 'code:' + codeLang(l[1])); return; } }
+  if (b.type === 'box' && f.dataset.field === 'text' && RT.is(f) && e.key === 'Enter' && !mod && !e.shiftKey && !e.altKey && !e.isComposing) { // on an empty last line: out of the box
+    const v = f.value, n = getSelection().focusNode, p = n && n.nodeType === 3 && !n.data.replace(/\uFEFF/g, '') && !n.nextSibling && n.previousSibling, list = p && p.nodeType === 1 && p.classList.contains('rtl'); // (the empty line under a list isn't in the text yet)
+    if (list || (f.selectionStart === v.length && /\S[^\S\n]*\n\s*$/.test(v))) { e.preventDefault(); const nid = Extras.step(id, 1), nb = nid && state.blocks.get(nid); if (nb && nb.type === 'p' && !(nb.text || '').trim()) startEdit(nid); else insertAfter(id, 'p'); return; } }
   if (RT.is(f) && e.key === 'Enter' && !e.shiftKey && !mod) {
     const v = f.value, c = f.selectionStart, s = v.lastIndexOf('\n', c - 1) + 1; const line = v.slice(s, c);
     const lm = line.match(/^([ \u00a0\t]*)([-•◦▪☐☑+]|(\d+)([.)]))\s(.*)$/);
     if (lm) { e.preventDefault(); if (!lm[5].trim() && !v.slice(c).split('\n')[0].trim()) RT.level(f, { v, c, ls: s, ind: lm[1].length, len: lm[0].length, drop: 1 }, -1); // on an empty one: a level out, then out of the list
       else { const t = '\n' + lm[1] + (lm[3] ? (+lm[3] + 1) + lm[4] : lm[2] === '☑' ? '☐' : lm[2]) + ' '; RT.put(f, v.slice(0, c) + t + v.slice(f.selectionEnd), c + t.length); } return; }
   }
+  if (cell && /^Arrow(Up|Down)$/.test(e.key) && !mod && !e.altKey && !e.shiftKey && !e.isComposing) { // to the cell above / below, then out of the table
+    const dir = e.key === 'ArrowUp' ? -1 : 1, edge = caretEdge(f, dir), [i, j] = cell.dataset.cell.split(',').map(Number); if (!edge) return; e.preventDefault(); const to = blk.querySelector('[data-cell="' + (i + dir) + ',' + j + '"]');
+    if (to) { const r = to.getBoundingClientRect(); focusField(id, { field: to.dataset.cell, cx: Math.min(edge.x, r.right - 2), cy: dir > 0 ? r.top + 10 : r.bottom - 10, noAtom: true }); }
+    else if (dir > 0) eqOut(id); else { const nid = Extras.step(id, -1); if (nid) gotoBlock(nid, -1, edge.x); } return; }
   const atStart = f.selectionStart === 0 && f.selectionEnd === 0, atEnd = f.selectionStart === (f.value || '').length;
   if (e.key === 'Backspace' && !mod && !e.altKey && state.lastAuto && !(f.value || '').length && revertAuto(id)) { e.preventDefault(); return; }
   if (e.key === 'Backspace' && !(f.value || '').length && f.dataset.field === 'text' && !(b.type === 'box' && b.title) && b.type !== 'table') {
@@ -368,7 +387,9 @@ blocksEl.addEventListener('keydown', e => {
   }
   if (e.key === 'ArrowUp' && atStart && !e.shiftKey && !cell) { const nid = Extras.step(id, -1); if (nid) { e.preventDefault(); startEdit(nid); } }
   if (e.key === 'ArrowDown' && atEnd && !e.shiftKey && isTA(f) && !cell) { const nid = Extras.step(id, 1); if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } }
-  if (f.dataset.field === 'title' && e.key === 'Enter') { e.preventDefault(); focusField(id, { field: 'text' }); return; }
+  if (f.dataset.field === 'title' && e.key === 'Enter') { e.preventDefault(); const q = atEnd && clone(b);
+    if (q && splitName(q)) { record('edit', state.editBefore || snap([id]), [id]); closePops(); state.editing = null; state.field = null; state.editBefore = null; change('edit', [id], () => { b.title = q.title; b.text = q.text; b.updated = now(); Store.saveBlock(state.docId, b, 0); }); blk.querySelector('.slot').dataset.sig = ''; renderAll(); startEdit(id); typeText(state.field, '\n'); return; }
+    focusField(id, { field: 'text' }); return; }
   // Enter in a heading ends it (Notion): the words after the caret go on in a new Text block; Shift+Enter still breaks the line
   if (/^h[123]$/.test(b.type) && f.dataset.field === 'text' && isTA(f) && e.key === 'Enter' && !e.shiftKey && !mod && !e.altKey && !e.isComposing) {
     e.preventDefault(); const v = f.value || '', c0 = f.selectionStart, c1 = f.selectionEnd;
