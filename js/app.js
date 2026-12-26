@@ -844,7 +844,7 @@ function fitCmtUI(root) {
 let cmtLift = { id: null, by: 0 };
 function layoutCmts() {
   cmtInlineSync();
-  const open = cmtOpen(); document.querySelectorAll('.cmt').forEach(card => { const on = card.dataset.cid === open; card.classList.toggle('sel', on); if (on && card.closest('#cmtList,.cmtinline')) cmtNav(card); });
+  const open = cmtOpen(); document.querySelectorAll('.cmt:not(.pcmt)').forEach(card => { const on = card.dataset.cid === open; card.classList.toggle('sel', on); if (on && card.closest('#cmtList,.cmtinline')) cmtNav(card); });
   const host = $('cmtList'), col = $('cmts'), pa = document.querySelector('.sheet .paper'); const full = document.body.classList.contains('inkfull');
   const cards = [...host.querySelectorAll('.cmt.sel')].filter(c => $('b-' + c.dataset.cb)); const beside = cards.length > 0 && !cmtInlineOn(); // only the open thread is laid out
   document.body.classList.toggle('cmtopen', beside); const room = beside && !full ? cmtRoom() : null; pagePlace();
@@ -1121,7 +1121,7 @@ document.addEventListener('keydown', e => {
   const t = e.target; if (!t.matches) return;
   const card = t.closest && t.closest('.cmt'); if (!card) return;
   if (t.matches('textarea[data-creply]') && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const go = card.querySelector('.cr2 .btn.go'); const btn = e.metaKey || e.ctrlKey ? card.querySelector('[data-c="ask"]') : go; if (btn) btn.click(); }
-  if (t.matches('textarea[data-ctext]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const btn = card.querySelector('[data-c="save"]'); if (btn) btn.click(); }
+  if (t.matches('textarea[data-ctext]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey || (card.classList.contains('pcmt') && !e.shiftKey && !e.isComposing))) { e.preventDefault(); const btn = card.querySelector('[data-c="save"]'); if (btn) btn.click(); }
   if (t.matches('textarea[data-ctext],textarea[data-creply]') && e.key === 'Escape') { e.preventDefault(); e.stopPropagation();
     if (t.matches('[data-ctext]')) { const btn = card.querySelector('[data-c="cancel"]'); if (btn) btn.click(); }
     else { const cid = card.dataset.cid; if (Ask.escape(cid)) { const [cb] = cmtOfCard(card); if (cb) refreshCmtCards(cb); return; } delete cmtDrafts[cid]; document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-creply]').forEach(x => { x.value = ''; x.style.height = ''; const cr = x.closest('.creply'); if (cr) cr.classList.remove('has'); }); t.blur(); layoutCmts(); } }

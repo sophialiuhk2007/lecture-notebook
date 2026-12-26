@@ -82,6 +82,7 @@ window.NBGist = function (H) {
       if (!items || tooLong(items)) { r = await sample(msgs.concat({ role: 'assistant', content: r.text || '…' }, { role: 'user', content: 'Too long, or not in the form asked for. Give only the Q: and A: lines, with the answer under 20 words.' }), opt); items = parse(r.text) || items; }
       if (!items) throw {};
     } catch (e) { err = e && e.none ? { none: 1, msg: 'There is no answer here to shorten yet.' } : H.errInfo(e); }
+    if (err && err.none && pdf(c)) { const x = lead(c); if (x) { items = [x]; err = null; } } // (nothing to work out: its first point)
     making.delete(id); const now = T.get();
     if (items && now && sign(now) === h) { full.delete(id); await T.finish(x => { x.gist = { items, h }; }); } // (asked on meanwhile: made again when that thread is left)
     else if (err && !quiet) { failed[id] = err; }
@@ -101,13 +102,15 @@ window.NBGist = function (H) {
   const shows = c => !full.has(c.id) && (fresh(c) || ((can(c) || long(c)) && !H.waiting(c)) || plain(c));
   const uiKey = c => [full.has(c.id), making.has(c.id), !!edit[c.id], failed[c.id] && failed[c.id].msg].join();
   const btn = (k, label, title) => '<button class="lnk muted" data-c="' + k + '"' + (title ? ' title="' + title + '"' : '') + '>' + label + '</button>';
+  // the short version alone (js/ask.js puts it in the card of a PDF comment)
+  const lines = c => '<div class="gist">' + c.gist.items.map(x => (x.q ? '<div class="gq">' + H.inlineHtml(x.q) + '</div>' : '') + '<div class="ga">' + H.claudeHtml(x.a) + '</div>').join('') + H.figHtml(c) + '</div>';
   function html(c) {
     const n = talk(c).filter(t => !t.me).length, E = edit[c.id];
     if (E) return '<div class="gist">' + E.map((x, i) => '<textarea data-gist="q" data-i="' + i + '" rows="2" aria-label="What was unclear">' + esc(x.q) + '</textarea><textarea data-gist="a" data-i="' + i + '" rows="3" aria-label="The short answer">' + esc(x.a) + '</textarea>').join('') + '<div class="cbtns"><button class="btn" data-c="gcancel">Cancel</button><button class="btn go" data-c="gsave">Save</button></div></div>';
     const short = fresh(c), own = !short && plain(c), L = short ? c.gist.items : own ? talk(c).map(t => ({ q: '', a: H.typed(t.text) })) : [lead(c)];
     return '<div class="gist">' + L.map(x => (x.q ? '<div class="gq">' + H.inlineHtml(x.q) + '</div>' : '') + '<div class="ga">' + (own ? H.textHtml : H.claudeHtml)(x.a) + '</div>').join('') + H.figHtml(c) + '</div>'
-      + (pdf(c) ? '<div class="cr gfoot">' + btn('gfull', 'Full answer') + '<span class="grow"></span><button class="icb ctools" data-c="tools"' + H.says('More') + '>⋯</button></div>' : '<div class="cr gfoot">' + (own ? btn('gfull', 'Reply', 'Add to it, or ask about it') : btn('gfull', n ? 'Conversation' + (n > 1 ? ' (' + n + ')' : '') : 'Full note', n ? 'Every question and answer, and a follow-up' : 'Everything you wrote here')) + '<span class="grow"></span>' + (own ? btn('edit', 'Edit') : short ? btn('gedit', 'Edit', 'Put it in your own words') : making.has(c.id) ? '<span class="gbar">Shortening…</span>' : '')
-      + (c.resolved ? btn('resolve', 'Reopen') : '<button class="icb" data-c="resolve"' + H.says('Resolve') + '>' + H.icon('done') + '</button>') + '</div>');
+      + '<div class="cr gfoot">' + (own ? btn('gfull', 'Reply', 'Add to it, or ask about it') : btn('gfull', n ? 'Conversation' + (n > 1 ? ' (' + n + ')' : '') : 'Full note', n ? 'Every question and answer, and a follow-up' : 'Everything you wrote here')) + '<span class="grow"></span>' + (own ? btn('edit', 'Edit') : short ? btn('gedit', 'Edit', 'Put it in your own words') : making.has(c.id) ? '<span class="gbar">Shortening…</span>' : '')
+      + (c.resolved ? btn('resolve', 'Reopen') : '<button class="icb" data-c="resolve"' + H.says('Resolve') + '>' + H.icon('done') + '</button>') + '</div>';
   }
   // in the open conversation: back to the short version, or make it
   function bar(c) {
@@ -136,5 +139,5 @@ window.NBGist = function (H) {
   const pair = x => (x.q ? '<span class="gq">' + H.inlineHtml(x.q) + '</span>' : '') + '<span class="ga">' + H.inlineHtml(x.a) + '</span>';
   const peek = c => fresh(c) ? c.gist.items[0] : plain(c) || ((can(c) || long(c)) && !H.waiting(c)) ? lead(c) : null; // where the pointer rests on a mark
   const line = c => fresh(c) ? c.gist.items[0] : null; // for the preview at the margin mark and the list of threads
-  return { pair, prompt, parse, sign, fresh, shows, html, bar, act, uiKey, answered, all, pending, line, peek, long, plain, opened, editing: id => !!edit[id] };
+  return { lines, pair, prompt, parse, sign, fresh, shows, html, bar, act, uiKey, answered, all, pending, line, peek, long, plain, opened, editing: id => !!edit[id] };
 };
