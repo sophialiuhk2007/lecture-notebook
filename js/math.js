@@ -42,12 +42,12 @@ function eqView(b, label) { return b.text ? eqBox(b, label) : '<span class="ph">
 function eqEditor(b, label) {
   return '<div class="ed ip ip-math"><div class="view">' + eqBox(b, label, true) + '</div><div class="eqcard"><textarea data-field="text" data-eq="1" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Equation" placeholder="x bar = 1/n sum from i=1 to n of x_i" class="ip-text ip-mono">' + esc(eqSrcOf(b.text)) + '</textarea><div class="pverr eqerr" role="status"></div></div></div>';
 }
-// the box with the source: under the start of the formula, or of its second line when it goes over the end of one, and never outside the column of text
+// the box with the source: under the start of the formula, or of its second line when it goes over the end of one, and never outside the column of text or, when that is zoomed past the window, the page
 function underFormula(lv, card, disp) {
-  card.style.cssText = ''; const host = card.closest('.rt').getBoundingClientRect(), z = card.getBoundingClientRect().width / card.offsetWidth || 1; // (the page may be zoomed)
-  card.style.maxWidth = Math.floor(Math.min(560, Math.max(host.width / z, 200))) + 'px'; card.style.boxSizing = 'border-box'; if (disp) return; // never wider than the text; a displayed formula's box is centred under it
+  card.style.cssText = ''; const col = card.closest('.rt').getBoundingClientRect(), page = (card.closest('#scroll,.rbody') || document.body).getBoundingClientRect(), left = Math.max(col.left, page.left + 8), right = Math.min(col.right, page.right - 20), z = card.getBoundingClientRect().width / card.offsetWidth || 1; // (the page may be zoomed)
+  card.style.maxWidth = Math.floor(Math.min(560, Math.max((right - left) / z, 200))) + 'px'; card.style.boxSizing = 'border-box'; if (disp) return; // never wider than the text; a displayed formula's box is centred under it
   const L = [...lv.querySelectorAll('.base')].map(x => x.getBoundingClientRect()).filter(r => r.width), c = card.getBoundingClientRect(); if (!L.length) L.push(lv.getBoundingClientRect());
-  const end = L.reduce((a, r) => r.bottom > a.bottom ? r : a), low = end.bottom, last = L.filter(r => r.bottom > end.top + 4), x = Math.max(host.left, Math.min(...last.map(r => r.left).concat(host.right - c.width)));
+  const end = L.reduce((a, r) => r.bottom > a.bottom ? r : a), low = end.bottom, last = L.filter(r => r.bottom > end.top + 4), x = Math.max(left, Math.min(...last.map(r => r.left).concat(right - c.width)));
   card.style.left = card.offsetLeft + (x - c.left) / z + 'px'; card.style.top = card.offsetTop + (low + 3 - c.top) / z + 'px';
 }
 // while you type, the last good drawing stays until there is a new one, and a complaint waits until you pause
