@@ -9,17 +9,18 @@
 .blk.editing:has(.ip-math){position:relative;z-index:30}
 .ed.ip-math{position:relative}
 .ip-math .eq{background:color-mix(in srgb,var(--accent) 6%,transparent)}
-.eqcard{position:absolute;left:50%;transform:translateX(-50%);width:max-content;min-width:min(320px,100%);max-width:calc(100% + 24px);top:calc(100% + 3px);z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:3px 10px}
+.eqcard{position:absolute;left:50%;transform:translateX(-50%);width:max-content;min-width:min(320px,100%);max-width:100%;box-sizing:border-box;top:calc(100% + 3px);z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:3px 10px}
+@supports (field-sizing:content){.eqcard{min-width:26px}} /* (as wide as its code; elsewhere a text box can't size itself, so it keeps the minimum) */
 .eqcard:focus-within{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .ip-math .eqcard .ip-text{display:block;width:100%;font:13.5px/1.5 var(--f-mono)!important;field-sizing:content;text-align:left;color:var(--ink);background:none;padding:0;margin:0;min-height:0}
 .eqcard .eqerr{min-height:0;margin:0}.eqcard .eqerr:not(:empty){margin-top:4px}
 .rt .msrc.float{font:inherit;background:none;box-shadow:none;padding:0;position:relative;display:inline-block;white-space:normal;max-width:100%}
-.rt .msrc.float.disp{display:block;width:auto;margin:0;text-align:center}
+.rt .msrc.float.disp{display:block;width:auto;margin:0;text-align:center}.rt .msrc.float.disp:is(.dnl,.dend){margin-bottom:-1lh}.rt .msrc.float.disp:is(.dnl.dnd,.dend.dpar){margin-bottom:calc(-1lh - .35em)}
 .msrc.float .mlive{border-radius:3px;background:color-mix(in srgb,var(--accent) 10%,transparent);cursor:text}
 .msrc.float:not(.disp) .mlive{display:inline-block;min-width:.6em;min-height:1em;max-width:100%}
 .rt .msrc.float:not(.disp):has(.mlive .base),.msrc.float:not(.disp) .mlive:has(.base){display:inline} /* the formula may go over the end of a line, as it does when it isn't selected */
-.msrc.float.disp .mlive{display:block;min-height:2.4em}.msrc.float.disp .mlive .katex-display{margin:.35em 0;padding:2px 0}
-.msrc.float .mcard{position:absolute;z-index:40;top:calc(100% + 3px);left:0;width:max-content;min-width:120px;max-width:min(560px,80vw);background:var(--panel);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:8px;box-shadow:var(--shadow);padding:3px 9px;font:13.5px/1.5 var(--f-mono);font-style:normal;color:var(--ink);text-align:left;text-indent:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.msrc.float.disp .mlive{display:block}.msrc.float.disp .mlive:empty{min-height:2.4em}.msrc.float.disp .mlive .katex-display{margin:.35em 0;padding:2px 0}.bx .rt .rtp:first-child>.msrc.disp:first-child .katex-display{margin-top:.2em}.bx:not(.k-proof) .rt .rtp:last-child>.msrc.disp:last-child .katex-display{margin-bottom:.2em}
+.msrc.float .mcard{position:absolute;z-index:40;top:calc(100% + 3px);left:0;width:max-content;min-width:26px;max-width:min(560px,80vw);background:var(--panel);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:8px;box-shadow:var(--shadow);padding:3px 9px;font:13.5px/1.5 var(--f-mono);font-style:normal;color:var(--ink);text-align:left;text-indent:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .msrc.float.disp .mcard{left:50%;transform:translateX(-50%)}
 .mcard[data-err]::after{content:attr(data-err);display:block;font:12px/1.4 var(--f-ui);color:var(--muted)}
 .blk.editing:has(.msrc.float){position:relative;z-index:30}

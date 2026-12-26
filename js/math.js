@@ -42,14 +42,18 @@ function eqView(b, label) { return b.text ? eqBox(b, label) : '<span class="ph">
 function eqEditor(b, label) {
   return '<div class="ed ip ip-math"><div class="view">' + eqBox(b, label, true) + '</div><div class="eqcard"><textarea data-field="text" data-eq="1" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Equation" placeholder="x bar = 1/n sum from i=1 to n of x_i" class="ip-text ip-mono">' + esc(eqSrcOf(b.text)) + '</textarea><div class="pverr eqerr" role="status"></div></div></div>';
 }
-// while you type, the last good drawing stays until there is a new one, and a complaint waits until you pause
-// the box with the source: under the start of the formula, or of its second line when it goes over the end of one, and never past the edge of the page
-function underFormula(lv, card) {
-  card.style.marginLeft = ''; const L = [...lv.querySelectorAll('.base')].map(x => x.getBoundingClientRect()), c = card.getBoundingClientRect(), page = card.closest('#scroll,.rbody,.scroll'); if (!L.length || !c.width) return;
-  const low = Math.max(...L.map(r => r.bottom)), over = L.some(r => r.bottom < low - r.height * .8), edge = page ? page.getBoundingClientRect() : { left: 0, right: innerWidth };
-  const x = over ? Math.min(...L.filter(r => r.bottom > low - r.height * .8).map(r => r.left)) : c.left, to = Math.max(edge.left + 8, Math.min(x, edge.right - c.width - 24));
-  if (Math.abs(to - c.left) > 1) card.style.marginLeft = (to - c.left) / (c.width / card.offsetWidth) + 'px'; // (the page may be zoomed)
+// the box with the source: under the start of the formula, or of its second line when it goes over the end of one, and never outside the column of text or, when that is zoomed past the window, the page
+function underFormula(lv, card, disp) {
+  card.style.cssText = ''; const col = card.closest('.rt').getBoundingClientRect(), page = (card.closest('#scroll,.rbody') || document.body).getBoundingClientRect(), left = Math.max(col.left, page.left + 8), right = Math.min(col.right, page.right - 20), z = card.getBoundingClientRect().width / card.offsetWidth || 1; // (the page may be zoomed)
+  card.style.maxWidth = Math.floor(Math.min(560, Math.max((right - left) / z, 200))) + 'px'; card.style.boxSizing = 'border-box';
+  const h = card.offsetHeight, t = document.createRange(); t.selectNodeContents(card); const R = [...t.getClientRects()]; // over several lines: only as wide as its longest line
+  if (R.length > 1) { const pad = card.offsetWidth - parseFloat(getComputedStyle(card).width) + 20, w = Math.ceil((Math.max(...R.map(r => r.right)) - Math.min(...R.map(r => r.left))) / z) + pad + 1; if (w < card.offsetWidth) { card.style.width = w + 'px'; if (card.offsetHeight > h) card.style.width = ''; } }
+  if (disp) return; // never wider than the text; a displayed formula's box is centred under it
+  const L = [...lv.querySelectorAll('.base')].map(x => x.getBoundingClientRect()).filter(r => r.width), c = card.getBoundingClientRect(); if (!L.length) L.push(lv.getBoundingClientRect());
+  const end = L.reduce((a, r) => r.bottom > a.bottom ? r : a), low = end.bottom, last = L.filter(r => r.bottom > end.top + 4), x = Math.max(left, Math.min(...last.map(r => r.left).concat(right - c.width)));
+  card.style.left = card.offsetLeft + (x - c.left) / z + 'px'; card.style.top = card.offsetTop + (low + 3 - c.top) / z + 'px';
 }
+// while you type, the last good drawing stays until there is a new one, and a complaint waits until you pause
 function paintLive(el, tex, disp) { const h = tex ? km(tex, disp) : ''; if (h.includes(' fbad') && el.querySelector('.katex:not(.fbad)')) return; if (el._h !== h) { el.innerHTML = h; el._h = h; } }
 function quietErr(el, msg, show) { clearTimeout(el._et); if (!msg) { show(''); return; } el._et = setTimeout(() => show(msg), 600); }
 function eqRefresh(el, b) {
@@ -587,7 +591,8 @@ const RT = {
   openAtom(atom, how) {
     const el = atom.closest('.rt'); if (!el) return; how = how || {}; RT.push(el); RT.tip(null);
     const disp = atom.classList.contains('disp'), tex0 = atom.dataset.tex || '', src0 = atom.dataset.src, words = formulaSrc(src0, tex0), r0 = atom.getBoundingClientRect();
-    const sp = RT.srcEl(words, disp, true); sp.firstChild.innerHTML = km(tex0, disp); sp.dataset.tex = tex0; if (src0 != null) sp.dataset.src = src0; sp.dataset.orig = words; atom.replaceWith(sp);
+    const sp = RT.srcEl(words, disp, true); sp.firstChild.innerHTML = km(tex0, disp); sp.dataset.tex = tex0; if (src0 != null) sp.dataset.src = src0; sp.dataset.orig = words; atom.replaceWith(sp); if (disp) RT.upd(el); // (it takes the same room as the finished formula)
+   
     let pos = how.at === 'start' ? 0 : words.length; if (how.x != null && r0.width > 0) pos = Math.max(0, Math.min(words.length, Math.round((how.x - r0.left) / r0.width * words.length))); // about where you clicked
     if (how.part != null) pos = Math.max(0, Math.min(words.length, Math.round(how.part * words.length)));
     el.focus({ preventScroll: true }); RT.srcCaret(sp, pos); RT.srcPrev();
@@ -692,8 +697,8 @@ const RT = {
   srcPrev(hide) {
     let pv = $('msrcPrev'); const off = () => { if (pv) pv.hidden = true; }, sp = hide ? null : RT.curSrc(); if (!sp) return off();
     const t = RT.srcText(sp).trim(), disp = sp.classList.contains('disp'), r = t ? readFormula(t) : { tex: '', err: '' };
-    if (sp.classList.contains('float')) { off(); const lv = sp.firstChild, cd = RT.inn(sp); if (lv._t !== t) { lv._t = t; if (t !== (sp.dataset.orig || '').trim()) paintLive(lv, r.tex, disp); else lv.innerHTML = km(sp.dataset.tex, disp), lv._h = null; quietErr(cd, r.err && sayErr(r.err), m => { if (m) cd.dataset.err = m; else delete cd.dataset.err; }); if (!disp) underFormula(lv, cd); }
-      const b = lv.getBoundingClientRect(), w = cd.offsetWidth, host = sp.closest('.rt').getBoundingClientRect(); if (!disp) cd.style.left = Math.round(Math.min(0, Math.max(host.left - b.left, Math.min(host.right, innerWidth - 12) - b.left - w))) + 'px'; return; } // (the card stays inside the column)
+    if (sp.classList.contains('float')) { off(); const lv = sp.firstChild, cd = RT.inn(sp); if (lv._t !== t) { lv._t = t; if (t !== (sp.dataset.orig || '').trim()) paintLive(lv, r.tex, disp); else lv.innerHTML = km(sp.dataset.tex, disp), lv._h = null; quietErr(cd, r.err && sayErr(r.err), m => { if (m) cd.dataset.err = m; else delete cd.dataset.err; underFormula(lv, cd, disp); }); }
+      underFormula(lv, cd, disp); return; } // (the card stays inside the column)
     if (!t || (sp.dataset.typed === '$' && /^\d[\d.,]*$/.test(t))) return off();
     if (!pv) { pv = document.createElement('div'); pv.id = 'msrcPrev'; pv.className = 'msrcprev'; pv.innerHTML = '<div></div><div class="pverr"></div>'; document.body.appendChild(pv); }
     if (pv._sp !== sp) { pv._sp = sp; pv.firstChild.innerHTML = ''; pv.firstChild._h = null; pv.lastChild.textContent = ''; }
@@ -1185,6 +1190,8 @@ function pasteBlocksInto(d, bs) {
   stopEdit(); oneStep('paste', () => { pasteBlocks(id, bs); if (empty) { const keep = selIds(); dropBlock(id); setSel(keep); } });
   return true;
 }
+
+window.addEventListener('resize', () => setTimeout(() => { const c = document.querySelector('.msrc.float .mcard'); if (c) underFormula(c.parentNode.firstChild, c, c.parentNode.classList.contains('disp')); }, 80)); // (after the page has been fitted again)
 
 // ---------------------------------------------------------------- symbol palette
 // what goes in is what you would type inside a formula, so the palette also teaches the short forms. ‸ = where the caret goes in a template
