@@ -29,7 +29,7 @@
   });
   const put = (store, k, v) => new Promise((res, rej) => {
     if (!idb) return res();
-    const tx = idb.transaction(store, 'readwrite'); const os = tx.objectStore(store); if (v === undefined) os.delete(k); else os.put(v, k);
+    const tx = idb.transaction(store, 'readwrite'); const os = tx.objectStore(store); if (v === undefined) os.delete(k); else os.put(v, k); if (tx.commit) tx.commit(); // (now, so a page that closes right after it still keeps it)
     tx.oncomplete = () => res(); const fail = () => rej({ code: tx.error && tx.error.name === 'QuotaExceededError' ? 'quota_exceeded' : 'upstream_error', message: String(tx.error || 'write failed') }); tx.onerror = fail; tx.onabort = fail;
   });
   let ready = null;

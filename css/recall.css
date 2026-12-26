@@ -16,8 +16,9 @@ body.recallmode :is(.cmts,#cmtPill){visibility:hidden} /* keeps its room, so the
 .rv-scope button{border:0;background:none;padding:4px 0;color:var(--muted);font-size:13px;cursor:pointer;border-bottom:2px solid transparent}
 .rv-scope button[aria-pressed="true"]{color:var(--ink);font-weight:500;border-bottom-color:var(--accent)}
 .rv-one{margin:0 0 18px}
-.rv-lab{font-size:12px;color:var(--muted);margin-bottom:2px}
 #recall .rv-one .view{font-size:21px;line-height:1.5;text-wrap:pretty}
+#recall .rv-one .view.sug{font-size:17.5px}
+.rv-one:has(>.rc-act){display:flex;gap:14px;align-items:baseline}.rv-one>.rc-act{margin:0}
 #recall .none{color:var(--muted);font-style:italic;font-weight:400}
 #recall .sug{color:var(--muted);font-style:italic}
 .rcs{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
@@ -36,6 +37,9 @@ body.recallmode :is(.cmts,#cmtPill){visibility:hidden} /* keeps its room, so the
 .rc-next{white-space:nowrap}
 .rc-mark{border:0;background:none;padding:0;font:inherit;color:var(--ask);cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
 .rc-act{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-top:7px}
+.rc-r>.rc-act{position:absolute;top:1px;right:0;margin:0;opacity:0}.rc:is(:hover,:focus-within)>.rc-r>.rc-act{opacity:1} /* in the card's top margin: only on the card you point at, and nothing moves */
+.rc-r>.rc-act .lnk{line-height:15px;font-size:12px!important;padding:0}
+@media (hover:none){.rc-r>.rc-act{opacity:1;top:-6px}.rc-r>.rc-act .lnk{padding:7px 5px}}
 .rc-act .view.sug{flex:1 0 100%;font-size:14.5px;line-height:1.4}
 .rc-ck{margin-top:6px;font:13.5px/1.45 var(--f-ui);color:var(--muted)}
 .rc-ck p{display:inline;margin:0}
@@ -108,6 +112,7 @@ body.rv-drag,body.rv-drag *{cursor:grabbing!important;user-select:none}
   .rc:has(.rc-line.ed) .rc-meta{margin-bottom:4px}
   .rc{grid-template-columns:minmax(0,1fr);gap:3px;padding-right:26px}
   .rc.ro,.testing .rc{padding-right:0}
+  .rc-r>.rc-act{right:32px}
   .rc-more{right:-6px;padding:7px 9px;margin-top:-5px}.rc-grip{left:-25px}
   #recall .rc-line{font-size:16px}
   .rc-judge .btn{flex:1}
@@ -121,7 +126,7 @@ body.rv-drag,body.rv-drag *{cursor:grabbing!important;user-select:none}
   body.recallmode>*:not(.app),body.recallmode .app>*:not(.body),body.recallmode .body>*:not(.scroll),body.recallmode .scroll>*:not(.sheet),body.recallmode .sheet>*:not(.paper),body.recallmode .paper>*:not(#recall):not(.dtitle){display:none!important}
   body.recallmode .dtitle{font-size:16pt!important;margin:0 0 4pt!important;padding:0!important}
   body.recallmode .paper:has(.rv-title) .dtitle{display:none!important}
-  #recall :is(.rv-bar,.rv-find,.rv-add,.rv-pick,.rc-act,.rc-grip,.rc-more,.rc-ck,.rc-meta,.rv-none,.rv-lab,.none){display:none!important}
+  #recall :is(.rv-bar,.rv-find,.rv-add,.rv-pick,.rc-act,.rc-grip,.rc-more,.rc-ck,.rc-meta,.rv-none,.none){display:none!important}
   .rv-title{display:block;font-size:16pt}
   .rcs,#rvlist{columns:2;column-gap:9mm;border:0}
   #rvlist .rcs{columns:auto}

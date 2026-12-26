@@ -489,6 +489,7 @@ const {
 // ---------------------------------------------------------------- docs
 function openDoc(id) {
   if (state.docId === id) return;
+  document.querySelectorAll('.toast').forEach(t => t.remove()); // (its Undo would act on the note that opens)
   if (state.courseDoc) commitCourse();
   Place.note(); Place.save(); Store.flushAll(); stopEdit(); clearSel();
   if (state.unsub) { state.unsub(); state.unsub = null; }
@@ -614,7 +615,7 @@ function trashDocs(ids) {
   for (const id of set) state.sideSel.delete(id);
   if (set.has(state.docId)) { const live = liveDocs(); const next = live.find(d => cur && (d.course || '') === (cur.course || '')) || live[0]; if (next) openDoc(next.id); else newDoc(cur ? cur.course || '' : ''); }
   renderSide();
-  toast(ms.length > 1 ? 'Moved ' + ms.length + ' notes to Trash' : 'Moved “' + (ms[0].title || 'Untitled') + '” to Trash', 'Undo', () => {
+  toast(ms.length > 1 ? 'Moved ' + ms.length + ' notes to Trash' : 'Moved ' + (splitTitle(ms[0].title) || { name: ms[0].title || 'Untitled' }).name + ' to Trash', 'Undo', () => {
     const back = [...set].map(id => state.docs.get(id)).filter(Boolean); back.forEach(m => { delete m.trashed; }); Store.saveDocs(back); renderSide();
   });
 }
@@ -661,7 +662,11 @@ async function duplicateDoc(id) {
   const d = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value'); Object.defineProperty(t, 'value', { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, String(v == null ? '' : v).replace(/\s*\n\s*/g, ' ')); fit(); titleShow(); } });
   t.addEventListener('input', () => { if (/\n/.test(t.value)) { const p = t.selectionStart; t.value = t.value; t.selectionStart = t.selectionEnd = Math.min(p, t.value.length); } fit(); });
   if (window.ResizeObserver) { let w = 0; new ResizeObserver(() => { if (t.clientWidth !== w) { w = t.clientWidth; fit(); } }).observe(t); } }
-$('dtitle').addEventListener('input', () => { const m = state.docs.get(state.docId); if (!m) return; m.title = $('dtitle').value; m.updated = now(); clearTimeout(state.titleT); state.titleT = setTimeout(() => Store.saveDoc(m), 600); renderSide(); });
+$('dtitle').addEventListener('input', () => { const m = state.docs.get(state.docId); if (!m) return; m.title = $('dtitle').value; m.updated = now(); clearTimeout(state.titleT); state.titleM = m; state.titleT = setTimeout(commitTitle, 600); renderSide(); });
+function commitTitle() { clearTimeout(state.titleT); const m = state.titleM; state.titleM = null; if (m) Store.saveDoc(m); }
+// what is typed but still waiting to be saved (title, course, a Recall line) is saved now: the page may be going away
+function commitTyped() { commitTitle(); if (state.courseDoc) commitCourse(); if (window.RecallView) window.RecallView.flush(); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') commitTyped(); });
 function commitCourse() {
   clearTimeout(state.courseT); const id = state.courseDoc; state.courseDoc = null; const m = id && state.docs.get(id); if (!m) return;
   const v = $('dcourse').value.trim(); if ((m.course || '') === v) return;
@@ -679,7 +684,7 @@ const { hash, renderSide, SideReads, sideReadingMenu, fmtShort, fmtDate, markSta
   Store, setSave, change, undo,
   km, claudeHtml, inlineHtml, renderBlock, renderAll, viewHidden, barTitle: (...a) => barTitle(...a), hlKeepText, wrapQuote,
   openDoc, newDoc, importTex: (...a) => importTex(...a), duplicateDoc, convertInkDoc: (...a) => convertInkDoc(...a), trashDoc, trashDocs, restoreDoc, purgeDoc, liveDocs, moveDocToCourse, courseNames, sectionNames, renameCourse, makeFolder, folderDocs, dropFolders, newTarget,
-  jumpTo, openFind, openMenu: (...a) => openMenu(...a), toast, stopEdit: (...a) => stopEdit(...a), insertAfter, selIds, setCmtsHidden, refreshCmtCards, askMark, Place,
+  jumpTo, openFind, openMenu: (...a) => openMenu(...a), toast, stopEdit: (...a) => stopEdit(...a), insertAfter, selIds, setCmtsHidden, openCmt, refreshCmtCards, askMark, Place,
   get SideNote() { return SideNote; }, get Panel() { return Panel; }, get Ask() { return Ask; }, convertReading: (r) => convertReading(r)
 });
 
@@ -985,7 +990,7 @@ function jumpTo(id, instant) {
   const sc = $('scroll');
   const from = Place.take(); Place.near(el); const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect(), by = r.top - s.top - s.height / 3;
   if (r.top < s.top + 20 || r.top > s.top + s.height * .6) { state.back.push(from || { top: 1, at: [] }); showBack(); sc.scrollTo({ top: sc.scrollTop + by, behavior: instant ? 'auto' : glide(by) }); } // (already in front of you: just the flash)
-  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); if (window.NBJump) window.NBJump(el);
 }
 function showBack() {
   let b = document.querySelector('.backbtn');
@@ -2503,7 +2508,7 @@ $('scroll').addEventListener('click', e => { if (e.target !== $('paper') && e.ta
 })();
 let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(layoutCmts, 120); });
 window.addEventListener('hashchange', () => { const m = location.hash.match(/^#b-(.+)$/); if (m) jumpTo(m[1]); });
-window.addEventListener('beforeunload', e => { Store.flushAll(); if (Store.mode === 'local' && !Store.full) { Store.persist(); Store.flush(); } if (Store.unsaved() && (Store.mode === 'db' || Store.full)) { e.preventDefault(); e.returnValue = ''; return ''; } });
+window.addEventListener('beforeunload', e => { commitTyped(); Store.flushAll(); if (Store.mode === 'local' && !Store.full) { Store.persist(); Store.flush(); } if (Store.unsaved() && (Store.mode === 'db' || Store.full)) { e.preventDefault(); e.returnValue = ''; return ''; } });
 
 // ================================================================ study tools (Nov 25): visuals with a confusion loop,
 // extras folded away, Claude's comment answers as folds. From the Format Lab results: the plain spine and a visual that changes when she
