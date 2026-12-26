@@ -1,97 +1,59 @@
-// Help. The panel in the app (?) and the User guide page (guide.html) show the same cards from here.
-// One topic at a time, a picture on each card, and a search over all of them. Words follow Simplified Technical English:
-// one instruction in a sentence, short, active. To add something, add a card to TOPICS.
+// Help. The panel in the app (?) and the User guide page (guide.html) show the same topics from here.
+// A topic is small pictures of the real screen (PIC) and rows. A row is: what you do, then what you get, shown as the real thing.
+// No icons for decoration, and as few words as possible (tests/help.test.js counts them). To add something, add it to TOPICS.
 window.NBHelp = (function () {
   'use strict';
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const KEYS = { '⌘': mac ? '⌘' : 'Ctrl', '⇧': mac ? '⇧' : 'Shift', '⌥': mac ? '⌥' : 'Alt' };
 
-  // ---- drawings, 96 × 52. q quiet, a accent line, f pale accent, g solid accent, s panel, n solid ink, t accent letters
-  const svg = d => '<svg viewBox="0 0 96 52" aria-hidden="true">' + d + '</svg>';
+  // ---- pictures, 180 × 76: q quiet line, a accent line, s a sheet or menu, f pale accent, g solid accent
   const P = (d, c) => '<path' + (c ? ' class="' + c + '"' : '') + ' d="' + d + '"/>';
-  const R = (x, y, w, h, c, r) => '<rect' + (c ? ' class="' + c + '"' : '') + ' x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + (r == null ? 3 : r) + '"/>';
-  const T = (x, y, s, c) => '<text class="' + (c || 't') + '" x="' + x + '" y="' + y + '">' + esc(s) + '</text>';
-  const O = (x, y, r, c) => '<circle' + (c ? ' class="' + c + '"' : '') + ' cx="' + x + '" cy="' + y + '" r="' + r + '"/>';
-  const lines = (x, y, ws, gap) => P(ws.map((w, i) => 'M' + x + ' ' + (y + i * (gap || 8)) + 'h' + w).join(''), 'q');
-  const hand = (x, y) => P('M' + x + ' ' + y + 'v13l3.300-3 2.300 5 2.600-1.200-2.300-4.900h4.400z', 'n');
-  const go = (x, y) => P('M' + x + ' ' + y + 'h10m-4-4 4 4-4 4', 'a');
-  const page = (x, y, w, h) => P('M' + x + ' ' + y + 'h' + (w - 8) + 'l8 8v' + (h - 8) + 'h-' + w + 'z') + P('M' + (x + w - 8) + ' ' + y + 'v8h8', 'q');
-  const pen = (x, y) => P('M' + x + ' ' + y + 'l2-6L' + (x + 15) + ' ' + (y - 19) + 'l4 4L' + (x + 6) + ' ' + (y - 2) + 'z');
-  const pair = R(8, 7, 80, 38) + P('M52 7v38', 'q');
+  const R = (x, y, w, h, c, r) => '<rect class="' + (c || 's') + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + (r == null ? 5 : r) + '"/>';
+  const T = (x, y, s, c) => '<text class="' + (c || '') + '" x="' + x + '" y="' + y + '">' + esc(s) + '</text>';
+  const O = (x, y, r, c) => '<circle class="' + (c || 's') + '" cx="' + x + '" cy="' + y + '" r="' + r + '"/>';
+  const lines = (x, y, ws, gap) => P(ws.map((w, i) => 'M' + x + ' ' + (y + i * (gap || 9)) + 'h' + w).join(''), 'q');
+  const hand = (x, y) => P('M' + x + ' ' + y + 'v14l3.500-3.200 2.500 5.400 2.800-1.300-2.500-5.300h4.700z', 'cur');
+  const go = (x, y) => P('M' + x + ' ' + y + 'h14m-5-5 5 5-5 5', 'a');
+  const grip = (x, y) => [0, 5, 10].map(d => O(x, y + d, 1.2, 'dot') + O(x + 5, y + d, 1.2, 'dot')).join('');
   const PIC = {
-    write: lines(16, 13, [64, 52]) + lines(16, 34, [30]) + P('M52 28v12', 'a'),
-    note: page(32, 6, 32, 40) + P('M48 20v14M41 27h14', 'a'),
-    courses: R(14, 8, 26, 9, 'f') + lines(20, 24, [28, 24]) + R(14, 37, 26, 9, 'f') + P('M14 8v9M14 37v9', 'a') + lines(56, 24, [22, 16]),
-    ask: R(14, 6, 68, 24, 'q', 8) + P('M26 30v8l9-8', 'q') + T(48, 24, '?', 't b'),
-    beside: pair + lines(15, 17, [28, 22, 28]) + page(60, 13, 20, 26),
-    recall: R(34, 5, 40, 27, 'q') + R(22, 15, 40, 30, 's') + T(42, 36, '?', 't b'),
-    more: O(34, 26, 3.5, 'g') + O(48, 26, 3.5, 'g') + O(62, 26, 3.5, 'g'),
-    slash: R(18, 6, 60, 40) + P('M26 16h6M26 27h6M26 38h6', 'a') + lines(40, 16, [28, 20, 24], 11) + R(20, 21.5, 56, 11, 'f', 2),
-    select: R(16, 6, 56, 10, 'f') + R(16, 21, 56, 10, 'f') + lines(22, 11, [36, 44], 15) + lines(22, 42, [40]) + hand(70, 28),
-    drag: P('M18 12h.1M18 18h.1M24 12h.1M24 18h.1', 'dots') + R(32, 8, 44, 13, 'f') + lines(38, 14.5, [30]) + lines(32, 32, [44, 34]) + P('M82 14v24m-4-4 4 4 4-4', 'a'),
-    menu: lines(12, 14, [30, 24, 30]) + R(48, 6, 38, 40, 's') + P('M55 15h22M55 26h16M55 37h20') + hand(36, 26),
-    copy: R(26, 6, 32, 28, 'q') + R(38, 17, 32, 28, 's') + lines(45, 27, [18, 13]),
-    move: R(20, 19, 48, 14, 'f') + lines(27, 26, [32]) + P('M80 22V9m-4 4 4-4 4 4M80 30v13m-4-4 4 4 4-4', 'a'),
-    link: T(28, 18, 'Theorem 3', 'w') + P('M8 22h41', 'a') + R(54, 28, 34, 17, 'f') + P('M54 28v17', 'a') + P('M50 18c14 0 20 2 21 8', 'q') + lines(61, 36.5, [20]),
-    comment: lines(8, 13, [38, 32, 38, 26], 9) + P('M8 17h32', 'hl') + P('M56 9h32v22H70l-7 7v-7h-7z', 's') + lines(62, 17, [20, 14], 7),
-    mark: lines(26, 13, [52, 44, 52], 13) + P('m12 13 2 2 4-5', 'a') + T(15, 31, '?') + T(15, 44, '★'),
-    after: R(14, 6, 68, 40) + P('m22 17 2.500 2.500L30 14m-8 15.500 2.500 2.500L30 26.500', 'a') + O(26, 40, 2, 'q') + lines(38, 17, [34, 26, 32], 11.5),
-    details: lines(14, 11, [60]) + R(14, 19, 26, 11, 'f', 5.5) + R(45, 19, 26, 11, 'f', 5.5) + lines(14, 40, [68]) + P('m24.500 23 2.500 3 2.500-3M55.500 23l2.500 3 2.500-3', 'a'),
-    pen: page(20, 5, 36, 42) + P('M27 36c4-14 8 4 11-8s5 6 9 2', 'a') + pen(56, 36),
-    addpage: R(18, 6, 26, 36) + lines(24, 15, [14, 10]) + R(52, 6, 26, 36, 'dash') + P('M65 18v12M59 24h12', 'a'),
-    scrub: P('M22 34c4-16 8 4 12-9s6 7 10-1', 'q') + P('M16 38 24 16 30 38 38 16 44 38 52 20', 'a') + pen(54, 22),
-    rub: P('M12 30c6-14 10 2 14-6M54 26c6-6 10 4 18-6', 'a') + O(40, 25, 11, 's'),
-    pens: O(24, 26, 5, 'n') + O(46, 26, 8, 'g') + O(46, 26, 12, 'q') + O(70, 26, 4, 'n'),
-    tap2: O(36, 24, 7, 'f') + O(56, 20, 7, 'f') + P('M30 42h30m-26-4-4 4 4 4', 'a'),
-    snap: P('M12 40c4-10 9-18 14-28 6 9 9 18 15 27-9 2-20 0-29 1', 'q') + go(45, 26) + P('M74 12 88 40H60z', 'a'),
-    circle: P('M22 30c4-14 8 4 11-8s5 6 9 2', 'q') + P('M32 10c16-2 22 8 18 18s-30 12-35 2 3-18 17-20z', 'a') + R(62, 14, 24, 15, 's') + P('M67 29v5l6-5', 'q'),
-    typed: P('M10 34c4-18 8 4 12-10s6 8 10 0', 'q') + go(42, 26) + T(72, 32, 'Aa', 't b'),
-    scratch: pair + lines(15, 17, [28, 22, 28]) + P('M59 34c4-16 7 2 11-8s6 4 11-2', 'a'),
-    full: R(10, 6, 76, 40) + P('M30 20v-6h6M66 20v-6h-6M30 32v6h6M66 32v6h-6', 'a'),
-    drop: page(35, 4, 26, 30) + T(48, 26, 'PDF') + P('M20 36v10h56V36', 'q') + P('M48 34v8m-4-4 4 4 4-4', 'a'),
-    hl: lines(16, 13, [64, 50, 64], 13) + P('M16 26h44', 'hl') + hand(60, 28),
-    quote: page(8, 7, 26, 38) + P('M13 24h14', 'hl') + go(41, 26) + lines(60, 18, [28]) + P('M60 25v14', 'a') + lines(66, 29, [20]) + T(76, 40, 'p. 12'),
-    area: page(20, 5, 56, 42) + R(34, 17, 28, 20, 'dashf') + P('M39 32c5 0 5-10 9-10s4 10 9 10', 'a'),
-    lost: lines(14, 13, [68]) + lines(14, 39, [54]) + P('M14 26h8', 'q') + O(34, 26, 8, 'f') + T(34, 30, '?') + lines(48, 26, [32]),
-    tidy: P('M8 13c6-6 8 6 14 0s8 4 11-1M8 26c7 4 10-6 15-1M8 39c4-4 10 4 16-1', 'q') + go(42, 26) + P('M60 13h28M60 26h28M60 39h18', 'a'),
-    visual: P('M14 6v38h70', 'q') + P('M18 43c16 0 16-32 31-32s15 32 31 32z', 'f') + P('M18 43c16 0 16-32 31-32s15 32 31 32', 'a'),
-    key: O(32, 26, 9) + P('M41 26h34v8M65 26v6') + O(32, 26, 2.5, 'g'),
-    pick: R(14, 7, 68, 16) + P('m20 15 2.500 2.500 4.500-5', 'a') + lines(36, 15, [36]) + R(14, 30, 68, 16) + lines(36, 38, [28]) + R(20, 34, 8, 8, 'q', 2),
-    test: R(24, 7, 48, 26) + T(48, 26, '?', 't b') + P('m22 43 5 5m0-5-5 5', 'q') + P('m68 45 3 3 6-6', 'a') + P('M40 45h16', 'q'),
-    all: R(10, 12, 22, 28, 'f') + R(37, 12, 22, 28, 'f') + R(64, 12, 22, 28, 'f') + lines(15, 22, [12, 8]) + lines(42, 22, [12, 8]) + lines(69, 22, [12, 8]),
-    saved: R(20, 7, 56, 38) + P('M20 15h56', 'q') + P('m38 30 7 7 13-14', 'a'),
-    drive: P('M30 38a10 10 0 0 1-1-20 15 15 0 0 1 29-2 11 11 0 0 1 8 22z') + P('M48 45V25m-5 5 5-5 5 5', 'a'),
-    twodev: R(10, 9, 46, 28) + P('M4 43h58', 'q') + R(68, 13, 20, 32) + P('M30 23h18m-4-4 4 4-4 4', 'a'),
-    file: page(33, 5, 30, 38) + T(48, 28, '.zip') + P('M20 47h56', 'q'),
-    pdf: page(33, 5, 30, 40) + T(48, 31, 'PDF'), tex: page(33, 5, 30, 40) + T(48, 31, 'TeX'),
-    clock: O(50, 26, 18) + P('M50 15v11l8 5', 'a'),
-    lock: R(33, 23, 30, 22) + P('M39 23v-6a9 9 0 0 1 18 0v6') + P('M48 32v5', 'a'),
-    home: R(33, 4, 30, 44, '', 5) + R(40, 12, 16, 16, 'f', 4) + P('M48 15v10M43 20h10', 'a'),
-    find: O(42, 23, 12) + P('m51 32 11 11', 'a'), block: R(16, 6, 64, 13, 'q') + R(16, 29, 64, 15, 'f') + P('M48 32v9M43.500 36.500h9', 'a'),
-    undo: P('M36 14 26 24l10 10', 'a') + P('M26 24h28a10 10 0 0 1 0 20h-8'), side: R(14, 7, 68, 38) + R(14, 7, 20, 38, 'f') + P('M34 7v38', 'a'),
-    out: R(18, 13, 60, 26, 'dash') + lines(26, 22, [34, 24]), sym: T(26, 32, '∑', 't b') + T(49, 32, 'θ', 't b') + T(71, 32, '∞', 't b')
+    make: R(10, 6, 122, 24, 'g', 6) + P('M108 6v24', 'cut') + P('m116 16 4 4 4-4', 'on') + T(59, 22, 'New note', 'on c') + R(74, 34, 98, 38) + T(82, 49, 'Course') + T(82, 64, 'Handwritten') + hand(121, 21),
+    ask: T(8, 21, 'by the', 'b') + R(48, 8, 72, 18, 'hl', 2) + T(84, 21, 'tower rule', 'b c') + R(134, 5, 40, 24, 'g', 6) + T(154, 21, 'Ask', 'on c') + P('M82 38v-7m-4 4 4-4 4 4', 'a') + R(8, 40, 164, 30) + T(17, 59, 'It averages in two steps…', 'm'),
+    beside: R(6, 5, 168, 66) + P('M6 24h168M92 24v47', 'q') + T(147, 18, 'Reading', 'z c') + T(16, 40, 'My notes', 'b') + lines(16, 50, [62, 48]) + R(110, 30, 46, 41, 'pg', 0) + T(133, 43, 'PDF', 'm c') + lines(117, 53, [32, 24]),
+    move: grip(10, 14) + R(26, 6, 146, 26, 'th', 6) + T(36, 23, 'Theorem 1', 'b z') + R(26, 44, 146, 26, 'dash', 6) + P('M12.500 34v24m-5-5 5 5 5-5', 'a') + hand(16, 21),
+    menu: R(6, 8, 60, 60, 'th') + lines(14, 22, [40, 40, 40, 40], 11) + R(46, 8, 128, 60) + T(56, 25, 'Ask') + T(118, 25, 'Mark') + T(56, 42, 'Lost here') + T(118, 42, 'Turn into') + T(56, 59, 'Comment') + T(118, 59, 'Copy') + hand(34, 2),
+    more: R(142, 2, 30, 18, 'f') + T(157, 14, '•••', 'z c') + R(8, 24, 164, 50) + [['Find', 'Show', 'Beside'], ['Scratch', 'Claude', 'Export'], ['Versions', 'Settings', 'Help']].map((r, i) => r.map((w, k) => T(16 + k * 56, 39 + i * 14.5, w)).join('')).join(''),
+    scrub: P('M8 44c6-26 14 10 22-14s10 18 18 4 8 10 14 2', 'ink') + P('m10 50 10-28 6 28 10-28 6 28 10-28 6 28 8-24', 'a') + go(84, 38) + R(112, 18, 60, 40, 'dash'),
+    snap: P('M12 58C18 44 30 26 39 16c8 12 18 26 26 41-18 3-34-1-52 2', 'ink') + go(80, 38) + P('m106 60 30-46 30 46z', 'a'),
+    circle: P('M34 42c6-22 12 8 20-12s10 16 18 4 8 8 14 2', 'ink') + P('M60 14c34-4 50 8 46 24S76 62 50 60 14 48 20 32s22-16 44-18', 'lasso') + P('M122 20h44v26h-26l-9 8v-8h-9z') + T(144, 39, '?', 'z c big'),
+    tap: O(40, 34, 9, 'f') + O(66, 26, 9, 'f') + P('M26 34a14 14 0 0 1 14-14M52 26a14 14 0 0 1 14-14', 'a') + go(90, 38) + P('M128 28 118 38l10 10', 'a') + P('M118 38h26a11 11 0 0 1 0 22h-8', 'a'),
+    pens: O(58, 16, 7, 'ink1') + O(58, 16, 11, 'a0') + O(88, 16, 7, 'ink2') + O(118, 16, 7, 'ink3') + R(28, 34, 124, 38) + P('M40 53h16', 'w1') + P('M68 53h16', 'w2') + P('M96 53h16', 'w3') + P('M124 53h16', 'w4') + hand(60, 18),
+    typed: P('M8 50V24m0 26h14M29 42h11c0-10-11-10-11 0s8 10 11 5M46 34v16m-5-12h10M60 30l14 20m0-20L60 50', 'ink') + go(84, 40) + T(108, 45, 'Let X…', 'b big'),
+    drop: R(76, 6, 98, 64, 'dash') + lines(88, 22, [74, 60, 74, 44], 12) + R(8, 14, 38, 48, 'pg', 2) + T(27, 42, 'PDF', 'z c') + go(54, 38),
+    words: R(6, 4, 168, 24) + O(16, 16, 4, 'hl') + T(24, 20, 'Highlight', 'sm') + T(74, 20, 'Quote in notes', 'sm') + T(149, 20, 'Ask', 'sm') + R(30, 35, 104, 12, 'hl', 2) + lines(12, 41, [156, 156, 110], 13),
+    box: R(28, 4, 124, 40, 'dash') + P('M42 36c20 0 24-26 46-26s26 26 48 26', 'ink') + R(38, 49, 112, 24) + T(48, 65, 'Ask', 'sm') + T(78, 65, 'Put in notes', 'sm'),
+    pick: ['Theorem 1', 'Key formula', 'Remark'].map((w, i) => R(10, 6 + i * 23, 14, 14, i < 2 ? 'g' : 's', 3) + (i < 2 ? P('m13.500 ' + (13 + i * 23) + ' 3 3 5-6', 'on') : '') + T(34, 17.5 + i * 23, w, 'b')).join(''),
+    line: R(6, 8, 168, 60) + T(18, 31, 'Tower rule', 'b bold') + T(18, 53, 'Average in two steps', 'b it') + P('M141 41v15', 'a'),
+    test: R(6, 4, 168, 40) + T(18, 28, 'Tower rule', 'b bold') + R(98, 17, 66, 14, 'f', 3) + [['Space', 6, 'show', 45], ['1', 94, '✗', 24], ['2', 138, '✓', 24]].map(([k, x, w, d]) => R(x, 52, k === 'Space' ? 40 : 19, 20, 'key', 4) + T(x + (k === 'Space' ? 20 : 9.500), 66, k, 'c') + T(x + d, 66, w, 'z')).join('')
   };
 
-  // ---- cards. Keep them few and small: a picture and a key, and words only if those two don't say it (tests/help.test.js counts them).
-  // v: 1, the picture says the name · k: keys (⌘ ⇧ ⌥ become Ctrl Shift Alt off a Mac) · w: what you type · at: where to click · p: a drawing · h: a small piece of the page · m: math · s: one sentence · f: more words to find it by
-  const box = (kind, name) => '<span class="hb" style="--c:var(--k-' + kind + ');--b:var(--k-' + kind + '-soft)"><b>' + name + '</b></span>';
-  const say = x => '<span class="hsay">' + x + '</span>';
+  // ---- topics. figs: pictures, each p with its name t · rows: what you do (k keys, w what you type, at where), then what you get (m math, h a piece of the page, or just t)
+  // f: more words to find it by · g: more names for the same row, to find by · web: not in the claude.ai edition, which has no Drive and needs no key
+  const box = (kind, name) => '<span class="hb" style="--c:var(--k-' + kind + ');--b:var(--k-' + kind + '-soft)">' + name + '</span>';
+  const NEW = ['New note ▾'], SET = ['⋯', 'Settings'];
   const TOPICS = [
-    { id: 'start', name: 'Start', pic: 'write', cards: [
-      { t: 'Write', p: 'write', s: 'Click the page.', f: 'begin text edit' },
-      { t: 'New note', p: 'note', at: ['New note'], f: 'create lecture' },
-      { t: 'New course', p: 'courses', at: ['New note ▾', 'Course'], f: 'folder organize rename sort' },
-      { t: 'Ask', p: 'ask', k: ['⌘', 'J'], f: 'ai chat explain question claude' },
-      { t: 'Read a PDF', p: 'beside', at: ['Reading'], f: 'slides book' },
-      { t: 'Recall', p: 'recall', at: ['Recall'], f: 'study review exam' },
-      { t: 'Find', p: 'find', k: ['⌘', 'F'], f: 'search replace' },
-      { t: 'All other tools', p: 'more', at: ['⋯'], f: 'menu settings more' }] },
-    { id: 'math', name: 'Math', pic: 'sym', cards: [
-      { t: 'Math', h: say('$ … $'), f: 'formula equation inline latex dollar mk' },
-      { t: 'Large equation', h: say('$$ … $$'), f: 'display numbered dm' },
-      { t: 'All symbols', p: 'sym', k: ['⌘', ';'], f: 'palette greek letters' },
-      { t: 'Next gap', h: say('<i class="slot"></i><u></u><i class="slot on"></i>'), k: ['Tab'], f: 'jump step out placeholder' },
+    { id: 'start', name: 'Start', figs: [
+      { t: 'New', p: 'make', f: 'note create lecture course folder organize handwritten paper' },
+      { t: 'Ask', p: 'ask', k: ['⌘', 'J'], f: 'ai chat explain question claude words' },
+      { t: 'Read beside notes', p: 'beside', f: 'pdf slides book split side panel' },
+      { t: 'Move', p: 'move', f: 'drag handle block reorder' },
+      { t: 'Block menu', p: 'menu', k: ['right-click'], f: 'lost here confused turn into change type convert mark comment copy' },
+      { t: 'All tools', p: 'more', f: 'menu settings export find help versions' }], rows: [] },
+    { id: 'math', name: 'Math', rows: [
+      { t: 'Math', w: '$…$', m: 'x^2', f: 'formula equation inline latex dollar start end mk' },
+      { t: 'Large equation', w: '$$…$$', m: '\\textstyle\\sum x_i\\quad\\small(1)', f: 'display numbered dm' },
+      { t: 'All symbols', k: ['⌘', ';'], h: '<span class="hsym">∑ θ ∞ ⊆</span>', f: 'palette greek letters' },
+      { t: 'Next gap', k: ['Tab'], h: '<span class="hsym"><i class="slot"></i> → <i class="slot on"></i></span>', f: 'jump step out placeholder empty place' },
       { t: 'Fraction', m: '\\frac{a+b}{2}', w: '(a+b)/2', f: 'divide over' },
       { t: 'Subscript, power', m: 'x_i^2', w: 'x_i^2', f: 'index exponent superscript squared' },
       { t: 'Root', m: '\\sqrt{n}', w: 'sqrt(n)', f: 'square' },
@@ -103,111 +65,87 @@ window.NBHelp = (function () {
       { t: 'Distribution', m: 'X \\sim N(\\mu, \\sigma^2)', w: 'X ~ N(mu, sigma^2)', f: 'normal distributed as' },
       { t: 'Compare', m: 'x \\ge 0,\\ a \\ne b', w: 'x >= 0, a != b', f: 'less greater equal inequality not' },
       { t: 'Sets', m: 'x \\in \\mathbb{R}', w: 'x in RR', f: 'real numbers element union' },
-      { t: 'Matrix', m: '\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}', w: 'pmat22 ␣', f: 'vector array mat23 grid' },
-      { t: 'Say it in words', m: '\\mathbb{E}[X \\mid Y]', w: 'expected value of X given Y', f: 'english natural language' },
-      { t: 'Undo auto math', h: say('<span>x<sub>1</sub></span><u>→</u>x_1'), k: ['⌫'], f: 'backspace auto stop words' }] },
-    { id: 'blocks', name: 'Blocks', pic: 'block', cards: [
-      { t: 'All blocks', p: 'slash', w: '/', f: 'insert menu type kinds' },
-      { t: 'Definition', h: box('def', 'Definition 1'), v: 1, w: 'def:' },
-      { t: 'Theorem', h: box('thm', 'Theorem 1'), v: 1, w: 'thm:', f: 'prop: lem: cor: proposition lemma corollary result' },
-      { t: 'Proof', h: box('rmk', 'Proof'), v: 1, w: 'pf:' },
-      { t: 'Example', h: box('ex', 'Example 1'), v: 1, w: 'ex:', f: 'exercise:' },
-      { t: 'Remark', h: box('rmk', 'Remark'), v: 1, w: 'rmk:', f: 'intu: motiv: intuition motivation' },
-      { t: 'Warning', h: box('warn', 'Watch out'), v: 1, w: 'warn:', f: 'fix: correction error' },
-      { t: 'Question for teacher', h: '<span class="hb" style="--c:var(--ask);--b:var(--ask-soft)"><b>Question</b></span>', v: 1, w: 'ask:' },
-      { t: 'Heading', h: '<span class="hh">Heading</span>', v: 1, w: '#  ##  ###', f: 'title section outline h1 h2 h3' },
-      { t: 'Table', h: '<span class="htab"><i></i><i></i><i></i><i></i><i></i><i></i></span>', v: 1, w: '|', f: 'grid rows columns' },
-      { t: 'Drawing', p: 'pen', w: 'draw:', f: 'sketch diagram shapes arrows ink' },
-      { t: 'Code', h: '<code class="hcode"><b>def</b> f(x):</code>', v: 1, w: '```python', f: 'program r' },
-      { t: 'Line', h: '<span class="hrule"></span>', v: 1, w: '---', f: 'divider separator' }] },
-    { id: 'text', name: 'Text', pic: 'hl', cards: [
-      { t: 'Bold', h: '<b class="big">bold</b>', v: 1, k: ['⌘', 'B'], w: '*…*', f: 'strong' },
-      { t: 'Italic', h: '<em class="big">italic</em>', v: 1, k: ['⌘', 'I'], w: '_…_', f: 'emphasis' },
-      { t: 'Underline', h: '<u class="big">underline</u>', v: 1, k: ['⌘', 'U'], w: '__…__' },
-      { t: 'Highlight', h: '<mark class="big hlm">highlight</mark>', v: 1, k: ['⌘', '⇧', 'H'], w: '==…==', f: 'colour color yellow green' },
-      { t: 'List', h: '<span class="hli">one<br>two</span>', v: 1, w: '- one', f: 'bullet numbered 1. checklist todo []' },
-      { t: 'Superscript', h: '<span class="big">x<sup>2</sup></span>', v: 1, k: ['⌘', '.'], f: 'power raise' },
-      { t: 'Subscript', h: '<span class="big">x<sub>1</sub></span>', v: 1, k: ['⌘', ','], f: 'lower index' },
-      { t: 'Link', p: 'link', w: '@  Theorem 3', f: 'reference cite equation eq def section §' },
-      { t: 'Comment', p: 'comment', k: ['⌘', '⇧', 'M'], f: 'margin note reply' },
-      { t: 'Mark a block', p: 'mark', k: ['⌘', '⇧', 'K'], f: 'to-do todo important check star exam ask error' },
-      { t: 'Open details', p: 'details', k: ['click'], f: 'proof example hidden fold show aside' }] },
-    { id: 'move', name: 'Move', pic: 'move', cards: [
-      { t: 'Move', p: 'drag', s: 'Drag ⠿', f: 'reorder' },
-      { t: 'Move', p: 'move', k: ['⌥', '↑↓'], f: 'reorder up down' },
-      { t: 'Select more', p: 'select', k: ['⇧', 'click'], f: 'range several multiple' },
-      { t: 'Select all', p: 'select', k: ['⌘', 'A', 'A'], f: 'everything' },
-      { t: 'Copy', p: 'copy', k: ['⌘', 'C'], f: 'cut paste' },
-      { t: 'Duplicate', p: 'copy', k: ['⌘', 'D'], f: 'repeat' },
-      { t: 'Block menu', p: 'menu', k: ['right-click'], f: 'turn into change type convert' },
-      { t: 'New block', p: 'block', k: ['⌘', '↵'], f: 'enter insert' }] },
-    { id: 'pen', name: 'Pen', pic: 'pen', cards: [
-      { t: 'Handwritten note', p: 'pen', at: ['New note ▾'], f: 'handwriting stylus apple pencil ipad draw' },
-      { t: 'Erase', p: 'scrub', s: 'Scribble on it.', f: 'eraser rub out delete cross scratch' },
-      { t: 'Eraser options', p: 'rub', s: 'Click it 2×.', f: 'part stroke size highlighter only' },
-      { t: 'Pen options', p: 'pens', s: 'Click it again.', f: 'colour color thickness width saved three' },
-      { t: 'Undo', p: 'tap2', s: '2-finger tap.', f: 'touch ipad gesture' },
-      { t: 'Neat shapes', p: 'snap', s: 'Draw. Hold still.', f: 'triangle arrow line circle box diamond straight' },
-      { t: 'Ask about ink', p: 'circle', s: 'Circle it. Click the bubble.', f: 'lasso claude comment question' },
-      { t: 'Add a page', p: 'addpage', at: ['Page number', '＋'], f: 'new page' },
-      { t: 'Full screen', p: 'full', s: 'Corner arrows.', f: 'large ipad window' },
-      { t: 'Convert to typed notes', p: 'typed', k: ['right-click'], f: 'convert handwriting recognize ocr' },
-      { t: 'Scratch paper', p: 'scratch', at: ['⋯', 'Scratch'], f: 'rough work beside' }] },
-    { id: 'read', name: 'PDFs', pic: 'drop', cards: [
-      { t: 'Add a PDF', p: 'drop', s: 'Drag it in.', f: 'upload reading slides book' },
-      { t: 'Read beside notes', p: 'beside', at: ['Reading'], f: 'side panel split' },
-      { t: 'Highlight', p: 'hl', s: 'Select words.', f: 'mark annotate' },
-      { t: 'Quote in notes', p: 'quote', s: 'Select words.', f: 'cite copy page link' },
-      { t: 'Use a figure', p: 'area', s: 'Drag a box.', f: 'picture formula screenshot crop ask' }] },
-    { id: 'ask', name: 'Claude', pic: 'ask', cards: [
-      { t: 'Ask about words', p: 'ask', s: 'Select.', k: ['⌘', 'J'], f: 'explain ai question chat' },
-      { t: 'Lost here', p: 'lost', k: ['right-click'], f: 'confused later' },
-      { t: 'Clean up notes', p: 'tidy', at: ['⋯', 'Claude'], f: 'fix summarize outline write tidy' },
-      { t: 'Make a visual', p: 'visual', at: ['⋯', 'Claude'], f: 'picture animation diagram plot graph' },
-      { web: 1, t: 'Connect an AI', p: 'key', at: ['⋯', 'Settings'], f: 'api key openai gpt harvard anthropic cost money' }] },
-    { id: 'recall', name: 'Recall', pic: 'recall', cards: [
-      { t: 'Make cards', p: 'pick', at: ['Recall'], f: 'study sheet flashcards suggest' },
-      { t: 'Use your words', p: 'write', s: 'One line each.', f: 'summary cue check my line' },
-      { t: 'Test me', p: 'test', h2: '<kbd>Space</kbd> <kbd>1</kbd>✗ <kbd>2</kbd>✓', f: 'quiz answers knew it not yet space' },
-      { t: 'Full course', p: 'all', at: ['Recall', 'All of …'], f: 'exam print all of a course' },
-      { t: 'After class', p: 'after', at: ['After class'], f: 'todo lost review got it' }] },
-    { id: 'save', name: 'Save', pic: 'saved', cards: [
-      { t: 'Automatic', p: 'saved', s: 'In this browser only.', f: 'save storage where are my notes lost missing' },
-      { web: 1, t: 'Back up to Drive', p: 'drive', at: ['⋯', 'Settings'], f: 'google backup cloud blocked sign in pop-up' },
-      { web: 1, t: 'Load on a second device', p: 'twodev', at: ['⋯', 'Settings'], f: 'ipad phone sync another computer' },
-      { t: 'Save to a file', p: 'file', at: ['⋯', 'Settings'], f: 'backup zip restore export' },
-      { t: 'PDF', p: 'pdf', at: ['⋯', 'Export'], f: 'print share send download' },
-      { t: 'LaTeX', p: 'tex', at: ['⋯', 'Export'], f: 'overleaf homework hand in tex' },
-      { t: 'Import LaTeX', p: 'tex', at: ['New note ▾'], f: 'open tex file problem set' },
-      { t: 'Old versions', p: 'clock', at: ['⋯', 'Versions'], f: 'old version restore undo' },
-      { t: 'Private', p: 'lock', s: 'AI tools send notes.', f: 'privacy account server security data' },
-      { web: 1, t: 'Use on iPad', p: 'home', at: ['Share', 'Home Screen'], f: 'app install phone' }] },
-    { id: 'keys', name: 'Keys', pic: 'keys', cards: [
-      { t: 'Undo', p: 'undo', k: ['⌘', 'Z'], f: 'back mistake' }, { t: 'Redo', p: 'redo', k: ['⌘', '⇧', 'Z'] },
-      { t: 'Hide the note list', p: 'side', k: ['⌘', '\\'], f: 'sidebar show' }, { t: 'Close the block', p: 'out', k: ['Esc'], f: 'leave stop editing' },
-      { t: 'Open Help', p: 'ask', k: ['?'], f: 'shortcuts' },
-      ...['Ask', 'Find', 'New block', 'All symbols', 'Bold', 'Italic', 'Underline', 'Highlight', 'Comment', 'Mark a block', 'Select all', 'Duplicate'].map(t => ({ same: t }))] }];
-  PIC.redo = '<g transform="matrix(-1 0 0 1 96 0)">' + PIC.undo + '</g>';
-  PIC.keys = R(14, 12, 30, 28, '', 6) + R(52, 12, 30, 28, 'f', 6) + T(29, 31, mac ? '⌘' : '⌃', 't b') + T(67, 31, 'J', 't b');
-  let art = window.__art; try { art = art || window.parent.__art; } catch (e) {} // the claude.ai edition has no Drive and needs no key
-  for (const x of TOPICS) { x.cards = x.cards.filter(c => !(c.web && art)); for (const c of x.cards) c.in = x; }
-  const every = TOPICS.flatMap(x => x.cards).filter(c => !c.same), find1 = t => every.find(c => c.t === t);
-  for (const x of TOPICS) x.cards = x.cards.map(c => c.same ? find1(c.same) : c);
+      { t: 'Matrix', m: '\\left(\\begin{smallmatrix}1&2\\\\3&4\\end{smallmatrix}\\right)', w: 'pmat22 ␣', f: 'vector array mat23 grid' },
+      { t: 'In words', m: '\\mathbb{E}[X]', w: 'mean of X', f: 'english natural language say expected value' },
+      { t: 'Undo auto math', k: ['⌫'], h: '<span class="hsym"><i>x</i><sub>1</sub> → x_1</span>', f: 'backspace automatic stop words' }] },
+    { id: 'blocks', name: 'Blocks', rows: [
+      { t: 'All blocks', w: '/', f: 'insert menu type kinds' },
+      { t: 'Definition', h: box('def', 'Definition 1'), w: 'def:' },
+      { t: 'Theorem', h: box('thm', 'Theorem 1'), w: 'thm:', f: 'prop: lem: cor: proposition lemma corollary result' },
+      { t: 'Proof', h: box('rmk', 'Proof'), w: 'pf:' },
+      { t: 'Example', h: box('ex', 'Example 1'), w: 'ex:', f: 'exercise:' },
+      { t: 'Remark', h: box('rmk', 'Remark'), w: 'rmk:', f: 'intu: motiv: intuition motivation' },
+      { t: 'Warning', h: box('warn', 'Watch out'), w: 'warn:', f: 'fix: correction error' },
+      { t: 'Question for teacher', h: '<span class="hb" style="--c:var(--ask);--b:var(--ask-soft)">Question</span>', w: 'ask:' },
+      { t: 'Heading', h: '<span class="hh">Heading</span>', w: '#  ##  ###', f: 'title section outline h1 h2 h3' },
+      { t: 'Table', h: '<span class="htab"><i>a</i><i>b</i><i>1</i><i>2</i></span>', w: '|', f: 'grid rows columns' },
+      { t: 'Code', h: '<code class="hcode"><b>def</b> f(x):</code>', w: '```python', f: 'program r' },
+      { t: 'Drawing', w: 'draw:', f: 'sketch diagram shapes arrows ink' },
+      { t: 'Line', h: '<span class="hrule"></span>', w: '---', f: 'divider separator' },
+      { t: 'New block', k: ['⌘', '↵'], f: 'enter insert below' }] },
+    { id: 'text', name: 'Text', rows: [
+      { t: 'Bold', h: '<b class="big">bold</b>', k: ['⌘', 'B'], f: '*bold* strong' },
+      { t: 'Italic', h: '<em class="big">italic</em>', k: ['⌘', 'I'], f: '_italic_ emphasis' },
+      { t: 'Underline', h: '<u class="big">underline</u>', k: ['⌘', 'U'], f: '__line__' },
+      { t: 'Highlight', h: '<mark class="big hlm">highlight</mark>', k: ['⌘', '⇧', 'H'], f: '==key idea== colour color yellow green' },
+      { t: 'Superscript', h: '<span class="big">x<sup>2</sup></span>', k: ['⌘', '.'], f: 'power raise' },
+      { t: 'Subscript', h: '<span class="big">x<sub>1</sub></span>', k: ['⌘', ','], f: 'lower index' },
+      { t: 'List', h: '<span class="big">• one</span>', w: '- one', f: 'bullet numbered 1. checklist todo []' },
+      { t: 'Link', h: '<span class="big hln">Theorem 3</span>', w: 'Theorem 3', f: '@ reference cite equation eq def section §' },
+      { t: 'Comment', h: '<span class="hsym"><mark class="hlm">word</mark> <span class="hcm">why?</span></span>', k: ['⌘', '⇧', 'M'], f: 'margin note reply' },
+      { t: 'Mark a block', h: '<span class="hsym">☑ ★ ?</span>', k: ['⌘', '⇧', 'K'], f: 'to-do todo important check star exam ask error' }] },
+    { id: 'pen', name: 'Pen', figs: [
+      { t: 'Erase', p: 'scrub', f: 'scribble eraser rub out delete cross scratch' },
+      { t: 'Hold still: neat shape', p: 'snap', f: 'triangle arrow line circle box diamond straight' },
+      { t: 'Circle, then ask', p: 'circle', f: 'lasso claude comment question handwriting' },
+      { t: '2-finger tap: undo', p: 'tap', f: 'touch ipad gesture' },
+      { t: 'Click a pen again', p: 'pens', f: 'options colour color thickness width saved three' },
+      { t: 'Convert', p: 'typed', k: ['right-click'], f: 'typed notes handwriting recognize ocr' }], rows: [
+      { t: 'Handwritten note', at: NEW, f: 'handwriting paper stylus apple pencil ipad draw' },
+      { t: 'Eraser options', at: ['Eraser 2×'], f: 'part stroke size highlighter only' },
+      { t: 'Full screen', at: ['⤢'], f: 'large ipad window' },
+      { t: 'Add a page', at: ['Page number', '＋'], f: 'new page' },
+      { t: 'Scratch paper', at: ['⋯', 'Scratch'], f: 'rough work beside' }] },
+    { id: 'read', name: 'PDF', figs: [
+      { t: 'Drag it in', p: 'drop', f: 'add a pdf upload reading slides book' },
+      { t: 'Select words', p: 'words', f: 'highlight mark annotate quote in notes cite copy page link' },
+      { t: 'Drag a box', p: 'box', f: 'figure picture formula screenshot crop ask' }], rows: [] },
+    { id: 'recall', name: 'Recall', figs: [
+      { t: 'Pick', p: 'pick', f: 'make cards study sheet flashcards suggest exam review' },
+      { t: 'Use your words', p: 'line', f: 'write summary cue check my line' },
+      { t: 'Test me', p: 'test', f: 'quiz answers knew it not yet space' }], rows: [
+      { t: 'Full course', at: ['Recall', 'All of …'], f: 'exam print all of a course' },
+      { t: 'Your open questions', at: ['After class'], f: 'todo lost review got it marks' }] },
+    { id: 'more', name: 'More', rows: [
+      { t: 'PDF, LaTeX', at: ['⋯', 'Export'], f: 'print share send download overleaf homework hand in tex' },
+      { t: 'Clean up, visuals', at: ['⋯', 'Claude'], f: 'fix summarize outline write tidy picture animation diagram plot graph' },
+      { t: 'Save to a file', at: SET, f: 'backup zip restore export copy' },
+      { web: 1, t: 'Back up to Drive', at: SET, f: 'google backup cloud blocked sign in pop-up load second device sync ipad phone' },
+      { web: 1, t: 'Connect an AI', at: SET, f: 'api key openai gpt harvard anthropic claude cost money' },
+      { t: 'Old versions', at: ['⋯', 'Versions'], f: 'old version restore undo history' },
+      { t: 'Import LaTeX', at: NEW, f: 'open tex file problem set' },
+      { web: 1, t: 'iPad app', at: ['Share', 'Home Screen'], f: 'put add install phone' },
+      { t: 'Notes are saved here', at: ['This browser'], f: 'automatic save storage where are my notes lost missing private privacy account server security data' }] },
+    { id: 'keys', name: 'Keys', rows: [
+      { t: 'Undo', k: ['⌘', 'Z'], f: 'back mistake' }, { t: 'Redo', k: ['⌘', '⇧', 'Z'] }, { t: 'Find', k: ['⌘', 'F'], f: 'search replace' },
+      { t: 'Ask', k: ['⌘', 'J'] }, { t: 'Note list', k: ['⌘', '\\'], f: 'sidebar show hide' }, { t: 'Help', k: ['?'], f: 'shortcuts' },
+      { t: 'Close the block', k: ['Esc'], f: 'leave stop editing' }, { t: 'New block', k: ['⌘', '↵'] },
+      { t: 'Move', k: ['⌥', '↑↓'], f: 'reorder up down block' }, { t: 'Select more', k: ['⇧', 'click'], f: 'range several multiple blocks' },
+      { t: 'Select all', k: ['⌘', 'A', 'A'], f: 'everything' }, { t: 'Duplicate', k: ['⌘', 'D'], f: 'repeat copy' }] }];
+  let art = window.__art; try { art = art || window.parent.__art; } catch (e) {}
+  for (const x of TOPICS) { x.rows = x.rows.filter(c => !(c.web && art)); for (const c of [...(x.figs || []), ...x.rows]) c.in = x; }
+  const every = TOPICS.flatMap(x => [...(x.figs || []), ...x.rows]).filter((c, i, L) => L.findIndex(d => d.t === c.t) === i);
 
-  const math = t => { try { return window.katex.renderToString(t, { throwOnError: false, displayMode: false }); } catch (e) { return esc(t); } };
+  const math = t => { try { return window.katex.renderToString(t, { throwOnError: false }); } catch (e) { return esc(t); } };
   const keys = k => '<span class="hk">' + k.map(x => '<kbd>' + esc(KEYS[x] || x) + '</kbd>').join('') + '</span>';
-  const only = c => c.at && c.at.length === 1 && c.at[0] === c.t; // the button says it all
-  function card(c) {
-    const pic = c.m ? '<span class="hm">' + math(c.m) + '</span>' : c.h || svg(PIC[c.p]);
-    return '<li class="hc' + (c.m || c.v ? ' says' : '') + '"><div class="hp">' + pic + '</div><div class="hd">' + (only(c) ? '' : '<b class="ht">' + esc(c.t) + '</b>') +
-      (c.s ? '<span class="hs">' + esc(c.s) + '</span>' : '') + (c.k ? keys(c.k) : '') + (c.w ? '<code class="hw">' + esc(c.w) + '</code>' : '') + (c.at ? '<span class="hat">' + c.at.map(a => '<span>' + esc(a) + '</span>').join('<i>›</i>') + '</span>' : '') +
-      (c.h2 ? '<span class="hk">' + c.h2 + '</span>' : '') + '</div></li>';
-  }
-  // every word you type must start a word of the card (its name counts most, then its keys and typing, then the hidden words)
+  const fig = c => '<li class="hf"><svg viewBox="0 0 180 76" aria-hidden="true">' + PIC[c.p] + '</svg><div><b class="ht">' + esc(c.t) + '</b>' + (c.k ? keys(c.k) : '') + '</div></li>';
+  const row = c => '<li class="hc"><div class="hd">' + (c.k ? keys(c.k) : c.w ? '<code class="hw">' + esc(c.w) + '</code>' : '<span class="hs">' + esc(c.at.join(' › ')) + '</span>') + '</div>' +
+    (c.m || c.h ? '<div class="hr">' + (c.m ? math(c.m) : c.h) + '<b class="ht sr">' + esc(c.t) + '</b></div>' : '<b class="ht">' + esc(c.t) + '</b>') + '</li>'; // (.sr: the real thing says it; the name is for screen readers)
+  // every word you type must start a word of the row (its name counts most, then its keys and typing, then the hidden words)
   function search(q) {
     const norm = s => s.toLowerCase(), qs = norm(q).trim().split(/\s+/).filter(Boolean), out = [];
     for (const c of every) {
-      const name = norm(c.t), typed = norm([c.w || '', (c.at || []).join(' ')].join(' ')), rest = norm([c.f || '', c.s || '', c.in.name].join(' '));
+      const name = norm(c.t), typed = norm([c.w || '', (c.at || []).join(' ')].join(' ')), rest = norm([c.f || '', c.in.name].join(' '));
       let n = 0; const hit = (s, w) => s.startsWith(w) || s.split(/[\s,()]+/).some(x => x.startsWith(w));
       if (qs.every(w => { const v = hit(name, w) ? 4 : hit(typed, w) ? 3 : hit(rest, w) ? 1 : 0; n += v; return v; })) out.push([n, c]);
     }
@@ -219,15 +157,16 @@ window.NBHelp = (function () {
   function mount(el, o) {
     o = o || {}; let q = '';
     el.classList.add('nbhelp');
-    el.innerHTML = '<div class="hbar"><input type="search" class="hq" placeholder="Search help" aria-label="Search help" spellcheck="false" autocomplete="off">' +
-      (o.starter ? '<button class="hstart">Try it</button>' : '') + (o.guide && !window.__art ? '<a class="hbig" href="guide.html" target="_blank" rel="noopener" title="Open the full page" aria-label="Open the full page"><svg viewBox="0 0 16 16"><path d="M9.500 2.500h4v4M13.500 2.500 9 7M6.500 13.500h-4v-4M2.500 13.500 7 9"/></svg></a>' : '') +
-      (o.close ? '<button class="hx" aria-label="Close" title="Close (Esc)">✕</button>' : '') + '</div>' +
-      '<div class="htabs" role="tablist" aria-label="Topics">' + TOPICS.map(x => '<button role="tab" data-h="' + x.id + '">' + svg(PIC[x.pic]) + '<span>' + x.name + '</span></button>').join('') + '</div><ul class="hcards" tabindex="-1"></ul>';
+    el.innerHTML = '<div class="hbar"><div class="htabs" role="tablist" aria-label="Topics">' + TOPICS.map(x => '<button role="tab" data-h="' + x.id + '">' + x.name + '</button>').join('') + '</div>' +
+      '<input type="search" class="hq" placeholder="Search" aria-label="Search help" spellcheck="false" autocomplete="off">' + (o.close ? '<button class="hx" aria-label="Close" title="Close (Esc)">✕</button>' : '') + '</div><div class="hcards" tabindex="-1"></div>';
     const list = el.querySelector('.hcards'), inp = el.querySelector('.hq'), tabs = [...el.querySelectorAll('[data-h]')];
     const paint = () => {
-      const L = q.trim() ? search(q) : TOPICS.find(x => x.id === last).cards;
-      list.innerHTML = L.length ? L.map(card).join('') : '<li class="hnone">' + svg(PIC.find) + 'No result</li>'; list.scrollTop = 0; list.classList.toggle('konly', !q.trim() && last === 'keys');
-      for (const b of tabs) { const on = !q.trim() && b.dataset.h === last; b.setAttribute('aria-selected', on); b.tabIndex = on || (q.trim() && b === tabs[0]) ? 0 : -1; }
+      const find = q.trim(), x = TOPICS.find(x => x.id === last), L = find ? search(q) : [], figs = find ? L.filter(c => c.p) : x.figs || [], rows = find ? L.filter(c => !c.p) : x.rows;
+      list.innerHTML = (figs.length ? '<ul class="hfigs">' + figs.map(fig).join('') + '</ul>' : '') + (rows.length ? '<ul class="hrows' + (!find && last === 'math' ? ' wide' : '') + '" style="--n:' + Math.ceil(rows.length / 2) + '">' + rows.map(row).join('') + '</ul>' : '') + (find && !L.length ? '<p class="hnone">No result</p>' : '') +
+        (!find && last === 'start' && (o.starter || o.guide && !window.__art) ? '<p class="hfoot">' + (o.starter ? '<button class="hstart">Try it</button>' : '') + (o.guide && !window.__art ? '<a href="guide.html" target="_blank" rel="noopener">Full page</a>' : '') + '</p>' : '');
+      if (list.querySelector('.hstart')) list.querySelector('.hstart').onclick = o.starter;
+      list.scrollTop = 0;
+      for (const b of tabs) { const on = !find && b.dataset.h === last; b.setAttribute('aria-selected', on); b.tabIndex = on || (find && b === tabs[0]) ? 0 : -1; }
     };
     const pick = id => { last = id; q = inp.value = ''; paint(); if (o.hash) { try { history.replaceState(null, '', '#' + id); } catch (e) {} } };
     tabs.forEach((b, i) => { b.onclick = () => pick(b.dataset.h);
@@ -235,7 +174,6 @@ window.NBHelp = (function () {
     inp.oninput = () => { q = inp.value; paint(); };
     inp.onkeydown = e => { if (e.key === 'Escape' && inp.value) { e.stopPropagation(); e.preventDefault(); q = inp.value = ''; paint(); } };
     if (o.close) el.querySelector('.hx').onclick = o.close;
-    if (o.starter) el.querySelector('.hstart').onclick = o.starter;
     if (o.topic && TOPICS.some(x => x.id === o.topic)) last = o.topic;
     paint();
     return { pick, focus: () => inp.focus({ preventScroll: true }) };
