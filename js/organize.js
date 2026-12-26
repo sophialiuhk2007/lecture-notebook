@@ -85,7 +85,7 @@ function renderSide() {
   const rowOf = (d) => {
     const sp = splitTitle(d.title) || { name: d.title || 'Untitled', topic: '', date: '', tag: '' }, hint = sp.topic || sp.tag;
     const day = noteDay(d) || sp.date.replace(/^[a-z]+\.?,?\s+(?=\d|[a-z]{3})/i, '').replace(/^(\d+[\/.]\d+)[\/.]\d+$/, '$1');
-    return '<div class="docrow" draggable="true" data-doc="' + esc(d.id) + '"' + (d.id === state.docId && !H.Panel.page ? ' aria-current="true"' : '') + '><button class="docitem" data-open="' + esc(d.id) + '" title="' + esc((d.title || 'Untitled') + (d.updated ? '\nEdited ' + fmtDate(d.updated) : '')) + '"><b>' + esc(sp.name) + '</b><span>' + esc([d.kind === 'ink' ? 'Handwritten' : '', day].filter(Boolean).join(' · ')) + '</span>' + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</button><button class="more" data-dm="' + esc(d.id) + '" aria-label="Note options">⋯</button></div>';
+    return '<div class="docrow" draggable="true" data-doc="' + esc(d.id) + '"' + (d.id === state.docId && !H.Panel.page ? ' aria-current="true"' : '') + '><button class="docitem" data-open="' + esc(d.id) + '" title="' + esc((d.title || 'Untitled') + (d.updated ? '\nEdited ' + fmtDate(d.updated) : '')) + '"><b>' + esc(sp.name) + '</b><span>' + (d.kind === 'ink' ? '<svg class="hw" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" role="img" aria-label="Handwritten"><path d="m3 13 .8-3.200L10.800 2.800l2.400 2.400L6.200 12.200z"/></svg>' : '') + esc(day) + '</span>' + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</button><button class="more" data-dm="' + esc(d.id) + '" aria-label="Note options">⋯</button></div>';
   };
   const curDoc = state.docs.get(state.docId) || {};
   const none = (g, sec) => q ? '' : '<button class="fempty" data-first="' + esc(g) + '"' + (sec ? ' data-sec="' + esc(sec) + '"' : '') + '>Add the first note</button>';
@@ -178,7 +178,7 @@ function renderNoteSide() {
   h += shown.length ? '<div class="mlist">' + shown.map(x => {
     const snip = x.inline || plain(x.b.title ? x.b.title + ': ' + (x.b.text || '') : x.b.text || (state.nums[x.b.id] || {}).label || '');
     const key = x.key || x.k;
-    return '<div class="mi' + (x.m.done ? ' done' : '') + '" data-mb="' + x.b.id + '" data-mk="' + esc(key) + '" data-inline="' + (x.key ? 1 : 0) + '"><input type="checkbox" data-mdone="1"' + (x.m.done ? ' checked' : '') + ' aria-label="Done" title="Done"><div class="mt"><span class="mk m-' + x.k + '" style="cursor:default">' + esc(MARKS[x.k].label) + '</span> <span class="hint">' + esc(/^[“"]/.test((state.nums[x.b.id] || {}).label || '') ? '' : (state.nums[x.b.id] || {}).label || '') + '</span><div class="snip" data-mjump="1" role="button" tabindex="0" title="Show in notes">' + inlineHtml(snip.slice(0, 160) || '…') + '</div>' +
+    return '<div class="mi' + (x.m.done ? ' done' : '') + '" data-mb="' + x.b.id + '" data-mk="' + esc(key) + '" data-inline="' + (x.key ? 1 : 0) + '"><input type="checkbox" data-mdone="1"' + (x.m.done ? ' checked' : '') + ' aria-label="Done" title="Done"><div class="mt"><span class="mk m-' + x.k + '" style="cursor:default">' + esc(MARKS[x.k].label) + '</span> <span class="hint">' + esc(x.b.kind === 'ask' || /^[“"]/.test((state.nums[x.b.id] || {}).label || '') ? '' : (state.nums[x.b.id] || {}).label || '') + '</span><div class="snip" data-mjump="1" role="button" tabindex="0" title="Show in notes">' + inlineHtml(snip.slice(0, 160) || '…') + '</div>' +
       '<textarea data-mnote="1" rows="1" placeholder="' + (x.k === 'ask' ? 'The answer' : 'Note') + '">' + esc(x.m.note || '') + '</textarea>' + (x.m.ai ? '<div class="maians view"><b class="maih">Claude</b> ' + claudeHtml(x.m.ai) + '</div>' : '') + '</div><span class="acb">' + (x.k === 'ask' || x.k === 'check' || x.k === 'error' ? icb('data-mai="1"', PIC.ai, 'Ask Claude') : '') + (!x.key && !x.box ? icb('data-mrm="1"', PIC.del, 'Remove') : '') + '</span></div>';
   }).join('') + '</div>' : todo.length ? '' : '<div class="empty acdone" role="img" aria-label="Nothing left to sort out" title="Nothing left to sort out">' + SVG('<circle cx="9" cy="9" r="7"/><path d="m5.800 9.300 2.200 2.200 4.300-4.700"/>', 34) + '</div>';
   if (host._h !== h) { const y = host.scrollTop; host._h = h; host.innerHTML = h; host.scrollTop = y; } $('sideNote').style.removeProperty('--olh');
@@ -342,7 +342,7 @@ $('sideBody').addEventListener('click', e => {
       { html: 'Rename', fn: () => inlineInput(row.querySelector('.docitem'), m.title, v => { m.title = v; Store.saveDoc(m); if (id === state.docId) $('dtitle').value = v; }) },
       { html: 'Move to', sub: () => moveItems([m], row) },
       { html: 'Duplicate', fn: () => duplicateDoc(id) },
-      { html: 'Open beside this note', fn: () => H.SideNote.show(id) }]
+      { html: 'Open beside', fn: () => H.SideNote.show(id) }]
       .concat(m.kind === 'ink' ? [{ html: 'Convert to typed notes', fn: () => { if (state.docId !== id) openDoc(id); setTimeout(convertInkDoc, 400); } }] : [],
         m.typed && state.docs.get(m.typed) ? [{ html: 'Open typed version', fn: () => openDoc(m.typed) }] : m.from && state.docs.get(m.from) ? [{ html: 'Open handwritten original', fn: () => openDoc(m.from) }] : [],
         [{ sep: 1 }, { html: 'Move to Trash', danger: 1, fn: () => trashDoc(id) }]));

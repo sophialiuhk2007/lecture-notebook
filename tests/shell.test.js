@@ -178,6 +178,29 @@ T('notes list: its button opens it at every width, with or without a panel', asy
     await g.setViewportSize({ width: 1360, height: 850 }); await g.wait(400); assert.equal(await shown(), !hidden, 'the wide window keeps its own setting'); await g.click('#rclose'); await g.wait();
   }
 });
+T('notes drawer: Esc, its own button and a click outside close it', async g => {
+  await g.setViewportSize({ width: 760, height: 800 }); await g.wait(); const open = () => g.$eval('#side', s => s.classList.contains('open')), press = async () => { await g.click('#sideBtn'); await g.wait(300); };
+  await press(); assert(await open()); await g.keys('Escape'); assert(!await open(), 'Esc'); await press(); await press(); assert(!await open(), 'its button'); await press(); await g.mouse.click(700, 400); await g.wait(600); assert(!await open(), 'outside'); await press(); await g.click('#chatBtn'); await g.wait(); assert(!await open(), 'another button of the bar');
+});
+T('an empty note keeps its hint; Import LaTeX and Versions', async g => {
+  await g.click('#newNoteBtn'); await g.wait(500); await g.click('#docSearch'); await g.wait(); const hint = () => g.evaluate(() => { const p = document.querySelector('#blocks .view>.ph'); return p ? getComputedStyle(p, '::after').content : ''; });
+  assert.match(await hint(), /^"Write here, or type/); await g.locator('#blocks .view').first().click(); await g.keyboard.type('Ducks'); await g.keys('Escape', 'Escape'); assert.equal(await hint(), '');
+  await g.click('#newMoreBtn'); await g.menu(/LaTeX/); await g.wait(); const w = await g.$eval('.texim', e => [e.offsetWidth, e.querySelector('textarea').offsetWidth]); assert(w[0] === w[1] && w[0] >= 540, String(w)); await g.keyboard.type('Show $x>0$.'); await g.wait(400); assert.match(await g.innerText('.tprev'), /Found 1/); await g.click('.texim [data-x=cancel]');
+  await g.click('#barMore'); await g.menu(/^Versions/); await g.wait(); assert.equal(await g.innerText('.verlist b'), 'Versions'); await g.click('.verlist [aria-label=Close]'); assert.equal(await g.locator('.modal').count(), 0);
+});
+T('After class: a question for the teacher is named once; a handwritten note shows a pen', async g => {
+  await g.click('#newNoteBtn'); await g.wait(400); await g.keyboard.type('ask: Does this hold?'); await g.keys('Escape', 'Escape'); await g.wait(800); await g.click('#tQs'); await g.wait(); const t = await g.innerText('#noteBody .mi'); assert.match(t, /Ask teacher/); assert.match(t, /Does this hold/); assert.doesNotMatch(t, /Question for my teacher/);
+  await g.click('#newMoreBtn'); await g.menu('Handwritten'); await g.wait(500); assert.equal(await g.locator('.docrow[aria-current=true] .hw[aria-label=Handwritten]').count(), 1);
+});
+T('touch: from Recall to a handwritten note no button leaves the screen', async g => {
+  await g.tap('#sideBtn'); await g.wait(400); await g.tap('#newMoreBtn'); await g.menu('Handwritten'); await g.wait(500); const ink = await g.evaluate(() => __nb.state.docId); await g.tap('#sideBtn'); await g.wait(400); await g.tap('#newNoteBtn'); await g.wait(500); await g.keyboard.type('x'); await g.keys('Escape', 'Escape'); await g.tap('[data-nv=recall]'); await g.wait();
+  await g.tap('#sideBtn'); await g.wait(400); await g.tap('[data-open="' + ink + '"]'); await g.wait(600); await g.inside('header.bar button'); await g.inside('#inkdocbar .inkbar>button'); const p = await g.$$eval('.pgb', L => L.slice(0, 2).map(x => x.getBoundingClientRect())); assert(p[1].left - p[0].right >= 15 && p[0].height >= 36, JSON.stringify(p));
+  await g.tap('#sideBtn'); await g.wait(400); await g.tap('#newMoreBtn'); await g.menu(/LaTeX/); await g.wait(); await g.inside('.modal .mbox');
+}, { phone: 1 });
+T('touch: one formatting bar at a time, the course in the size of the date', async g => {
+  await g.setViewportSize({ width: 1080, height: 810 }); await g.course('Stat 210'); await g.keyboard.type('Hello'); await g.wait(400); const top = () => g.$eval('#topf', e => getComputedStyle(e).visibility); assert(await g.locator('#fmtbar').isVisible()); assert.equal(await top(), 'hidden');
+  await g.keys('Escape', 'Escape'); await g.wait(400); assert.equal(await top(), 'visible'); const size = () => g.$$eval('#dstat,#dcourse', L => L.map(x => getComputedStyle(x).fontSize)), y = () => g.$eval('#blocks', e => e.getBoundingClientRect().top), y0 = await y(); assert.deepEqual(await size(), ['13px', '13px']); await g.tap('#dcourse'); await g.wait(); assert.equal((await size())[1], '16px'); assert.equal(await y(), y0, 'nothing below moves');
+}, { phone: 1 });
 
 const kinds = g => g.evaluate(() => __nb.state.order.map(i => { const b = __nb.state.blocks.get(i); return (b.kind || b.type) + ':' + (b.title ? '[' + b.title + ']' : '') + ((b.rows ? JSON.stringify(b.rows) : b.text).replace(/[\uE000-\uF8FF]/g, '')); }));
 T('Find marks what you type, letter by letter', async g => {

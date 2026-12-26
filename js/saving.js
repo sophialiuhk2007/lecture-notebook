@@ -605,13 +605,13 @@ const Drive = {
     return j;
   },
   async openLoad() {
-    const m = modal('<div style="width:min(620px,calc(100vw - 48px))"><div style="display:flex;align-items:center;gap:8px"><b>Load from Google Drive</b><span class="grow"></span><button class="btn" data-x="cancel">Close</button></div><p class="hint">Backups in “' + DRIVE_FOLDER + '”. A note you add or restore stays in sync with its Drive copy (changes made in another browser come here, yours go there); “Load as a copy” makes a separate note. Loading never deletes anything: a note you already have is saved to its Version history before it’s replaced.</p><div class="drlist"><span class="hint">Looking in your Drive…</span></div></div>');
+    const m = modal('<div style="width:min(620px,calc(100vw - 48px))"><div style="display:flex;align-items:center;gap:8px"><b>Load from Google Drive</b><span class="grow"></span><button class="btn" data-x="cancel">Close</button></div><p class="hint">Backups in “' + DRIVE_FOLDER + '”. A note you add or restore stays in sync with its Drive copy (changes made in another browser come here, yours go there); “Load as a copy” makes a separate note. Loading never deletes anything: a note you already have is saved to its Versions before it’s replaced.</p><div class="drlist"><span class="hint">Looking in your Drive…</span></div></div>');
     let files = [];
     try { files = await this.list(); } catch (e) { m.querySelector('.drlist').innerHTML = '<p class="hint" style="color:var(--k-warn)">' + esc(this.errText(e)) + '</p>'; return; }
     const missing = files.filter(f => !this.localFor(f));
     const theirs = files.filter(f => { const id = this.localFor(f); return id && !this.cfg.files[id]; }); // here, but this browser never backed it up or loaded it
     const nAll = missing.length + theirs.length;
-    m.querySelector('.drlist').innerHTML = files.length ? (nAll > 1 || theirs.length ? '<div style="margin:0 0 8px"><button class="btn go" data-dl="all">Bring back all ' + nAll + ' note' + (nAll > 1 ? 's' : '') + ' from Drive</button>' + (theirs.length ? '<p class="hint" style="margin:6px 0 0">' + theirs.length + ' of them ' + (theirs.length > 1 ? 'are' : 'is') + ' also here in a different copy (e.g. a demo note); the copy here is saved to Version history first.</p>' : '') + '</div>' : '') +
+    m.querySelector('.drlist').innerHTML = files.length ? (nAll > 1 || theirs.length ? '<div style="margin:0 0 8px"><button class="btn go" data-dl="all">Bring back all ' + nAll + ' note' + (nAll > 1 ? 's' : '') + ' from Drive</button>' + (theirs.length ? '<p class="hint" style="margin:6px 0 0">' + theirs.length + ' of them ' + (theirs.length > 1 ? 'are' : 'is') + ' also here in a different copy (e.g. a demo note); the copy here is saved to Versions first.</p>' : '') + '</div>' : '') +
       files.map((f, k) => { const loc = this.localFor(f); return '<div class="vrow"><b>' + esc(String(f.title || '').replace(/( \[[\w-]{6}\])?\.notebook\.json$/, '')) + '</b><span class="hint">' + esc(H.fmtDate(f.modifiedTime)) + (loc ? (this.cfg.files[loc] ? ' · you have this note' : ' · a different copy is here') : '') + '</span><span class="grow"></span>' + (loc ? '<button class="btn" data-dl="copy" data-k="' + k + '">Load as a copy</button><button class="btn go" data-dl="replace" data-k="' + k + '">Restore this version</button>' : '<button class="btn go" data-dl="add" data-k="' + k + '">Add to my notes</button>') + '</div>'; }).join('')
       : '<p class="hint">No backups found yet. Turn on “Back up automatically” or click “Back up now”.</p>';
     m.addEventListener('click', async e => {
@@ -619,7 +619,7 @@ const Drive = {
       try {
         if (a.dataset.dl === 'all') { let n = 0; for (const f of missing) { await this.importBackup(await this.fetchBackup(f.id), 'add', f.id); n++; } for (const f of theirs) { await this.importBackup(await this.fetchBackup(f.id), 'replace', f.id); n++; } m.remove(); toast('Brought back ' + n + ' note' + (n > 1 ? 's' : '') + ' from Google Drive'); return; }
         const f = files[+a.dataset.k]; const j = await this.fetchBackup(f.id); const id = await this.importBackup(j, a.dataset.dl, f.id); m.remove(); openDoc(id);
-        toast(a.dataset.dl === 'replace' ? 'Restored from Google Drive — your previous version is in Version history' : 'Loaded from Google Drive');
+        toast(a.dataset.dl === 'replace' ? 'Restored from Google Drive — your previous version is in Versions' : 'Loaded from Google Drive');
       } catch (er) { a.disabled = false; a.textContent = old; toast(er && er.code ? this.errText(er) : 'That file couldn’t be loaded (' + ((er && er.message) || 'error') + ')'); }
     });
   },
@@ -674,10 +674,10 @@ window.__nbDrive = Drive; // the web edition's Settings turns backups on/off and
 setInterval(() => Drive.render(), 60000);
 async function openVersions() {
   if (!state.docId) return;
-  const m = modal('<div class="verlist"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>Version history</b><span class="grow"></span><button class="btn" data-v="save">Save a version now</button><button class="btn" data-x="cancel">Close</button></div><div class="vrows"><span class="hint">Loading…</span></div></div>');
+  const m = modal('<div class="verlist"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>Versions</b><span class="grow"></span><button class="btn" data-v="save">Save one now</button><button class="ib" data-x="cancel" aria-label="Close" title="Close">✕</button></div><div class="vrows"><span class="hint">Loading…</span></div></div>');
   const draw = async () => {
     let vs = []; try { vs = await Store.versions(state.docId); } catch (e) {}
-    m.querySelector('.vrows').innerHTML = vs.length ? vs.map(v => '<div class="vrow"><b>' + esc(v.label) + '</b><span class="hint">' + esc(H.fmtDate(v.created)) + ' · ' + v.blocks.length + ' blocks</span><span class="grow"></span><button class="btn" data-v="peek" data-id="' + v.id + '">Preview</button><button class="btn go" data-v="restore" data-id="' + v.id + '">Restore</button></div>').join('') : '<p class="hint">No saved versions yet.</p>';
+    m.querySelector('.vrows').innerHTML = vs.length ? vs.map(v => '<div class="vrow"><b>' + esc(v.label) + '</b><span class="hint">' + esc(H.fmtDate(v.created)) + ' · ' + v.blocks.length + ' blocks</span><span class="grow"></span><button class="btn" data-v="peek" data-id="' + v.id + '">Preview</button><button class="btn" data-v="restore" data-id="' + v.id + '">Restore</button></div>').join('') : '<p class="hint">No saved versions yet.</p>';
     m._vs = vs;
   };
   draw();
