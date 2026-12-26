@@ -618,12 +618,13 @@ function trashDocs(ids) {
   const t = now(), set = new Set(ms.map(m => m.id)); const cur = state.docs.get(state.docId);
   ms.forEach(m => { m.trashed = t; }); Store.saveDocs(ms);
   for (const id of set) state.sideSel.delete(id);
-  if (set.has(state.docId)) { const live = liveDocs(); const next = live.find(d => cur && (d.course || '') === (cur.course || '')) || live[0]; if (next) openDoc(next.id); else newDoc(cur ? cur.course || '' : ''); }
+  if (set.has(state.docId)) leaveTrashed(cur);
   renderSide();
   toast(ms.length > 1 ? 'Moved ' + ms.length + ' notes to Trash' : 'Moved ' + (splitTitle(ms[0].title) || { name: ms[0].title || 'Untitled' }).name + ' to Trash', 'Undo', () => {
     const back = [...set].map(id => state.docs.get(id)).filter(Boolean); back.forEach(m => { delete m.trashed; }); Store.saveDocs(back); renderSide();
   });
 }
+function leaveTrashed(cur) { const live = liveDocs(); const next = live.find(d => cur && (d.course || '') === (cur.course || '')) || live[0]; if (next) openDoc(next.id); else newDoc(cur ? cur.course || '' : ''); }
 function restoreDoc(id) { const m = state.docs.get(id); if (!m) return; delete m.trashed; Store.saveDoc(m); renderSide(); toast('Restored “' + (m.title || 'Untitled') + '”'); }
 async function purgeDoc(id, tries) {
   PURGING.add(id); savePurging(); if (state.docs.delete(id)) renderSide();
@@ -3016,6 +3017,7 @@ async function boot() {
     state.docs = new Map(list.filter(d => d && d.id && !PURGING.has(d.id)).map(d => [d.id, JSON.parse(JSON.stringify(d))]));
     if (cur && state.docs.has(cur.id) && (document.activeElement === $('dtitle') || titleTyping())) state.docs.get(cur.id).title = cur.title;
     renderSide();
+    const gone = !first && cur && !cur.trashed && state.docs.get(cur.id); if (gone && gone.trashed) { leaveTrashed(gone); toast('Moved to Trash in another tab', 'Undo', () => { const m = state.docs.get(cur.id); if (!m) return; delete m.trashed; Store.saveDoc(m); renderSide(); openDoc(m.id); }); }
     if (first && !meta.fromCache) {
       first = false;
       const last = lsGet('nb.last'); const live = liveDocs();
