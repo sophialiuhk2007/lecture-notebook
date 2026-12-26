@@ -37,7 +37,8 @@ const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { 
   };
   // the note to write in: a new typed one
   const note = async (g, course) => { await g.evaluate(c => __nb.newDoc(c), course === undefined ? 'Stats' : course); await g.waitForFunction(() => __nb.state.loadedDoc && __nb.state.order.length > 0); await g.waitForTimeout(200); return g.evaluate(() => __nb.state.docId); };
-  const ready = g => g.waitForFunction(() => { const R = __nb.Panel.reader; return R && R.docId && R.pgOk && R.pdf; }, null, { timeout: 20000 });
+  // open, and the words of the page in view can be selected (the PDF engine reads them a moment after it paints the page; on a busy computer a drag before that selects nothing)
+  const ready = g => g.waitForFunction(() => { const R = __nb.Panel.reader; if (!(R && R.docId && R.pgOk && R.pdf)) return false; const S = R.reg.getPlugin('selection').provides().forDocument(R.docId).getState(), G = S && S.geometry; return !!G && !!G[(R.page || 1) - 1]; }, null, { timeout: 20000 });
   const reading = async g => { if (await g.evaluate(() => document.getElementById('rpanel').hidden || __nb.Panel.tab !== 'read')) await g.click('#readBtn'); };
   const add = async (g, ...f) => { await reading(g); if (await g.evaluate(() => !!__nb.Panel.reader)) await g.click('.rdbar [data-rd=back]'); const [ch] = await Promise.all([g.waitForEvent('filechooser'), g.click('#addPdf')]); await ch.setFiles(f); };
   const at = (g, i, x, y) => g.evaluate(([i, x, y]) => { const r = __nb.Panel.epScreenRect(__nb.Panel.reader, i, { origin: { x, y }, size: { width: 1, height: 1 } }); return [r.left, r.top]; }, [i, x, y]);
