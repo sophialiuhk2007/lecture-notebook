@@ -32,7 +32,8 @@ body.inkdoc #barTitle{display:none}
 #docSearch:focus{border-color:var(--accent);outline:none;background:var(--panel)}
 .sidebody{padding:4px 8px 12px}
 .folder{margin-bottom:6px;border-radius:8px}.sec{margin-left:12px;border-radius:8px}
-.folder.drop,.sec.drop{background:color-mix(in srgb,var(--accent) 9%,transparent);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.folder.drop.crs{border-radius:0;box-shadow:0 -2px var(--accent)}.folder.drop.crs.dn{box-shadow:0 2px var(--accent)}
+.folder.drop:not(.crs),.sec.drop{background:color-mix(in srgb,var(--accent) 9%,transparent);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .fhead,.shead{display:flex;align-items:center;gap:6px;padding:0 2px 0 6px;min-height:30px;border-radius:7px;cursor:pointer;user-select:none;-webkit-user-select:none}
 .fhead:hover,.shead:hover,.docrow:hover{background:var(--panel-2)}
 .fhead b,.shead b{flex:1;min-width:0;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.shead b{font-weight:500}

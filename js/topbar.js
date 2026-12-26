@@ -66,7 +66,8 @@ function titleRest(sp) { const h = titleHides(sp); return [h.lead ? '' : sp.lead
 function titleJoin(E, name, rest) {
   const { t, sp } = E, h = titleHides(sp); if (name === E.name && rest === E.rest) return t;
   const at = t.indexOf(E.name), k = E.rest ? t.indexOf(E.rest, at + E.name.length) : -1;
-  if (rest === E.rest || k >= 0) { const end = k < 0 ? t.length : k, mid = t.slice(at + E.name.length, end), tail = k < 0 ? '' : t.slice(k + E.rest.length); return (t.slice(0, at) + name + (rest ? mid + rest : mid.replace(/\s*[·—–]\s*$/, '')) + tail).replace(/^\s*[·—–]\s*/, '').trim(); }
+  if (rest === E.rest) return (t.slice(0, at) + name + t.slice(at + E.name.length)).replace(/^\s*[·—–]\s*/, '').trim(); // (only the name: all after it stays as it is)
+  if (k >= 0) { const mid = t.slice(at + E.name.length, k), tail = t.slice(k + E.rest.length); return (t.slice(0, at) + name + (rest ? mid + rest : mid.replace(/\s*[·—–]\s*$/, '')) + tail).replace(/^\s*[·—–]\s*/, '').trim(); }
   let lead = h.lead ? sp.lead : '', tag = '', r = rest;
   if (sp.lead && !h.lead && (r + ' · ').startsWith(sp.lead + ' · ')) { lead = sp.lead; r = r.slice(lead.length).replace(/^ · /, ''); }
   if (sp.tag && (' · ' + r).endsWith(' · ' + sp.tag)) { tag = sp.tag; r = r.slice(0, -tag.length).replace(/ · $/, ''); }

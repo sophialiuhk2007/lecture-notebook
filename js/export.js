@@ -60,13 +60,13 @@ async function pageJpeg(ink, keepBg) {
 // the dialogs' second half: how the page looks and the file's name, closed until wanted, then the message and the buttons in one row
 const pdfFoot = (rows, nm) => '<details class="pxp"><summary>Page</summary>' + rows + '<label class="pxr"><span>File name</span><input data-p="name" value="' + esc(nm) + '"></label></details>' +
   '<div class="pxf"><div class="pxst hint" role="status"></div><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-p="go">Save PDF</button></div></div>';
-const pxCheck = (k, l, on) => '<label><input type="checkbox" data-p="' + k + '"' + (on ? ' checked' : '') + '> ' + l + '</label>';
+const pxCheck = (k, l, on, t) => '<label' + (t ? ' title="' + t + '"' : '') + '><input type="checkbox" data-p="' + k + '"' + (on ? ' checked' : '') + '> ' + l + '</label>';
 function exportInkPdf() {
   const m0 = state.docs.get(state.docId) || {}; const pages = ordered().filter(b => b.type === 'page');
   if (!pages.length) { toast('No pages yet'); return; }
   const last = (() => { try { return JSON.parse(lsGet('nb.pdfopts') || '{}'); } catch (e) { return {}; } })();
   if (pages.some(b => b.ink && b.ink.img) && !last.v2) last.size = 'orig'; // PDF printouts in this note: keep their page size unless you chose otherwise since
-  const nm = ((m0.title || 'Handwritten notes').replace(/[\\/:*?"<>|]+/g, '').trim() || 'notes');
+  const nm = ((m0.title || 'Handwritten notes').replace(/\//g, '-').replace(/[\\/:*?"<>|]+/g, '').trim() || 'notes');
   const m = modal('<div class="pdfx"><b>Save as PDF</b>' +
     '<label class="pxr"><span>Pages</span><input data-p="range" placeholder="All ' + pages.length + ', or 1-3, 5"></label>' +
     '<div class="pxk">' + pxCheck('bg', 'Ruled lines', last.bg) + pxCheck('skip', 'Skip empty pages', last.skip !== false) + '</div>' + pdfFoot(
@@ -604,20 +604,19 @@ function exportNotesPdfDialog(withCmts) {
   if (isInkDoc()) { if (withCmts) toast('Comments aren’t included in handwritten-page PDFs yet'); exportInkPdf(); return; }
   const m0 = state.docs.get(state.docId) || {};
   const last = (() => { try { return JSON.parse(lsGet('nb.npdfopts') || '{}'); } catch (e) { return {}; } })();
-  const nm = ((m0.title || 'Notes').replace(/[\\/:*?"<>|]+/g, '').trim() || 'notes');
+  const nm = ((m0.title || 'Notes').replace(/\//g, '-').replace(/[\\/:*?"<>|]+/g, '').trim() || 'notes');
   const sizes = Object.entries(PDF_SIZES).filter(([k]) => k !== 'fit');
   const m = modal('<div class="pdfx"><b>Save as PDF</b>' +
-    '<label class="pxr"><span>For</span><select data-p="preset"><option value="notes"' + (last.handin ? '' : ' selected') + '>My notes</option><option value="handin"' + (last.handin ? ' selected' : '') + ' title="No highlights, comments or asides; empty solution boxes are left out">Handing in (clean)</option></select></label>' +
-    '<div class="pxk">' + pxCheck('cmts', 'Comments', withCmts) + (['main', 'results', 'marked'].includes(state.view) ? '<span class="hint">Only the ' + { main: 'Main', results: 'Results', marked: 'Marked' }[state.view] + ' view</span>' : pxCheck('asides', 'Asides', last.asides !== false)) + '</div>' + pdfFoot(
+    '<div class="pxk">' + pxCheck('handin', 'To hand in', last.handin, 'No highlights, comments or asides; empty solution boxes are left out') + pxCheck('cmts', 'Comments', withCmts) + (['main', 'results', 'marked'].includes(state.view) ? '<span class="hint">Only the ' + { main: 'Main', results: 'Results', marked: 'Marked' }[state.view] + ' view</span>' : pxCheck('asides', 'Asides', last.asides !== false)) + '</div>' + pdfFoot(
     '<label class="pxr"><span>Page size</span><select data-p="size">' + sizes.map(([k, v]) => '<option value="' + k + '"' + ((last.size || 'letter') === k ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Margins</span><select data-p="mar">' + [['36', 'Narrow (½ in)'], ['54', 'Normal (¾ in)'], ['72', 'Wide (1 in)']].map(x => '<option value="' + x[0] + '"' + (String(last.mar || 54) === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Orientation</span><select data-p="ori"><option value="portrait"' + (last.ori !== 'landscape' ? ' selected' : '') + '>Portrait</option><option value="landscape"' + (last.ori === 'landscape' ? ' selected' : '') + '>Landscape</option></select></label>', nm));
   const q = s => m.querySelector('[data-p="' + s + '"]');
-  // hand-in preset: the comments / asides boxes are switched off (and greyed) while it is chosen
-  const syncPreset = () => { const h = q('preset').value === 'handin'; ['cmts', 'asides'].forEach(k => { const x = q(k); if (!x) return; if (h) { x.dataset.was = x.dataset.was || (x.checked ? '1' : '0'); x.checked = false; } else if (x.dataset.was) { x.checked = x.dataset.was === '1'; delete x.dataset.was; } x.disabled = h; }); };
-  q('preset').addEventListener('change', syncPreset); syncPreset();
+  // to hand in: the comments / asides boxes are switched off (and greyed) while it is chosen
+  const syncPreset = () => { const h = q('handin').checked; ['cmts', 'asides'].forEach(k => { const x = q(k); if (!x) return; if (h) { x.dataset.was = x.dataset.was || (x.checked ? '1' : '0'); x.checked = false; } else if (x.dataset.was) { x.checked = x.dataset.was === '1'; delete x.dataset.was; } x.disabled = h; }); };
+  q('handin').addEventListener('change', syncPreset); syncPreset();
   q('go').addEventListener('click', async () => {
-    const handin = q('preset').value === 'handin';
+    const handin = q('handin').checked;
     const o = { comments: !handin && q('cmts').checked, size: q('size').value, mar: +q('mar').value, ori: q('ori').value, asides: handin ? false : q('asides') ? q('asides').checked : true }; lsSet('nb.npdfopts', JSON.stringify(Object.assign({}, o, handin ? { handin: true, asides: last.asides, comments: undefined } : {}))); o.view = state.view || 'all'; o.handin = handin;
     const go = q('go'); go.disabled = true; const st = m.querySelector('.pxst'); st.textContent = 'Laying out the pages…';
     try { if (state.editing) stopEdit(); const blob = await exportNotesPdf(Object.assign(o, { onProg: t => { st.textContent = t; } }, o)); const fn = (q('name').value.trim() || nm).replace(/\.pdf$/i, '') + (o.comments ? ' (with comments)' : '') + '.pdf';
@@ -797,7 +796,7 @@ async function exportZip(opt) {
   if (!opt || !opt.plain) zip.file('notebook.json', JSON.stringify({ meta: clone(m), blocks: ordered().map(b => clone(b)) }, null, 1));
   zip.file('README.txt', 'Compile notes.tex with pdflatex (twice, for references) — e.g. upload the whole folder to Overleaf.\n');
   const blob = await zip.generateAsync({ type: 'blob' });
-  const o = opt || {}; if (await saveFile(((m.title || 'notes').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'notes') + '_latex' + (o.plain ? '_handin' : o.noAsides ? '_clean' : '') + '.zip', blob) && texLost.size) toast(lostMsg());
+  const o = opt || {}; if (await saveFile(((m.title || 'notes').replace(/\//g, '-').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'notes') + '_latex' + (o.plain ? '_handin' : o.noAsides ? '_clean' : '') + '.zip', blob) && texLost.size) toast(lostMsg());
 }
 // write the clipboard right now (inside the key press or click that asked for it): works in frames that refuse the async clipboard
 function copyNow(t, html) {
@@ -817,9 +816,10 @@ function exportItems() {
   if (isInkDoc()) return [tile('pdf', 'PDF', '', { fn: () => exportInkPdf() })];
   // in Recall, PDF is the sheet you see: its own print page
   const pdfFn = () => document.body.classList.contains('recallmode') ? setTimeout(() => { if (document.activeElement) document.activeElement.blur(); window.print(); }, 50) : exportNotesPdfDialog();
-  let hand = false; const opt = () => hand ? { plain: true, noAsides: true, comments: false, marks: false } : {}; // (the switch: plain LaTeX with no comments, marks or asides)
+  const kept = () => { try { return JSON.parse(lsGet('nb.npdfopts') || '{}'); } catch (e) { return {}; } };
+  let hand = !!kept().handin; const opt = () => hand ? { plain: true, noAsides: true, comments: false, marks: false } : {}; // (the switch, kept, and the same one as in the PDF dialog: no comments, marks or asides)
   return [tile('pdf', 'PDF', '', { fn: pdfFn }), tile('tex', 'LaTeX', 'A .zip for Overleaf', { fn: () => exportZip(opt()) }), tile('copy', 'Copy', 'Copy as LaTeX', { fn: () => { const t = docLatex(opt()); copyText(t, 'LaTeX copied. ' + (lostMsg() || 'Paste it into Overleaf.')); } }), { sep: 1 },
-    { row: () => '<button data-r="hand" class="swrow" role="menuitemcheckbox" aria-checked="' + hand + '" title="Plain LaTeX without comments, marks or asides">To hand in<i class="sw"></i></button>', act: () => { hand = !hand; } }];
+    { row: () => '<button data-r="hand" class="swrow" role="menuitemcheckbox" aria-checked="' + hand + '" title="Without comments, marks or asides">To hand in<i class="sw"></i></button>', act: () => { hand = !hand; lsSet('nb.npdfopts', JSON.stringify(Object.assign(kept(), { handin: hand }))); } }];
 }
 
 setTimeout(() => (window.requestIdleCallback || (f => f()))(() => pdfKatexCss().catch(() => {})), 4000); // kept from the start, so a PDF can be made offline

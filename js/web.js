@@ -27,8 +27,8 @@
     const b = tx.objectStore('blobs').openCursor(); b.onsuccess = () => { const c = b.result; if (c) { blobs.set(c.key, c.value); c.continue(); } };
     tx.oncomplete = () => res(); tx.onerror = () => res(); tx.onabort = () => res();
   });
-  let hold = null; // while a backup is being restored, saves wait (after it the page reloads)
-  const put = (store, k, v) => hold ? hold.then(() => put(store, k, v)) : new Promise((res, rej) => {
+  let hold = null, over = false; // while a backup is being restored, saves wait (after it the page reloads); over: another tab has restored one, so nothing old is saved here any more
+  const put = (store, k, v) => over ? Promise.resolve() : hold ? hold.then(() => put(store, k, v)) : new Promise((res, rej) => {
     if (!idb) return res();
     const tx = idb.transaction(store, 'readwrite'); const os = tx.objectStore(store); if (v === undefined) os.delete(k); else os.put(v, k); if (tx.commit) tx.commit(); // (now, so a page that closes right after it still keeps it)
     tx.oncomplete = () => res(); const fail = () => rej({ code: tx.error && tx.error.name === 'QuotaExceededError' ? 'quota_exceeded' : 'upstream_error', message: String(tx.error || 'write failed') }); tx.onerror = fail; tx.onabort = fail;
@@ -48,13 +48,14 @@
   const notify = (col) => { due.add(col); if (queued) return; queued = true; queueMicrotask(() => { queued = false; const cols = [...due]; due.clear(); for (const c of cols) { const cbs = subs.get(c); if (!cbs || !cbs.size) continue; const s = colSnap(c); for (const cb of [...cbs]) { try { cb(s); } catch (e) { console.error(e); } } } }); };
   const apply = (p, v) => { if (v === undefined) { mem.delete(p); index(p, false); } else { mem.set(p, freeze(v)); index(p, true); } notify(parent(p)); };
   const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel(DBN) : null; // other tabs of the notebook see changes at once
-  if (bc) bc.onmessage = (e) => { const m = e.data || {}; if (m.p) apply(m.p, m.v); if (m.blob) { blobs.set(m.blob, m.data); } if (m.reload) location.reload(); };
+  const tell = (m) => { if (bc && !over) bc.postMessage(m); };
+  if (bc) bc.onmessage = (e) => { const m = e.data || {}; if (m.flush && window.__nbFlush) window.__nbFlush(); if (m.p) apply(m.p, m.v); if (m.blob) { blobs.set(m.blob, m.data); } if (m.reload) { over = true; Promise.resolve(window.__nbFlush && window.__nbFlush()).finally(() => location.reload()); } };
   const db = {
     doc: (p) => ({
       async get() { await init(); return docSnap(p); },
       // (after the write finishes, listeners hear about it again: the notebook skips blocks while their save is in flight)
-      async set(body) { await init(); const v = JSON.parse(JSON.stringify(body)); apply(p, v); await put('docs', p, v); if (bc) bc.postMessage({ p, v }); setTimeout(() => notify(parent(p)), 0); },
-      async delete() { await init(); apply(p, undefined); await put('docs', p, undefined); if (bc) bc.postMessage({ p, v: undefined }); setTimeout(() => notify(parent(p)), 0); },
+      async set(body) { await init(); const v = JSON.parse(JSON.stringify(body)); apply(p, v); await put('docs', p, v); tell({ p, v }); setTimeout(() => notify(parent(p)), 0); },
+      async delete() { await init(); apply(p, undefined); await put('docs', p, undefined); tell({ p, v: undefined }); setTimeout(() => notify(parent(p)), 0); },
     }),
     collection: (col) => ({
       onSnapshot(cb) { let s = subs.get(col); if (!s) subs.set(col, s = new Set()); s.add(cb); init().then(() => { if (s.has(cb)) cb(colSnap(col)); }, () => {}); return () => s.delete(cb); },
@@ -452,6 +453,7 @@
     if (/^courses\/[^/]+$/.test(k)) { const at = r => String(r.annAt || ''), C = new Map((cur.readings || []).map(r => [r.id, r])); // (each reading with the later copy of its marks)
       return Object.assign({}, v, { readings: union(v.readings, cur.readings).map(r => { const c = C.get(r.id); return c && at(c) > at(r) ? c : r; }) }); }
     if (/\/study\/recall$/.test(k) && window.RecallView) { const c = Object.assign({}, cur); delete c.gone; return window.RecallView.merge(c, v); } // (a card deleted since comes back)
+    if (/^docs\/[^/]+\/(blocks|inkx)\//.test(k)) return v; // (the note is the backup's; as it was, it goes to Versions)
     const head = k.replace(/(\/chat\/scratch)-\d+$/, '$1'), hi = stamp(mem.get(head)) > stamp(docs[head]) ? cur : v; // scratch paper: all its parts from one side
     if (!/^courses\//.test(k)) return hi;
     const lo = hi === v ? cur : v, out = Object.assign({}, lo, hi); for (const f of ['box', 'hl', 'tx']) if (hi[f] || lo[f]) out[f] = union(hi[f], lo[f]); return out;
@@ -460,14 +462,14 @@
     const docs = new Map(), files = new Map(), del = [], here = [];
     for (const [k, v] of Object.entries(j.docs)) if (!/^settings\//.test(k)) { const x = joinBackup(k, v, j.docs); if (x !== mem.get(k)) docs.set(k, x); }
     for (const k of Object.keys(j.docs)) {
-      if (!NOTE.test(k) || !mem.has(k)) continue; const now = kidsOf(k + '/blocks'), bs = now.map(p => mem.get(p));
+      if (!NOTE.test(k) || !mem.has(k)) continue; const now = kidsOf(k + '/blocks'), bs = now.map(p => mem.get(p)), was = mem.get(k).title || '', named = docs.has(k) && (docs.get(k).title || '') !== was;
       if (!now.length || !Object.keys(j.docs).some(p => p.startsWith(k + '/blocks/'))) continue; // (a backup without this note's blocks never empties it)
       const gone = now.concat(kidsOf(k + '/inkx')).filter(p => !(p in j.docs)); // extra blocks, and the extra parts of long drawings
-      if (!gone.length && ![...docs].some(([p, v]) => (p.startsWith(k + '/blocks/') || p.startsWith(k + '/inkx/')) && !same(v, mem.get(p)))) continue;
+      if (!gone.length && !named && ![...docs].some(([p, v]) => (p.startsWith(k + '/blocks/') || p.startsWith(k + '/inkx/')) && !same(v, mem.get(p)))) continue;
       const t = new Date(), id = 'v' + t.getTime().toString(36) + hexId().slice(0, 5);
       const blocks = bs.map(b => { const nx = (b.ink && b.ink.nx) || 0; if (!nx) return b; const { nx: _, ...ink } = b.ink; ink.strokes = [].concat(ink.strokes || []); // a long drawing is kept whole
         for (let i = 1; i <= nx; i++) { const c = mem.get(k + '/inkx/' + b.id + '-' + i); if (c) ink.strokes = ink.strokes.concat(c.strokes || []); } return Object.assign({}, b, { ink }); });
-      docs.set(k + '/versions/' + id, { id, created: t.toISOString(), label: 'Before restoring a backup', blocks }); del.push(...gone); here.push(k);
+      docs.set(k + '/versions/' + id, { id, created: t.toISOString(), label: 'Before restoring a backup' + (named && was ? ': ' + was : ''), blocks }); del.push(...gone); here.push(k);
     }
     for (const [k, x] of Object.entries(j.blobs || {})) { const b = x instanceof Blob ? x : new Blob([fromB64(x.data)], { type: x.type }), old = blobs.get(k); if (!old || old.size !== b.size) files.set(k, b); }
     return { docs, files, del, here };
@@ -519,14 +521,16 @@
       for (const [k, v] of Object.entries(j.docs)) if (/^courses\/[^/]+$/.test(k) && v && Array.isArray(v.readings))
         j.docs[k] = Object.assign({}, v, { readings: v.readings.map(r => { if (!r || r.kind === 'link' || !r.asset) return r; const ok = have(r.asset) || have(r.ann); const x = Object.assign({}, r); if (ok) delete x.missing; else x.missing = true; if (ok && !have(r.ann)) delete x.ann; return x; }) });
       await init(); if (window.__nbFlush && !await window.__nbFlush()) { ask('Your last changes aren’t saved yet. Nothing was restored.'); return; }
+      if (bc) { tell({ flush: 1 }); await new Promise(r => setTimeout(r, 400)); } // (what another tab has just typed is kept in Versions too)
       const n = planRestore(j).here.length;
       if (n && !await ask('Replace ' + n + (n > 1 ? ' notes' : ' note') + ' with this backup? The old ' + (n > 1 ? 'ones stay' : 'one stays') + ' in Versions.', 'Replace')) return;
       let free; hold = new Promise(ok => { free = ok; }); const wait = dialog('<h3>Restoring…</h3>'); // (saves wait, so an old one can't land on top)
       try { await W.restoreData(j); } catch (e) { hold = null; free(); wait.close(); ask((e && e.name) === 'QuotaExceededError' ? 'Not enough space. Nothing was restored.' : 'Couldn’t save it. Nothing was restored.'); return; }
-      if (bc) bc.postMessage({ reload: 1 }); location.reload();
+      tell({ reload: 1 }); try { sessionStorage.setItem('nb.restored', '1'); } catch (e) {} location.reload();
     };
     f.click();
   };
+  try { if (sessionStorage.getItem('nb.restored')) { sessionStorage.removeItem('nb.restored'); const t = setInterval(() => { if (window.NB && NB.state && NB.state.loadedDoc) { clearInterval(t); NB.toast('Restored'); } }, 100); } } catch (e) {}
   // ---------------------------------------------------------------- first visit: one note that teaches by doing
   async function seed() {
     const t = new Date().toISOString(); const put2 = async (p, v) => { mem.set(p, freeze(v)); index(p, true); await put('docs', p, v); };

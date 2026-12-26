@@ -17,7 +17,7 @@ const { toast, openMenu, modal } = H;
 const { ordered, sortOrder } = H;
 // notes and blocks
 const { viewHtml, renderAll, openDoc } = H;
-// drawing, made later, so read when needed: H.INK_CHUNK, H.chunkSig
+// drawing, made later, so read when needed: H.INK_CHUNK, H.chunkSig, H.Ink
 // courses, notes and outline, made later, so read when needed: H.hash, H.renderSide, H.fmtDate
 // export, made later, so read when needed: H.saveFile
 // Claude, made later, so read when needed: H.StudyDB
@@ -685,7 +685,7 @@ async function openVersions() {
     const a = e.target.closest('[data-v]'); if (!a) return;
     if (a.dataset.v === 'save') { await Store.saveVersion(state.docId, 'Saved by you', ordered()); draw(); toast('Version saved'); return; }
     const v = (m._vs || []).find(x => x.id === a.dataset.id); if (!v) return;
-    if (a.dataset.v === 'peek') { const w = modal('<div style="max-width:760px"><b>' + esc(v.label) + '</b> <span class="hint">' + esc(H.fmtDate(v.created)) + '</span><div class="paper" style="margin-top:10px;padding:20px 26px">' + v.blocks.sort((x, y) => x.pos - y.pos).map(b => '<div class="view" style="margin-bottom:6px">' + viewHtml(b) + '</div>').join('') + '</div><div style="text-align:right;margin-top:8px"><button class="btn" data-x="cancel">Close</button></div></div>'); return; }
+    if (a.dataset.v === 'peek') { const L = v.blocks.sort((x, y) => x.pos - y.pos), w = modal('<div style="max-width:760px"><b>' + esc(v.label) + '</b> <span class="hint">' + esc(H.fmtDate(v.created)) + '</span><div class="paper" style="margin-top:10px;padding:20px 26px">' + L.map(b => '<div class="view" style="margin-bottom:6px">' + viewHtml(b) + '</div>').join('') + '</div><div style="text-align:right;margin-top:8px"><button class="btn" data-x="cancel">Close</button></div></div>'); w.querySelectorAll('.paper>.view').forEach((el, i) => { const bx = el.querySelector('.drawbox'); if (bx && L[i].ink) H.Ink.paint(bx, clone(L[i].ink)); }); return; }
     if (a.dataset.v === 'restore') {
       await Store.saveVersion(state.docId, 'Before restoring an older version', ordered());
       const before = snap([...state.blocks.keys()]);

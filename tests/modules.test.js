@@ -91,6 +91,11 @@ T('PDF: a heading is never the last thing on a page', async g => {
 });
 T('PDF dialog: two choices, the rest under Page', async g => {
   await g.note('x'); await more(g, /^Export/, /^PDF/); assert.equal(await g.locator('.pdfx select:visible, .pdfx input:visible').count(), 3); assert((await g.innerText('.pdfx')).split(/\s+/).length < 16); await g.click('.pxp summary'); assert.equal(await g.locator('.pdfx select:visible, .pdfx input:visible').count(), 7);
+  // "To hand in" is one switch: set in the menu, it is set in the dialog and stays set; a date in the title keeps its dashes in the file's name
+  const hand = () => g.$eval('.pdfx [data-p=handin]', x => x.checked), sw = () => g.getAttribute('.menu [data-r=hand]', 'aria-checked'); assert.equal(await hand(), false); await g.keys('Escape');
+  await g.evaluate(() => { NB.state.docs.get(NB.state.docId).title = 'Lecture 12 — Mon 9/29/25'; }); await more(g, /^Export/); await g.click('.menu [data-r=hand]'); await g.menu(/^PDF/); assert.equal(await hand(), true); assert(!await g.isChecked('.pdfx [data-p=asides]')); assert(await g.isDisabled('.pdfx [data-p=cmts]'));
+  assert.equal(await g.inputValue('.pdfx [data-p=name]'), 'Lecture 12 — Mon 9-29-25'); await g.file(() => g.click('.pdfx [data-p=go]')); await g.wait(300); await more(g, /^Export/); assert.equal(await sw(), 'true'); await g.menu(/^PDF/); await g.click('.pdfx [data-p=handin]'); assert(await g.isChecked('.pdfx [data-p=asides]'));
+  assert.match((await g.file(() => g.evaluate(() => { __nb.exportZip({}); }))).name, /^Lecture_12_Mon_9-29-25_latex\.zip$/);
   await g.keys('Escape'); await g.evaluate(() => { window.print = () => { window.printed = 1; }; NB.setNoteView('recall'); }); await g.wait(300); await more(g, /^Export/, /^PDF/); await g.wait(200); assert.equal(await g.evaluate(() => window.printed), 1, 'in Recall: its own sheet');
 });
 T('LaTeX: to hand in has nothing private; signs and quoted formulas are kept', async g => {
@@ -126,7 +131,17 @@ T('restore: the backup replaces the note, and what was here stays as a version',
   await seedNow(g); await pick(g, OLD); await g.waitForSelector('.wdlg .go'); assert.match(await g.innerText('.wdlg'), /Replace 1 note with/); await Promise.all([g.waitForNavigation(), g.click('.wdlg .go')]); await g.waitForSelector('#blocks .blk'); await g.wait(500);
   const d = await dump(g); assert.deepEqual(texts(d, 'r1').filter(Boolean), ['one']); assert(!d['docs/r1/inkx/i-2']); const v = vers(d, 'r1'); assert.equal(v.length, 1); assert.deepEqual(v[0].blocks.map(b => b.text).filter(Boolean).sort(), ['added since', 'one, edited']); assert.equal(v[0].blocks.find(b => b.ink).ink.strokes.length, 3, 'the whole drawing');
   assert.equal(vers(d, 'r2').length, 0, 'a note that is the same is left alone'); assert.equal(d['docs/r1/chat/log'].msgs.length, 2, 'the newer chat'); assert.deepEqual(d['courses/c'].readings.map(r => r.id), ['x', 'y']); assert.deepEqual(d['courses/c/ann/x'].box.map(b => b.id).sort(), ['k1', 'k2']);
-  await g.evaluate(() => NB.openDoc('r1')); await g.wait(500); await g.click('#barMore'); await g.menu(/^Versions/); await g.locator('.vrow', { hasText: 'Before restoring a backup' }).locator('[data-v=restore]').click(); await g.wait(900); assert.deepEqual(texts(await dump(g), 'r1').filter(Boolean), ['added since', 'one, edited'], 'and back again'); assert.deepEqual(await g.strokes(), [3]);
+  await g.evaluate(() => NB.openDoc('r1')); await g.wait(500); await g.click('#barMore'); await g.menu(/^Versions/); const row = g.locator('.vrow', { hasText: 'Before restoring a backup' });
+  await g.evaluate(() => { window.painted = []; const p = __nb.Ink.paint; __nb.Ink.paint = function (b, k) { if (b.closest('.modal')) painted.push(k.strokes.length); return p.apply(this, arguments); }; }); await row.locator('[data-v=peek]').click(); await g.wait(); assert.deepEqual(await g.evaluate(() => painted), [3], 'the preview shows the drawing'); await g.locator('.modal [data-x=cancel]').last().click();
+  await row.locator('[data-v=restore]').click(); await g.wait(900); assert.deepEqual(texts(await dump(g), 'r1').filter(Boolean), ['added since', 'one, edited'], 'and back again'); assert.deepEqual(await g.strokes(), [3]);
+});
+T('restore: a paragraph you changed, or only the name, is the backup’s again; it says so', async g => {
+  await seedNow(g); await g.evaluate(d => window.__web.restoreData({ docs: d }), OLD); // (all else is as in the backup)
+  const back = async () => { await pick(g, OLD); await g.waitForSelector('.wdlg .go'); assert.match(await g.innerText('.wdlg'), /Replace 1 note with/); await Promise.all([g.waitForNavigation(), g.click('.wdlg .go')]); await g.waitForSelector('.toast'); assert.match(await g.innerText('.toast'), /Restored/); await g.wait(400); };
+  await g.evaluate(() => NB.openDoc('r2')); await g.wait(400); await g.locator('#b-s .view').click(); await g.keyboard.press('End'); await g.keyboard.type(' OOPS'); await back();
+  let d = await dump(g); assert.deepEqual(texts(d, 'r2'), ['same']); assert.deepEqual(vers(d, 'r2').map(v => v.blocks[0].text), ['same OOPS']);
+  await g.evaluate(() => { const m = NB.state.docs.get('r2'); m.title = 'New name'; NB.Store ? NB.Store.saveDoc(m) : window.__nb.Store.saveDoc(m); }); await g.wait(300); await back();
+  d = await dump(g); assert.equal(d['docs/r2'].title, 'Same'); assert(vers(d, 'r2').some(v => v.label === 'Before restoring a backup: New name'));
 });
 T('restore: no space, or Cancel, changes nothing', async g => {
   await seedNow(g); const was = await dump(g);
