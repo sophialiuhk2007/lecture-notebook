@@ -884,7 +884,7 @@ const RT = {
       if (mod && !e.altKey && (k.toLowerCase() === 'z' || k.toLowerCase() === 'y')) { e.preventDefault(); e.stopPropagation(); const dir = k.toLowerCase() === 'y' || e.shiftKey ? 1 : -1;
         if (dir < 0 && RT.unconv(d)) return; const blk = d.closest('#blocks .blk'); if (dir < 0 && blk && state.lastAuto && revertAuto(blk.dataset.id)) return;
         // past the start (end) of this block's own typing history: carry on with the notes' undo (redo), as one stack
-        if (!RT.undo(d, dir) && blk && state.editing === blk.dataset.id) { stopEdit(); if (dir < 0) undo(); else redo(); }
+        if (!RT.undo(d, dir) && blk && state.editing === blk.dataset.id) { if (dir < 0) undo(); else redo(); }
         return; }
       if (mod && e.shiftKey && k.toLowerCase() === 'e') { e.preventDefault(); e.stopPropagation(); RT.format(d, 'math'); return; }
       if (mod && !e.shiftKey && !e.altKey && (k === '.' || k === ',')) { e.preventDefault(); e.stopPropagation(); RT.format(d, k === '.' ? 'sup' : 'sub'); return; } // ⌘. superscript, ⌘, subscript (Google Docs)

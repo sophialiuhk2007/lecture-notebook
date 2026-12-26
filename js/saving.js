@@ -206,6 +206,7 @@ const Store = {
     if (!Array.isArray(sig)) return sig !== undefined && sig === H.chunkSig(part); if (sig.length !== part.length) return false;
     for (let i = 0; i < part.length; i++) { const a = sig[i], b = part[i]; if (a.z !== b.z || a.c !== b.c || a.w !== b.w || a.t !== b.t || a.q !== b.q || a.p || b.p) return false; } return true;
   },
+  stored(b) { const l = b.comments, on = c => c.text || c.ask || c.lost || (c.replies || []).length || !H.freshCmts.has(c.id); return l && !l.every(on) ? Object.assign({}, b, { comments: l.filter(on) }) : b; }, // without a comment that has just been started
   saveBlock(docId, b, delay) {
     const key = docId + '/' + b.id;
     clearTimeout(this.timers[key]);
@@ -217,7 +218,7 @@ const Store = {
           const step = () => { if (state.inkActive || b.ink.strokes !== S || S.length !== n) { this.timers[key] = setTimeout(go, 400); return; } const t = performance.now(); let r; do r = w.next(); while (!r.done && performance.now() - t < 5); if (r.done) { delete this.timers[key]; touchDoc(docId); } else this.timers[key] = setTimeout(step, 0); };
           this.timers[key] = setTimeout(step, 0); return; }
         this.saveDb(docId, b, key); touchDoc(docId); return; }
-      const body = clone(b); const d = this.local.docs[docId]; if (d) { d.blocks[b.id] = body; this.persist(); }
+      const body = clone(this.stored(b)); const d = this.local.docs[docId]; if (d) { d.blocks[b.id] = body; this.persist(); }
       touchDoc(docId);
     };
     if (delay) { setSave('busy'); this.timers[key] = setTimeout(go, delay); } else go();
@@ -226,6 +227,7 @@ const Store = {
   // A drawing with many strokes is split into chunks of about INK_CHUNK strokes; a save writes only the chunks that changed. A stroke stays in
   // its chunk (_c), so rubbing one out rewrites that chunk and not all the later ones. Yields between chunks; nothing is marked saved until the end.
   *saveSteps(docId, b, key) {
+    b = this.stored(b);
     const S = (b.ink && b.ink.strokes) || []; const old = this.nx[key] || 0, sig = this.csig[key] || (this.csig[key] = []), writes = [], parts = [[]], due = [];
     if (S.length <= H.INK_CHUNK) { parts[0] = S; for (const s of S) if (s._c) s._c = 0; }
     else { let c = 0, n = 0, size = 0; // strokes in chunk c so far, and their text; a stored record holds at most 256 KB

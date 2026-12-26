@@ -620,8 +620,8 @@ const Extras = {
   toggleAll() { if (state.editing) stopEdit(); lsSet('nb.extras', this.on() ? 'show' : 'hide'); const q = $('xfAll').getBoundingClientRect(), S = $('scroll').getBoundingClientRect(); Place.hold(() => { this.st.clear(); this.fresh.clear(); this.core.clear(); renderAll(); }, q.bottom > S.top && q.top < S.bottom ? () => $('xfAll') : null); },
   menuItem(ids) {
     const bs = ids.map(id => state.blocks.get(id)).filter(Boolean), folded = bs.some(b => b.extra !== false && (this.map.has(b.id) || this.support(b)));
-    return folded ? { html: 'Always keep open<small>not shut away with the details</small>', fn: () => { change('keep open', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
-      : { html: 'Shut away with the details<small>one named button in the flow</small>', fn: () => { change('shut away', ids, () => bs.forEach(b => { b.extra = true; this.fresh.delete(b.id); this.core.delete(b.id); this.st.delete(b.id); Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
+    return folded ? { html: 'Keep open', fn: () => { change('keep open', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
+      : { html: 'Fold with details', fn: () => { change('shut away', ids, () => bs.forEach(b => { b.extra = true; this.fresh.delete(b.id); this.core.delete(b.id); this.st.delete(b.id); Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
   }
 };
 $('xfAll').onclick = () => Extras.toggleAll();

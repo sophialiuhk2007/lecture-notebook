@@ -111,6 +111,8 @@ const {
   get hash() { return hash; }, get renderSide() { return renderSide; }, get fmtDate() { return fmtDate; },
   // export
   get saveFile() { return saveFile; },
+  // comments and references
+  get freshCmts() { return freshCmts; },
   // Claude
   get StudyDB() { return StudyDB; }
 });
@@ -186,12 +188,14 @@ function applySnap(m, was, typing) {
   sortOrder(); renderAll();
 }
 function undo() {
+  const at = state.editing && !inkEditing() && [state.editing, state.order[state.order.indexOf(state.editing) - 1]];
   if (state.editing && !inkEditing()) stopEdit();
   const e = state.undo.pop(); if (!e) { toast('Nothing to undo'); return; }
   if (e.doc !== state.docId) { toast('That change was in other notes'); return; }
   if (e.ink) { applyInkOp(e, -1); state.redo.push(e); return; }
   if (e.run) { e.run(-1); state.redo.push(e); toast('Undid: ' + e.label); return; } // a change outside the blocks (Recall)
   applySnap(e.before, e.after, e.label === 'edit'); state.redo.push(e); repaintInk(); toast('Undid: ' + e.label);
+  if (at && !state.blocks.has(at[0]) && state.blocks.has(at[1])) startEdit(at[1]); // the block you were in is gone again: back to the one before it
 }
 function redo() {
   if (state.editing && !inkEditing()) stopEdit();
@@ -258,7 +262,7 @@ function boxHead(b) {
   const lab = K.num && n.num != null ? K.label + ' ' + n.num : K.label;
     return '<div class="bh"><span>' + esc(lab) + (b.title ? '' : '.') + '</span>' + (b.title ? '<span class="bt">' + inlineHtml(b.title) + '</span>' : '') + '</div>';
 }
-function parseTable(src) { return String(src || '').split('\n').map(l => l.trim()).filter(l => l && !/^\|?\s*:?-{2,}/.test(l)).map(l => l.replace(/^\||\|$/g, '').split('|').map(c => c.trim())); }
+function parseTable(src) { return String(src || '').split('\n').map(l => l.trim()).filter(l => l && !/^\|?\s*:?-{2,}/.test(l)).map(l => l.replace(/\$[^$]*\$/g, m => m.replace(/\|/g, '\uE0B0')).replace(/^\||\|$/g, '').split('|').map(c => c.trim().replace(/\uE0B0/g, '|'))); } // (a | inside a formula is not a column)
 function rowsOf(b) { if (b.rows && b.rows.length) return b.rows; const r = parseTable(b.text); return r.length ? r : [['', ''], ['', '']]; }
 function imgSrc(img) { return img.asset ? BLOB(img.asset) : img.data || ''; }
 // sizes seen on this device (pictures: [w, h]; interactive boxes: height), so that their room is kept before they have loaded
@@ -500,8 +504,9 @@ function openDoc(id) {
   state.unsub = Store.watchBlocks(id, (list, meta) => {
     if (state.docId !== id) return;
     let changed = false;
-    for (const d of list) {
+    for (let d of list) {
       if (!d || !d.id) continue;
+      const own = ((state.blocks.get(d.id) || {}).comments || []).filter(c => freshCmts.has(c.id) && !(d.comments || []).some(x => x.id === c.id)); if (own.length) d = Object.assign({}, d, { comments: (d.comments || []).concat(own) }); // (a comment being started is not stored yet)
       if (meta.changed && !meta.changed.has(d.id) && state.blocks.has(d.id)) continue; // same as the last delivery
       if (d.id === state.editing && meta.changed && state.loadedDoc && state.blocks.has(d.id) && !(d.rv && Store.mine.has(d.rv))) editConflict(d);
       if (Store.timers[id + '/' + d.id] || Store.pending[id + '/' + d.id]) continue; // our own unsaved / in-flight change wins
@@ -856,9 +861,17 @@ function layoutCmts() {
   if (cards[0]) { // a card opened low on the screen is raised enough to be read whole; it keeps that offset from its line
     if (cmtLift.id !== open) { const S = $('scroll').getBoundingClientRect(), y = top[0] + base; cmtLift = { id: open, by: Math.max(0, Math.min(y + Math.min(hs[0], 360) - S.bottom + 16, y - S.top - 12)) }; } top[0] = Math.max(0, top[0] - cmtLift.by); } else if (!open) cmtLift = { id: null, by: 0 };
   if (!open) cmtSide = { id: null, up: false };
+  followCmt(open);
   let end = 0; cards.forEach((c, i) => { c.style.top = top[i] + 'px'; end = Math.max(end, top[i] + hs[i] + 8); });
   host.style.height = end + 'px';
   document.querySelectorAll('.cmta').forEach(x => x.classList.toggle('sel', x.dataset.cid === open));
+}
+// an answer being written makes its box longer: the page follows until the question is at the top, unless you scroll it yourself
+let cmtGrow = { id: null, h: 0, on: false, at: 0, off: false }; ['wheel', 'touchmove', 'pointerdown'].forEach(t => $('scroll').addEventListener(t, () => { cmtGrow.off = true; }, { passive: true }));
+function followCmt(open) {
+  const card = open && [...document.querySelectorAll(':is(#cmtList,.cmtinline)>.cmt.sel')].find(x => x.offsetParent), q = card && card.getBoundingClientRect(), f = open && Ask.find(open), on = !!(f && Ask.busy(f[1])), was = cmtGrow; if (!q) { cmtGrow = { id: null, h: 0, on: false, at: 0, off: false }; return; }
+  cmtGrow = { id: open, h: q.height, on, at: on ? Date.now() : was.at, off: on && !was.on ? false : was.off }; if (was.id !== open || cmtGrow.off || Date.now() - cmtGrow.at > 800 || q.height < was.h + 2) return; // (a moment longer than the answer: its buttons come last)
+  const S = $('scroll').getBoundingClientRect(), me = [...card.querySelectorAll('.rep.me')].pop(), by = Math.min(q.bottom - S.bottom + 12, (me || card).getBoundingClientRect().top - S.top - 12); if (by > 1) $('scroll').scrollTop += by;
 }
 // a whole conversation scrolls inside its box: it keeps its place when redrawn, and an answer being written is followed from its question on
 const thrAt = new Map(); document.addEventListener('scroll', e => { const t = e.target; if (t.classList && t.classList.contains('cthr') && t._at) thrAt.set(t.closest('.cmt').dataset.cid, t.scrollTop); }, true);
@@ -890,8 +903,12 @@ function areaAt(box, e) {
   const hit = [...box.querySelectorAll(':scope>.cbox')].map(d => [d, d.getBoundingClientRect()]).filter(([, r]) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
   return hit.length ? hit.sort((a, b) => a[1].width * a[1].height - b[1].width * b[1].height)[0][0] : null;
 }
+// Esc and ✕ in the box: words are kept, a box with none goes
+function leaveCmt(card) { const t = card.querySelector('textarea[data-ctext]'), x = card.querySelector('[data-c="' + (t && t.value.trim() ? 'save' : 'cancel') + '"]'); if (x) x.click(); }
+const blankCmt = c => !c.text && !c.ask && !c.lost && !(c.replies || []).length && !pendingReps[c.id];
+function dropFreshCmt() { const cid = state.editingCmt; if (!freshCmts.has(cid) || (cmtDrafts['e:' + cid] || '').trim()) return; const h = Ask.find(cid); if (!h || !blankCmt(h[1])) return; state.editingCmt = null; freshCmts.delete(cid); h[0].comments = h[0].comments.filter(x => x.id !== cid); Store.saveBlock(state.docId, h[0], 0); refreshCmtCards(h[0]); if (h[1].span) remarkSpan(h[1], h[0].id); }
 function selectCmt(cid, fromCard) {
-  if (state.activeCmt === cid) return; if (state.editingCmt && state.editingCmt !== cid) inkDropEmptyCmt(); state.activeCmt = cid || null; if (cid && document.body.classList.contains('nocmts')) setCmtsHidden(false); if (cid) { const h = Ask.find(cid); if (h) Ask.gist.opened(Ask.onBlock(h[0].id, cid)); } Ask.paintTab(); layoutCmts();
+  if (state.activeCmt === cid) return; if (state.editingCmt && state.editingCmt !== cid) { inkDropEmptyCmt(); dropFreshCmt(); } state.activeCmt = cid || null; if (cid && document.body.classList.contains('nocmts')) setCmtsHidden(false); if (cid) { const h = Ask.find(cid); if (h) Ask.gist.opened(Ask.onBlock(h[0].id, cid)); } Ask.paintTab(); layoutCmts();
   const sel = getSelection(); const selecting = sel && !sel.isCollapsed; // don't yank the page while you're selecting text in a comment
   if (cid && fromCard && !selecting) { const an = document.querySelector('.blk .cmta[data-cid="' + cid + '"]'); if (an) an.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 }
@@ -899,7 +916,7 @@ document.addEventListener('click', e => {
   const t = e.target; if (!t.closest) return;
   const mk = t.closest('.cmk'), nv = t.closest('[data-cnav]'), kbd = e.detail === 0;
   if (mk) { e.preventDefault(); e.stopPropagation(); if (state.editing) stopEdit(true); if (document.querySelector('.menu,.pop')) closePops(); const l = blockCmts(mk.dataset.cb); Place.hold(() => { if (l.some(c => c.id === cmtOpen())) closeCmt(); else if (l[0]) selectCmt(l[0].id); }, () => mk); if (l[0] && cmtOpen() === l[0].id) openCmt(l[0].id, kbd); return; } // (the mark stays under the pointer when another thread above it shuts)
-  if (nv) { e.preventDefault(); e.stopPropagation(); if (nv.dataset.cnav) openCmt(nv.dataset.cnav, true); else { if (state.editingCmt) { const x = nv.closest('.cmt').querySelector('[data-c="cancel"]'); if (x) x.click(); } closeCmt(kbd); } return; }
+  if (nv) { e.preventDefault(); e.stopPropagation(); if (nv.dataset.cnav) openCmt(nv.dataset.cnav, true); else { if (state.editingCmt) { leaveCmt(nv.closest('.cmt')); } closeCmt(kbd); } return; }
   const bk = t.closest('.cbk'), box = !bk && tapOnly(e) && t.closest('.drawbox'), ar = bk ? bk.parentNode : box && areaAt(box, e);
   if (ar) { e.preventDefault(); e.stopPropagation(); if (cmtOpen() === ar.dataset.cid) closeCmt(); else openCmt(ar.dataset.cid, kbd); return; }
   const an = t.closest('.blk .cmta');
@@ -913,8 +930,8 @@ function addComment(bid, quote, text, who, span) {
   if (document.body.classList.contains('nocmts')) setCmtsHidden(false);
   const c = { id: uid('c'), quote: (quote || '').slice(0, 4000), text: text || '', who: who || 'me', created: now() };
   if (span && span.length > 1) { c.span = span.map(x => ({ b: x.b, q: String(x.q).slice(0, 4000) })); setTimeout(() => remarkSpan(c, bid), 0); }
-  b.comments = (b.comments || []).concat([c]); Store.saveBlock(state.docId, b, 0);
-  if (!text) { state.editingCmt = c.id; freshCmts.add(c.id); }
+  b.comments = (b.comments || []).concat([c]);
+  if (!text) { state.editingCmt = c.id; freshCmts.add(c.id); } else Store.saveBlock(state.docId, b, 0); // (an empty one is not stored)
   state.activeCmt = c.id;
   refreshCmtCards(b);
 }
@@ -948,11 +965,9 @@ document.addEventListener('click', e => {
     return;
   }
   if (k === 'save' || k === 'saveask' || k === 'cancel' || k === 'edit') delete cmtDrafts['e:' + c.id];
-  // a comment with nothing in it (no words, no quote, no replies) is dropped; anything else is kept
-  const empty = x => !x.text && !x.quote && !x.ask && !x.lost && !(x.replies || []).length;
-  if (k === 'save' || k === 'saveask') { const ta = card.querySelector('textarea[data-ctext]'); c.text = ta ? markMath(ta.value.trim(), c.text) : c.text; state.editingCmt = null; freshCmts.delete(c.id); if (k === 'save' && empty(c)) b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); if (k === 'saveask') { Ask.askIn(T, ''); return; } }
+  if (k === 'save' || k === 'saveask') { const ta = card.querySelector('textarea[data-ctext]'); c.text = ta ? markMath(ta.value.trim(), c.text) : c.text; state.editingCmt = null; freshCmts.delete(c.id); if (k === 'save' && blankCmt(c) && !c.from) b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); if (k === 'saveask') { Ask.askIn(T, ''); return; } }
   // Cancel only throws away a comment you just started (never an existing thread, even one with no words of its own)
-  if (k === 'cancel') { state.editingCmt = null; if ((freshCmts.has(c.id) || c.region) && !c.text && !c.ask && !c.lost && !(c.replies || []).length && !pendingReps[c.id]) { b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); } freshCmts.delete(c.id); }
+  if (k === 'cancel') { state.editingCmt = null; if (blankCmt(freshCmts.has(c.id) ? Object.assign({}, c, { text: '' }) : c) && (freshCmts.has(c.id) || c.region)) { b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); } freshCmts.delete(c.id); }
   if (k === 'resolve') { const bid = b.id, cid = c.id, was = !!c.resolved; c.resolved = !was; Store.saveBlock(state.docId, b, 0);
     if (!was) toast(c.lost ? 'Done with that one' : 'Resolved', 'Undo', () => { const bb = state.blocks.get(bid); const cc = bb && (bb.comments || []).find(x => x.id === cid); if (!cc) return; cc.resolved = false; Store.saveBlock(state.docId, bb, 0); refreshCmtCards(bb); updCmtTog(); }); }
   if (k === 'del') { const bid = b.id, at = b.comments.indexOf(c); b.comments = b.comments.filter(x => x !== c); freshCmts.delete(c.id); if (state.editingCmt === c.id) state.editingCmt = null; Store.saveBlock(state.docId, b, 0);
@@ -1123,12 +1138,12 @@ document.addEventListener('keydown', e => {
   const t = e.target; if (!t.matches) return;
   const card = t.closest && t.closest('.cmt'); if (!card) return;
   if (t.matches('textarea[data-creply]') && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const go = card.querySelector('.cr2 .btn.go'); const btn = e.metaKey || e.ctrlKey ? card.querySelector('[data-c="ask"]') : go; if (btn) btn.click(); }
-  if (t.matches('textarea[data-ctext]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey || (card.classList.contains('pcmt') && !e.shiftKey && !e.isComposing))) { e.preventDefault(); const btn = card.querySelector('[data-c="save"]'); if (btn) btn.click(); }
+  if (t.matches('textarea[data-ctext]') && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const btn = card.querySelector('[data-c="save"]'); if (btn) btn.click(); }
   if (t.matches('textarea[data-ctext],textarea[data-creply]') && e.key === 'Escape') { e.preventDefault(); e.stopPropagation();
-    if (t.matches('[data-ctext]')) { const btn = card.querySelector('[data-c="cancel"]'); if (btn) btn.click(); }
+    if (t.matches('[data-ctext]')) leaveCmt(card);
     else { const cid = card.dataset.cid; if (Ask.escape(cid)) { const [cb] = cmtOfCard(card); if (cb) refreshCmtCards(cb); return; } delete cmtDrafts[cid]; document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-creply]').forEach(x => { x.value = ''; x.style.height = ''; const cr = x.closest('.creply'); if (cr) cr.classList.remove('has'); }); t.blur(); layoutCmts(); } }
 });
-document.addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('textarea[data-repedit]')) { cmtDrafts['r:' + t.closest('.cmt').dataset.cid + ':' + t.closest('.rep').dataset.rk] = t.value; return; } if (t.matches && t.matches('textarea[data-creply],textarea[data-ctext]')) { if (t.matches('[data-ctext]')) cmtDrafts['e:' + t.closest('.cmt').dataset.cid] = t.value; if (t.matches('[data-creply]')) { const cid = t.closest('.cmt').dataset.cid; if (t.value) cmtDrafts[cid] = t.value; else delete cmtDrafts[cid]; t.closest('.creply').classList.toggle('has', !!t.value); document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-creply]').forEach(x => { if (x !== t) x.value = t.value; }); } t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; layoutCmts(); } });
+document.addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('textarea[data-repedit]')) { cmtDrafts['r:' + t.closest('.cmt').dataset.cid + ':' + t.closest('.rep').dataset.rk] = t.value; return; } if (t.matches && t.matches('textarea[data-creply],textarea[data-ctext]')) { if (t.matches('[data-ctext]')) { const cid = t.closest('.cmt').dataset.cid, h = freshCmts.has(cid) && Ask.find(cid); cmtDrafts['e:' + cid] = t.value; if (h && state.blocks.get(h[0].id) === h[0]) { h[1].text = markMath(t.value.trim()); Store.saveBlock(state.docId, h[0], 500); } } /* (a reload keeps the words) */ if (t.matches('[data-creply]')) { const cid = t.closest('.cmt').dataset.cid; if (t.value) cmtDrafts[cid] = t.value; else delete cmtDrafts[cid]; t.closest('.creply').classList.toggle('has', !!t.value); document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-creply]').forEach(x => { if (x !== t) x.value = t.value; }); } t.style.height = 'auto'; t.style.height = (t.matches('[rows="2"]') ? Math.min(320, Math.max(52, t.scrollHeight + 2)) : t.scrollHeight) + 'px'; layoutCmts(); } });
 
 // ---------------------------------------------------------------- selected text → explain / comment
 function selQuoteFor(id) {
@@ -1323,12 +1338,12 @@ blocksEl.addEventListener('click', e => {
   if (e.target.closest('[data-merge]')) { mergeAside([id]); return; }
   const cc = e.target.closest('[data-copycode]'); if (cc) { e.stopPropagation(); copyText(b.text || '', 'Code copied'); return; }
   const im = e.target.closest('[data-img]');
-  if (im) { const k = im.dataset.img; if (k === 'pick') { state.imgTarget = id; $('fileIn').click(); } else if (k === 'crop') openCrop(id); else if (k === 'ocr') photoAI(id, 'transcribe'); else if (k === 'diagram') photoAI(id, 'diagram'); else if (k === 'w') { change('resize image', [id], () => { b.img.w = +im.dataset.w; Store.saveBlock(state.docId, b, 0); }); blk.querySelector('.slot').innerHTML = ''; renderBlock(b); } return; }
+  if (im) { const k = im.dataset.img; if (k === 'pick') { state.imgTarget = id; $('fileIn').click(); } else if (k === 'crop') openCrop(id); else if (k === 'size') openMenu(im, [35, 50, 75, 100].map(w => ({ html: w + '%', on: (b.img.w || 100) === w, fn: () => { change('resize image', [id], () => { b.img.w = w; Store.saveBlock(state.docId, b, 0); }); blk.querySelector('.slot').innerHTML = ''; renderBlock(b); } }))); return; }
   const tb = e.target.closest('[data-tb]'); if (tb) { tableAction(b, tb); return; }
   const wg = e.target.closest('[data-wg]'); if (wg) { if (wg.dataset.wg === 'regen') { if (b.vk) VLB.start(id); else buildWidget(id); } else if (wg.dataset.wg === 'h') { b.h = +wg.dataset.h; Store.saveBlock(state.docId, b, 0); blk.querySelector('.slot').innerHTML = ''; renderBlock(b); } return; }
   if (e.target.closest('.drawbox') && e.target.closest('.ed')) return;
   if (e.target.closest('.ed') || e.target.closest('.ai') || e.target.closest('.cmt') || e.target.closest('.tools,.cmk') || e.target.closest('.xfbar,.xfolds,.vlslot')) return;
-  if (e.shiftKey || e.metaKey || e.ctrlKey) { if (state.editing) stopEdit(); selectClick(id, e); return; }
+  if (e.shiftKey || e.metaKey || e.ctrlKey) { if (state.editing) stopEdit(); getSelection().removeAllRanges(); SelBub.hide(); selectClick(id, e); return; } // (whole blocks, not the words between)
   if (!getSelection().isCollapsed && (blk.contains(getSelection().anchorNode) || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5)) return; // words were selected (the drag may have started just outside the block)
   if (b.type === 'image' && !(b.img && (b.img.asset || b.img.data))) { state.imgTarget = id; $('fileIn').click(); }
   // the formula you clicked, by its place in the text: the editor may lay the line out a little differently, so where you clicked isn't enough
