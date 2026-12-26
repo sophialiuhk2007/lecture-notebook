@@ -21,7 +21,7 @@
 #barMore{font-size:17px;line-height:1}
 .drive.warn{color:var(--ask)}
 body.inkdoc #viewSeg,body.pdfpage #viewSeg,body.pdfpage #barTitle,body.pdfpage .savest:not(.warn),body.inkdoc .savest:not(.warn){display:none}
-body.inkdoc .bartitle{max-width:22vw}
+body.inkdoc #barTitle{display:none}
 
 /* ---------- sidebar ---------- */
 .sidehead{display:flex;flex-direction:column;gap:8px;padding:10px 10px 6px}

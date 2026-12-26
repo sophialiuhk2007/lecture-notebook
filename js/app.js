@@ -800,7 +800,7 @@ const blockCmts = bid => { const b = state.blocks.get(bid); return ((b && b.comm
 function cmkPreview(e) { const k = e.target.closest && e.target.closest('.cmk'); if (!k) return; const v = k.querySelector('.cmpv'); if (v && !v.firstChild) { const c = blockCmts(k.dataset.cb).find(x => x.id === k.dataset.cid); if (c) { const g = Ask.gist.peek(c); v.innerHTML = g ? Ask.gist.pair(g) : inlineHtml(cmtWords(c)); } }
   if (v) { v.classList.remove('up'); const r = v.getBoundingClientRect(), S = $('scroll').getBoundingClientRect(); if (r.height && r.bottom > S.bottom - 4 && k.getBoundingClientRect().top - r.height > S.top) v.classList.add('up'); } }
 document.addEventListener('mouseover', cmkPreview); document.addEventListener('focusin', cmkPreview);
-['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, e => { if (e.target.closest && e.target.closest('.cmk')) e.stopPropagation(); }, true));
+['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, e => { if (e.target.closest && e.target.closest('.cmk,.cbk')) e.stopPropagation(); }, true));
 const shownCmt = cid => [...document.querySelectorAll('.cmt[data-cid="' + CSS.escape(cid) + '"]')].find(x => x.offsetParent);
 function openCmt(cid, kbd) { selectCmt(cid); const c = shownCmt(cid); if (!c) return; if (kbd) { c.tabIndex = -1; c.focus({ preventScroll: true }); } if (document.body.classList.contains('asktab')) c.scrollIntoView({ block: 'nearest' }); else if (c.closest('#blocks,#cmts')) peekCmt(c); }
 // an opened thread starts where the text is; the page moves only when almost nothing of it can be seen, and never so far that its line leaves
@@ -851,13 +851,13 @@ function layoutCmts() {
   if (room) { col.style.left = room.x + 'px'; col.style.width = room.width + 'px'; } else col.style.left = col.style.width = '';
   fitCmtUI(); paintCmtHl(); keepThrScroll();
   const base = host.getBoundingClientRect().top; const top = [], hs = [];
-  cards.forEach((card, i) => { const bel = $('b-' + card.dataset.cb), an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]'); top[i] = Math.max(document.body.classList.contains('inkdoc') ? -1e9 : 0, (an || bel).getBoundingClientRect().top - base - 8); hs[i] = card.offsetHeight; });
+  cards.forEach((card, i) => { const bel = $('b-' + card.dataset.cb), an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]'); top[i] = Math.max(0, (an || bel).getBoundingClientRect().top - base - 8); hs[i] = card.offsetHeight; });
   placeCmtMarks();
-  if (cards[0] && !document.body.classList.contains('inkdoc')) { // a card opened low on the screen is raised enough to be read whole; it keeps that offset from its line
+  if (cards[0]) { // a card opened low on the screen is raised enough to be read whole; it keeps that offset from its line
     if (cmtLift.id !== open) { const S = $('scroll').getBoundingClientRect(), y = top[0] + base; cmtLift = { id: open, by: Math.max(0, Math.min(y + Math.min(hs[0], 360) - S.bottom + 16, y - S.top - 12)) }; } top[0] = Math.max(0, top[0] - cmtLift.by); } else if (!open) cmtLift = { id: null, by: 0 };
   if (!open) cmtSide = { id: null, up: false };
   let end = 0; cards.forEach((c, i) => { c.style.top = top[i] + 'px'; end = Math.max(end, top[i] + hs[i] + 8); });
-  if (document.body.classList.contains('inkdoc')) inkCmtRoom(host, base, end); else { host.style.height = end + 'px'; if ($('blocks').style.paddingBottom) $('blocks').style.paddingBottom = ''; }
+  host.style.height = end + 'px';
   document.querySelectorAll('.cmta').forEach(x => x.classList.toggle('sel', x.dataset.cid === open));
 }
 // a whole conversation scrolls inside its box: it keeps its place when redrawn, and an answer being written is followed from its question on
@@ -868,7 +868,7 @@ function keepThrScroll() { document.querySelectorAll(':is(#cmtList,.cmtinline)>.
 let cmtSide = { id: null, up: false };
 function floatCmt(ci, card, k, at) {
   const area = document.body.classList.contains('inkdoc') && k.parentNode.querySelector('.cbox[data-cid="' + card.dataset.cid + '"]'); // on a handwritten page: right under the area (or over it), starting where it starts
-  if (area) { const P = k.parentNode.getBoundingClientRect(), V = $('blocks').getBoundingClientRect(), a = area.getBoundingClientRect(), w = Math.min(350, P.width - 8), h = card.offsetHeight, z = P.width / (k.parentNode.offsetWidth || P.width) || 1;
+  if (area) { const P = k.parentNode.getBoundingClientRect(), V = $('scroll').getBoundingClientRect(), a = area.getBoundingClientRect(), w = Math.min(350, P.width - 8), h = card.offsetHeight, z = P.width / (k.parentNode.offsetWidth || P.width) || 1;
     const up = a.bottom + 8 + h > Math.min(V.bottom, innerHeight) - 8 && a.top - 8 - h > V.top; ci.style.width = w + 'px'; ci.style.right = 'auto'; ci.style.left = Math.max(4, Math.min(P.width - w - 4, a.left - P.left)) / z + 'px'; ci.style.top = (up ? a.top - P.top - h - 8 : a.bottom - P.top + 8) / z + 'px'; return; }
   const S = $('scroll').getBoundingClientRect(), z = pageZ(), h = card.offsetHeight, y = k.parentNode.getBoundingClientRect().top + at * z;
   if (cmtSide.id !== card.dataset.cid) cmtSide = { id: card.dataset.cid, up: y + (28 + h) * z > S.bottom - 8 && y - (h + 6) * z > S.top + 8 };
@@ -882,16 +882,16 @@ function placeCmtMarks() {
 }
 // perf: a block drawn for the first time (content-visibility) gets its real height, moving the comments below it: re-place the cards once per frame
 let cvRaf = 0; $('blocks').addEventListener('contentvisibilityautostatechange', () => { if (cvRaf || !$('cmtList').firstElementChild) return; cvRaf = requestAnimationFrame(() => { cvRaf = 0; layoutCmts(); }); }, true);
-// handwritten notes scroll inside their own page viewport: the margin cards follow it and are clipped at its edge (not at a page),
-// and the pages get extra room at the end so a long card next to the last page can still be scrolled fully into view
-function inkCmtRoom(host, base, end) {
-  host.style.height = ''; const bl = $('blocks'); const cur = parseFloat(bl.style.paddingBottom) || 0;
-  const contentEnd = bl.getBoundingClientRect().top - base + bl.scrollHeight - cur - bl.scrollTop;
-  const need = end > contentEnd ? Math.ceil(end - contentEnd) + 24 : 0;
-  if (Math.abs(need - cur) > 2) bl.style.paddingBottom = need ? need + 'px' : '';
+// a tap inside a commented area opens its comment, unless the tap draws; its small mark opens it with any tool
+let tapFrom = null; document.addEventListener('pointerdown', e => { tapFrom = { x: e.clientX, y: e.clientY }; }, true);
+const tapOnly = e => !!tapFrom && Math.hypot(e.clientX - tapFrom.x, e.clientY - tapFrom.y) < 5 && (['cbox', 'select', 'lasso'].includes(Ink.tool) || (e.pointerType === 'touch' && Ink.penOnly));
+function areaAt(box, e) {
+  const bl = box.closest('.blk'), ctl = bl && Ink.ctl[bl.id.slice(2)]; if (ctl && ctl.sel.size) return null; // the tap picked something up
+  const hit = [...box.querySelectorAll(':scope>.cbox')].map(d => [d, d.getBoundingClientRect()]).filter(([, r]) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+  return hit.length ? hit.sort((a, b) => a[1].width * a[1].height - b[1].width * b[1].height)[0][0] : null;
 }
 function selectCmt(cid, fromCard) {
-  if (state.activeCmt === cid) return; if (state.editingCmt && state.editingCmt !== cid) inkDropEmptyCmt(); state.activeCmt = cid || null; if (cid) { const h = Ask.find(cid); if (h) Ask.gist.opened(Ask.onBlock(h[0].id, cid)); } Ask.paintTab(); layoutCmts();
+  if (state.activeCmt === cid) return; if (state.editingCmt && state.editingCmt !== cid) inkDropEmptyCmt(); state.activeCmt = cid || null; if (cid && document.body.classList.contains('nocmts')) setCmtsHidden(false); if (cid) { const h = Ask.find(cid); if (h) Ask.gist.opened(Ask.onBlock(h[0].id, cid)); } Ask.paintTab(); layoutCmts();
   const sel = getSelection(); const selecting = sel && !sel.isCollapsed; // don't yank the page while you're selecting text in a comment
   if (cid && fromCard && !selecting) { const an = document.querySelector('.blk .cmta[data-cid="' + cid + '"]'); if (an) an.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 }
@@ -900,6 +900,8 @@ document.addEventListener('click', e => {
   const mk = t.closest('.cmk'), nv = t.closest('[data-cnav]'), kbd = e.detail === 0;
   if (mk) { e.preventDefault(); e.stopPropagation(); if (state.editing) stopEdit(true); if (document.querySelector('.menu,.pop')) closePops(); const l = blockCmts(mk.dataset.cb); Place.hold(() => { if (l.some(c => c.id === cmtOpen())) closeCmt(); else if (l[0]) selectCmt(l[0].id); }, () => mk); if (l[0] && cmtOpen() === l[0].id) openCmt(l[0].id, kbd); return; } // (the mark stays under the pointer when another thread above it shuts)
   if (nv) { e.preventDefault(); e.stopPropagation(); if (nv.dataset.cnav) openCmt(nv.dataset.cnav, true); else { if (state.editingCmt) { const x = nv.closest('.cmt').querySelector('[data-c="cancel"]'); if (x) x.click(); } closeCmt(kbd); } return; }
+  const bk = t.closest('.cbk'), box = !bk && tapOnly(e) && t.closest('.drawbox'), ar = bk ? bk.parentNode : box && areaAt(box, e);
+  if (ar) { e.preventDefault(); e.stopPropagation(); if (cmtOpen() === ar.dataset.cid) closeCmt(); else openCmt(ar.dataset.cid, kbd); return; }
   const an = t.closest('.blk .cmta');
   if (an) { if (state.activeCmt !== an.dataset.cid && !(getSelection && !getSelection().isCollapsed)) { e.stopPropagation(); e.preventDefault(); selectCmt(an.dataset.cid); } return; }
   const card = t.closest('.cmt'); if (card) { selectCmt(card.dataset.cid, !t.closest('button,input,textarea,label,a')); return; }
@@ -1594,7 +1596,7 @@ async function cropBlob(blob, bb) {
 function inkMode() { const m = lsGet('nb.inkMode'); return m === 'study' || m === 'fix' || m === 'exact' ? m : (lsGet('nb.inkFix') === '0' ? 'exact' : 'study'); }
 function setInkMode(m) { lsSet('nb.inkMode', m); lsSet('nb.inkFix', m === 'exact' ? '0' : '1'); }
 function inkFixPref() { return inkMode() !== 'exact'; }
-const INK_MODES = [['study', 'Clean up, fix & explain', 'organized study notes: fixes mistakes, fills gaps, answers your questions, works your ✎ problems'], ['fix', 'Type it out, mark fixes', 'keeps your wording; Claude fixes slips and marks each change'], ['exact', 'Word for word', 'exact transcription, no corrections']];
+const INK_MODES = [['study', 'Study notes', 'organized, gaps filled, questions answered'], ['fix', 'Mark fixes', 'your wording, each fix marked'], ['exact', 'Word for word', 'nothing changed']];
 // sample() failures (runtime contract 0.2.96): pictures refused → `images_unavailable` / `image_rejected` (older hosts: `bad_request`);
 // codes after which a long run must stop (asking again won't help now); viewer-facing words for each
 const noImgErr = e => !!(e && /^(images_unavailable|image_rejected|bad_request)$/.test(e.code));

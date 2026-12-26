@@ -283,6 +283,8 @@ mark.findhit.cur{background:#FF9F43}
 .drawbox .cbox.cai{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent)}
 .drawbox .cbox.on,.drawbox .cbox.sel{border-style:solid;background:color-mix(in srgb,var(--note) 16%,transparent)}
 .drawbox .cbox.res{opacity:.5}
+.cbk{position:absolute;right:-10px;top:-10px;width:20px;height:20px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:var(--note);color:var(--paper,#fff);cursor:pointer;pointer-events:auto}.cbox.cai .cbk{background:var(--accent)}.cbk::before{content:"";position:absolute;inset:-8px}.cbk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media print{.cbk{display:none}}
+body.inkdoc .blk-page:has(.cbk)>.cmk{display:none} /* (the area has its own mark) */
 .drawbox .cbox.cnext{border-bottom-style:none;border-bottom-left-radius:0;border-bottom-right-radius:0}.drawbox .cbox.cont{border-top-style:none;border-top-left-radius:0;border-top-right-radius:0}
 #cboxlive{position:fixed;z-index:65;border:2px dashed var(--note);border-radius:4px;background:color-mix(in srgb,var(--note) 7%,transparent);pointer-events:none}
 .selbub{position:fixed;z-index:75;display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:3px}
@@ -411,10 +413,11 @@ canvas.inkview{display:block;border:1px solid var(--line-2);border-radius:6px;ma
 body.inkdoc .blk-page .gut,body.inkdoc .blk-page .tools{display:none}
 .blk-page{margin:0 0 18px}
 /* handwritten notes: zoom + full page */
-body.inkdoc #blocks{height:var(--pvh,70vh);overflow:auto;overscroll-behavior:contain;margin:0 -6px;padding:0 6px;border-radius:4px}
-body.inkdoc .blk-page{width:calc(var(--pz,1) * 100%);margin:0 auto 18px}
-body.inkdoc .cmts{overflow:hidden;overflow:clip;overflow-clip-margin:10px}
-.inkdocbar .fsonly{display:none}body.inkfull .inkdocbar span.fsonly{display:contents}body:not(.inkfull) .inkmore .fsonly{display:none}
+/* one scroll for the whole note; zoomed in, the sheet is wider than the window and scrolls sideways too */
+body.inkdoc.pz .sheet{grid-template-columns:var(--pgw)!important;justify-content:safe center;width:max-content;min-width:100%;box-sizing:border-box}body.inkdoc.inkfull.pz:not(.nocmts) .sheet{grid-template-columns:var(--pgw) 250px!important}
+.inkdocbar:not(.inhdr){left:0;width:var(--pgb)}
+body.inkdoc .blk-page{width:calc(min(1,var(--pz,1)) * 100%);margin:0 auto 18px}
+.inkdocbar span.fsonly{display:none}body.inkfull .inkdocbar span.fsonly{display:contents}body:not(.inkfull) .inkmore .fsonly{display:none}
 /* the browser's real full screen: the system shows its own bar when the pointer / pen nears the top edge (macOS menu bar,
    "exit full screen", iPad's ✕) and it takes the clicks meant for the tools — keep the tools below that strip */
 body.inkfull.fsapi .sheet{padding-top:max(44px,calc(env(safe-area-inset-top,0px) + 30px))}
@@ -592,24 +595,26 @@ body.inkdoc header.bar{flex-wrap:nowrap}
 .inkdocbar.inhdr{position:static;margin:0;flex:0 0 auto;z-index:auto}
 .inkdocbar.inhdr .inkbar{background:none;border:0;box-shadow:none;padding:0}
 .inkdocbar .imwrap{position:relative}
-.inkmore{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;gap:2px}
+.inkmore{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px;display:flex;flex-direction:column;gap:2px}
 .inkmore[hidden]{display:none}
 /* handwritten notes: messages sit at the top, out of the way of the writing hand, and never catch the pen (only their buttons are clickable) */
 body.inkdoc .toast,body.inkdoc.hasSelbar .toast{top:calc(56px + env(safe-area-inset-top,0px));bottom:auto;-webkit-user-select:none;user-select:none}
-body.inkdoc #blocks{box-sizing:border-box}
 body.inkdoc .sheet{padding-bottom:12px}body.inkdoc .paper{padding-bottom:14px}
 /* full screen on a phone: no room for the comments column (or the ▭ comment tool that needs it) */
-@media (max-width:600px){body.inkfull .sheet{grid-template-columns:minmax(0,1fr)!important}body.inkfull .cmts{display:none!important}body.inkfull .inkdocbar [data-it="cbox"],body.inkfull .inkdocbar [data-pa="cmts"]{display:none}}
+@media (max-width:600px){body.inkdoc.inkfull.pz:not(.nocmts) .sheet{grid-template-columns:var(--pgw)!important}body.inkfull .cmts{display:none!important}body.inkfull .inkdocbar [data-it="cbox"],body.inkfull .inkdocbar [data-pa="cmts"]{display:none}}
 /* full screen on a phone: one row of tools that scrolls sideways (not three rows covering the page) */
 @media (max-width:600px){body.inkfull .inkdocbar .inkbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}body.inkfull .inkdocbar .inkbar::-webkit-scrollbar{display:none}body.inkfull .inkdocbar .inkbar>*{flex:0 0 auto}body.inkfull .inkdocbar{margin-bottom:6px}body.inkfull .sheet{padding:4px 4px 8px}body.inkfull .paper{padding:4px 6px 8px}}
 @media (max-width:1100px){.inkdocbar:not(.inhdr) .inkbar .ib{min-width:25px;padding:3px 3px}.inkdocbar:not(.inhdr) .inkbar .sw{width:18px;height:18px}.inkdocbar:not(.inhdr) .inkbar .vsep{margin:0 1px}}
-.inkmore .imz{display:flex;justify-content:center;align-items:center;gap:4px}
-.inkmore .img{display:grid;grid-template-columns:repeat(6,66px);gap:2px}
-.inkmore .imt{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0 4px;border:0;border-radius:7px;background:none;color:var(--ink);font:10.5px/1.15 var(--f-ui);text-align:center;white-space:nowrap;letter-spacing:-.01em;cursor:pointer;position:relative}
-.inkmore .imt:hover{background:var(--panel-2)}.inkmore .imt:has(:checked){background:color-mix(in srgb,var(--accent) 15%,transparent)}.inkmore .imt:has(:focus-visible){outline:2px solid var(--accent)}
-.inkmore .imt input{position:absolute;opacity:0;pointer-events:none}
+.inkmore .imz{display:flex;align-items:center;gap:1px}.inkmore .imz .imt{padding:3px 0}.inkmore .imz svg{width:26px;margin:0 2px}.inkmore .imz .btn{padding:3px 5px;min-width:24px;font-size:12px}
+.inkmore .img{display:grid;grid-template-columns:repeat(4,53px);gap:1px}.inkmore .img .imt{gap:1px;padding:3px 0;font-size:10px}.inkmore .img svg{width:32px;height:22px}
+.imt{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0 4px;border:0;border-radius:7px;background:none;color:var(--ink);font:10.5px/1.15 var(--f-ui);text-align:center;white-space:nowrap;letter-spacing:-.01em;cursor:pointer;position:relative}
+.imt:hover{background:var(--panel-2)}.imt:has(:checked){background:color-mix(in srgb,var(--accent) 15%,transparent)}.imt:has(:focus-visible){outline:2px solid var(--accent)}
+.imt input{position:absolute;opacity:0;pointer-events:none}
 .imt svg .q{opacity:.5}.imt svg .a{stroke:var(--accent)}.imt svg .w{stroke:#c0392b}.imt svg text{font:700 6.5px var(--f-ui);text-anchor:middle;fill:currentColor;stroke:none}
-@media (max-width:400px){.inkmore .img{grid-template-columns:repeat(4,1fr)}}
+/* Convert to typed notes: three pictures, the model, one button */
+.cvask{width:min(300px,calc(100vw - 48px));font:13px var(--f-ui)}.cvask .cvh,.cvask .cvf{display:flex;align-items:center;gap:6px}.cvask .cvh b{flex:1}
+.cvask .cvm{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:8px 0 10px}.cvask .imt{font-size:12px;gap:4px;padding:8px 0 7px}.cvask .imt svg{width:60px;height:42px}
+.cvask .cvold{display:flex;align-items:center;gap:6px;margin:0 0 10px}.cvask .aimodel{gap:2px!important}.cvask .aimodel label{font-size:0}.cvask .aimodel{flex:0 1 auto;min-width:0}.cvask .btn.go{flex:none}.cvask .aimodel select[data-aim=model]{width:112px}.cvask .cvh .btn{border-color:transparent;padding:3px 7px}.cvask .aimodel select{border-color:transparent;background:none;color:var(--muted);padding:0 2px}
 
 /* scratch paper filling the window */
 body.scrfull .rpanel .rscr{position:fixed;inset:0;z-index:950;background:var(--panel);display:flex!important;flex:none;height:auto;max-height:none}
