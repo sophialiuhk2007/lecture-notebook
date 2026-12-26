@@ -862,7 +862,7 @@ function layoutCmts() {
   if (room) { col.style.left = room.x + 'px'; col.style.width = room.width + 'px'; } else col.style.left = col.style.width = '';
   fitCmtUI(); paintCmtHl(); keepThrScroll();
   const base = host.getBoundingClientRect().top; const top = [], hs = [];
-  cards.forEach((card, i) => { const bel = $('b-' + card.dataset.cb), an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]'); top[i] = Math.max(0, (an || bel).getBoundingClientRect().top - base - 8); hs[i] = card.offsetHeight; });
+  cards.forEach((card, i) => { const bel = $('b-' + card.dataset.cb), an = bel.querySelector('.cmta[data-cid="' + card.dataset.cid + '"]'); top[i] = Math.max(0, (an ? an.getBoundingClientRect() : typedAt(bel, card.dataset.cid) || bel.getBoundingClientRect()).top - base - 8); hs[i] = card.offsetHeight; });
   placeCmtMarks();
   if (cards[0]) { // a card opened low on the screen is raised enough to be read whole; it keeps that offset from its line
     if (cmtLift.id !== open) { const S = $('scroll').getBoundingClientRect(), y = top[0] + base; cmtLift = { id: open, by: Math.max(0, Math.min(y + Math.min(hs[0], 360) - S.bottom + 16, y - S.top - 12)) }; } top[0] = Math.max(0, top[0] - cmtLift.by); } else if (!open) cmtLift = { id: null, by: 0 };
@@ -896,6 +896,7 @@ function floatCmt(ci, card, k, at) {
 // each mark sits at the first commented line of its block, in the page's own units, zoom taken out (read every place first, then write)
 function placeCmtMarks() {
   const z = pageZ(), ks = [...document.querySelectorAll('#blocks .cmk')], at = ks.map(k => { const bel = k.parentNode, br = bel.getBoundingClientRect(); let y = null; for (const a of bel.querySelectorAll('.cmta')) { if (a.dataset.cb && a.dataset.cb !== k.dataset.cb) continue; const r = a.getClientRects()[0]; if (r) { y = (r.top - br.top + Math.min(r.height, 28 * z) / 2) / z - 11; break; } }
+    if (y == null) { const r = blockCmts(k.dataset.cb).map(c => typedAt(bel, c.id)).find(Boolean); if (r) y = (r.top - br.top + Math.min(r.height, 28 * z) / 2) / z - 11; }
     if (y == null) { const v = bel.querySelector('.view'); y = v ? (v.getBoundingClientRect().top - br.top) / z + 2 : 2; } if (y < 20 && bel.querySelector('.mk')) y = 22; return Math.max(0, Math.round(y)); });
   const open = cmtOpen(); ks.forEach((k, i) => { k.style.top = at[i] + 'px'; const ci = k.parentNode.querySelector(':scope>.cmtinline'), on = ci && ci.querySelector(':scope>.cmt.sel'); if (on) floatCmt(ci, on, k, at[i]); k.setAttribute('aria-expanded', String(!!open && blockCmts(k.dataset.cb).some(c => c.id === open))); });
 }
@@ -1226,6 +1227,12 @@ function linearOf(root) {
   units.forEach((u, ui) => { for (let i = 0; i < u.t.length; i++) { const c = u.t[i]; if (c === '​' || c === '﻿') continue; if (/\s/.test(c)) { if (sp) continue; s += ' '; map.push([ui, i]); sp = true; } else { s += c; map.push([ui, i]); sp = false; } } });
   return { units, s, map };
 }
+// where a comment's words are in the text being typed (the marks are off while you type): the longest start of them still there
+function typedAt(bel, cid) {
+  const f = bel.classList.contains('editing') && bel.querySelector('.rt[data-field="text"]'), h = f && Ask.find(cid), q = h ? stripMarks(h[1].quote).replace(/\s+/g, ' ').trim() : ''; if (!q) return null;
+  const L = linearOf(f); let lo = 0, hi = q.length; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (L.s.includes(q.slice(0, m))) lo = m; else hi = m - 1; } if (lo < Math.min(4, q.length)) return null;
+  const [ui, i] = L.map[L.s.indexOf(q.slice(0, lo))], u = L.units[ui], r = document.createRange(); if (u.k) r.selectNode(u.n); else { r.setStart(u.n, i); r.setEnd(u.n, i + 1); } return r.getClientRects()[0] || null;
+}
 function wrapQuote(root, quote, mk) {
   const L = linearOf(root); const q = String(quote || '').replace(/[​﻿]/g, '').replace(/\s+/g, ' ').trim(); if (!q) return false;
   const a = L.s.indexOf(q); if (a < 0) return false;
@@ -1360,7 +1367,7 @@ blocksEl.addEventListener('click', e => {
 });
 // ---------------------------------------------------------------- editor: js/editor.js
 const {
-  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, undoPast, ownLine, typeText, format, codeMarks, markCode, moreFormat
+  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, undoPast, ownLine, typeText, format, codeMarks, markCode, moreFormat, caretRect
 } = window.NBEditor({
   // small helpers
   esc, now, STY_HEX, clone, isMac, MOD, lsSet, frozen, freezeMath,
@@ -2085,7 +2092,7 @@ function printoutContext(b) {
   return out.join('\n');
 }
 // every written answer comes from js/ask.js: one style, one way to gather the context, one way to show it
-const Ask = window.NBAsk({ redrawCmts: () => { if (!state.docId) return; for (const b of ordered()) inlineCmts(b); renderCmts(); }, peekCmt: cid => { const c = shownCmt(cid); if (c && c.closest('#blocks,#cmts')) peekCmt(c); }, eqToText, showMath, markMath, state, Store, esc, uid, now, toast, plain, textHtml, claudeHtml, inlineHtml, normClaude, openMathCut, repErr, repList, repOf, fmtShort, fmtDate, fromColor, fromName, getSample, docContextNear, blockContext, blockPlain, aiSrc, ctxClean, printoutContext, regionImages, blobOfBlock, isProofBlock,
+const Ask = window.NBAsk({ caretRect, redrawCmts: () => { if (!state.docId) return; for (const b of ordered()) inlineCmts(b); renderCmts(); }, peekCmt: cid => { const c = shownCmt(cid); if (c && c.closest('#blocks,#cmts')) peekCmt(c); }, eqToText, showMath, markMath, state, Store, esc, uid, now, toast, plain, textHtml, claudeHtml, inlineHtml, normClaude, openMathCut, repErr, repList, repOf, fmtShort, fmtDate, fromColor, fromName, getSample, docContextNear, blockContext, blockPlain, aiSrc, ctxClean, printoutContext, regionImages, blobOfBlock, isProofBlock,
   pending: pendingReps, drafts: cmtDrafts, cmtCardM, keepFocus, refreshCmtCards, layoutCmts, paintCmtHl, fitCmtUI, selectCmt, remarkSpan, setCmtsHidden, ordered, selIds, selBlocks, insertAfter, undo, jumpTo, closePops, keyName: k => (isMac ? '⌘' : 'Ctrl+') + k, hideBubbles: () => { SelBub.hide(); HlBub.hide(); },
   openMenu: (...a) => openMenu(...a), get Panel() { return Panel; }, get Books() { return Books; } });
 const FMT = Ask.FMT;

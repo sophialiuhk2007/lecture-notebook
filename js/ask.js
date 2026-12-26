@@ -328,7 +328,7 @@ window.NBAsk = function (H) {
   function target() {
     const f = state.field && document.body.contains(state.field) ? state.field : null, sel = getSelection();
     const rect = el => { const r = sel && sel.rangeCount && !sel.isCollapsed && el.contains(sel.anchorNode) ? sel.getRangeAt(0).getBoundingClientRect() : null; return r && r.height ? r : el.getBoundingClientRect(); };
-    if (state.editing && f && f.value !== undefined && f.closest('.blk')) { const s = f.selectionStart, e = f.selectionEnd; return { bid: state.editing, quote: e > s ? clean(f.value.slice(s, e)) : '', rect: rect(f), ret: { f, s, e }, near: nearText(f.value, s) }; }
+    if (state.editing && f && f.value !== undefined && f.closest('.blk')) { const s = f.selectionStart, e = f.selectionEnd, near = nearText(f.value, s), many = e === s && f.isContentEditable && f.dataset.field === 'text' && /\S\s*\n\s*\S/.test(f.value); return { bid: state.editing, quote: e > s ? clean(f.value.slice(s, e)) : many ? near : '', rect: many && H.caretRect() || rect(f), ret: { f, s, e }, near }; } // (a long text is about the line you are in)
     const list = sel && !sel.isCollapsed ? H.selBlocks(sel) : [];
     if (list.length) return { bid: list[0].id, quote: list.map(x => x.q).join(' … '), span: list.length > 1 ? list.map(x => ({ b: x.id, q: x.q })) : null, rect: sel.getRangeAt(0).getBoundingClientRect() };
     const ids = H.selIds(), el = ids.length && $('b-' + ids[0]);
@@ -413,7 +413,7 @@ window.NBAsk = function (H) {
   document.addEventListener('keydown', e => { if (!isKey(e) || e.defaultPrevented) return; e.preventDefault(); if (!document.querySelector('.modal')) open({ toggle: true }); });
 
   const openAt = t => { const el = $('b-' + t.bid); if (el && state.blocks.has(t.bid)) openBox(Object.assign({ rect: el.getBoundingClientRect() }, t)); };
-  window.Ask = { open, lostHere: () => lostHere(), openTab, lostCount: () => threads().lost.length };
+  window.Ask = { hereWords: () => (target() || {}).quote || '', open, lostHere: () => lostHere(), openTab, lostCount: () => threads().lost.length };
   return { gist, typed, condenseAll, icon, says, FMT, STYLE, MODES, openAt, wantsMore, request, answerHtml, openCut, fig, takeSvg, errInfo, connect, turns, waiting, isThread, chips, run, stop, again, askIn, onBlock, find, card, uiKey, busy, act, keepOpen, keepOff, keepHtml, keeping: cid => !!keep && keep.cid === cid, ask, open, openTab, lostHere, paintTab,
     escape: () => false };
 };

@@ -628,7 +628,7 @@ function format(kind) {
     if (f && f.selectionEnd > f.selectionStart) quote = f.value.slice(f.selectionStart, f.selectionEnd);
     let span = null;
     if (!(f && f.selectionEnd > f.selectionStart) && sel && !sel.isCollapsed) { const list = selBlocks(sel); if (list.length) { quote = list.map(x => x.q).join(' … '); bid = list[0].id; if (list.length > 1) span = list.map(x => ({ b: x.id, q: x.q })); } }
-    if (!bid) { toast('Click into a block (or select text in it) to comment'); return; }
+    if (!bid) { toast('Click into a block (or select text in it) to comment'); return; } if (!quote && f) quote = window.Ask.hereWords();
     addComment(bid, quote.trim(), '', 'me', span); return;
   }
   if (!f || f.tagName === 'SELECT') {
@@ -834,6 +834,6 @@ function moreFormat() {
 
 // what app.js may use of this file
 return {
-  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, undoPast, ownLine, typeText, format, codeMarks, markCode, moreFormat
+  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, undoPast, ownLine, typeText, format, codeMarks, markCode, moreFormat, caretRect
 };
 };
