@@ -518,7 +518,7 @@ $('sideBody').addEventListener('keydown', e => {
 $('sideBody').addEventListener('click', e => { const b = e.target.closest('[data-fts]'); if (!b) return; const host = $('ftsHits'); const h = host && host._hits && host._hits[+b.dataset.fts]; if (h) Search.go(h, host._q); }, true);
 // collapse / show the notes list (button at the top left, or Ctrl+\)
 function toggleSide() {
-  if (window.matchMedia('(max-width:900px)').matches) { $('side').classList.toggle('open'); return; }
+  if (getComputedStyle($('side')).position === 'fixed') { $('side').classList.toggle('open'); return; } // a drawer: a narrow window, or a medium one with a panel open (css/app.css)
   const hid = document.querySelector('.body').classList.toggle('sidehidden'); lsSet('nb.sidehidden', hid ? '1' : '0');
   $('sideBtn').setAttribute('aria-label', hid ? 'Show notes list' : 'Hide notes list'); $('sideBtn').title = (hid ? 'Show' : 'Hide') + ' notes list (' + (isMac ? '⌘' : 'Ctrl+') + '\\)';
   window.dispatchEvent(new Event('resize'));
