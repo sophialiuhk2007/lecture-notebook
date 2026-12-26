@@ -769,14 +769,8 @@ if (window.IntersectionObserver) new IntersectionObserver(es => { const e = es[e
 // the open note's name in the top bar (the window's title too)
 function barTitle() {
   const m = state.docs.get(state.docId), b = $('barTitle'); b.hidden = !m; if (!m) return; const t = m.title || 'Untitled';
-  b.querySelector('span').textContent = m.course || ''; b._name = (splitTitle(t) || { name: t }).name; b.title = t; titleShow(); b.setAttribute('aria-label', t + ', go to the top'); document.title = t + ' · Lecture Notebook'; starterBar(); fitBarTitle();
+  b.querySelector('span').textContent = m.course || ''; b.querySelector('b').textContent = (splitTitle(t) || { name: t }).name; b.title = t; titleShow(); b.setAttribute('aria-label', t + ', go to the top'); document.title = t + ' · Lecture Notebook'; starterBar();
 }
-// only as much of it as can be read: course and name, the name, its first words ("Lecture 10"), else nothing (never two words cut to a few letters)
-function fitBarTitle() {
-  const b = $('barTitle'), [course, name] = b.children, cut = x => x.scrollWidth > x.clientWidth + 1; b.classList.remove('short', 'tight'); name.textContent = b._name || '';
-  if (cut(course) || cut(name)) b.classList.add('short'); if (cut(name)) name.textContent = (b._name || '').split(/\s*[:–—]\s/)[0]; if (cut(name) && name.clientWidth < 150) b.classList.add('tight');
-}
-if (window.ResizeObserver) { const o = new ResizeObserver(() => fitBarTitle()); [document.querySelector('header.bar'), $('topf'), $('saveState'), $('chatBtn')].forEach(x => o.observe(x)); }
 $('barTitle').onclick = () => $('scroll').scrollTo({ top: 0, behavior: 'smooth' });
 // ---------------------------------------------------------------- editors
 function editorHtml(b) {
@@ -1467,12 +1461,13 @@ function cmtCardM(b, c) {
 let cmtInl = null;
 // is there room beside the text for an open thread? The page is placed once, by the width there is, so that opening one never moves the text
 const CMW = 300, CMMIN = 250, CMX = 56;
+const pageZ = () => typeof TZ !== 'undefined' && TZ && !isInkDoc() ? TZ.z : 1;
 function cmtRoom() {
-  const sc = $('scroll'), pa = document.querySelector('.sheet .paper'); if (!sc || !pa || !pa.offsetWidth) return null; const w = sc.clientWidth, pw = pa.offsetWidth, pr = parseFloat(getComputedStyle(pa).paddingRight) || 0;
-  const left = Math.max(0, (w - pw) / 2), x = left + pw - pr + CMX, need = Math.max(0, x + CMMIN + 10 - w), move = need <= left - 12 ? Math.ceil(need) : 0; return { x: x - move, move, width: Math.min(CMW, w - 10 - (x - move)) };
+  const sc = $('scroll'), pa = document.querySelector('.sheet .paper'); if (!sc || !pa || !pa.offsetWidth) return null; const z = pageZ(), w = sc.clientWidth, pw = pa.offsetWidth * z, pr = (parseFloat(getComputedStyle(pa).paddingRight) || 0) * z; // (all as seen on the screen, zoom included)
+  const left = Math.max(0, (w - pw) / 2), x = left + pw - pr + CMX * z, need = Math.max(0, x + CMMIN + 10 - w), move = need <= left - 12 ? Math.ceil(need) : 0; return { x: x - move, move, width: Math.min(CMW, w - 10 - (x - move)) };
 }
 function pagePlace() {
-  const pa = document.querySelector('.sheet .paper'), c = document.body.classList; if (!pa) return; const r = isInkDoc() || c.contains('inkfull') || document.querySelector('.body').classList.contains('withpanel') ? null : cmtRoom(), v = r && r.move && r.width >= CMMIN ? -r.move + 'px' : ''; if (pa.style.left !== v) pa.style.left = v;
+  const pa = document.querySelector('.sheet .paper'), c = document.body.classList; if (!pa) return; const r = isInkDoc() || c.contains('inkfull') || document.querySelector('.body').classList.contains('withpanel') ? null : cmtRoom(), v = r && r.move && r.width >= CMMIN ? Math.round(-r.move / pageZ() * 100) / 100 + 'px' : ''; if (pa.style.left !== v) pa.style.left = v;
 }
 function cmtInlineOn() { if (cmtInl === null) { const bd = document.querySelector('.body'); cmtInl = !document.body.classList.contains('asktab') && (!!(bd && bd.classList.contains('withpanel')) || (r => !!r && r.width < CMMIN)(document.body.classList.contains('inkfull') && innerWidth > 600 ? null : cmtRoom())); } return cmtInl; }
 function cmtInlineSync() { const was = cmtInl; cmtInl = null; if (cmtInlineOn() === was || !state.docId) return; for (const b of ordered()) inlineCmts(b); if (cmtInl) { fitCmtUI(); paintCmtHl(); } }
@@ -2915,7 +2910,7 @@ function placePop(m, r, was) { // was: the side it was on just before ('over', '
   const b = m.getBoundingClientRect(); if (b.bottom > H - 4) m.style.top = Math.max(8, H - 8 - b.height) + 'px';
 }
 // a run of items with the same `cell` stands in a grid: t = small words, c = kinds of box in three columns, i = pictures (named on hover)
-const cellHtml = (it, k, attr) => '<button ' + (attr || '') + ' data-k="' + k + '" class="cell' + (it.danger ? ' danger' : '') + '" title="' + esc(it.name + (it.hint ? '   ' + it.hint : '')) + '" aria-label="' + esc(it.name) + '">' + it.html + '</button>';
+const cellHtml = (it, k, attr) => '<button ' + (attr || '') + ' data-k="' + k + '" class="cell' + (it.danger ? ' danger' : '') + (it.on ? ' lit' : '') + (it.sub ? ' msub" aria-haspopup="true" aria-expanded="false' : '') + '" title="' + esc(it.name + (it.hint ? '   ' + it.hint : '')) + '" aria-label="' + esc(it.name) + '">' + it.html + '</button>';
 const cellRuns = (items, one) => items.map((it, k) => { const c = it.cell; return (c && (!k || items[k - 1].cell !== c) ? '<div class="cells c-' + c + '">' : '') + one(it, k) + (c && (!items[k + 1] || items[k + 1].cell !== c) ? '</div>' : ''); }).join('');
 // the arrow keys in a list or a grid: the button to go to from the one at i, or -1 (nothing beside it)
 function arrowTo(btns, i, key) {
@@ -2928,7 +2923,7 @@ function arrowTo(btns, i, key) {
 }
 // items: { html, fn, key?, danger?, on? (a tick), sub? (() => items, opens in place) } | { cell, html, name, hint?, fn } | { head } | { sep } | { row: html, act: k => … } (buttons data-r that keep the menu open)
 let menuShut = null; // the button whose menu a press on it just closed: the click that follows doesn't open it again
-// a submenu opens beside its row and the menu under it stays where it is; with no room at either side (a phone) it covers that menu instead
+// a submenu opens beside its row and the menu under it stays where it is; with no room at either side (a phone) it takes that menu's place until you go back
 function openMenu(anchor, items) {
   if (menuShut && menuShut.a === anchor && Date.now() - menuShut.t < 500) { menuShut = null; return null; }
   closePops();
@@ -2947,14 +2942,15 @@ function openMenu(anchor, items) {
     document.body.appendChild(el); draw(p); P.push(p);
     if (!row) { placePop(el, popRect(anchor)); return p; }
     row.classList.add('open'); row.setAttribute('aria-expanded', 'true'); const up = P[n - 1].el.getBoundingClientRect(), r = row.getBoundingClientRect(), w = el.offsetWidth, right = innerWidth - 8 - up.right, left = up.left - 8, vv = window.visualViewport, H = (vv ? vv.offsetTop + vv.height : innerHeight) - 8;
-    let x, y; if (w <= right || w <= left) { x = w <= right ? up.right - 2 : up.left - w + 2; y = r.top - 5; }
-    else { p.name = name; draw(p); el.style.minWidth = up.width + 'px'; el.style.minHeight = up.height + 'px'; x = Math.min(up.left, innerWidth - 8 - el.offsetWidth); y = up.top; }
+    let x, y; const lead = n > 1 && P[n - 2].el.getBoundingClientRect().left > up.left && w <= left; // (the menu before it went left: so does this one, not back over the first)
+    if (w <= right || w <= left) { x = w <= right && !lead ? up.right - 2 : up.left - w + 2; y = r.top - 5; }
+    else { p.name = name; draw(p); el.style.minWidth = up.width + 'px'; P[n - 1].el.style.visibility = 'hidden'; x = Math.min(up.left, innerWidth - 8 - el.offsetWidth); y = up.top; }
     el.style.maxHeight = H - 8 + 'px'; el.style.left = Math.max(8, x) + 'px'; el.style.top = Math.max(8, Math.min(y, H - el.offsetHeight)) + 'px'; return p;
   };
-  const cut = n => { clearTimeout(timer); while (P.length > n) { const p = P.pop(); p.el.remove(); if (p.row) { p.row.classList.remove('open'); p.row.setAttribute('aria-expanded', 'false'); } } act = Math.min(act, Math.max(0, P.length - 1)); };
+  const cut = n => { clearTimeout(timer); while (P.length > n) { const p = P.pop(); p.el.remove(); if (P.length) P[P.length - 1].el.style.visibility = ''; if (p.row) { p.row.classList.remove('open'); p.row.setAttribute('aria-expanded', 'false'); } } act = Math.min(act, Math.max(0, P.length - 1)); };
   const shut = () => { cut(0); document.removeEventListener('keydown', keys, true); document.removeEventListener('pointerdown', off, true); document.removeEventListener('mousedown', off, true); };
   const into = (p, k) => { const n = P.indexOf(p) + 1, row = p.el.querySelector('button[data-k="' + k + '"]'); clearTimeout(timer); if (P[n] && P[n].row === row) return P[n]; cut(n);
-    return add(p.items[k].sub(), row, new DOMParser().parseFromString(p.items[k].html.replace(/<small[^>]*>[\s\S]*?<\/small>/g, ''), 'text/html').body.textContent.trim()); };
+    return add(p.items[k].sub(), row, p.items[k].name || new DOMParser().parseFromString(p.items[k].html.replace(/<small[^>]*>[\s\S]*?<\/small>/g, ''), 'text/html').body.textContent.trim()); };
   const on = (p, i) => { p.idx = i; p.btns.forEach((b, j) => b.classList.toggle('on', j === i)); if (p.btns[i]) p.btns[i].scrollIntoView({ block: 'nearest' }); };
   const pick = (p, k) => { const it = p.items[k]; if (it.sub) { act = P.indexOf(into(p, k)); return; } shut(); it.fn(); };
   const back = () => { const row = P[P.length - 1].row; cut(P.length - 1); act = P.length - 1; on(P[act], P[act].btns.indexOf(row)); };
@@ -3049,14 +3045,10 @@ function turnItems(ids) {
 function openBlockMenu(id, anchor) {
   const b = state.blocks.get(id); const ids = state.sel.has(id) && state.sel.size > 1 ? selIds() : [id];
   openMenu(anchor, [
-    { html: 'Ask<small class="key">' + KEY + 'J</small>', fn: askHere },
-    { html: 'Lost here', fn: () => Ask.lostHere() },
-    { html: 'Comment<small class="key">' + KEY + SHIFT + 'M</small>', fn: () => addComment(id, '', '', 'me') },
-    { html: 'Mark<small class="key">' + KEY + SHIFT + 'K</small>', sub: () => markItems(ids) }].concat(window.RecallView && window.RecallView.addBlocks ? [{ html: 'Add to Recall', fn: () => window.RecallView.addBlocks(ids) }] : [], [{ sep: 1 },
-    { html: 'Turn into', sub: () => turnItems(ids) },
-    { html: 'Copy', sub: () => [{ html: ids.length > 1 ? 'Blocks' : 'Block', fn: () => copyBlocks(ids) }, { html: 'LaTeX', fn: () => copyText(ids.map(x => blockLatex(state.blocks.get(x), {})).join('\n\n'), 'LaTeX copied') }].concat(ids.length > 1 ? [] : [{ html: 'A link to this block', fn: () => copyText('@[' + id + ']', 'Link copied. Paste it in another block.') }]) },
-    { html: 'Claude tools', sub: () => claudeItems(id, ids) },
-    { html: 'Set aside', sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Make it an aside', fn: () => makeAside(ids) }, Extras.menuItem(ids), { html: 'Whiteboard photo as an aside', fn: () => photoAside({ ids, quote: '' }) }] }, { sep: 1 },
+    tile('ask', 'Ask', KEY + 'J', { fn: askHere }), tile('lost', 'Lost here', '', { fn: () => Ask.lostHere() }), tile('note', 'Comment', KEY + SHIFT + 'M', { fn: () => addComment(id, '', '', 'me') }),
+    tile('mark', 'Mark', KEY + SHIFT + 'K', { sub: () => markItems(ids) }), tile('turn', 'Turn into', '', { sub: () => turnItems(ids) }), tile('spark', 'Claude', 'Explain, tidy, draw', { sub: () => claudeItems(id, ids) })].concat(window.RecallView && window.RecallView.addBlocks ? [tile('cards', 'Recall', 'Add to Recall', { fn: () => window.RecallView.addBlocks(ids) })] : [], [
+    tile('dup', 'Copy', '', { sub: () => [{ html: ids.length > 1 ? 'Blocks' : 'Block', fn: () => copyBlocks(ids) }, { html: 'LaTeX', fn: () => copyText(ids.map(x => blockLatex(state.blocks.get(x), {})).join('\n\n'), 'LaTeX copied') }].concat(ids.length > 1 ? [] : [{ html: 'A link to this block', fn: () => copyText('@[' + id + ']', 'Link copied. Paste it in another block.') }]) }),
+    tile('aside', 'Set aside', '', { sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Make it an aside', fn: () => makeAside(ids) }, Extras.menuItem(ids), { html: 'Whiteboard photo as an aside', fn: () => photoAside({ ids, quote: '' }) }] }),
     { cell: 'i', html: PICS.copy, name: 'Duplicate', hint: KEY + 'D', fn: () => duplicateBlocks(ids) }, { cell: 'i', html: PICS.up, name: 'Move up', hint: ALT + '↑', fn: () => moveBlocks(ids, -1) }, { cell: 'i', html: PICS.down, name: 'Move down', hint: ALT + '↓', fn: () => moveBlocks(ids, 1) },
     { cell: 'i', html: PICS.del, name: 'Delete', hint: '⌫', danger: 1, fn: () => deleteBlocks(ids) }]));
 }
@@ -3073,19 +3065,48 @@ function claudeItems(id, ids) {
   items.push({ html: 'Clean up', fn: () => cleanUp(multi ? ids : [id]) });
   return items;
 }
+// a tile in a menu: a small picture of what you get, and a word or two under it
+const TILE = (d => ({
+  clean: d('<path class="q" d="M5 8c4-4 6 4 10 0M4 17c5 3 7-4 11-1M5 26c3-3 7 3 10-1"/><path class="q" d="m19 17h5m-2-2.500 2.500 2.500-2.500 2.500"/><path class="a" d="M29 8h14M29 17h14M29 26h9"/>'),
+  sum: d('<path class="q" d="M6 5h36M6 10h36M6 15h28"/><rect class="f" x="5" y="20" width="38" height="11" rx="2.500"/><path class="a" d="M10 25.500h22"/>'),
+  outline: d('<path class="a" d="M6 7h3M12 17h3M12 27h3"/><path d="M14 7h26M20 17h20M20 27h14"/>'),
+  visual: d('<path class="q" d="M8 4v25h34"/><path class="f" d="M10 28c8 0 8-20 15-20s7 20 15 20z"/><path class="a" d="M10 28c8 0 8-20 15-20s7 20 15 20"/>'),
+  cards: d('<rect class="q" x="15" y="4" width="26" height="18" rx="3"/><rect class="s" x="7" y="11" width="26" height="19" rx="3"/><path class="a" d="M17 18.500c0-4 6-4 6-.500 0 2.200-3 2.200-3 4.500M20 26v.100"/>'),
+  write: d('<path class="q" d="M6 7h36M6 14h24"/><path d="M6 27h13"/><path class="a" d="m24 28 1.500-5.500L37 11l4 4-11.500 11.500z"/>'),
+  ask: d('<path d="M8 5h32v19H22l-7 6v-6H8z"/><path class="a" d="M21 12c0-4 7-4 7 0 0 2.500-3.500 2.500-3.500 5M24.500 20v.100"/>'),
+  lost: d('<path class="q" d="M6 28c6-8 9 2 14-5"/><path class="a" d="M30 27c-5-6-8-9-8-13a8 8 0 0 1 16 0c0 4-3 7-8 13z"/><circle class="g" cx="30" cy="13.500" r="2.500"/>'),
+  note: d('<path d="M8 5h32v19H22l-7 6v-6H8z"/><path class="a" d="M14 12h20M14 17.500h12"/>'),
+  mark: d('<path class="q" d="M6 9h11M6 17h11M6 25h11"/><path class="f" d="M24 5h15v24l-7.500-6-7.500 6z"/><path class="a" d="M24 5h15v24l-7.500-6-7.500 6z"/>'),
+  turn: d('<path class="q" d="M5 10h13M5 16h13M5 22h8"/><path class="a" d="M22 16h6m-2.500-2.500L28 16l-2.500 2.500"/><rect class="f" x="32" y="7" width="12" height="19" rx="2.500"/><rect x="32" y="7" width="12" height="19" rx="2.500"/>'),
+  dup: d('<path class="q" d="M12 24H9V4h20v3"/><rect x="16" y="9" width="22" height="22" rx="2"/><path class="a" d="M21 16h12M21 21h12M21 26h7"/>'),
+  spark: d('<path class="f" d="M22 4c1.500 9 4 11.500 13 13-9 1.500-11.500 4-13 13-1.500-9-4-11.500-13-13 9-1.500 11.500-4 13-13z"/><path class="a" d="M22 4c1.500 9 4 11.500 13 13-9 1.500-11.500 4-13 13-1.500-9-4-11.500-13-13 9-1.500 11.500-4 13-13z"/><path d="M38 4v6M35 7h6"/>'),
+  aside: d('<path d="M5 7h22M5 13h22M5 19h22M5 25h14"/><rect class="f" x="33" y="8" width="11" height="14" rx="2"/><path class="a" d="M33 8v14"/>'),
+  find: d('<path class="q" d="M5 7h14M5 14h8M5 21h8M5 28h14"/><circle class="a" cx="27" cy="14" r="8"/><path d="m33 20 8 8"/>'),
+  show: d('<path d="M5 17c8-13 30-13 38 0-8 13-30 13-38 0z"/><circle class="a" cx="24" cy="17" r="5"/>'),
+  beside: d('<rect class="q" x="5" y="4" width="18" height="26" rx="2.500"/><rect class="f" x="26" y="4" width="17" height="26" rx="2.500"/><rect class="a" x="26" y="4" width="17" height="26" rx="2.500"/><path class="q" d="M10 11h8M10 17h8"/>'),
+  scratch: d('<rect class="q" x="6" y="4" width="36" height="26" rx="2.500"/><path class="a" d="M12 22c4-12 7-12 8-4s4 6 7-2 5-4 9 2"/>'),
+  export: d('<path d="M13 15v14h22V15"/><path class="a" d="M24 22V4m-6 6 6-6 6 6"/>'),
+  past: d('<path d="M13 9a13 13 0 1 1-2 9"/><path d="M12 3v7h7"/><path class="a" d="M24 10v8l6 3"/>'),
+  drive: d('<path d="M14 27a7 7 0 0 1-1-14 11 11 0 0 1 21-1 7.500 7.500 0 0 1 0 15z"/><path class="a" d="M24 25v-9m-4 4 4-4 4 4"/>'),
+  zip: d('<path d="M8 11h32v18H8zM6 4h36v7H6z"/><path class="a" d="M20 17h8"/>'),
+  gear: d('<path d="M6 9h16M34 9h8M6 25h8M26 25h16"/><circle class="a" cx="28" cy="9" r="4.500"/><circle class="a" cx="20" cy="25" r="4.500"/>'),
+  help: d('<circle class="q" cx="24" cy="17" r="13.500"/><path class="a" d="M20 13.500c0-5 8-5 8 0 0 3-4 3-4 6.500M24 24.500v.100"/>'),
+  still: d('<rect class="q" x="5" y="4" width="38" height="26" rx="3"/><path class="a" d="M10 25c7 0 8-15 14-15s7 15 14 15"/>'),
+  anim: d('<path class="q" d="M6 28C14 4 32 4 42 28"/><circle class="q" cx="10" cy="20" r="2.500"/><circle class="q" cx="17" cy="12.500" r="3"/><circle class="g" cx="28" cy="11" r="4.500"/>'),
+  play: d('<path class="q" d="M6 11h36M6 24h36"/><circle class="g" cx="30" cy="11" r="4.500"/><circle class="g" cx="16" cy="24" r="4.500"/>'),
+  pdf: d('<path d="M13 3h15l8 8v20H13z"/><path class="q" d="M28 3v8h8"/><text class="t" x="24.500" y="25">PDF</text>'),
+  tex: d('<path d="M13 3h15l8 8v20H13z"/><path class="q" d="M28 3v8h8"/><text class="t" x="24.500" y="25">TeX</text>'),
+  copy: d('<path class="q" d="M12 24H9V4h20v3"/><rect x="16" y="9" width="22" height="22" rx="2"/><text class="t" x="27" y="24.500">TeX</text>') }))(p => '<svg viewBox="0 0 48 34" width="37" height="26" aria-hidden="true">' + p + '</svg>');
+const tile = (pic, label, does, o) => Object.assign({ cell: 'p', html: TILE[pic] + '<span>' + esc(label) + '</span>', name: label, hint: does }, o);
 function visualItems(ids, sq) {
-  const items = [{ html: 'Still visual', fn: () => askVisual(ids, false, sq) }, { html: 'Animated', fn: () => askVisual(ids, true, sq) }];
-  if (ids.length === 1) items.push({ html: 'Interactive', fn: () => askWidget(ids[0], true) });
+  const items = [tile('still', 'Still', 'A picture', { fn: () => askVisual(ids, false, sq) }), tile('anim', 'Animated', 'A picture that moves', { fn: () => askVisual(ids, true, sq) })];
+  if (ids.length === 1) items.push(tile('play', 'Interactive', 'Something to play with', { fn: () => askWidget(ids[0], true) }));
   return items;
 }
 // what Claude can do with the whole note
 function noteToolItems() {
-  return [{ html: 'Clean up these notes', fn: () => cleanUp(state.order.slice()) }, { html: 'Condense comments', fn: () => Ask.condenseAll() },
-    { html: 'Make an outline', fn: () => makeOutline() },
-    { html: 'Summarize', fn: summarizeDoc },
-    { html: 'Suggest Recall cards', fn: () => { setNoteView('recall'); window.RecallView.suggest(); } },
-    { html: 'Write a section', fn: () => writeSection() },
-    { html: 'Make a visual', sub: () => visualItems([], '') }];
+  return [tile('clean', 'Clean up', 'Tidy these notes', { fn: () => cleanUp(state.order.slice()) }), tile('sum', 'Summarize', '', { fn: summarizeDoc }), tile('outline', 'Outline', '', { fn: () => makeOutline() }),
+    tile('visual', 'Visual', 'Draw an idea', { sub: () => visualItems([], '') }), tile('cards', 'Cards', 'Suggest Recall cards from this note', { fn: () => { setNoteView('recall'); window.RecallView.suggest(); } }), tile('write', 'Write', 'Write a section', { fn: () => writeSection() })];
 }
 function slashMenu(b, f) {
   if (b.type !== 'p') return;
@@ -6819,50 +6840,69 @@ function exportNotesPdfDialog(withCmts) {
 Object.assign(window.__nb || (window.__nb = {}), { exportNotesPdf, nRasterAll });
 
 // ---------------------------------------------------------------- typed notes: zoom the page in and out (handwritten notes have their own zoom)
+// "Fit" is how it starts: the page fills the width it has, and follows it when the window or a panel changes size. Zooming by hand leaves it; Fit goes back
 var TZ = {
-  z: Math.max(0.5, Math.min(2.5, +(lsGet('nb.tzoom') || 1) || 1)), steps: [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5],
-  pw: 0,
-  apply() { const ink = isInkDoc(); document.body.style.setProperty('--tz', ink ? '1' : String(TZ.z)); if (TZ.z !== 1 && !ink && TZ.pw) { document.body.style.setProperty('--pw', TZ.pw + 'px'); document.body.classList.add('tzfix'); } else { document.body.classList.remove('tzfix'); document.body.style.removeProperty('--pw'); if (TZ.z === 1) TZ.pw = 0; } },
-  set(z, cx, cy) {
-    z = Math.max(0.5, Math.min(2.5, Math.round(z * 100) / 100)); if (z === TZ.z || isInkDoc()) return;
+  LO: 0.5, HI: 2.5, FIT: 1.6, // (Fit stops at 160%: on a very wide window the lines would be huge)
+  fit: lsGet('nb.tzfit') !== '0', z: Math.max(0.5, Math.min(2.5, +(lsGet('nb.tzoom') || 1) || 1)), steps: [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5],
+  pw: 0, key: '',
+  apply() { const ink = isInkDoc(), k = $('scroll').clientWidth + '/' + innerWidth; if (TZ.fit && !ink && TZ.key !== k) { const f = TZ.fitZ(); if (f) { TZ.key = k; TZ.z = f; } }
+    document.body.style.setProperty('--tz', ink ? '1' : String(TZ.z)); if (TZ.z !== 1 && !ink && TZ.pw) { document.body.style.setProperty('--pw', TZ.pw + 'px'); document.body.classList.add('tzfix'); } else { document.body.classList.remove('tzfix'); document.body.style.removeProperty('--pw'); if (TZ.z === 1) TZ.pw = 0; } TZ.label(); },
+  // the zoom at which the page is as wide as the room for it (never under 100%: there the text wraps to the width instead); 0: no page to measure
+  fitZ() { const w = TZ.natural(); if (!(w > 0)) return 0; TZ.pw = w; const cs = getComputedStyle($('sheet')), z = ($('scroll').clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / w; return z < 1.02 ? 1 : Math.min(TZ.FIT, Math.floor(z * 1000) / 1000); },
+  set(z, cx, cy) { z = Math.max(TZ.LO, Math.min(TZ.HI, z)); if (isInkDoc()) return; if (TZ.fit) { TZ.fit = false; lsSet('nb.tzfit', '0'); } TZ.go(z, cx, cy); lsSet('nb.tzoom', String(Math.round(TZ.z * 1000) / 1000)); },
+  toFit() { if (isInkDoc()) return; const f = TZ.fitZ(); if (!f) return; TZ.fit = true; TZ.key = ''; lsSet('nb.tzfit', '1'); TZ.go(f); },
+  go(z, cx, cy) {
+    if (Math.abs(z - TZ.z) < 0.0005) { TZ.apply(); TZ.hot(); return; }
     const sc = $('scroll'), paper = $('paper'), r = sc.getBoundingClientRect();
     if (cx == null) { cx = r.left + r.width / 2; cy = r.top + r.height / 3; }
     const P0 = paper.getBoundingClientRect(); const k = z / TZ.z; const dx = cx - P0.left, dy = cy - P0.top;
     // keep the page's line width fixed while zoomed, so text never re-wraps and the spot under your pointer stays put
     if (!TZ.pw) TZ.pw = TZ.natural();
-    TZ.z = z; lsSet('nb.tzoom', String(z)); TZ.apply();
+    const l0 = paper.style.left; TZ.z = z; TZ.apply(); pagePlace(); if (paper.style.left !== l0) cx = null;
     const P1 = paper.getBoundingClientRect();
-    sc.scrollLeft += (P1.left + dx * k) - cx; sc.scrollTop += (P1.top + dy * k) - cy;
-    hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows();
+    if (cx != null) sc.scrollLeft += (P1.left + dx * k) - cx; sc.scrollTop += (P1.top + dy * k) - cy;
+    TZ.hot(); hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows();
     if (typeof layoutCmts === 'function') requestAnimationFrame(layoutCmts);
   },
+  // pinching and the wheel send many small steps: add them up and draw once a frame
+  by(f, cx, cy) { TZ.f = (TZ.f || 1) * f; TZ.at = [cx, cy]; clearTimeout(TZ.endT); TZ.endT = setTimeout(TZ.settle, 220); if (TZ.raf) return; TZ.raf = requestAnimationFrame(() => { const f = TZ.f; TZ.raf = 0; TZ.f = 1; TZ.set(TZ.z * f, TZ.at[0], TZ.at[1]); }); },
+  settle() { if (TZ.fit || isInkDoc()) return; const f = TZ.fitZ(); if (f && Math.abs(TZ.z / f - 1) < 0.035) TZ.toFit(); else TZ.apply(); }, // let go close to Fit: that is Fit
   // the page's natural width (at 100%) for the current layout: measured with the zoom briefly switched off
-  natural() { const b = document.body, had = b.classList.contains('tzfix'), tz = b.style.getPropertyValue('--tz');
+  natural() { const sc = $('scroll'), sx = sc.scrollLeft, sy = sc.scrollTop, b = document.body, had = b.classList.contains('tzfix'), tz = b.style.getPropertyValue('--tz');
     b.classList.remove('tzfix'); b.style.setProperty('--tz', '1'); const w = $('paper').getBoundingClientRect().width;
-    if (had) b.classList.add('tzfix'); b.style.setProperty('--tz', tz); return w; },
-  // the side panel, sidebar or window changed size: re-measure so the page uses the room it now has
-  refit() { if (TZ.z === 1 || isInkDoc() || !TZ.pw) return; const w = TZ.natural(); if (w > 0 && Math.abs(w - TZ.pw) > 1) { TZ.pw = w; TZ.apply(); if (typeof layoutCmts === 'function') requestAnimationFrame(layoutCmts); } },
-  step(d) { const s = TZ.steps; let i = s.findIndex(v => v >= TZ.z - 0.001); if (i < 0) i = s.length - 1; if (d > 0) i = s[i] > TZ.z + 0.001 ? i : i + 1; else i = i - 1; TZ.set(s[Math.max(0, Math.min(s.length - 1, i))]); }
+    if (had) b.classList.add('tzfix'); b.style.setProperty('--tz', tz); if (sc.scrollLeft !== sx) sc.scrollLeft = sx; if (sc.scrollTop !== sy) sc.scrollTop = sy; return w; }, // (the page is narrower and shorter for a moment, which would lose the scroll)
+  // the side panel, sidebar or window changed size: re-measure so the page uses the room it now has, with what you are reading kept in place
+  refit() { TZ.place(); if (isInkDoc() || !TZ.fit && (TZ.z === 1 || !TZ.pw)) return; const was = TZ.z, pw = TZ.pw; if (TZ.fit) TZ.key = ''; else { const w = TZ.natural(); if (w > 0) TZ.pw = w; } if (!TZ.fit && Math.abs(TZ.pw - pw) <= 1) { TZ.pw = pw; return; }
+    TZ.apply(); pagePlace(); if (was === TZ.z && Math.abs(TZ.pw - pw) <= 1) return; if (Place.doc === state.docId && Place.last) Place.put(Place.last); if (typeof layoutCmts === 'function') requestAnimationFrame(layoutCmts); },
+  step(d) { const s = TZ.steps, z = TZ.z; TZ.set(d > 0 ? s.find(v => v > z + 0.01) || TZ.HI : [...s].reverse().find(v => v < z - 0.01) || TZ.LO); },
+  // the level, always in the corner of the page: − 125% + and Fit
+  label() { const el = $('tzoom'); if (!el) return; el.querySelector('.zl').textContent = Math.round(TZ.z * 100) + '%'; el.classList.toggle('fit', TZ.fit); el.querySelector('[data-z=fit]').setAttribute('aria-pressed', TZ.fit); el.querySelector('[data-z="-"]').disabled = TZ.z <= TZ.LO + 0.001; el.querySelector('[data-z="+"]').disabled = TZ.z >= TZ.HI - 0.001; },
+  hot() { const el = $('tzoom'); if (!el) return; el.classList.add('hot'); clearTimeout(TZ.hotT); TZ.hotT = setTimeout(() => el.classList.remove('hot'), 1200); },
+  place() { const el = $('tzoom'), sc = $('scroll'); if (el) el.style.right = Math.round(innerWidth - sc.getBoundingClientRect().left - sc.clientWidth + 12) + 'px'; }
 };
-TZ.apply();
+{ const el = document.createElement('div'); el.id = 'tzoom'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Zoom');
+  el.innerHTML = '<button data-z="-" title="Zoom out   ' + KEY + '−" aria-label="Zoom out">−</button><button data-z="1" class="zl" title="Zoom level. Press for 100%"></button><button data-z="+" title="Zoom in   ' + KEY + '+" aria-label="Zoom in">+</button><button data-z="fit" title="Fit the page to the screen   ' + KEY + '0" aria-label="Fit the page to the screen"><svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 4v10M15.500 4v10M5.500 9h7M7.500 7l-2 2 2 2M10.500 7l2 2-2 2"/></svg></button>';
+  el.addEventListener('mousedown', e => e.preventDefault()); el.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const k = b.dataset.z; if (k === 'fit') TZ.toFit(); else if (k === '1') TZ.set(1); else TZ.step(k === '+' ? 1 : -1); });
+  document.body.appendChild(el); }
+TZ.apply(); TZ.place(); addEventListener('resize', () => TZ.place());
 // Ctrl/⌘ + scroll wheel, and trackpad pinch (which arrives as Ctrl + wheel)
-$('scroll').addEventListener('wheel', e => { if (isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); TZ.set(TZ.z * Math.exp(-Math.max(-20, Math.min(20, e.deltaY)) * 0.01), e.clientX, e.clientY); }, { passive: false });
+$('scroll').addEventListener('wheel', e => { if (isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); TZ.by(Math.exp(-Math.max(-20, Math.min(20, e.deltaY)) * 0.01), e.clientX, e.clientY); }, { passive: false });
 // Ctrl/⌘ +, −, 0
 document.addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || isInkDoc()) return;
-  if (e.key === '=' || e.key === '+') { e.preventDefault(); TZ.step(1); } else if (e.key === '-' || e.key === '_') { e.preventDefault(); TZ.step(-1); } else if (e.key === '0') { e.preventDefault(); TZ.set(1); }
+  if (e.key === '=' || e.key === '+') { e.preventDefault(); TZ.step(1); } else if (e.key === '-' || e.key === '_') { e.preventDefault(); TZ.step(-1); } else if (e.key === '0') { e.preventDefault(); TZ.toFit(); }
 });
 // two-finger pinch on a touch screen
 (function () {
   let p0 = null;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   $('scroll').addEventListener('touchstart', e => { if (isInkDoc() || e.touches.length !== 2) return; p0 = { d: dist(e.touches), z: TZ.z }; }, { passive: true });
-  $('scroll').addEventListener('touchmove', e => { if (!p0 || e.touches.length !== 2 || isInkDoc()) return; e.preventDefault(); const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2; TZ.set(p0.z * dist(e.touches) / p0.d, cx, cy); }, { passive: false });
+  $('scroll').addEventListener('touchmove', e => { if (!p0 || e.touches.length !== 2 || isInkDoc()) return; e.preventDefault(); const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2; TZ.set(p0.z * dist(e.touches) / p0.d, cx, cy); clearTimeout(TZ.endT); TZ.endT = setTimeout(TZ.settle, 260); }, { passive: false });
   $('scroll').addEventListener('touchend', e => { if (e.touches.length < 2) p0 = null; }, { passive: true });
 })();
 
-(function () { let w = 0, raf = 0; const sc = $('scroll'); if (!sc || typeof ResizeObserver === 'undefined') return;
-  new ResizeObserver(() => { if (Math.abs(sc.clientWidth - w) < 2) return; w = sc.clientWidth; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => TZ.refit()); }).observe(sc); })();
+(function () { let w = 0; const sc = $('scroll'); if (!sc || typeof ResizeObserver === 'undefined') return;
+  new ResizeObserver(() => { if (Math.abs(sc.clientWidth - w) < 2) return; w = sc.clientWidth; TZ.refit(); }).observe(sc); })();
 // ---------------------------------------------------------------- scratch paper: draw / type beside the notes, kept per lecture, insert when useful
 const SCR_PAGE = 1300;
 const Scratch = {
@@ -7413,11 +7453,10 @@ async function copyText(t, msg, html) {
     document.addEventListener('copy', h, true); try { document.execCommand('copy'); toast(msg || 'Copied'); } catch (e2) { toast('Couldn’t copy'); } document.removeEventListener('copy', h, true); ta.remove(); }
 }
 function exportItems() {
-  if (isInkDoc()) return [{ html: 'PDF', fn: () => exportInkPdf() }];
-  const plainTex = { plain: true, noAsides: true, comments: false, marks: false };
-  return [{ html: 'PDF', fn: () => exportNotesPdfDialog() }, { sep: 1 },
-    { html: 'LaTeX files<small>.zip</small>', fn: () => exportZip() }, { html: 'LaTeX, no asides or comments<small>.zip</small>', fn: () => exportZip({ noAsides: true, comments: false, marks: false }) }, { html: 'Copy LaTeX', fn: () => copyText(docLatex({}), 'LaTeX copied. Paste it into Overleaf.') },
-    { head: 'To hand in' }, { html: 'Plain LaTeX files<small>.zip</small>', fn: () => exportZip(plainTex) }, { html: 'Copy plain LaTeX', fn: () => copyText(docLatex(plainTex), 'LaTeX copied. Paste it into Overleaf.') }];
+  if (isInkDoc()) return [tile('pdf', 'PDF', '', { fn: () => exportInkPdf() })];
+  let hand = false; const opt = () => hand ? { plain: true, noAsides: true, comments: false, marks: false } : {}; // (the switch: plain LaTeX with no comments, marks or asides)
+  return [tile('pdf', 'PDF', '', { fn: () => exportNotesPdfDialog() }), tile('tex', 'LaTeX', 'A .zip for Overleaf', { fn: () => exportZip(opt()) }), tile('copy', 'Copy', 'Copy as LaTeX', { fn: () => copyText(docLatex(opt()), 'LaTeX copied. Paste it into Overleaf.') }), { sep: 1 },
+    { row: () => '<button data-r="hand" class="swrow" role="menuitemcheckbox" aria-checked="' + hand + '" title="Plain LaTeX without comments, marks or asides">To hand in<i class="sw"></i></button>', act: () => { hand = !hand; } }];
 }
 // what the page shows: a filter, comments, and whether new blocks are asides
 function showItems() {
@@ -7428,14 +7467,14 @@ function showItems() {
 }
 function moreItems() {
   const typed = !isInkDoc() && !document.body.classList.contains('pdfpage'), web = window.__web, drive = Drive.mcp && !(Drive.mcp.hidden && Drive.mcp.hidden());
-  return (typed ? [{ row: () => '<button data-r="undo">Undo</button><button data-r="redo">Redo</button>', act: k => format(k) },
-    { row: () => '<span>Zoom</span><button data-r="-" aria-label="Zoom out">−</button><button data-r="0" title="Back to 100%" class="zl">' + Math.round(TZ.z * 100) + '%</button><button data-r="+" aria-label="Zoom in">+</button>', act: k => { if (k === '0') TZ.set(1); else TZ.step(k === '+' ? 1 : -1); } },
-    { html: 'Find and replace<small class="key">' + KEY + 'F</small>', fn: openFind }, { html: 'Show', sub: showItems }] : [])
-    .concat([{ html: 'Open another note beside', on: Panel.tab === 'note' || undefined, fn: () => { if (Panel.tab === 'note') Panel.close(); else SideNote.show(); } }, { html: 'Scratch paper', on: Panel.scr ? true : undefined, fn: () => Panel.toggle('scratch') }, { sep: 1 }],
-      typed ? [{ html: 'Claude tools', sub: noteToolItems }] : [], [{ html: 'Export', sub: exportItems }, { html: 'Version history', fn: openVersions }, { sep: 1 }],
-      drive ? [{ html: 'Google Drive backup', fn: () => Drive.menu() }] : [],
-      web ? [{ html: 'Settings', fn: () => web.settings() }] : [{ html: 'Back up everything<small>.zip</small>', fn: backupNotebookFile }, { html: 'Claude model<small>' + esc(chosenModelLabel()) + '</small>', fn: openModelChoice }],
-      [{ html: 'Help<small class="key">?</small>', fn: () => toggleHelp(true) }]);
+  const shown = q => { const x = document.querySelector(q); return !!(x && x.offsetParent); };
+  return (typed ? (shown('#topf [data-t=undo]') ? [] : [{ row: () => '<button data-r="undo" aria-label="Undo" title="Undo">↶</button><button data-r="redo" aria-label="Redo" title="Redo">↷</button>', act: k => format(k) }]).concat([
+    tile('find', 'Find', 'Find and replace   ' + KEY + 'F', { fn: openFind }), tile('show', 'Show', 'What the page shows', { sub: showItems })]) : [])
+    .concat([tile('beside', 'Beside', 'Open another note beside this one', { on: Panel.tab === 'note', fn: () => { if (Panel.tab === 'note') Panel.close(); else SideNote.show(); } }), tile('scratch', 'Scratch', 'Scratch paper', { on: !!Panel.scr, fn: () => Panel.toggle('scratch') })],
+      typed ? [tile('spark', 'Claude', 'Clean up, summarize, draw', { sub: noteToolItems })] : [], [tile('export', 'Export', 'PDF or LaTeX', { sub: exportItems }), tile('past', 'Versions', 'Version history', { fn: openVersions })],
+      drive ? [tile('drive', 'Drive', 'Google Drive backup', { fn: () => Drive.menu() })] : [],
+      web ? [tile('gear', 'Settings', '', { fn: () => web.settings() })] : [tile('zip', 'Back up', 'Back up everything (.zip)', { fn: backupNotebookFile }), tile('gear', 'Model', 'Claude model: ' + chosenModelLabel(), { fn: openModelChoice })],
+      [tile('help', 'Help', '?', { fn: () => toggleHelp(true) })]);
 }
 $('barMore').addEventListener('mousedown', e => e.preventDefault());
 $('barMore').onclick = () => openMenu($('barMore'), moreItems());

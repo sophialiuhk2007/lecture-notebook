@@ -6,10 +6,10 @@
 .ib{font-size:13.5px}
 .ib:hover{border-color:transparent}
 .ib[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent);border-color:transparent}
-.bartitle{border:0;background:none;padding:4px 6px;border-radius:7px;cursor:pointer;display:flex;align-items:baseline;gap:8px;min-width:0;max-width:38vw;font-size:13.5px;color:var(--ink)}
-.bartitle:hover{background:var(--panel-2)}
-.bartitle span{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;max-width:14em}.bartitle span:empty{display:none}
-.bartitle b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:3em}
+/* the note's name once its title has scrolled away: whole, or not at all (with no room for all of it, it wraps to a second line, which is cut off) */
+.bartitle{border:0;background:none;padding:0;cursor:pointer;display:flex;flex-wrap:wrap;flex:0 1 auto;min-width:0;max-width:38vw;height:28px;overflow:hidden;font-size:13.5px;color:var(--ink);pointer-events:none}
+.bartitle::before{content:"";width:1px;height:28px}.bartitle span{display:none}
+.bartitle b{font-weight:600;white-space:nowrap;flex:none;line-height:28px;padding:0 6px;border-radius:7px;pointer-events:auto}.bartitle b:hover{background:var(--panel-2)}
 .savest{font-size:12px;color:var(--muted);white-space:nowrap;min-width:52px}
 .savest.warn{color:var(--ask);font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .seg{display:inline-flex;flex:none;background:var(--panel-2);border-radius:9px;padding:2px;margin-left:8px}
@@ -146,6 +146,22 @@ body.recallmode .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz
 .cell i{flex:none;width:7px;height:7px;border-radius:2px;background:var(--c)}.inslist{overflow:auto;min-height:0;overscroll-behavior:contain}.inslist .hint{padding:6px 10px}
 .pal{display:flex;flex-direction:column;overflow:auto}.pal>*{flex:none}
 
+/* the zoom level, in the corner of the page */
+#tzoom{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:40;display:flex;align-items:center;padding:2px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);color:var(--muted);transition:color .15s}
+#tzoom:is(:hover,.hot,:focus-within){color:var(--ink)}#tzoom button{display:grid;place-items:center;min-width:22px;height:22px;padding:0 3px;border:0;border-radius:6px;background:none;color:inherit;font:12.5px/1 var(--f-ui);cursor:pointer}#tzoom button:hover{background:var(--panel-2)}#tzoom button:disabled{opacity:.35;cursor:default}
+#tzoom .zl{min-width:42px;font-variant-numeric:tabular-nums}#tzoom.fit [data-z=fit]{color:var(--accent)}
+body:is(.inkdoc,.recallmode,.inkfull,.scrfull,.pdfpage) #tzoom{display:none}
+@media (max-width:700px){#tzoom button:is([data-z="-"],[data-z="+"]){display:none}#tzoom.fit:not(.hot){display:none}#tzoom button{height:32px;min-width:34px}} /* a phone: pinch; the level shows while you do, and the way back to Fit after */
+@media print{#tzoom{display:none}}
+
+/* tiles: a small picture of what you get */
+.c-p{grid-template-columns:repeat(3,62px);gap:0}.c-p:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,62px)}.menu:has(>.c-p){min-width:0;padding:3px}.menu:has(>.c-p) hr{margin:2px 4px}
+.menu .c-p .cell{position:relative;flex-direction:column;justify-content:center;gap:1px;padding:4px 0 3px;border-radius:6px;font-size:11px;line-height:14px}
+.c-p svg{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.c-p .q{stroke:var(--muted);opacity:.6}.c-p .a{stroke:var(--accent);stroke-width:2.6}.c-p .f{fill:color-mix(in srgb,var(--accent) 20%,transparent);stroke:none}.c-p .g{fill:var(--accent);stroke:none}.c-p .s{fill:var(--panel)}.c-p .t{fill:var(--accent);stroke:none;font:700 10px var(--f-ui);text-anchor:middle}
+.menu .c-p .msub::after{position:absolute;top:7px;right:5px;width:4px;height:4px}
+.menu .mrowx:has(.swrow){padding:0}.menu .mrowx .swrow{width:100%;justify-content:space-between;padding:2px 7px;font-size:11.5px}.sw{flex:none;width:24px;height:14px;border-radius:8px;background:var(--line);position:relative;transition:background .12s}.sw::after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--ink);transition:left .12s}[aria-checked=true]>.sw{background:var(--accent)}[aria-checked=true]>.sw::after{left:12px;background:var(--panel)}
+.menu .c-p .cell.lit{background:color-mix(in srgb,var(--accent) 16%,transparent)}.menu:has(>.c-p) .mrowx{padding:0 2px}
+
 /* ---------- the formatting buttons in the top bar ---------- */
 .topf{display:flex;align-items:center;gap:1px;flex:none;margin-left:4px}.topf[hidden],body:is(.recallmode,.pdfpage,.inkdoc) .topf{display:none}
 .topf button{flex:none;display:inline-grid;grid-auto-flow:column;place-items:center;min-width:28px;height:28px;border:0;background:transparent;border-radius:6px;cursor:pointer;color:var(--ink);font:500 13px var(--f-ui);padding:0 5px}
@@ -153,7 +169,7 @@ body.recallmode .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz
 .topf :is(b,em,u){font-family:var(--f-body);font-size:15.5px}.topf .fx{letter-spacing:-.02em}.topf svg{width:15px;height:15px}.topf .hlsw{border-radius:3px;padding:0 5px;font:500 13px/18px var(--f-body)}
 .topf .ty{width:106px;grid-template-columns:minmax(0,1fr) 15px;justify-items:start;padding:0 4px 0 8px}.topf .ty span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topf i{width:1px;height:16px;background:var(--line);margin:0 3px;flex:none}.topf .fold,.topf.shut button{color:var(--muted)}
-@media (max-width:1050px){.topf .wide{display:none}.topf .ty{width:88px}.topf~.ib{flex:none}}
+@media (max-width:1000px){.topf .wide{display:none}.topf .ty{width:88px}.topf~.ib{flex:none}}
 @media (max-width:860px){.topf{display:none}}
 
 /* ---------- format bar, selected blocks ---------- */
@@ -204,7 +220,7 @@ body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset
   .paper{padding:12px 28px 36px 38px}
   .blk .gut{left:-32px}.blk .gut [data-g="add"]{display:none}.blk.editing:has(.rt.empty) .gut [data-g="add"]{display:grid}.blk.editing:has(.rt.empty) .gut [data-g="handle"]{display:none}
 }
-@media (max-width:760px){.savest:not(.warn),.bartitle span{display:none}.bartitle{max-width:none;flex:0 1 auto}}
+@media (max-width:760px){.savest:not(.warn){display:none}.bartitle{max-width:none;flex:0 1 auto}}
 @media (max-width:560px){
   .bar{gap:2px;padding-inline:max(6px,env(safe-area-inset-left,0px)) max(6px,env(safe-area-inset-right,0px))}
   .bartitle{display:none}.savest.warn{max-width:80px}
