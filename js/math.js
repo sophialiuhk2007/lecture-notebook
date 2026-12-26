@@ -43,12 +43,13 @@ function eqEditor(b, label) {
   return '<div class="ed ip ip-math"><div class="view">' + eqBox(b, label, true) + '</div><div class="eqcard"><textarea data-field="text" data-eq="1" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Equation" placeholder="x bar = 1/n sum from i=1 to n of x_i" class="ip-text ip-mono">' + esc(eqSrcOf(b.text)) + '</textarea><div class="pverr eqerr" role="status"></div></div></div>';
 }
 // while you type, the last good drawing stays until there is a new one, and a complaint waits until you pause
-// the box with the source: under the start of the formula, or of its second line when it goes over the end of one, and never past the edge of the page
+// the box with the source: under the formula, however tall it is, at the start of its last line, and never past the edge of the page
 function underFormula(lv, card) {
-  card.style.marginLeft = ''; const L = [...lv.querySelectorAll('.base')].map(x => x.getBoundingClientRect()), c = card.getBoundingClientRect(), page = card.closest('#scroll,.rbody,.scroll'); if (!L.length || !c.width) return;
-  const low = Math.max(...L.map(r => r.bottom)), over = L.some(r => r.bottom < low - r.height * .8), edge = page ? page.getBoundingClientRect() : { left: 0, right: innerWidth };
-  const x = over ? Math.min(...L.filter(r => r.bottom > low - r.height * .8).map(r => r.left)) : c.left, to = Math.max(edge.left + 8, Math.min(x, edge.right - c.width - 24));
-  if (Math.abs(to - c.left) > 1) card.style.marginLeft = (to - c.left) / (c.width / card.offsetWidth) + 'px'; // (the page may be zoomed)
+  card.style.cssText = ''; const page = card.closest('#scroll,.rbody,.scroll'), edge = page ? page.getBoundingClientRect() : { left: 0, right: innerWidth }, z = card.getBoundingClientRect().width / card.offsetWidth; if (!z) return; // (the page may be zoomed)
+  card.style.maxWidth = Math.min(560, (Math.min(edge.right, innerWidth) - edge.left - 32) / z - 20) + 'px'; const L = [...lv.querySelectorAll('.base')].map(x => x.getBoundingClientRect()), c = card.getBoundingClientRect(); if (!L.length) return;
+  let k = 0; L.forEach((r, i) => { if (i && r.left < L[i - 1].left) k = i; }); // a new line starts where a piece is to the left of the one before
+  const to = Math.max(edge.left + 8, Math.min(L[k].left, edge.right - c.width - 24)), low = Math.max(...L.slice(k).map(r => r.bottom));
+  card.style.marginLeft = (to - c.left) / z + 'px'; card.style.marginTop = Math.max(0, low + 3 * z - c.top) / z + 'px';
 }
 function paintLive(el, tex, disp) { const h = tex ? km(tex, disp) : ''; if (h.includes(' fbad') && el.querySelector('.katex:not(.fbad)')) return; if (el._h !== h) { el.innerHTML = h; el._h = h; } }
 function quietErr(el, msg, show) { clearTimeout(el._et); if (!msg) { show(''); return; } el._et = setTimeout(() => show(msg), 600); }
@@ -691,7 +692,7 @@ const RT = {
   srcPrev(hide) {
     let pv = $('msrcPrev'); const off = () => { if (pv) pv.hidden = true; }, sp = hide ? null : RT.curSrc(); if (!sp) return off();
     const t = RT.srcText(sp).trim(), disp = sp.classList.contains('disp'), r = t ? readFormula(t) : { tex: '', err: '' };
-    if (sp.classList.contains('float')) { off(); const lv = sp.firstChild, cd = RT.inn(sp); if (lv._t !== t) { lv._t = t; if (t !== (sp.dataset.orig || '').trim()) paintLive(lv, r.tex, disp); else lv.innerHTML = km(sp.dataset.tex, disp), lv._h = null; quietErr(cd, r.err && sayErr(r.err), m => { if (m) cd.dataset.err = m; else delete cd.dataset.err; }); if (!disp) underFormula(lv, cd); }
+    if (sp.classList.contains('float')) { off(); const lv = sp.firstChild, cd = RT.inn(sp); if (lv._t !== t) { lv._t = t; if (t !== (sp.dataset.orig || '').trim()) paintLive(lv, r.tex, disp); else lv.innerHTML = km(sp.dataset.tex, disp), lv._h = null; quietErr(cd, r.err && sayErr(r.err), m => { if (m) cd.dataset.err = m; else delete cd.dataset.err; if (!disp) underFormula(lv, cd); }); } if (!disp) underFormula(lv, cd);
       const b = lv.getBoundingClientRect(), w = cd.offsetWidth, host = sp.closest('.rt').getBoundingClientRect(); if (!disp) cd.style.left = Math.round(Math.min(0, Math.max(host.left - b.left, Math.min(host.right, innerWidth - 12) - b.left - w))) + 'px'; return; } // (the card stays inside the column)
     if (!t || (sp.dataset.typed === '$' && /^\d[\d.,]*$/.test(t))) return off();
     if (!pv) { pv = document.createElement('div'); pv.id = 'msrcPrev'; pv.className = 'msrcprev'; pv.innerHTML = '<div></div><div class="pverr"></div>'; document.body.appendChild(pv); }
@@ -1184,6 +1185,8 @@ function pasteBlocksInto(d, bs) {
   stopEdit(); oneStep('paste', () => { pasteBlocks(id, bs); if (empty) { const keep = selIds(); dropBlock(id); setSel(keep); } });
   return true;
 }
+
+window.addEventListener('resize', () => setTimeout(() => { const c = document.querySelector('.msrc.float:not(.disp) .mcard'); if (c) underFormula(c.parentNode.firstChild, c); }, 80)); // (after the page has been fitted again)
 
 // ---------------------------------------------------------------- symbol palette
 // what goes in is what you would type inside a formula, so the palette also teaches the short forms. ‸ = where the caret goes in a template
