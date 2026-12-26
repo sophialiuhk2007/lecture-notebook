@@ -66,7 +66,8 @@ const RECALL = new Set(['def', 'thm', 'prop', 'lem', 'cor', 'conj']);
 const PREFIX = { def: 'def', defn: 'def', definition: 'def', thm: 'thm', theorem: 'thm', prop: 'prop', proposition: 'prop', lem: 'lem', lemma: 'lem', cor: 'cor', corollary: 'cor', conj: 'conj',
   ex: 'ex', eg: 'ex', pf: 'proof', proof: 'proof', rmk: 'rmk', remark: 'rmk', intuition: 'intu', intu: 'intu', motivation: 'motiv', motiv: 'motiv', mot: 'motiv', warn: 'warn', warning: 'warn',
   exercise: 'pencil', pencil: 'pencil', prob: 'prob', sol: 'sol', soln: 'sol', solution: 'sol', claim: 'claim', ask: 'ask', fix: 'fix', err: 'fix', correction: 'fix', erratum: 'fix', summary: 'sum', tldr: 'sum' };
-// (the colon is needed: "Thm. 3 says…" starts an ordinary sentence)
+// "Note: …", "Example: …", "Idea: …", "Ex. 3 shows…" start ordinary sentences: only these short forms also work with a full stop ("Thm. "; "Thm. 3 says" goes back to words)
+const PREFIX_DOT = new Set(['def', 'defn', 'thm', 'prop', 'lem', 'cor', 'conj', 'pf', 'rmk', 'soln']);
 // boxes that start in their title (a name: "Def (Markov chain)"); every other box starts in its body
 const TITLE_FIRST = new Set(['def', 'thm', 'prop', 'lem', 'cor']);
 const MARKS = {
@@ -1374,7 +1375,7 @@ const {
   // small helpers
   esc, now, STY_HEX, clone, isMac, MOD, lsSet, frozen, freezeMath,
   // the open note, undo
-  KINDS, PREFIX, state, snapBlock, snap, record, change, oneStep, undo, redo,
+  KINDS, PREFIX, PREFIX_DOT, state, snapBlock, snap, record, change, oneStep, undo, redo,
   // saving
   Store,
   // messages, menus and dialogs

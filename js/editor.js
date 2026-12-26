@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 // small helpers
 const { esc, now, STY_HEX, clone, isMac, MOD, lsSet, frozen, freezeMath } = H;
 // the open note, undo
-const { KINDS, PREFIX, state, snapBlock, snap, record, change, oneStep, undo, redo } = H;
+const { KINDS, PREFIX, PREFIX_DOT, state, snapBlock, snap, record, change, oneStep, undo, redo } = H;
 // saving
 const { Store } = H;
 // messages, menus and dialogs
@@ -254,7 +254,7 @@ const LATER = /^(?:defn?|thm|prop|lem|cor|conj|ex|eg|pf|rmk|intu|motiv|mot|warn|
 function laterShortcut(l) {
   let m; if ((m = l.match(/^(#{1,3})\s$/))) return 'h' + m[1].length; if (/^eq:\s$/i.test(l)) return 'math'; if (/^---$/.test(l)) return 'divider'; if (/^\|\s$/.test(l)) return 'table'; if (/^draw:\s$/i.test(l)) return 'ink';
   if ((m = l.match(/^```([\w+#.-]*)\s$/))) return 'code:' + codeLang(m[1]);
-  return (m = l.match(/^([A-Za-z]+):\s$/)) && LATER.test(m[1]) ? 'box:' + PREFIX[m[1].toLowerCase()] : null;
+  return (m = l.match(/^([A-Za-z]+)([:.])\s$/)) && LATER.test(m[1]) && (m[2] === ':' || PREFIX_DOT.has(m[1].toLowerCase())) ? 'box:' + PREFIX[m[1].toLowerCase()] : null;
 }
 // the line the caret is on becomes a block of its own, of this type; the lines before and after it stay text. One undo step
 function ownLine(id, f, type) {
@@ -280,7 +280,7 @@ function maybeShortcut(b, f) {
   if (/^---$/.test(v)) { b.text = ''; convertBlocks([b.id], 'divider'); insertAfter(b.id, 'p'); return true; }
   if (/^\|\s$/.test(v)) { b.text = ''; convertBlocks([b.id], 'table'); return true; } // "| " (the space isn't left in the first cell; "|x| …" stays text)
   if (/^(draw|ink|sketch):\s$/i.test(v)) { b.text = ''; convertBlocks([b.id], 'ink'); return true; }
-  if ((m = v.match(/^([A-Za-z]+):\s$/)) && PREFIX[m[1].toLowerCase()]) { b.text = ''; convertBlocks([b.id], 'box:' + PREFIX[m[1].toLowerCase()]); state.lastAuto = { id: b.id, text: v }; return true; }
+  if ((m = v.match(/^([A-Za-z]+)([:.])\s$/)) && PREFIX[m[1].toLowerCase()] && (m[2] === ':' || PREFIX_DOT.has(m[1].toLowerCase()))) { b.text = ''; convertBlocks([b.id], 'box:' + PREFIX[m[1].toLowerCase()]); state.lastAuto = { id: b.id, text: v }; return true; }
   if ((m = v.match(/^\[(todo|check|ask|try|star|!|error)\]\s$/i))) { b.text = ''; f.value = ''; const k = { todo: 'todo', check: 'check', ask: 'ask', try: 'pencil', star: 'star', '!': 'star', error: 'error' }[m[1].toLowerCase()]; b.marks = Object.assign({}, b.marks, { [k]: { t: now() } }); Store.saveBlock(state.docId, b, 0); renderBlock(b); return true; }
   return false;
 }
@@ -374,6 +374,7 @@ blocksEl.addEventListener('keydown', e => {
     if (to) { const r = to.getBoundingClientRect(); focusField(id, { field: to.dataset.cell, cx: Math.min(edge.x, r.right - 2), cy: dir > 0 ? r.top + 10 : r.bottom - 10, noAtom: true }); }
     else if (dir > 0) eqOut(id); else { const nid = Extras.step(id, -1); if (nid) gotoBlock(nid, -1, edge.x); } return; }
   const atStart = f.selectionStart === 0 && f.selectionEnd === 0, atEnd = f.selectionStart === (f.value || '').length;
+  if (/^\d$/.test(e.key) && !mod && !e.altKey && state.lastAuto && /\.\s$/.test(state.lastAuto.text || '') && !(f.value || '').length) revertAuto(id); // "Thm. 3 says…" is a sentence: the words come back, and the digit goes after them
   if (e.key === 'Backspace' && !mod && !e.altKey && state.lastAuto && !(f.value || '').length && revertAuto(id)) { e.preventDefault(); return; }
   if (e.key === 'Backspace' && !(f.value || '').length && f.dataset.field === 'text' && !(b.type === 'box' && b.title) && b.type !== 'table') {
     e.preventDefault(); const prev = Extras.step(id, -1); state.editing = null; deleteBlocks([id], 'delete empty block'); if (prev) startEdit(prev); return;
