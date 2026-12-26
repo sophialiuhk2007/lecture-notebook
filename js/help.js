@@ -146,7 +146,7 @@ window.NBHelp = (function () {
       { t: 'Erase', p: 'scrub', s: 'Scribble on it.', f: 'eraser rub out delete cross scratch' },
       { t: 'Eraser options', p: 'rub', s: 'Click it 2×.', f: 'part stroke size highlighter only' },
       { t: 'Pen options', p: 'pens', s: 'Click it again.', f: 'colour color thickness width saved three' },
-      { t: 'Undo', p: 'tap2', s: 'Tap with 2 fingers.', f: 'touch ipad gesture' },
+      { t: 'Undo', p: 'tap2', s: '2-finger tap.', f: 'touch ipad gesture' },
       { t: 'Neat shapes', p: 'snap', s: 'Draw. Hold still.', f: 'triangle arrow line circle box diamond straight' },
       { t: 'Ask about ink', p: 'circle', s: 'Circle it. Click the bubble.', f: 'lasso claude comment question' },
       { t: 'Add a page', p: 'addpage', at: ['Page number', '＋'], f: 'new page' },
