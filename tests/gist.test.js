@@ -5,7 +5,7 @@ const ROOT = path.join(__dirname, '..'), TYPE = { '.html': 'text/html', '.js': '
 const srv = http.createServer((q, r) => { let f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); });
 
 function stub() {
-  localStorage.setItem('nb.web.welcomed', '1'); localStorage.setItem('nb.tzfit', '0'); localStorage.setItem('nb.web.anthropicKey', 'sk-ant-test');
+  localStorage.setItem('nb.web.welcomed', '1'); localStorage.setItem('nb.zoom', '1'); localStorage.setItem('nb.web.anthropicKey', 'sk-ant-test');
   const real = window.fetch.bind(window), LONG = 'A long answer about the combinations $t\'X$. '.repeat(20);
   window.ai = { calls: [], gist: 'Q: Why is $t\'X$ Normal enough?\nA: All the $t\'X$ together fix the joint law.', answer: LONG };
   window.fetch = async (u, o) => {

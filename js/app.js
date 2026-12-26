@@ -858,14 +858,14 @@ function floatCmt(ci, card, k, at) {
   const area = document.body.classList.contains('inkdoc') && k.parentNode.querySelector('.cbox[data-cid="' + card.dataset.cid + '"]'); // on a handwritten page: right under the area (or over it), starting where it starts
   if (area) { const P = k.parentNode.getBoundingClientRect(), V = $('blocks').getBoundingClientRect(), a = area.getBoundingClientRect(), w = Math.min(350, P.width - 8), h = card.offsetHeight, z = P.width / (k.parentNode.offsetWidth || P.width) || 1;
     const up = a.bottom + 8 + h > Math.min(V.bottom, innerHeight) - 8 && a.top - 8 - h > V.top; ci.style.width = w + 'px'; ci.style.right = 'auto'; ci.style.left = Math.max(4, Math.min(P.width - w - 4, a.left - P.left)) / z + 'px'; ci.style.top = (up ? a.top - P.top - h - 8 : a.bottom - P.top + 8) / z + 'px'; return; }
-  const S = $('scroll').getBoundingClientRect(), h = card.offsetHeight, y = k.parentNode.getBoundingClientRect().top + at;
-  if (cmtSide.id !== card.dataset.cid) cmtSide = { id: card.dataset.cid, up: y + 28 + h > S.bottom - 8 && y - h - 6 > S.top + 8 };
+  const S = $('scroll').getBoundingClientRect(), z = pageZ(), h = card.offsetHeight, y = k.parentNode.getBoundingClientRect().top + at * z;
+  if (cmtSide.id !== card.dataset.cid) cmtSide = { id: card.dataset.cid, up: y + (28 + h) * z > S.bottom - 8 && y - (h + 6) * z > S.top + 8 };
   ci.style.top = (cmtSide.up ? at - h - 6 : at + 27) + 'px';
 }
-// each mark sits at the first commented line of its block (read every place first, then write)
+// each mark sits at the first commented line of its block, in the page's own units, zoom taken out (read every place first, then write)
 function placeCmtMarks() {
-  const ks = [...document.querySelectorAll('#blocks .cmk')], at = ks.map(k => { const bel = k.parentNode, br = bel.getBoundingClientRect(); let y = null; for (const a of bel.querySelectorAll('.cmta')) { if (a.dataset.cb && a.dataset.cb !== k.dataset.cb) continue; const r = a.getClientRects()[0]; if (r) { y = r.top - br.top + Math.min(r.height, 28) / 2 - 11; break; } }
-    if (y == null) { const v = bel.querySelector('.view'); y = v ? v.getBoundingClientRect().top - br.top + 2 : 2; } if (y < 20 && bel.querySelector('.mk')) y = 22; return Math.max(0, Math.round(y)); });
+  const z = pageZ(), ks = [...document.querySelectorAll('#blocks .cmk')], at = ks.map(k => { const bel = k.parentNode, br = bel.getBoundingClientRect(); let y = null; for (const a of bel.querySelectorAll('.cmta')) { if (a.dataset.cb && a.dataset.cb !== k.dataset.cb) continue; const r = a.getClientRects()[0]; if (r) { y = (r.top - br.top + Math.min(r.height, 28 * z) / 2) / z - 11; break; } }
+    if (y == null) { const v = bel.querySelector('.view'); y = v ? (v.getBoundingClientRect().top - br.top) / z + 2 : 2; } if (y < 20 && bel.querySelector('.mk')) y = 22; return Math.max(0, Math.round(y)); });
   const open = cmtOpen(); ks.forEach((k, i) => { k.style.top = at[i] + 'px'; const ci = k.parentNode.querySelector(':scope>.cmtinline'), on = ci && ci.querySelector(':scope>.cmt.sel'); if (on) floatCmt(ci, on, k, at[i]); k.setAttribute('aria-expanded', String(!!open && blockCmts(k.dataset.cb).some(c => c.id === open))); });
 }
 // perf: a block drawn for the first time (content-visibility) gets its real height, moving the comments below it: re-place the cards once per frame
@@ -2326,19 +2326,20 @@ async function buildWidget(id) {
 }
 
 // ---------------------------------------------------------------- typed notes: zoom the page in and out (handwritten notes have their own zoom)
-// "Fit" is how it starts: the page fills the width it has, and follows it when the window or a panel changes size. Zooming by hand leaves it; Fit goes back
+// As in Google Docs: the page starts at Fit (as wide as the room it has, following the window and the panels), and changes only when you pick a
+// zoom from the menu in the corner or press the keys. Pinching or scrolling never changes it
 var TZ = {
-  LO: 0.5, HI: 2.5, FIT: 1.6, // (Fit stops at 160%: on a very wide window the lines would be huge)
-  fit: lsGet('nb.tzfit') !== '0', z: Math.max(0.5, Math.min(2.5, +(lsGet('nb.tzoom') || 1) || 1)), steps: [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5],
+  LO: 0.5, HI: 2, FIT: 1.6, // (Fit stops at 160%: on a very wide window the lines would be huge)
+  steps: [0.5, 0.75, 0.9, 1, 1.25, 1.5, 2], fit: !(+lsGet('nb.zoom') > 0), z: Math.max(0.5, Math.min(2, +lsGet('nb.zoom') || 1)),
   pw: 0, key: '',
   apply() { const ink = isInkDoc(), k = $('scroll').clientWidth + '/' + innerWidth; if (TZ.fit && !ink && TZ.key !== k) { const f = TZ.fitZ(); if (f) { TZ.key = k; TZ.z = f; } }
     document.body.style.setProperty('--tz', ink ? '1' : String(TZ.z)); if (TZ.z !== 1 && !ink && TZ.pw) { document.body.style.setProperty('--pw', TZ.pw + 'px'); document.body.classList.add('tzfix'); } else { document.body.classList.remove('tzfix'); document.body.style.removeProperty('--pw'); if (TZ.z === 1) TZ.pw = 0; } TZ.label(); },
   // the zoom at which the page is as wide as the room for it (never under 100%: there the text wraps to the width instead); 0: no page to measure
   fitZ() { const w = TZ.natural(); if (!(w > 0)) return 0; TZ.pw = w; const cs = getComputedStyle($('sheet')), z = ($('scroll').clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / w; return z < 1.02 ? 1 : Math.min(TZ.FIT, Math.floor(z * 1000) / 1000); },
-  set(z, cx, cy) { z = Math.max(TZ.LO, Math.min(TZ.HI, z)); if (isInkDoc()) return; if (TZ.fit) { TZ.fit = false; lsSet('nb.tzfit', '0'); } TZ.go(z, cx, cy); lsSet('nb.tzoom', String(Math.round(TZ.z * 1000) / 1000)); },
-  toFit() { if (isInkDoc()) return; const f = TZ.fitZ(); if (!f) return; TZ.fit = true; TZ.key = ''; lsSet('nb.tzfit', '1'); TZ.go(f); },
+  set(z) { z = Math.max(TZ.LO, Math.min(TZ.HI, z)); if (isInkDoc()) return; TZ.fit = false; lsSet('nb.zoom', String(z)); TZ.go(z); },
+  toFit() { if (isInkDoc()) return; const f = TZ.fitZ(); if (!f) return; TZ.fit = true; TZ.key = ''; lsSet('nb.zoom', 'fit'); TZ.go(f); },
   go(z, cx, cy) {
-    if (Math.abs(z - TZ.z) < 0.0005) { TZ.apply(); TZ.hot(); return; }
+    if (Math.abs(z - TZ.z) < 0.0005) { TZ.apply(); return; }
     const sc = $('scroll'), paper = $('paper'), r = sc.getBoundingClientRect();
     if (cx == null) { cx = r.left + r.width / 2; cy = r.top + r.height / 3; }
     const P0 = paper.getBoundingClientRect(); const k = z / TZ.z; const dx = cx - P0.left, dy = cy - P0.top;
@@ -2347,12 +2348,9 @@ var TZ = {
     const l0 = paper.style.left; TZ.z = z; TZ.apply(); pagePlace(); if (paper.style.left !== l0) cx = null;
     const P1 = paper.getBoundingClientRect();
     if (cx != null) sc.scrollLeft += (P1.left + dx * k) - cx; sc.scrollTop += (P1.top + dy * k) - cy;
-    TZ.hot(); hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows();
+    hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows();
     if (typeof layoutCmts === 'function') requestAnimationFrame(layoutCmts);
   },
-  // pinching and the wheel send many small steps: add them up and draw once a frame
-  by(f, cx, cy) { TZ.f = (TZ.f || 1) * f; TZ.at = [cx, cy]; clearTimeout(TZ.endT); TZ.endT = setTimeout(TZ.settle, 220); if (TZ.raf) return; TZ.raf = requestAnimationFrame(() => { const f = TZ.f; TZ.raf = 0; TZ.f = 1; TZ.set(TZ.z * f, TZ.at[0], TZ.at[1]); }); },
-  settle() { if (TZ.fit || isInkDoc()) return; const f = TZ.fitZ(); if (f && Math.abs(TZ.z / f - 1) < 0.035) TZ.toFit(); else TZ.apply(); }, // let go close to Fit: that is Fit
   // the page's natural width (at 100%) for the current layout: measured with the zoom briefly switched off
   natural() { const sc = $('scroll'), sx = sc.scrollLeft, sy = sc.scrollTop, b = document.body, had = b.classList.contains('tzfix'), tz = b.style.getPropertyValue('--tz');
     b.classList.remove('tzfix'); b.style.setProperty('--tz', '1'); const w = $('paper').getBoundingClientRect().width;
@@ -2361,32 +2359,21 @@ var TZ = {
   refit() { TZ.place(); if (isInkDoc() || !TZ.fit && (TZ.z === 1 || !TZ.pw)) return; const was = TZ.z, pw = TZ.pw; if (TZ.fit) TZ.key = ''; else { const w = TZ.natural(); if (w > 0) TZ.pw = w; } if (!TZ.fit && Math.abs(TZ.pw - pw) <= 1) { TZ.pw = pw; return; }
     TZ.apply(); pagePlace(); if (was === TZ.z && Math.abs(TZ.pw - pw) <= 1) return; if (Place.doc === state.docId && Place.last) Place.put(Place.last); if (typeof layoutCmts === 'function') requestAnimationFrame(layoutCmts); },
   step(d) { const s = TZ.steps, z = TZ.z; TZ.set(d > 0 ? s.find(v => v > z + 0.01) || TZ.HI : [...s].reverse().find(v => v < z - 0.01) || TZ.LO); },
-  // the level, always in the corner of the page: − 125% + and Fit
-  label() { const el = $('tzoom'); if (!el) return; el.querySelector('.zl').textContent = Math.round(TZ.z * 100) + '%'; el.classList.toggle('fit', TZ.fit); el.querySelector('[data-z=fit]').setAttribute('aria-pressed', TZ.fit); el.querySelector('[data-z="-"]').disabled = TZ.z <= TZ.LO + 0.001; el.querySelector('[data-z="+"]').disabled = TZ.z >= TZ.HI - 0.001; },
-  hot() { const el = $('tzoom'); if (!el) return; el.classList.add('hot'); clearTimeout(TZ.hotT); TZ.hotT = setTimeout(() => el.classList.remove('hot'), 1200); },
+  // the zoom, in the corner of the page: a press opens the list
+  label() { const el = $('tzoom'); if (!el) return; const p = Math.round(TZ.z * 100) + '%'; el.innerHTML = (TZ.fit ? 'Fit <small>' + p + '</small>' : p) + '<i aria-hidden="true"></i>'; el.setAttribute('aria-label', 'Zoom: ' + (TZ.fit ? 'fit to the screen, ' : '') + p); },
+  menu() { openMenu($('tzoom'), [{ html: 'Fit<small class="key">' + KEY + '0</small>', on: TZ.fit, fn: () => TZ.toFit() }, { sep: 1 }].concat(TZ.steps.map(v => ({ html: v * 100 + '%', on: !TZ.fit && Math.abs(TZ.z - v) < 0.005, fn: () => TZ.set(v) })))); },
   place() { const el = $('tzoom'), sc = $('scroll'); if (el) el.style.right = Math.round(innerWidth - sc.getBoundingClientRect().left - sc.clientWidth + 12) + 'px'; }
 };
-{ const el = document.createElement('div'); el.id = 'tzoom'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Zoom');
-  el.innerHTML = '<button data-z="-" title="Zoom out   ' + KEY + '−" aria-label="Zoom out">−</button><button data-z="1" class="zl" title="Zoom level. Press for 100%"></button><button data-z="+" title="Zoom in   ' + KEY + '+" aria-label="Zoom in">+</button><button data-z="fit" title="Fit the page to the screen   ' + KEY + '0" aria-label="Fit the page to the screen"><svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 4v10M15.500 4v10M5.500 9h7M7.500 7l-2 2 2 2M10.500 7l2 2-2 2"/></svg></button>';
-  el.addEventListener('mousedown', e => e.preventDefault()); el.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const k = b.dataset.z; if (k === 'fit') TZ.toFit(); else if (k === '1') TZ.set(1); else TZ.step(k === '+' ? 1 : -1); });
-  document.body.appendChild(el); }
+{ const el = document.createElement('button'); el.id = 'tzoom'; el.title = 'Zoom   ' + KEY + '+  ' + KEY + '−'; el.setAttribute('aria-haspopup', 'true'); el.addEventListener('mousedown', e => e.preventDefault()); el.onclick = () => TZ.menu(); document.body.appendChild(el); }
 TZ.apply(); TZ.place(); addEventListener('resize', () => TZ.place());
-// Ctrl/⌘ + scroll wheel, and trackpad pinch (which arrives as Ctrl + wheel)
-$('scroll').addEventListener('wheel', e => { if (isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); TZ.by(Math.exp(-Math.max(-20, Math.min(20, e.deltaY)) * 0.01), e.clientX, e.clientY); }, { passive: false });
+// a trackpad pinch (which arrives as Ctrl + wheel) and Ctrl/⌘ + scroll do nothing here: they changed the size by accident
+$('scroll').addEventListener('wheel', e => { if (isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); }, { passive: false });
+if (!matchMedia('(pointer:coarse)').matches) $('scroll').addEventListener('gesturestart', e => { if (!isInkDoc()) e.preventDefault(); }); // (the same in Safari)
 // Ctrl/⌘ +, −, 0
 document.addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || isInkDoc()) return;
   if (e.key === '=' || e.key === '+') { e.preventDefault(); TZ.step(1); } else if (e.key === '-' || e.key === '_') { e.preventDefault(); TZ.step(-1); } else if (e.key === '0') { e.preventDefault(); TZ.toFit(); }
 });
-// two-finger pinch on a touch screen
-(function () {
-  let p0 = null;
-  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  $('scroll').addEventListener('touchstart', e => { if (isInkDoc() || e.touches.length !== 2) return; p0 = { d: dist(e.touches), z: TZ.z }; }, { passive: true });
-  $('scroll').addEventListener('touchmove', e => { if (!p0 || e.touches.length !== 2 || isInkDoc()) return; e.preventDefault(); const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2; TZ.set(p0.z * dist(e.touches) / p0.d, cx, cy); clearTimeout(TZ.endT); TZ.endT = setTimeout(TZ.settle, 260); }, { passive: false });
-  $('scroll').addEventListener('touchend', e => { if (e.touches.length < 2) p0 = null; }, { passive: true });
-})();
-
 (function () { let w = 0; const sc = $('scroll'); if (!sc || typeof ResizeObserver === 'undefined') return;
   new ResizeObserver(() => { if (Math.abs(sc.clientWidth - w) < 2) return; w = sc.clientWidth; TZ.refit(); }).observe(sc); })();
 
