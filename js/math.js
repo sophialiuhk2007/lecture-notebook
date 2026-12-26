@@ -165,7 +165,7 @@ function autoLink(text, selfId) {
 // Math is always a formula you can see: $ … $ in the stored text. While you type a sentence, only notation that can't be anything else (x_i, n >= 30)
 // turns into one, once, and Backspace gives back what you typed; phrases ("sum from i=1 to n of x_i") are only offered (Tab). js/formula.js decides.
 const ZW = '\uFEFF', SENT = '\uE001';
-const SF_OP = '(?:[A-Za-z]|' + F.GREEK + ')', SF_WORD = new RegExp('(?:(?:^|[^A-Za-z\\\\])' + SF_OP + '|[)\\]}0-9])(sr|cb|invs)$'), SF_NUM = new RegExp('(?:^|[^A-Za-z0-9_^.\\\\{])' + SF_OP + '\\d$');
+const SF_OP = '(?:[A-Za-z]|' + F.GREEK + ')', SF_WORD = new RegExp('(?:(?:^|[^A-Za-z\\\\])' + SF_OP + '|[)\\]}0-9])(sr|sq|cb|invs)$'), SF_NUM = new RegExp('(?:^|[^A-Za-z0-9_^.\\\\{])' + SF_OP + '\\d$');
 const autoMathOn = () => lsGet('nb.automath') !== 'off';
 const bareTex = (s) => String(s == null ? '' : s).replace(/^\s*[\uE0A0\uE0A1]/, '');
 // same formula? (compares what KaTeX would draw, so spacing and brace style don't matter)
@@ -629,7 +629,8 @@ const RT = {
   // quick forms inside a formula, after one letter, a Greek name or a bracket: xsr → x^2, xcb → x^3, Ainvs → A^(-1), x1 → x_1. Backspace right after undoes it
   shortForm(B) {
     if ((B.match(/"/g) || []).length % 2 || /\\[A-Za-z]*$/.test(B)) return null;
-    const m = B.match(SF_WORD); if (m) return { n: m[1].length, ins: { sr: '^2', cb: '^3', invs: '^(-1)' }[m[1]] };
+    const m = B.match(SF_WORD); if (m) return { n: m[1].length, ins: { sr: '^2', sq: '^2', cb: '^3', invs: '^(-1)' }[m[1]] };
+    { const r = B.match(/(?:^|[^A-Za-z0-9_^.\\])(\d+)rt$/); if (r) return { n: r[0].match(/\d+rt$/)[0].length, ins: 'sqrt(' + r[1] + ')' }; } // 3rt → √3
     return SF_NUM.test(B) && !/\\[A-Za-z]/.test(B) ? { n: 1, ins: '_' + B.slice(-1) } : null;
   },
   // the open formula, whether it is in a sentence (a .msrc) or an equation block's box: the text around the caret, and a change to it
@@ -1218,10 +1219,13 @@ const PAL = {
     ['det', 'det(‸)', 'determinant'], ['tr', 'tr(‸)', 'trace'], ['rank', 'rank(‸)', 'rank'], ['\\langle x, y \\rangle', '\\langle ‸, \\rangle', 'inner product'], ['otimes', 'otimes ', 'tensor product'], ['I_n', 'I_n', 'identity']]],
   Greek: ['alpha', 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Sigma Phi Psi Omega'.split(' ').map(g => [g, g, g, key(g)])]
 };
+// the ⚡ tab: every quick form there is, [ what you type, what comes of it ]. A new one in shortForm() or mathkeys.js gets a line here (tests/typing.test.js types them all)
+const QUICK = [['xsq', 'x^2'], ['xcb', 'x^3'], ['Ainvs', 'A^(-1)'], ['x1', 'x_1'], ['3rt', 'sqrt(3)'], ['(a+b)rt', 'sqrt(a+b)'], ['xbar', 'bar(x)'], ['xhat', 'hat(x)'], ['xtilde', 'tilde(x)'], [';a', 'alpha'], [';qhat', 'hat(theta)'], ['->^d', '->^d'],
+  ['//', '\\frac{\\square}{\\square}'], ['x//', '\\frac{x}{\\square}'], ['mat22␣', '\\left[\\begin{smallmatrix}\\square&\\square\\\\\\square&\\square\\end{smallmatrix}\\right]'], ['pmat22␣', '\\left(\\begin{smallmatrix}\\square&\\square\\\\\\square&\\square\\end{smallmatrix}\\right)']];
 // the caret stays in the note while the palette is open: letters go to the search, arrows choose, Enter puts the symbol in, Esc closes
 function openPalette() {
   closePops();
-  const p = document.createElement('div'), YOURS = 'Your own', tabs = Object.keys(PAL).concat(YOURS); p.className = 'pop pal';
+  const p = document.createElement('div'), YOURS = 'Your own', FAST = 'Shortcuts', tabs = Object.keys(PAL).concat(FAST, YOURS); p.className = 'pop pal';
   let cur = lsGet('nb.palTab'), q = '', at = -1, items = []; if (!tabs.includes(cur)) cur = tabs[0];
   const here = RT.is(state.field) && document.activeElement === state.field && !RT.curSrc() ? RT.selOff(state.field)[0] : null;
   const draw = (t) => km(F.toTex(t).tex, false), $p = (s) => p.querySelector(s), srch = () => $p('.psearch');
@@ -1233,8 +1237,8 @@ function openPalette() {
   const say = (k) => { const it = items[k], el = $p('.palsay'); el.innerHTML = q ? '' : it ? esc(it[2]) + ' <kbd>' + esc(typed(it)) + '</kbd>' : cur; el.hidden = !!q; };
   const pick = (k) => { at = k; p.querySelectorAll('[data-k]').forEach((b, i) => { b.setAttribute('aria-selected', i === k); if (i === k) b.scrollIntoView({ block: 'nearest' }); }); say(k); };
   const paint = () => {
-    const g = $p('.grid'), own = !q && cur === YOURS; items = own ? [] : q ? found() : PAL[cur][1]; at = -1; g.className = 'grid' + (q ? ' hits' : own ? ' own' : cur === 'Greek' ? ' small' : '');
-    g.innerHTML = own ? yours() : items.map((it, k) => '<button data-k="' + k + '" data-type="' + esc(typed(it)) + '" role="option" aria-label="' + esc(it[2]) + '"><span class="g">' + draw(it[0]) + '</span>' + (q ? '<span class="w">' + esc(it[2]) + '</span><kbd>' + esc(typed(it)) + '</kbd>' : '') + '</button>').join('') || '<span class="none">–</span>';
+    const g = $p('.grid'), own = !q && cur === YOURS, fast = !q && cur === FAST; items = own || fast ? [] : q ? found() : PAL[cur][1]; at = -1; g.className = 'grid' + (q ? ' hits' : own ? ' own' : fast ? ' fast' : cur === 'Greek' ? ' small' : '');
+    g.innerHTML = own ? yours() : fast ? QUICK.map(([t, x]) => '<div><kbd>' + esc(t) + '</kbd>' + draw(x) + '</div>').join('') + '<div><kbd>mk␣</kbd><kbd>$…$</kbd></div><div><kbd>dm␣</kbd><kbd>$$…$$</kbd></div><div><kbd>⌫</kbd><span>' + draw('x_1') + ' → x1</span></div>' : items.map((it, k) => '<button data-k="' + k + '" data-type="' + esc(typed(it)) + '" role="option" aria-label="' + esc(it[2]) + '"><span class="g">' + draw(it[0]) + '</span>' + (q ? '<span class="w">' + esc(it[2]) + '</span><kbd>' + esc(typed(it)) + '</kbd>' : '') + '</button>').join('') || '<span class="none">–</span>';
     if (!q) g.querySelectorAll('.g').forEach(x => { const b = x.parentElement.getBoundingClientRect(), r = x.getBoundingClientRect(), f = Math.min(1, (b.width - 6) / r.width, (b.height - 4) / r.height); if (f < 1) x.style.fontSize = (14.5 * f).toFixed(1) + 'px'; });
     p.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-selected', !q && x.dataset.t === cur)); pick(q && items.length ? 0 : -1);
   };
@@ -1245,7 +1249,7 @@ function openPalette() {
     const v = fld.value, before = v.slice(0, fld.selectionStart), raw = fld.dataset.eq || fld.closest('.codeb') || (before.match(/(^|[^\\])\$/g) || []).length % 2, t = raw ? (/[A-Za-z0-9)\]]$/.test(before) && /^[A-Za-z]/.test(ins) ? ' ' : '') + ins : '$' + ins.trim() + '$', c = t.indexOf('‸');
     typeText(fld, t.replace('‸', '')); const o = before.length + (c >= 0 ? c : t.length); fld.setSelectionRange(o, o);
   };
-  p.innerHTML = '<input class="psearch" type="search" placeholder="Search" aria-label="Search symbols by name" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="ptabs" role="tablist">' + tabs.map(t => '<button role="tab" data-t="' + t + '" title="' + t + '" aria-label="' + t + '">' + (PAL[t] ? draw(PAL[t][0]) : '★') + '</button>').join('') + '</div><div class="grid" role="listbox" aria-label="Symbols"></div><div class="palsay"></div>';
+  p.innerHTML = '<input class="psearch" type="search" placeholder="Search" aria-label="Search symbols by name" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="ptabs" role="tablist">' + tabs.map(t => '<button role="tab" data-t="' + t + '" title="' + t + '" aria-label="' + t + '">' + (PAL[t] ? draw(PAL[t][0]) : t === FAST ? '⚡\uFE0E' : '★') + '</button>').join('') + '</div><div class="grid" role="listbox" aria-label="Symbols"></div><div class="palsay"></div>';
   document.body.appendChild(p); paint(); placePop(p, popRect(null));
   const key = e => {
     if (!p.isConnected) return document.removeEventListener('keydown', key, true); const inp = p.contains(e.target) && e.target !== srch(), k = e.key; if (e.isComposing) return;
