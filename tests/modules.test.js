@@ -9,7 +9,7 @@ const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { 
 
 // on the page, before its own scripts: lock the list handed to each module (window.NB… = function (host) {…})
 const lock = () => {
-  for (const name of ['NBSaving', 'NBDrawing', 'NBExport', 'NBImport', 'NBMath', 'NBOrganize', 'NBPdf', 'NBPdfToNotes']) { let f;
+  for (const name of ['NBSaving', 'NBDrawing', 'NBExport', 'NBImport', 'NBBlocks', 'NBEditor', 'NBTopBar', 'NBMenus', 'NBMath', 'NBOrganize', 'NBPdf', 'NBPdfToNotes']) { let f;
     Object.defineProperty(window, name, { configurable: true, get: () => f && (host => { (window.__made = window.__made || []).push(name); return f(new Proxy(host, { get(o, k) { if (!(k in o)) throw new Error(name + ' uses “' + String(k) + '”, which is not on its list'); return o[k]; } })); }), set: v => { f = v; } }); }
 };
 // what the modules need when they are alone: a note in memory and the small helpers, no editor and no menus
