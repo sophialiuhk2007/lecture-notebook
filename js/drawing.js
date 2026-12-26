@@ -4,7 +4,7 @@
      Ink      the engine: shows, edits and exports a drawing     Scratch  the scratch paper in the right panel     PZ  zoom of handwritten pages
      isInkDoc, addPage, renderPage, inkDocBar, convertInkDoc     handwritten notes     markRegions, regionImages  comments on an area
    Strokes are kept by js/saving.js. The geometry of rubbing out, crossing out and shapes is in js/inkshape.js, where the
-   strokes are in js/inkindex.js.
+   strokes are in js/inkindex.js, and how a pen line looks in js/inkline.js.
    Tests: tests/ink.test.js, tests/modules.test.js. */
 window.NBDrawing = function (NBH) {
 'use strict';
@@ -12,6 +12,7 @@ const $ = (id) => document.getElementById(id);
 // small helpers
 const { esc, now, uid, plainData, BLOB, clone, lsGet, lsSet } = NBH, Geo = window.NBInkShape;
 // the open note, undo
+const InkLine = window.NBInkLine;
 const { state, snap: snap0, record, change, undo, redo } = NBH;
 // saving
 const { Store } = NBH;
@@ -272,7 +273,6 @@ const MANY = 3000; // from here on a page keeps only its strokes' text in memory
 const soon = (() => { const q = [], c = new MessageChannel(); c.port1.onmessage = () => { const f = q.shift(); if (f) f(); }; return f => { q.push(f); c.port2.postMessage(0); }; })();
 // the area shown can be larger than the drawing's own size (the scratch whiteboard fills the window): _vw/_vh, never saved
 const VW = (ink) => ink._vw || ink.w || 1000, VH = (ink) => ink._vh || ink.h || 420;
-const HAS_P2D = typeof Path2D === 'function';
 const BOXY = new Set(Object.keys(SHP).concat(['text', 'tbl']));
 const LINEY = new Set(['line', 'arrow']);
 const LINE_TOOLS = { line: ['Line', 'line'], arrow: ['Arrow', 'arrow'], dbl: ['Double arrow', 'arrow'], curve: ['Curved arrow', 'arrow'], elbow: ['Elbow connector', 'arrow'] };
@@ -447,7 +447,7 @@ const Ink = {
     ctx.stroke();
     if (bg === 'lines' && ink.w === 850) { ctx.strokeStyle = 'rgba(179,38,30,.22)'; ctx.beginPath(); ctx.moveTo(Math.round(70 * k) + .5, 0); ctx.lineTo(Math.round(70 * k) + .5, H); ctx.stroke(); }
   },
-  stroke(ctx, s, k, pts, partial) {
+  stroke(ctx, s, k, pts) {
     const p = pts || (Ink.brief && !s._p ? rawPts(s) : sPts(s)); if (!p || p.length < 3) return;
     ctx.save();
     if (s.t === 'hl') { ctx.globalAlpha = HL_COLORS.includes(s.c) ? 0.55 : 0.32; ctx.globalCompositeOperation = 'multiply'; }
@@ -455,31 +455,9 @@ const Ink = {
     if (p.length === 3) { ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(p[0] * k, p[1] * k, Math.max(0.6, s.w * k * (0.5 + p[2] / 100) / 2), 0, Math.PI * 2); ctx.fill(); ctx.restore(); return; }
     const n = p.length / 3; const X = (i) => p[i * 3] * k, Y = (i) => p[i * 3 + 1] * k; const MX = (i) => (p[i * 3] + p[i * 3 + 3]) / 2 * k, MY = (i) => (p[i * 3 + 1] + p[i * 3 + 4]) / 2 * k;
     if (s.t === 'hl') { ctx.lineWidth = s.w * k; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); if (n === 2) ctx.lineTo(X(1), Y(1)); else { ctx.lineTo(MX(0), MY(0)); for (let i = 1; i < n - 1; i++) ctx.quadraticCurveTo(X(i), Y(i), MX(i), MY(i)); ctx.lineTo(X(n - 1), Y(n - 1)); } ctx.stroke(); ctx.restore(); return; }
-    const W = (i) => Math.max(0.6, s.w * k * (0.45 + (p[i * 3 + 2] / 100) * 1.1));
-    if (!partial && !pts && HAS_P2D) { // whole stroke: geometry built once (in page units) and reused at every zoom
-      let runs = s._pp === p && s._pw === s.w ? s._path : null; if (!runs) { runs = Ink.runs(s, p); if (!Ink.brief) { s._path = runs; s._pp = p; s._pw = s.w; } }
-      ctx.scale(k, k); for (const r of runs) { ctx.lineWidth = Math.max(0.6 / k, r[0]); ctx.stroke(r[1]); } ctx.restore(); return;
-    }
-    if (!partial) { // whole stroke: one path per run of (nearly) equal width — a few draw calls instead of one per segment
-      const qw = (w) => Math.round(w * 4) / 4; let cw = qw(W(0)); ctx.lineWidth = cw; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(MX(0), MY(0));
-      for (let i = 1; i <= n - 2; i++) { const w = qw(W(i)); if (w !== cw) { ctx.stroke(); cw = w; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(MX(i - 1), MY(i - 1)); } ctx.quadraticCurveTo(X(i), Y(i), MX(i), MY(i)); }
-      const wl = qw(W(n - 1)); if (wl !== cw) { ctx.stroke(); ctx.lineWidth = wl; ctx.beginPath(); ctx.moveTo(MX(n - 2), MY(n - 2)); } ctx.lineTo(X(n - 1), Y(n - 1)); ctx.stroke(); ctx.restore(); return;
-    }
-    // live drawing passes only the newest 3 points: draw just the newest piece
-    const from = partial ? Math.max(1, n - 2) : 1, to = partial ? n - 2 : n - 2;
-    if (!partial || n === 2) { ctx.lineWidth = W(0); ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(MX(0), MY(0)); ctx.stroke(); }
-    for (let i = from; i <= to; i++) { ctx.lineWidth = W(i); ctx.beginPath(); ctx.moveTo(MX(i - 1), MY(i - 1)); ctx.quadraticCurveTo(X(i), Y(i), MX(i), MY(i)); ctx.stroke(); }
-    if (!partial && n >= 2) { ctx.lineWidth = W(n - 1); ctx.beginPath(); ctx.moveTo(MX(n - 2), MY(n - 2)); ctx.lineTo(X(n - 1), Y(n - 1)); ctx.stroke(); }
-    ctx.restore();
-  },
-  // a pen stroke as a few Path2D runs of (nearly) equal width, in page units
-  runs(s, p) {
-    const n = p.length / 3, out = []; const X = (i) => p[i * 3], Y = (i) => p[i * 3 + 1], MX = (i) => (p[i * 3] + p[i * 3 + 3]) / 2, MY = (i) => (p[i * 3 + 1] + p[i * 3 + 4]) / 2;
-    const W = (i) => Math.round(s.w * (0.45 + (p[i * 3 + 2] / 100) * 1.1) * 8) / 8;
-    let cw = W(0), path = new Path2D(); path.moveTo(X(0), Y(0)); path.lineTo(MX(0), MY(0));
-    for (let i = 1; i <= n - 2; i++) { const w = W(i); if (w !== cw) { out.push([cw, path]); cw = w; path = new Path2D(); path.moveTo(MX(i - 1), MY(i - 1)); } path.quadraticCurveTo(X(i), Y(i), MX(i), MY(i)); }
-    const wl = W(n - 1); if (wl !== cw) { out.push([cw, path]); cw = wl; path = new Path2D(); path.moveTo(MX(n - 2), MY(n - 2)); } path.lineTo(X(n - 1), Y(n - 1)); out.push([cw, path]);
-    return out;
+    ctx.fillStyle = s.c; let path = !pts && s._pp === p && s._pw === s.w ? s._path : null; // the shape is made once, in page units, and used at every zoom
+    if (!path) { path = InkLine.trace(InkLine.outline(p, s.w), new Path2D()); if (!pts && !Ink.brief) { s._path = path; s._pp = p; s._pw = s.w; } }
+    ctx.scale(k, k); ctx.fill(path); if (s.w * k < 1) { ctx.lineWidth = 0.35 / k; ctx.stroke(path); } ctx.restore(); // (a small picture of the page: thin lines stay visible)
   },
   headPath(a, b, sw) { const ang = Math.atan2(b[1] - a[1], b[0] - a[0]); const L = 10 + sw * 2.4, W = 0.42; const p1 = [b[0] - L * Math.cos(ang - W), b[1] - L * Math.sin(ang - W)], p2 = [b[0] - L * Math.cos(ang + W), b[1] - L * Math.sin(ang + W)]; return [p1, b, p2]; },
   svgShape(s, map, o) {
@@ -954,36 +932,26 @@ const Ink = {
     box.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || Ink.palm(e)) return; fingers.add(e.pointerId); if (fingers.size >= 2) { box._pinch = true; if (act) ctl.cancel(); } }, true);
     const lift = e => { if (e.pointerType !== 'touch') return; fingers.delete(e.pointerId); if (!fingers.size) box._pinch = false; };
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => box.addEventListener(t, lift, true));
-    // a tiny canvas that follows the pen tip (a full-page overlay would cost a whole-page repaint every frame)
-    const TIP = 96;
-    const live = () => { let c = box._live; if (!c || !c.isConnected) { c = box._live = document.createElement('canvas'); c.className = 'livecv'; c._x = c.getContext('2d'); box.appendChild(c); }
-      const d = Math.min(window.devicePixelRatio || 1, 2.5); const W = Math.round(TIP * d); if (c.width !== W) { c.width = W; c.height = W; c.style.width = TIP + 'px'; c.style.height = TIP + 'px'; } c._d = d; return c; };
-    const liveClear = () => { const c = box._live; if (c && c._r) { c._x.setTransform(1, 0, 0, 1, 0, 0); c._x.clearRect(0, 0, c.width, c.height); c._r = null; } };
+    // the stroke being drawn has its own canvas on top (one for all pages), drawn whole each time: always one smooth line, up to the pen
+    const live = () => {
+      const c = Ink.liveCv || (Ink.liveCv = document.createElement('canvas')), cv = box.querySelector('canvas:not(.livecv)'), r = box._reg || { ox: 0, oy: 0, rw: box.clientWidth }; c.className = 'livecv'; if (c.parentNode !== box) box.appendChild(c);
+      const d = Math.min(cv.width / r.rw, 2.5), W = Math.round(r.rw * d), H = Math.round((r.rh || box.clientHeight) * d); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } else if (c._r) liveClear();
+      Object.assign(c.style, { left: r.ox + 'px', top: r.oy + 'px', width: r.rw + 'px', height: H / d + 'px', mixBlendMode: act.s.t === 'hl' ? 'multiply' : '' }); c._d = d; c._o = r; c._r = null; return c; };
+    const liveClear = () => { const c = Ink.liveCv, r = c && c._r; if (!r) return; const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(...r); c._r = null; };
+    const liveDraw = () => {
+      const s = act.s, k = box._k || 1, c = act.cv || (act.cv = live()), x = c.getContext('2d'), d = c._d, p = act.in.line(), m = s.w * k * 1.2 + 3; liveClear();
+      const b = act.bb || (act.bb = [1e9, 1e9, -1e9, -1e9, 0]), put = i => { const X = p[i] * k, Y = p[i + 1] * k; if (X < b[0]) b[0] = X; if (Y < b[1]) b[1] = Y; if (X > b[2]) b[2] = X; if (Y > b[3]) b[3] = Y; }; for (; b[4] < act.in.p.length; b[4] += 3) put(b[4]); put(p.length - 3);
+      x.setTransform(d, 0, 0, d, -c._o.ox * d, -c._o.oy * d); Ink.stroke(x, s, k, p); c._r = [(b[0] - m - c._o.ox) * d, (b[1] - m - c._o.oy) * d, (b[2] - b[0] + 2 * m) * d, (b[3] - b[1] + 2 * m) * d];
+    };
     // Chrome/Edge (Windows): the system draws the last bit of ink to the pen tip itself, ahead of the page
     const presenter = () => { if (box._presAsk) return box._pres; box._presAsk = true; try { if (navigator.ink && navigator.ink.requestPresenter) navigator.ink.requestPresenter({ presentationArea: box.querySelector('canvas') }).then(pr => { box._pres = pr; }, () => {}); } catch (er) {} return null; };
-    // add the new pen positions to the stroke and draw them straight onto the page
+    // add the new pen positions to the stroke; true: the pen moved on, it is not being held still
     const strokeMove = (e) => {
-      const s = act.s, k = box._k || 1; const rc = act.rc || (act.rc = box.getBoundingClientRect()), kk = rc.width / VW(I());
-      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null; const list = evs && evs.length ? evs : [e];
-      const ctx = act.ctx || (act.ctx = Ink.ctx(box.querySelector('canvas'))); let far = false; const p = s.p; const tol = 0.9 / Math.max(0.5, Math.min(2, k));
-      for (const ev of list) {
-        const x = (ev.clientX - rc.left) / kk, y = (ev.clientY - rc.top) / kk, pr = Math.round((ev.pointerType === 'pen' && ev.pressure ? ev.pressure : 0.5) * 100); const n = p.length;
-        const dd = Math.hypot(x - p[n - 3], y - p[n - 2]); if (dd < tol) continue; if (dd > 2.5) far = true;
-        const f = Math.min(1, 0.6 + dd * k / 10); p.push(p[n - 3] + (x - p[n - 3]) * f, p[n - 2] + (y - p[n - 2]) * f, Math.round(p[n - 1] * 0.6 + pr * 0.4)); // a slow hand's jitter goes now, as it is drawn: a stroke never changes when the pen lifts
-        Ink.stroke(ctx, { t: s.t, c: s.c, w: s.w }, k, p.slice(-9), true);
-      }
-      return far;
+      const rc = act.rc || (act.rc = box.getBoundingClientRect()), kk = rc.width / VW(I()), evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null, q = act.in, was = q.pen;
+      for (const ev of evs && evs.length ? evs : [e]) q.add((ev.clientX - rc.left) / kk, (ev.clientY - rc.top) / kk, ev.pressure ? ev.pressure * 100 : q.pr, ev.timeStamp);
+      return Math.hypot(q.pen[0] - was[0], q.pen[1] - was[1]) > 2.5;
     };
-    // the canvas stops half a sample behind the pen (curves run through midpoints): fill that gap exactly, no guessing ahead: ink on the page never moves
-    const tipFill = () => { // (from the middle of the last two points, where the curve ends, to the pen)
-      const s = act.s; if (s.t !== 'pen') return; const k = box._k || 1; const p = s.p, n = p.length;
-      if (n < 6) return; const lc = live(), x = lc._x, d = lc._d; liveClear();
-      const pts = [(p[n - 6] + p[n - 3]) / 2, (p[n - 5] + p[n - 2]) / 2, p[n - 1], p[n - 3], p[n - 2], p[n - 1]]; const cx = (pts[0] + pts[3]) / 2 * k, cy = (pts[1] + pts[4]) / 2 * k; const ox = Math.round(cx - TIP / 2), oy = Math.round(cy - TIP / 2);
-      lc.style.transform = 'translate(' + ox + 'px,' + oy + 'px)'; x.setTransform(d, 0, 0, d, -ox * d, -oy * d); Ink.stroke(x, { t: 'pen', c: s.c, w: s.w }, k, pts, false); lc._r = 1;
-    };
-    const delegate = (e) => { const pres = box._pres, s = act.s; if (!pres || s.t !== 'pen') return; const k = box._k || 1, p = s.p; try { pres.updateInkTrailStartPoint(e, { color: s.c, diameter: Math.max(1, s.w * k * (0.45 + (p[p.length - 1] / 100) * 1.1)) }); } catch (er) {} };
-    // Chrome: pen positions as soon as the tablet reports them (not batched per frame)
-    if ('onpointerrawupdate' in window) box.addEventListener('pointerrawupdate', e => { if (!act || act.k !== 'stroke' || act.snap || e.pointerId !== act.pid) return; act.raw = true; if (strokeMove(e)) act.far = true; tipFill(); });
+    const delegate = (e) => { const pres = box._pres, s = act.s; if (!pres || s.t !== 'pen') return; try { pres.updateInkTrailStartPoint(e, { color: s.c, diameter: Math.max(1, s.w * (box._k || 1) * (0.38 + act.in.pr / 100 * 1.24)) }); } catch (er) {} };
     const P = (e) => { const r = box.getBoundingClientRect(); const k = r.width / VW(I()); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k, Math.round((e.pointerType === 'pen' && e.pressure ? e.pressure : 0.5) * 100)]; };
     const add = (s) => { I().shapes.push(s); return s; };
     const handleAt = (q) => { const k = box._k || 1; if (ctl.sel.size !== 1) return null; const it = [...ctl.sel][0]; const hs = Ink.handles(it, I()); for (let i = 0; i < hs.length; i++) if (Math.abs(hs[i][0] - q[0]) < 9 / k && Math.abs(hs[i][1] - q[1]) < 9 / k) return { it, i }; return null; };
@@ -1033,7 +1001,7 @@ const Ink = {
       ctl.repaint(); ctl.save('text in drawing', Lb.before);
     };
     ctl.commitLabel = commitLabel; ctl.editLabel = editLabel;
-    const armHold = () => { clearTimeout(act.hold); act.hold = setTimeout(() => { if (!act || act.k !== 'stroke' || act.snap) return; const r = Ink.recognize(act.s.p); if (!r) return; act.snap = Object.assign(Ink.newShape(r.t, 0, 0), r, { c: act.s.c, sw: Math.max(2, act.s.w) }); ctl.temp = act.snap; ctl.repaint(); }, 800); };
+    const armHold = () => { clearTimeout(act.hold); act.hold = setTimeout(() => { if (!act || act.k !== 'stroke' || act.snap) return; const r = Ink.recognize(act.in.raw); if (!r) return; act.snap = Object.assign(Ink.newShape(r.t, 0, 0), r, { c: act.s.c, sw: Math.max(2, act.s.w) }); ctl.temp = act.snap; liveClear(); ctl.repaint(); }, 800); };
     const undoHere = () => { if (Ink.ext[id]) Scratch.undo(-1); else undo(); };
     const snapOn = () => mode !== 'page' || Ink.snapPages;
     box.addEventListener('pointerdown', e => {
@@ -1072,7 +1040,7 @@ const Ink = {
       if (dbl && !['pen', 'hl', 'erase'].includes(tool)) { act = null; state.inkActive = false; const h = Ink.hit(ink, q[0], q[1], 6 / k, true); if (h) editLabel(Ink.aimCell(h.s, q)); else { const before = begin(); const s = add(txtShape(q[0] - 6, q[1] - 16)); editLabel(s, before); } return; }
       if (tool === 'cbox') { act = { k: 'cbox', x0: q[0], y0: q[1] }; ctl.marquee = [q[0], q[1], q[0], q[1]]; ctl.repaint(); return; }
       if (tool === 'erase') { act = { k: 'erase', sh: ink.shapes.length ? shapesText(ink) : '', ch: { rm: [], add: new Set() }, last: q }; if (Ink.tool !== 'erase') { box.style.cursor = INK_CUR.css('erase', k, true); box._curKey = ''; } if (Ink.erase(ink, q, Ink.rub.r / k, act.ch, Ink.rub.m)) rubbed(ink); return; }
-      if (tool === 'pen' || tool === 'hl') { if (tool === 'pen' && e.pointerType === 'pen') presenter(); act = { k: 'stroke', pid: e.pointerId, before: null, s: { t: tool, c: tool === 'hl' ? Ink.hlColor : Ink.color, w: tool === 'hl' ? HL_W[Ink.hlSize] || 18 : Ink.size, q: 4, p: [q[0], q[1], q[2]] } }; if (tool === 'pen' && snapOn()) armHold(); return; }
+      if (tool === 'pen' || tool === 'hl') { if (tool === 'pen' && e.pointerType === 'pen') presenter(); act = { k: 'stroke', pid: e.pointerId, before: null, s: { t: tool, c: tool === 'hl' ? Ink.hlColor : Ink.color, w: tool === 'hl' ? HL_W[Ink.hlSize] || 18 : Ink.size, q: 4 } }; act.in = new InkLine.Smooth(q[0], q[1], q[2], e.timeStamp, box._k || 1, e.pointerType === 'pen' && e.pressure > 0); act.s.p = act.in.p; liveDraw(); if (tool === 'pen' && snapOn()) armHold(); return; }
       if (tool === 'text') { const before = begin(); const s = add(txtShape(q[0], q[1] - 16)); Ink.setTool('select'); act = null; state.inkActive = false; editLabel(s, before); return; }
       if (SHAPE_TOOLS.has(tool)) { const s = Ink.newShape(tool, q[0], q[1]); if (LINEY.has(s.t)) { const hb = Ink.boxAt(ink, q[0], q[1], null, 12); if (hb) Ink.bindEnd(s, 1, hb, q[0], q[1]); } act = { k: 'shape', before: begin(), s, x0: q[0], y0: q[1], pt: e.pointerType }; ctl.temp = s; ctl.repaint(); return; }
       // select / lasso: corner of a group box → scale; inside the selection → move it
@@ -1104,7 +1072,7 @@ const Ink = {
       if (!act || (act.pid != null && e.pointerId !== act.pid)) return;
       if (act.k === 'pan') { if (e.pointerType === 'touch') { const sc = box.closest('.scrpad') || $('scroll'); sc.scrollBy(act.x - e.clientX, act.y - e.clientY); act.x = e.clientX; act.y = e.clientY; } return; }
       if (act.k === 'stroke' && e.pointerType === 'pen' && !e.buttons && !e.pressure) { end(null); return; } // (lifted, and the page was not told)
-      if (act.k === 'stroke' && !act.snap) { const far = act.raw ? act.far : strokeMove(e); act.far = false; if (!act.raw) tipFill(); delegate(e); if (far && act.s.t === 'pen' && snapOn()) armHold(); return; }
+      if (act.k === 'stroke' && !act.snap) { const far = strokeMove(e); liveDraw(); delegate(e); if (far && act.s.t === 'pen' && snapOn()) armHold(); return; }
       const q = P(e); const ink = I(); const k = box._k || 1;
       if (act.k === 'erase') { // a fast swipe: every coalesced position, and the path between them in half-eraser steps, so no stroke is skipped
         const r = Ink.rub.r / k; const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null; let hit = false;
@@ -1136,7 +1104,7 @@ const Ink = {
     const end = (e) => {
       if (e && act && act.pid != null && e.pointerId !== act.pid) return;
       if (e && e.type === 'pointerup' && act && act.k === 'stroke' && !act.snap && act.pt === 'pen') strokeMove(e); // (up to where the pen left the page: a quick stroke has few points)
-      const a = act; act = null; state.inkActive = false; liveClear(); if (!a) return;
+      const a = act; act = null; state.inkActive = false; if (!a) return; if (a.k === 'stroke') a.s.p = a.in.line();
       if (a.k === 'erase' && Ink.tool !== 'erase') { box._curKey = ''; INK_CUR.apply(box); }
       if (a.k === 'pan') return;
       clearTimeout(a.hold);
@@ -1151,11 +1119,11 @@ const Ink = {
         if (Ink.rub.back && a.ch.rm.length && Ink.tool === 'erase') Ink.setTool(Ink.lastInk || 'pen');
         if (a.sh) ctl.repaint(); else ctl.repaintPart(); return; }
       if (a.k === 'stroke') {
-        if (a.snap) { const s = a.snap; if (LINEY.has(s.t)) { const hb1 = Ink.boxAt(ink, s.x1, s.y1, null, 12), hb2 = Ink.boxAt(ink, s.x2, s.y2, null, 12); if (hb1 && hb2 && hb1 !== hb2) { s.t = 'arrow'; Ink.bindEnd(s, 1, hb1, s.x1, s.y1); Ink.bindEnd(s, 2, hb2, s.x2, s.y2); } } const bf = a.before || begin(); add(s); ctl.temp = null; ctl.repaint(); ctl.save('draw shape', bf); toast('Snapped: ' + ({ rect: 'box', ellipse: 'ellipse', line: 'straight line', arrow: 'arrow', triangle: 'triangle', rtriangle: 'right triangle', diamond: 'diamond' }[s.t] || 'shape'), 'Undo', undoHere); return; }
-        const area = Ink.scrub && a.s.t === 'pen' && Geo.scribble(a.s.p);
+        if (a.snap) { liveClear(); const s = a.snap; if (LINEY.has(s.t)) { const hb1 = Ink.boxAt(ink, s.x1, s.y1, null, 12), hb2 = Ink.boxAt(ink, s.x2, s.y2, null, 12); if (hb1 && hb2 && hb1 !== hb2) { s.t = 'arrow'; Ink.bindEnd(s, 1, hb1, s.x1, s.y1); Ink.bindEnd(s, 2, hb2, s.x2, s.y2); } } const bf = a.before || begin(); add(s); ctl.temp = null; ctl.repaint(); ctl.save('draw shape', bf); toast('Snapped: ' + ({ rect: 'box', ellipse: 'ellipse', line: 'straight line', arrow: 'arrow', triangle: 'triangle', rtriangle: 'right triangle', diamond: 'diamond' }[s.t] || 'shape'), 'Undo', undoHere); return; }
+        const area = Ink.scrub && a.s.t === 'pen' && Geo.scribble(a.in.raw);
         if (area) { const x = Ink.ix(ink), sp = Ink.bboxOf({ p: a.s.p, w: 2 }), gone = x.query(sp.x, sp.y, sp.x + sp.w, sp.y + sp.h).filter(s => s.t === 'pen' && Geo.covers(area, sPts(s))); // crossed out: the writing goes, and the scribble with it
-          if (gone.length) { x.removeAll(gone); const rm = gone.map(s => [x.place(s), s]); const cm = Ink.ext[id] ? null : dropCmts(B(), gone.map(s => s._ib)); ctl.repaint(); ctl.save(); recordInk('erase', id, { rm, cm }); toast('Erased', 'Undo', undoHere); penTally.rubbed++; return; } }
-        const s = a.s, p = s.p, seen = Ink.bboxOf({ p, w: s.w * 1.6 }); delete s.p; setPts(s, p); const at = ink.strokes.length; Ink.ix(ink).push(s, seen); ctl.repaintPart(); ctl.save(); recordInk('draw', id, { add: [s], at }); if (a.pt === 'pen') penTally.drawn++;
+          if (gone.length) { liveClear(); x.removeAll(gone); const rm = gone.map(s => [x.place(s), s]); const cm = Ink.ext[id] ? null : dropCmts(B(), gone.map(s => s._ib)); ctl.repaint(); ctl.save(); recordInk('erase', id, { rm, cm }); toast('Erased', 'Undo', undoHere); penTally.rubbed++; return; } }
+        const s = a.s, p = s.p, seen = Ink.bboxOf({ p, w: s.w * 1.6 }); delete s.p; setPts(s, p); const at = ink.strokes.length; Ink.ix(ink).push(s, seen); Ink.paint(box, ink, { ctl, hide: ctl.hide, part: true }); liveClear(); ctl.save(); recordInk('draw', id, { add: [s], at }); if (a.pt === 'pen') penTally.drawn++;
         if (p.length <= 6) lastDot = { s, t: performance.now() };
         if (mode === 'page' && ctl.onStroke) ctl.onStroke(Ink.bboxOf(s, ink));
         return;

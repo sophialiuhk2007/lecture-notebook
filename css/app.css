@@ -368,7 +368,7 @@ canvas.inkview{display:block;border:1px solid var(--line-2);border-radius:6px;ma
 .bx .bh .refc{color:inherit;border-bottom-color:currentColor}
 .rt mark.hl{border-radius:2px}
 /* ---- drawings */
-.drawbox .livecv{position:absolute;left:0;top:0;pointer-events:none;z-index:2;will-change:transform}
+.drawbox .livecv{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
 .drawbox{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .drawbox{position:relative;width:100%;background:#fff;border-radius:6px;overflow:hidden;touch-action:none;outline:none}
 .drawbox canvas{position:absolute;left:0;top:0;display:block}

@@ -141,19 +141,15 @@ function svgToPdfPath(d) {
   }
   return out;
 }
-// one handwritten stroke → PDF curves (same midpoint curve the screen uses; width changes start a new run)
+// one handwritten stroke → PDF curves (the same shape as on the screen, js/inkline.js)
 function strokePdf(s) {
   const p = sPts(s); const n = p.length / 3; if (!n) return '';
   const X = i => p[i * 3], Y = i => p[i * 3 + 1], MX = i => (p[i * 3] + p[i * 3 + 3]) / 2, MY = i => (p[i * 3 + 1] + p[i * 3 + 4]) / 2;
   if (n === 1) { const r = Math.max(0.6, s.w * (0.5 + p[2] / 100)) / 2, k = 0.5523 * r, x = X(0), y = Y(0); return pdfRgb(s.c) + ' rg ' + [x + r, y, 'm', x + r, y + k, x + k, y + r, x, y + r, 'c', x - k, y + r, x - r, y + k, x - r, y, 'c', x - r, y - k, x - k, y - r, x, y - r, 'c', x + k, y - r, x + r, y - k, x + r, y, 'c'].map(v => typeof v === 'number' ? PF(v) : v).join(' ') + ' f\n'; }
   if (s.t === 'hl') { let o = pdfRgb(s.c) + ' RG ' + PF(s.w) + ' w ' + PF(X(0)) + ' ' + PF(Y(0)) + ' m '; if (n === 2) o += PF(X(1)) + ' ' + PF(Y(1)) + ' l '; else { o += PF(MX(0)) + ' ' + PF(MY(0)) + ' l '; for (let i = 1; i < n - 1; i++) { const q = [X(i), Y(i)], a = [MX(i - 1), MY(i - 1)], b = [MX(i), MY(i)]; o += [a[0] + 2 / 3 * (q[0] - a[0]), a[1] + 2 / 3 * (q[1] - a[1]), b[0] + 2 / 3 * (q[0] - b[0]), b[1] + 2 / 3 * (q[1] - b[1]), b[0], b[1]].map(PF).join(' ') + ' c '; } o += PF(X(n - 1)) + ' ' + PF(Y(n - 1)) + ' l '; } return o + 'S\n'; }
-  const W = i => Math.round(Math.max(0.6, s.w * (0.45 + (p[i * 3 + 2] / 100) * 1.1)) * 8) / 8;
-  let o = pdfRgb(s.c) + ' RG '; let curW = -1, open = false;
-  const seg = (w, ax, ay, body) => { if (w !== curW || !open) { if (open) o += 'S '; o += PF(w) + ' w ' + PF(ax) + ' ' + PF(ay) + ' m '; curW = w; open = true; } o += body; };
-  seg(W(0), X(0), Y(0), PF(MX(0)) + ' ' + PF(MY(0)) + ' l ');
-  for (let i = 1; i < n - 1; i++) { const a = [MX(i - 1), MY(i - 1)], q = [X(i), Y(i)], b = [MX(i), MY(i)]; seg(W(i), a[0], a[1], [a[0] + 2 / 3 * (q[0] - a[0]), a[1] + 2 / 3 * (q[1] - a[1]), b[0] + 2 / 3 * (q[0] - b[0]), b[1] + 2 / 3 * (q[1] - b[1]), b[0], b[1]].map(PF).join(' ') + ' c '); }
-  seg(W(n - 1), MX(n - 2), MY(n - 2), PF(X(n - 1)) + ' ' + PF(Y(n - 1)) + ' l ');
-  return o + 'S\n';
+  let o = pdfRgb(s.c) + ' rg ', x0, y0; const put = (...a) => { o += a.map(PF).join(' '); };
+  window.NBInkLine.trace(window.NBInkLine.outline(p, s.w), { moveTo(x, y) { put(x, y); o += ' m '; x0 = x; y0 = y; }, quadraticCurveTo(a, b, x, y) { put(x0 + 2 / 3 * (a - x0), y0 + 2 / 3 * (b - y0), x + 2 / 3 * (a - x), y + 2 / 3 * (b - y), x, y); o += ' c '; x0 = x; y0 = y; }, closePath() { o += 'h '; } });
+  return o + 'f\n';
 }
 // label text: plain words → real PDF text; anything with math / formatting / unusual characters → a sharp image (+ hidden searchable text)
 let PDF_KCSS = null, PDF_KP = null;
