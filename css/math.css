@@ -17,6 +17,7 @@
 .rt .msrc.float.disp{display:block;width:auto;margin:0;text-align:center}
 .msrc.float .mlive{border-radius:3px;background:color-mix(in srgb,var(--accent) 10%,transparent);cursor:text}
 .msrc.float:not(.disp) .mlive{display:inline-block;min-width:.6em;min-height:1em;max-width:100%}
+.rt .msrc.float:not(.disp):has(.mlive .base),.msrc.float:not(.disp) .mlive:has(.base){display:inline} /* the formula may go over the end of a line, as it does when it isn't selected */
 .msrc.float.disp .mlive{display:block;min-height:2.4em}.msrc.float.disp .mlive .katex-display{margin:.35em 0;padding:2px 0}
 .msrc.float .mcard{position:absolute;z-index:40;top:calc(100% + 3px);left:0;width:max-content;min-width:120px;max-width:min(560px,80vw);background:var(--panel);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:8px;box-shadow:var(--shadow);padding:3px 9px;font:13.5px/1.5 var(--f-mono);font-style:normal;color:var(--ink);text-align:left;text-indent:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .msrc.float.disp .mcard{left:50%;transform:translateX(-50%)}
