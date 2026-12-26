@@ -70,8 +70,10 @@ T('Apple Pencil on an iPad: quick strokes that Safari gives to Scribble are all 
     const all = ['pointerdown', 'pointermove', 'pointerup']; for (let i = 0; i < 8; i++) go(100 + i * 30, 100, i % 2 ? all : []); out.half = strokes();
     go(100, 200, ['pointerup']); go(130, 200, []); go(160, 200, ['pointerdown']); go(190, 200, []); out.ends = strokes() - out.half;
     T('touchstart', 100, 300); T('touchend', 100, 300); out.dot = strokes() - out.half - out.ends; out.finger = T('touchstart', 300, 300, 'direct');
-    __nb.Ink.setTool('select'); out.select = T('touchstart', 400, 300); T('touchend', 400, 300); return out; });
-  assert.deepEqual(n, { prevented: true, half: 8, ends: 4, dot: 1, finger: false, select: false }); await g.shot('pencil');
+    __nb.Ink.setTool('select'); out.select = T('touchstart', 400, 300); T('touchend', 400, 300); let clicks = 0; b.addEventListener('click', () => clicks++); T('touchstart', 300, 340, 'direct'); T('touchend', 301, 340, 'direct'); __nb.Ink.setTool('pen'); T('touchstart', 300, 340); T('touchend', 301, 340); out.clicks = clicks; // (a tap is still a click, a dot with the pen is not)
+    const F = (n, x, y) => b.dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, pointerId: 70, pointerType: 'touch', clientX: r.left + x, clientY: r.top + y, buttons: 1 })), was = strokes(); // the palm lands first, and lifts in the middle of a stroke
+    return new Promise(ok => setTimeout(() => { F('pointerdown', 300, 500); T('touchstart', 300, 500, 'direct'); P('pointerdown', 200, 400); P('pointermove', 210, 410); F('pointerup', 300, 500); P('pointermove', 230, 430); P('pointerup', 240, 440); out.palm = strokes() - was; ok(out); }, 700)); });
+  assert.deepEqual(n, { prevented: true, half: 8, ends: 4, dot: 1, finger: true, select: true, clicks: 1, palm: 1 }); await g.shot('pencil');
 });
 T('writing quickly over a shape is ink, not its text box', async g => {
   await g.newPage_(); await g.evaluate(() => { const b = [...__nb.state.blocks.values()].find(x => x.ink); b.ink.shapes.push({ id: 'z', t: 'rect', x: 80, y: 80, w: 200, h: 100, c: '#1B2430', sw: 2 }); const x = document.querySelector('.blk-page .drawbox'), r = x.getBoundingClientRect(), P = (n, a, c) => x.dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, pointerId: 5, pointerType: 'pen', pressure: .5, button: n === 'pointermove' ? -1 : 0, buttons: n === 'pointerup' ? 0 : 1, clientX: r.left + a, clientY: r.top + c }));

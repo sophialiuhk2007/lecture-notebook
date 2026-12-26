@@ -285,20 +285,28 @@ function lblHtml(t) { let h = LBL_CACHE.get(t); if (h === undefined) { h = textH
 const hexRgb = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); const n = m ? parseInt(m[1], 16) : 0x1B2430; return [n >> 16, (n >> 8) & 255, n & 255]; };
 const tint = (c, a) => { const [r, g, b] = hexRgb(c); return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')'; };
 
-// iPad: Scribble (iPadOS turning handwriting into text) takes quick Apple Pencil strokes for itself, and the page never hears of them: known since
-// iPadOS 14 (developer.apple.com/forums/thread/662874 and 664108). As js-draw and signature_pad do, the pencil's touch is claimed for the drawing.
-// A stroke whose pointer events are lost all the same is drawn from its touch events. claim(target): the pencil inks there; quiet(target): leave it alone
-function pencilGuard(box, claim, quiet) {
-  let seen = false, from = null, on = false; // seen: this contact came as pointer events · from: where it began · on: it is being drawn from touch events
+// iPad: Safari holds back a quick Apple Pencil stroke, or never tells the page of it, while it waits to see if the last one was a tap, the start of
+// a double tap, or handwriting for Scribble (developer.apple.com/forums/thread/662874). A resting palm sets this off too. So every touch on the
+// drawing is claimed, as Excalidraw does, and a tap is passed on as a click. A stroke whose pointer events are lost all the same is drawn from its
+// touch events. claim(): the pencil inks with this tool; quiet(target): leave it alone. tally counts what came in and what was drawn (see #pencil)
+function pencilGuard(box, claim, quiet, tally) {
+  let seen = false, from = null, on = false, tap = null; // seen: this contact came as pointer events · from: where it began · on: it is being drawn from touch events
   const pen = e => [...e.changedTouches].find(t => t.touchType === 'stylus'), fire = (n, t) => box.dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, pointerId: 9901, pointerType: 'pen', isPrimary: true, button: n === 'pointermove' ? -1 : 0, buttons: n === 'pointerup' ? 0 : 1, pressure: t.force || 0.5, clientX: t.clientX, clientY: t.clientY }));
-  const start = t => { fire('pointerdown', t); on = true; };
+  const start = t => { fire('pointerdown', t); on = true; tally.saved++; }, hold = e => { if (e.cancelable) e.preventDefault(); };
   box.addEventListener('pointerdown', e => { if (e.pointerType === 'pen') seen = true; }, true);
-  box.addEventListener('pointercancel', e => { if (e.pointerType === 'pen') { seen = false; from = null; } }, true); // (taken away halfway: what follows is drawn too)
-  box.addEventListener('touchstart', e => { const t = pen(e); if (!t || quiet(e.target)) return; from = { clientX: t.clientX, clientY: t.clientY, force: t.force }; on = false; if (claim()) e.preventDefault(); }, { passive: false });
-  box.addEventListener('touchmove', e => { const t = pen(e); if (!t || quiet(e.target)) return; if (e.cancelable) e.preventDefault(); if (!claim()) return; if (!seen && !on) start(from || t); if (on) fire('pointermove', t); }, { passive: false });
-  const done = e => { const t = pen(e); if (!t) return; if (!seen && !on && from && !quiet(e.target) && claim()) start(from); if (on) fire('pointerup', t); seen = on = false; from = null; };
-  box.addEventListener('touchend', done); box.addEventListener('touchcancel', done);
+  box.addEventListener('pointercancel', e => { if (e.pointerType === 'pen') { seen = false; from = null; tally.cut++; } }, true); // (taken away halfway: what follows is drawn too)
+  box.addEventListener('touchstart', e => { if (quiet(e.target)) return; hold(e); const t = pen(e), a = e.changedTouches[0]; tap = e.touches.length > 1 ? null : { x: a.clientX, y: a.clientY, t: performance.now(), pen: !!t };
+    if (t) { tally.touch++; if (!e.cancelable) tally.loose++; from = { clientX: t.clientX, clientY: t.clientY, force: t.force }; on = false; } }, { passive: false });
+  box.addEventListener('touchmove', e => { if (quiet(e.target)) return; hold(e); const t = pen(e); if (!t || !claim()) return; if (!seen && !on) start(from || t); if (on) fire('pointermove', t); }, { passive: false });
+  const done = e => { if (!quiet(e.target)) { if (e.type === 'touchend') hold(e); const a = e.changedTouches[0];
+      if (tap && a && e.type === 'touchend' && !(tap.pen && claim()) && performance.now() - tap.t < 500 && Math.hypot(a.clientX - tap.x, a.clientY - tap.y) < 5) { const f = document.activeElement; if (f && f !== box && /^(TEXTAREA|INPUT)$/.test(f.tagName)) f.blur(); e.target.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, pointerType: tap.pen ? 'pen' : 'touch', clientX: a.clientX, clientY: a.clientY })); } }
+    tap = null; const t = pen(e); if (!t) return; if (!seen && !on && from && !quiet(e.target) && claim()) start(from); if (on) fire('pointerup', t); seen = on = false; from = null; };
+  box.addEventListener('touchend', done, { passive: false }); box.addEventListener('touchcancel', done);
 }
+// #pencil after the address: a small count, to see on an iPad where strokes go missing
+const penTally = { touch: 0, pen: 0, drawn: 0, saved: 0, cut: 0, loose: 0, rubbed: 0, undone: 0 };
+if (location.hash === '#pencil') { const el = document.createElement('div'); el.className = 'pentally'; document.addEventListener('DOMContentLoaded', () => document.body.append(el)); if (document.body) document.body.append(el);
+  setInterval(() => { const n = penTally; el.textContent = 'Pencil check 2 · touched ' + n.touch + ' · heard ' + n.pen + ' · drawn ' + n.drawn + ' · rescued ' + n.saved + ' · cut ' + n.cut + ' · unclaimed ' + n.loose + ' · scribbled out ' + n.rubbed + ' · undone ' + n.undone; }, 300); }
 const Ink = {
   ext: {},
   tool: lsGet('nb.inkTool') || 'pen', color: lsGet('nb.inkColor') || '#1B2430', size: +(lsGet('nb.inkSize') || 2.4), penOnly: lsGet('nb.penOnly') !== '0', penSeen: lsGet('nb.penSeen') === '1', penDown: false, penUpAt: -1e9, snapPages: lsGet('nb.inkSnap') === '1', lastInk: lsGet('nb.inkTool') === 'hl' ? 'hl' : 'pen', hlColor: lsGet('nb.hlColor') || HL_COLORS[0], clip: null, fill: lsGet('nb.inkFill') === '1',
@@ -314,7 +322,7 @@ const Ink = {
   setTool(t) { Ink.tool = t; if (t === 'pen' || t === 'hl') Ink.lastInk = t; lsSet('nb.inkTool', t); Ink.syncBars(); for (const c of Object.values(Ink.ctl)) if (c.box && document.body.contains(c.box)) c.box.dataset.tool = t; },
   sw(w) { w = w || Ink.size; return w < 1.5 ? 1.4 : w < 2 ? 2 : w < 3 ? 3 : 4.5; },
   // palm rejection (like OneNote / GoodNotes): while the pen is on the screen, hovering over it or just lifted, a touch is the hand resting on it — never ink, pan or zoom
-  palm(e) { if (!e || e.pointerType !== 'touch') return false; const dt = performance.now() - Ink.penUpAt; return (Ink.penDown && dt < 10000) || dt < 300; },
+  palm(e) { if (!e || e.pointerType !== 'touch') return false; const dt = performance.now() - Ink.penUpAt; return (Ink.penDown && dt < 10000) || dt < 500; },
   notePen() { if (!Ink.penSeen) { Ink.penSeen = true; lsSet('nb.penSeen', '1'); } },
   newShape(t, x, y) {
     let extra = null; if (LINE_TOOLS[t]) { extra = t === 'curve' ? { style: 'curve', bend: 0 } : t === 'elbow' ? { style: 'elbow' } : t === 'dbl' ? { both: 1 } : null; t = LINE_TOOLS[t][1]; }
@@ -940,7 +948,7 @@ const Ink = {
     let act = null, lastTap = { t: 0, x: -99, y: -99 }, lastDot = null;
     // a thin overlay canvas shows the tip of the stroke right under the pen, using the browser's predicted pen positions
     box.addEventListener('pointerdown', () => { Ink.flushScale(ctl); Ink.holdJob(box); }, true);
-    pencilGuard(box, () => !['select', 'lasso', 'cbox', 'text'].includes(Ink.tool), t => !!t.closest('.dlabel-wrap,.inkfloat,.cbk'));
+    pencilGuard(box, () => !['select', 'lasso', 'cbox', 'text'].includes(Ink.tool), t => !!t.closest('.dlabel-wrap,.inkfloat,.cbk'), penTally);
     // two fingers = pinch / scroll, never ink: a second finger cancels whatever the first one started (and its half-drawn line)
     const fingers = new Set();
     box.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || Ink.palm(e)) return; fingers.add(e.pointerId); if (fingers.size >= 2) { box._pinch = true; if (act) ctl.cancel(); } }, true);
@@ -1036,7 +1044,7 @@ const Ink = {
       if (e.pointerType === 'pen') { Ink.notePen(); if (act && act.pt === 'touch') ctl.cancel(); else if (act && act.k === 'stroke') end(null); } // (a stroke whose end never came is kept) the pen takes over from a hand that landed first
       if (Ink.penOnly && e.pointerType === 'touch') { act = { k: 'pan', x: e.clientX, y: e.clientY }; return; } // stylus only: a finger scrolls, never draws
       if (e.button === 2 && e.pointerType === 'touch') return;
-      e.preventDefault(); box.focus({ preventScroll: true });
+      e.preventDefault(); if (document.activeElement !== box) box.focus({ preventScroll: true }); if (e.pointerType === 'pen') { penTally.pen++; const g = getSelection(); if (g && !g.isCollapsed) g.removeAllRanges(); }
       try { box.setPointerCapture(e.pointerId); } catch (er) {}
       Ink.active = ctl; state.inkActive = true;
       const q = P(e), ink = I(), k = box._k || 1;
@@ -1095,6 +1103,7 @@ const Ink = {
     box.addEventListener('pointermove', e => {
       if (!act || (act.pid != null && e.pointerId !== act.pid)) return;
       if (act.k === 'pan') { if (e.pointerType === 'touch') { const sc = box.closest('.scrpad') || $('scroll'); sc.scrollBy(act.x - e.clientX, act.y - e.clientY); act.x = e.clientX; act.y = e.clientY; } return; }
+      if (act.k === 'stroke' && e.pointerType === 'pen' && !e.buttons && !e.pressure) { end(null); return; } // (lifted, and the page was not told)
       if (act.k === 'stroke' && !act.snap) { const far = act.raw ? act.far : strokeMove(e); act.far = false; if (!act.raw) tipFill(); delegate(e); if (far && act.s.t === 'pen' && snapOn()) armHold(); return; }
       const q = P(e); const ink = I(); const k = box._k || 1;
       if (act.k === 'erase') { // a fast swipe: every coalesced position, and the path between them in half-eraser steps, so no stroke is skipped
@@ -1126,6 +1135,7 @@ const Ink = {
     });
     const end = (e) => {
       if (e && act && act.pid != null && e.pointerId !== act.pid) return;
+      if (e && e.type === 'pointerup' && act && act.k === 'stroke' && !act.snap && act.pt === 'pen') strokeMove(e); // (up to where the pen left the page: a quick stroke has few points)
       const a = act; act = null; state.inkActive = false; liveClear(); if (!a) return;
       if (a.k === 'erase' && Ink.tool !== 'erase') { box._curKey = ''; INK_CUR.apply(box); }
       if (a.k === 'pan') return;
@@ -1144,8 +1154,8 @@ const Ink = {
         if (a.snap) { const s = a.snap; if (LINEY.has(s.t)) { const hb1 = Ink.boxAt(ink, s.x1, s.y1, null, 12), hb2 = Ink.boxAt(ink, s.x2, s.y2, null, 12); if (hb1 && hb2 && hb1 !== hb2) { s.t = 'arrow'; Ink.bindEnd(s, 1, hb1, s.x1, s.y1); Ink.bindEnd(s, 2, hb2, s.x2, s.y2); } } const bf = a.before || begin(); add(s); ctl.temp = null; ctl.repaint(); ctl.save('draw shape', bf); toast('Snapped: ' + ({ rect: 'box', ellipse: 'ellipse', line: 'straight line', arrow: 'arrow', triangle: 'triangle', rtriangle: 'right triangle', diamond: 'diamond' }[s.t] || 'shape'), 'Undo', undoHere); return; }
         const area = Ink.scrub && a.s.t === 'pen' && Geo.scribble(a.s.p);
         if (area) { const x = Ink.ix(ink), sp = Ink.bboxOf({ p: a.s.p, w: 2 }), gone = x.query(sp.x, sp.y, sp.x + sp.w, sp.y + sp.h).filter(s => s.t === 'pen' && Geo.covers(area, sPts(s))); // crossed out: the writing goes, and the scribble with it
-          if (gone.length) { x.removeAll(gone); const rm = gone.map(s => [x.place(s), s]); const cm = Ink.ext[id] ? null : dropCmts(B(), gone.map(s => s._ib)); ctl.repaint(); ctl.save(); recordInk('erase', id, { rm, cm }); toast('Erased', 'Undo', undoHere); return; } }
-        const s = a.s, p = s.p, seen = Ink.bboxOf({ p, w: s.w * 1.6 }); delete s.p; setPts(s, p); const at = ink.strokes.length; Ink.ix(ink).push(s, seen); ctl.repaintPart(); ctl.save(); recordInk('draw', id, { add: [s], at });
+          if (gone.length) { x.removeAll(gone); const rm = gone.map(s => [x.place(s), s]); const cm = Ink.ext[id] ? null : dropCmts(B(), gone.map(s => s._ib)); ctl.repaint(); ctl.save(); recordInk('erase', id, { rm, cm }); toast('Erased', 'Undo', undoHere); penTally.rubbed++; return; } }
+        const s = a.s, p = s.p, seen = Ink.bboxOf({ p, w: s.w * 1.6 }); delete s.p; setPts(s, p); const at = ink.strokes.length; Ink.ix(ink).push(s, seen); ctl.repaintPart(); ctl.save(); recordInk('draw', id, { add: [s], at }); if (a.pt === 'pen') penTally.drawn++;
         if (p.length <= 6) lastDot = { s, t: performance.now() };
         if (mode === 'page' && ctl.onStroke) ctl.onStroke(Ink.bboxOf(s, ink));
         return;
@@ -1644,7 +1654,7 @@ $('scroll').addEventListener('gesturechange', e => { if (!isInkDoc()) return; e.
     on.set(e.pointerId, [e.clientX, e.clientY]); if (on.size > 2 || Ink.palm(e) || !e.target.closest('.drawbox.edit') || performance.now() - t0 > 200) ok = false; if (on.size === 2 && ok) ok = 2; }, true);
   window.addEventListener('pointermove', e => { const p = ok && on.get(e.pointerId); if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) > 12) ok = false; }, true);
   window.addEventListener('pointercancel', e => { on.delete(e.pointerId); ok = false; }, true);
-  window.addEventListener('pointerup', e => { if (!on.delete(e.pointerId) || on.size) return; const go = ok === 2 && performance.now() - t0 < 350; ok = false; if (!go) return;
+  window.addEventListener('pointerup', e => { if (!on.delete(e.pointerId) || on.size) return; const go = ok === 2 && performance.now() - t0 < 350; ok = false; if (!go) return; penTally.undone++;
     const scr = !!e.target.closest('.scrpad'), n = state.undo.length; setTimeout(() => { if (scr) Scratch.undo(-1); else undo(); if (scr || state.undo.length < n) toast('Undone', 'Redo', () => { if (scr) Scratch.undo(1); else redo(); }); }, 0); }, true); }
 // two-finger pinch on a tablet
 const pzT = new Map(); let pzPinch = null;

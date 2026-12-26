@@ -729,3 +729,4 @@ body.scrfull .rpanel .rscr .rhead{padding-left:14px}
   .inkdocbar:not(.inhdr) .inkbar .sw.inkpen{position:relative;width:24px;height:24px;margin-inline:3px}.inkdocbar:not(.inhdr) .inkbar .sw.inkpen::before{content:"";position:absolute;inset:-8px -6px}
   .scr .inkbar{gap:2px;padding-inline:4px}.scr .inkbar .vsep{margin-inline:1px}
 }
+.pentally{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:90;padding:6px 10px;border-radius:8px;background:#1B2430;color:#fff;font:13px/1.4 var(--f-ui);pointer-events:none}
