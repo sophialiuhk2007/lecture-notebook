@@ -582,7 +582,7 @@ const Extras = {
     const n = state.nums[b.id] || {}, K = KINDS[b.kind] || {}, pf = this.proofName(b);
     if (pf) return { k: /\n\s*[*_]+Proof\b/.test(b.text) ? 'Proofs' : pf, t: '' };
     if (b.kind === 'proof' && /^of\b/i.test(b.title || '')) return { k: 'Proof ' + plain(b.title), t: '' };
-    if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', src: b.title && plain(b.title) !== K.label ? b.title : '', t: b.title && plain(b.title) !== K.label ? plain(b.title) : b.kind === 'warn' || b.kind === 'fix' ? this.words(b.text, 6) : '' };
+    if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', src: b.title && plain(b.title) !== K.label ? b.title : '', t: b.title && plain(b.title) !== K.label ? plain(b.title) : b.kind !== 'proof' ? this.words(String(b.text || '').trim().split('\n')[0], 6) : '' };
     if (/^h[123]$/.test(b.type)) return { k: plain(b.text), t: '' };
     if (b.type === 'widget') return { k: 'Interactive', t: this.words(b.ask, 6) };
     if (b.type === 'ink' || b.type === 'image') return { k: n.label || 'Figure', t: plain((b.ink || b.img || {}).cap || '') };

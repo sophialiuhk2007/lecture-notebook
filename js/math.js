@@ -463,6 +463,7 @@ const RT = {
     el.querySelectorAll('.matom.disp,.msrc.disp').forEach(a => { let n = a.nextSibling; while (n && n.nodeType === 3 && !n.data.replace(/[\u200b\uFEFF]/g, '')) n = n.nextSibling; a.classList.toggle('dend', !n || (n.nodeType === 1 && n.tagName === 'DIV')); const nl = !!n && n.nodeName === 'BR' && !!n.nextSibling; a.classList.toggle('dnl', nl); a.classList.toggle('dnd', nl && n.nextSibling.nodeType === 1 && n.nextSibling.matches('.disp')); a.classList.toggle('dpar', !n && !!a.parentElement && a.parentElement.classList.contains('rtp') && !!a.parentElement.nextElementSibling); }); },
   insert(el, text) {
     const [a, b] = RT.selOff(el); const v = RT.ser(el); let t = text; if (el.dataset.single) t = t.replace(/\n+/g, ' ');
+    if (/^[ \u00a0]*(?:[-•◦▪☐☑+]|\d+[.)])\s$/.test(v.slice(v.lastIndexOf('\n', a - 1) + 1, a))) t = t.replace(/^[ \u00a0]*(?:[-*•◦▪☐☑]|\d+[.)])[ \u00a0\t]+/, ''); // pasted on a new bullet: its own marker is there already
     RT.push(el); RT.render(el, v.slice(0, a) + t + v.slice(b), a + t.length); RT.fire(el, 'insertReplacementText');
   },
   // superscript / subscript at the caret (⌘. / ⌘,): the caret goes into a real <sup>/<sub> (a zero-width space holds it there, so you SEE it
@@ -838,6 +839,7 @@ const RT = {
   // "- " or "* " typed at the start of a line becomes a bullet
   bulletAuto(el) {
     const [a] = RT.selOff(el); const v = RT.ser(el); const ls = v.lastIndexOf('\n', a - 1) + 1; const pre = v.slice(ls, a);
+    { const m = pre.match(/^([ \u00a0]*)([-•◦▪☐☑+]|\d+[.)])\s([-*]|\d+[.)])\s$/); if (m) { const mk = /\d/.test(m[2]) === /\d/.test(m[3]) ? m[2] : /\d/.test(m[3]) ? m[3] : '•', t = v.slice(0, ls) + m[1] + mk + ' '; RT.put(el, t + v.slice(a), t.length); return true; } } // the marker typed on a list line, which has one: not twice
     const m = pre.match(/^([ \u00a0]*)(?:[-*]|\[ ?\]|\[[xX]\]) $/); if (!m) return false; // "- " → bullet, "[] " → box, "[x] " → ticked box
     const mk = /x/i.test(pre) ? '☑ ' : /\[/.test(pre) ? '☐ ' : '• ';
     RT.push(el); RT.render(el, v.slice(0, ls) + m[1] + mk + v.slice(a), ls + m[1].length + 2); RT.fire(el, 'insertReplacementText'); return true;
@@ -1222,15 +1224,17 @@ function pasteFenced(rt, text) {
   const first = parts.shift().t.replace(/\s+$/, ''); if (first) RT.insert(rt, first);
   const specs = parts.map(p => p.code != null ? { type: 'code', text: p.code, lang: (p.lang || 'text').toLowerCase() } : p.h ? { type: 'h' + p.h, text: p.title.replace(/^\*+|\*+$/g, '') } : p.t.trim() ? { type: 'p', text: p.t.trim() } : null).filter(Boolean);
   const empty = !first && b.type === 'p' && !RT.clipNorm(RT.ser(rt));
-  stopEdit(); setSel(oneStep('paste', () => { const made = insertBlocksAfter(id, specs, 'paste'); if (empty) dropBlock(id); return made; }));
+  stopEdit(); const all = oneStep('paste', () => { const made = insertBlocksAfter(id, specs, 'paste'); if (empty) dropBlock(id); return made; }); setSel(all); editLast(all);
   return true;
 }
+// typing goes on at the end of what was pasted
+function editLast(ids) { const b = state.blocks.get(ids[ids.length - 1]); if (b && /^(p|h[123]|box|math|code|table)$/.test(b.type)) startEdit(b.id, b.type === 'table' ? { field: (b.rows || [1]).length - 1 + ',0' } : {}); }
 // copied blocks pasted while typing in a block: an empty block is replaced by them, otherwise they go right after it; a single paragraph pastes inline
 function pasteBlocksInto(d, bs) {
   const id = state.editing; const b = id && state.blocks.get(id); bs = bs || (state.clip && state.clip.blocks); if (!b || !bs || !bs.length) return false;
   if (bs.length === 1 && bs[0].type === 'p') { RT.insert(d, String(bs[0].text || '').replace(/\s+$/, '')); return true; } // one text block pastes inline, into this block
   const empty = !RT.clipNorm(RT.ser(d)) && b.type === 'p';
-  stopEdit(); oneStep('paste', () => { pasteBlocks(id, bs); if (empty) { const keep = selIds(); dropBlock(id); setSel(keep); } });
+  stopEdit(); oneStep('paste', () => { pasteBlocks(id, bs); if (empty) { const keep = selIds(); dropBlock(id); setSel(keep); } }); editLast(selIds());
   return true;
 }
 

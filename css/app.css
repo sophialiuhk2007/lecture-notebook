@@ -227,7 +227,7 @@ body:not(.pz) #paper{zoom:var(--tz,1)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .m-star{color:#E6C25A}}
 .blk.sel{background:transparent;box-shadow:none}
 .blk.sel::before{content:"";position:absolute;left:-10px;top:4px;bottom:4px;width:3px;border-radius:2px;background:var(--accent)}
-.blk.found .view{outline:1px dashed color-mix(in srgb,var(--ask) 60%,transparent);outline-offset:3px;border-radius:3px}
+.blk.found:not(:has(.findhit,.findmath)) .view{outline:1px dashed color-mix(in srgb,var(--ask) 60%,transparent);outline-offset:3px;border-radius:3px}
 mark.findhit{background:#FFE58A;color:#111;border-radius:2px}
 mark.findhit.cur{background:#FF9F43}
 .katex-display>.katex.findmath{display:inline-block}.katex.findmath{background:#FFE58A;border-radius:3px;box-shadow:0 0 0 2px #FFE58A}.katex.findmath.cur{background:#FF9F43;box-shadow:0 0 0 2px #FF9F43}

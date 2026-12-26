@@ -462,20 +462,28 @@ function tableAction(b, btn) {
     if (a === 'delcol' && nc > 1 && cj >= 0) rows = rows.map(r => { r.splice(cj, 1); return r; });
     b.rows = rows; delete b.text; Store.saveBlock(state.docId, b, 0);
   });
-  const el = $('b-' + b.id); el.querySelector('.slot').innerHTML = ''; renderBlock(b);
-  if (a === 'addcol') H.focusField(b.id, { field: '0,' + (rowsOf(b)[0].length - 1) });
+  const at = (state.field && state.field.dataset.cell || '0,0').split(',').map(Number), el = $('b-' + b.id); el.querySelector('.slot').innerHTML = ''; renderBlock(b); // the caret stays in the table
+  if (state.editing === b.id) { const R = rowsOf(b).length - 1, C = Math.max(...rowsOf(b).map(r => r.length)) - 1; H.focusField(b.id, { field: a === 'addcol' ? '0,' + C : (a === 'addrow' ? R : Math.min(at[0], R)) + ',' + Math.min(at[1], C) }); }
 }
 
-// Markdown rows: "a | b |" and Enter in a cell of an empty row fills that row; copied rows make a table
+// Markdown rows: "a | b |" and Enter in a cell of an empty row fills that row; copied rows (or spreadsheet cells) make a table
 document.addEventListener('keydown', e => {
-  const cell = e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.querySelector('.pop.ac') && e.target.closest && e.target.closest('#blocks [data-cell$=",0"]'), t = cell && String(cell.value || '').replace(/[\u200b\uFEFF]/g, '').trim(); if (!t || !/\|$/.test(t)) return;
+  const cell = e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing && !document.querySelector('.pop.ac') && e.target.closest && e.target.closest('#blocks [data-cell$=",0"]'), t = cell && String(cell.value || '').replace(/[\u200b\uFEFF]/g, '').trim(); if (!t || !/\|$/.test(t)) return;
   const b = state.blocks.get(cell.closest('.blk').dataset.id), i = +cell.dataset.cell.split(',')[0], rows = rowsOf(b).map(r => r.slice()); if (rows[i].slice(1).some(c => String(c).trim())) return;
   e.preventDefault(); e.stopPropagation(); const r = parseTable(t.startsWith('|') ? t : '| ' + t)[0], to = r ? i + 1 : i; rows[i] = r || ['']; if (!rows[to]) rows.push(['']); const n = Math.max(...rows.map(x => x.length)); rows.forEach(x => { while (x.length < n) x.push(''); });
   change('edit table', [b.id], () => { b.rows = rows; delete b.text; Store.saveBlock(state.docId, b, 0); }); $('b-' + b.id).querySelector('.slot').innerHTML = ''; renderBlock(b); H.focusField(b.id, { field: to + ',0' });
 }, true);
+// cells copied from a spreadsheet: lines that all hold the same number of tabs → rows, or null
+function tabRows(t) { const l = String(t || '').replace(/\r/g, '').replace(/\n+$/, '').split('\n'), n = l[0].split('\t').length; return n > 1 && l.every(x => x.split('\t').length === n) && !l.every(x => x[0] === '\t') ? l.map(x => x.split('\t').map(c => c.trim())) : null; }
+window.addEventListener('paste', e => { // …into a table: from that cell on
+  const cd = e.clipboardData, cell = cd && e.target.closest && e.target.closest('#blocks [data-cell]'), b = cell && state.blocks.get(state.editing); if (!b || !b.id || RT.clipMarkup(cd) != null || RT.isBlockClip(cd)) return; const add = tabRows(cd.getData('text/plain')); if (!add) return;
+  e.preventDefault(); e.stopImmediatePropagation(); const [i, j] = cell.dataset.cell.split(',').map(Number), rows = rowsOf(b).map(r => r.slice()), n = Math.max(j + add[0].length, ...rows.map(r => r.length)); while (rows.length < i + add.length) rows.push([]);
+  rows.forEach(r => { while (r.length < n) r.push(''); }); add.forEach((r, k) => r.forEach((c, q) => { rows[i + k][j + q] = c; }));
+  change('paste', [b.id], () => { b.rows = rows; delete b.text; Store.saveBlock(state.docId, b, 0); }); $('b-' + b.id).querySelector('.slot').innerHTML = ''; renderBlock(b); H.focusField(b.id, { field: (i + add.length - 1) + ',' + (j + add[0].length - 1) });
+}, true);
 window.addEventListener('paste', e => {
   const cd = e.clipboardData, rt = e.target.closest && e.target.closest('#blocks .rt[data-field="text"]'), b = rt && state.blocks.get(state.editing); if (!cd || !b || !/^(p|box)$/.test(b.type) || RT.clipMarkup(cd) != null || RT.isBlockClip(cd)) return;
-  const l = (cd.getData('text/plain') || '').split('\n').filter(x => x.trim()); if (l.length < 2 || !l.every(x => /^\s*\|.*\|\s*$/.test(x))) return; const rows = parseTable(l.join('\n')), n = Math.max(...rows.map(r => r.length)); if (!rows.length) return; rows.forEach(r => { while (r.length < n) r.push(''); });
+  const l = (cd.getData('text/plain') || '').split('\n').filter(x => x.trim()); if (l.length < 2) return; const rows = l.every(x => /^\s*\|.*\|\s*$/.test(x)) ? parseTable(l.join('\n')) : tabRows(cd.getData('text/plain')); if (!rows) return; const n = Math.max(...rows.map(r => r.length)); if (!rows.length) return; rows.forEach(r => { while (r.length < n) r.push(''); });
   e.preventDefault(); e.stopImmediatePropagation(); const empty = b.type === 'p' && !String(rt.value || '').trim(); H.stopEdit(); if (!empty) { insertAfter(b.id, 'table', { rows }); return; }
   change('paste', [b.id], () => { b.type = 'table'; b.rows = rows; b.text = ''; Store.saveBlock(state.docId, b, 0); }); $('b-' + b.id).querySelector('.slot').innerHTML = ''; renderAll(); H.startEdit(b.id, { field: '0,0' });
 }, true);

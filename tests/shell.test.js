@@ -223,7 +223,7 @@ const kinds = g => g.evaluate(() => __nb.state.order.map(i => { const b = __nb.s
 T('Find marks what you type, letter by letter', async g => {
   await g.note('the covariance matrix', 'no', 'rmk: a covariance aside', 'more covariance'); await g.keys('Control+f'); await g.keyboard.type('covar', { delay: 30 }); await g.wait();
   const st = () => g.evaluate(() => [[...document.querySelectorAll('mark.findhit')].filter(x => x.offsetParent).map(x => x.textContent).join(), document.querySelectorAll('mark.findhit.cur').length, document.getElementById('fcount').textContent]);
-  assert.deepEqual(await st(), ['covar,covar,covar', 1, '1 of 3']); await g.keys('Enter'); assert.equal((await st())[2], '2 of 3'); await g.keys('Escape'); assert.equal(await g.locator('mark.findhit').count(), 0);
+  assert.deepEqual(await st(), ['covar,covar,covar', 1, '1 of 3']); assert.equal(await g.$eval('.blk.found .view', x => getComputedStyle(x).outlineStyle), 'none'); await g.keys('Enter'); assert.equal((await st())[2], '2 of 3'); await g.keys('Escape'); assert.equal(await g.locator('mark.findhit').count(), 0);
 });
 T('a box turned into text or a heading keeps its name on the page', async g => {
   await g.note('def: Limit'); await g.locator('#blocks .blk').first().click(); await g.keys('Enter'); await g.keyboard.type('It settles.'); await g.keys('Escape', 'Escape'); const turn = async t => { await g.locator('#blocks .blk').first().click({ button: 'right' }); await g.menu('Turn into', t); await g.keys('Escape', 'Escape'); };
