@@ -330,12 +330,12 @@ function texToBlocks(src, opts) {
 }
 function importTex(afterId) {
   const into = afterId !== undefined && state.docId && !isInkDoc();
-  const m = modal('<div class="texim"><b>⤒ Import LaTeX</b>' +
-    '<div class="row" style="gap:8px;margin-bottom:8px"><button class="btn" data-t="file">Choose .tex file…</button><span class="hint tfn"></span></div>' +
-    '<textarea data-t="src" rows="9" placeholder="…or paste LaTeX here (a whole document or just a few problems)" spellcheck="false"></textarea>' +
-    '<label class="hint pxc" style="display:block;margin-top:8px"><input type="checkbox" data-t="sol" checked> add an empty <b>Solution</b> box after each problem</label>' +
-    (into ? '<label class="hint pxc" style="display:block;margin-top:4px"><input type="radio" name="texwhere" value="new" checked> as a new note &nbsp; <input type="radio" name="texwhere" value="here"> into this note, below the current block</label>' : '') +
-    '<div class="tprev hint" style="min-height:18px;margin-top:8px"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-t="go" disabled>Import</button></div></div>');
+  const m = modal('<div class="texim"><b>Import LaTeX</b>' +
+    '<div class="row"><button class="btn" data-t="file">Choose .tex file…</button><span class="hint tfn"></span></div>' +
+    '<textarea data-t="src" rows="9" placeholder="Paste LaTeX" spellcheck="false"></textarea>' +
+    '<label class="hint pxc"><input type="checkbox" data-t="sol" checked> Add Solution boxes</label>' +
+    (into ? '<label class="hint pxc"><input type="radio" name="texwhere" value="new" checked> as a new note &nbsp; <input type="radio" name="texwhere" value="here"> into this note, below the current block</label>' : '') +
+    '<div class="texgo"><span class="tprev hint"></span><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-t="go" disabled>Import</button></div></div>');
   const ta = m.querySelector('[data-t="src"]'); const go = m.querySelector('[data-t="go"]'); const pv = m.querySelector('.tprev'); let fname = '';
   const preview = () => { const t = ta.value; if (!t.trim()) { go.disabled = true; pv.textContent = ''; return; } try { const r = texToBlocks(t, {}); const c = {}; r.blocks.forEach(b => { const k = b.type === 'box' ? (KINDS[b.kind] || {}).label : b.type === 'math' ? 'equation' : /^h/.test(b.type) ? 'heading' : 'paragraph'; c[k] = (c[k] || 0) + 1; }); pv.textContent = r.blocks.length ? 'Found ' + Object.entries(c).map(([k, v]) => v + ' ' + k.toLowerCase() + (v > 1 ? (k.endsWith('s') ? 'es' : 's') : '')).join(', ') + (r.title ? ' — “' + r.title + '”' : '') : 'Nothing to import found.'; go.disabled = !r.blocks.length; } catch (e) { pv.textContent = 'Couldn’t read that LaTeX: ' + e.message; go.disabled = true; } };
   let pt; ta.addEventListener('input', () => { clearTimeout(pt); pt = setTimeout(preview, 250); });

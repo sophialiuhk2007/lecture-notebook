@@ -534,7 +534,7 @@ function setNoteView(v) {
   document.body.classList.toggle('recallmode', on);
   document.querySelectorAll('#viewSeg [data-nv]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.nv === 'recall') === on)));
   if (window.RecallView) { if (on) { const y = Place.rcp.get(id) || 0; sc.scrollTop = 0; const p = window.RecallView.show(id); if (y && p) p.then(() => { if (Place.rcd === id && sc.scrollTop < 2) sc.scrollTop = y; }); } else window.RecallView.hide(); }
-  if (!on) { layoutCmts(); if (was && Place.on()) { if (Place.doc === id) Place.put(Place.last); else Place.restore(id); } }
+  if (!on) { if (was && isInkDoc()) inkDocBar(); layoutCmts(); if (was && Place.on()) { if (Place.doc === id) Place.put(Place.last); else Place.restore(id); } }
 }
 $('viewSeg').addEventListener('click', e => { const b = e.target.closest('[data-nv]'); if (b) setNoteView(b.dataset.nv); });
 // the block you're typing in was changed in another tab / on another device: ask which version to keep (instead of silently overwriting theirs)
@@ -1150,7 +1150,7 @@ const SelBub = {
       B('bold', '<b>B</b>', 'Bold (' + KEY + 'B)', on('bold')) + B('italic', '<em>I</em>', 'Italic (' + KEY + 'I)', on('italic')) + B('hl', '<span class="hlsw" style="background:var(--hl-' + state.hlColor + ')">a</span>', 'Highlight (' + KEY + SHIFT + 'H)') + B('math', '<em class="fx">fx</em>', 'Formula (' + KEY + SHIFT + 'E)') +
       (dock ? B('ul', svg('<path d="M6 4h8M6 8h8M6 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/>'), 'Bulleted list') : '') + '<i></i>' +
       B('comment', svg('<path d="M2.5 3h11v8H8l-3 2.5V11H2.5z"/>'), 'Comment (' + KEY + SHIFT + 'M)') + B('ask', 'Ask', 'Ask about this (' + KEY + 'J)', ' class="txt"') +
-      (dock ? '<i></i>' + B('undo', svg('<path d="M5 4 2 7l3 3"/><path d="M2 7h7.5a3.5 3.5 0 0 1 0 7H7"/>'), 'Undo') + B('redo', svg('<path d="m11 4 3 3-3 3"/><path d="M14 7H6.5a3.5 3.5 0 0 0 0 7H9"/>'), 'Redo') : '') + B('more', '⋯', 'More formatting');
+      (dock ? '<i></i>' + B('undo', svg('<path d="M5 4 2 7l3 3"/><path d="M2 7h7.5a3.5 3.5 0 0 1 0 7H7"/>'), 'Undo') + B('redo', svg('<path d="m11 4 3 3-3 3"/><path d="M14 7H6.5a3.5 3.5 0 0 0 0 7H9"/>'), 'Redo') : '') + B('more', 'Aa', 'More formatting');
     if (el._h !== h) { const x = el.scrollLeft; el.innerHTML = h; el._h = h; el.scrollLeft = x; }
   },
   hide() { $('fmtbar').hidden = true; document.body.classList.remove('fmtdock'); },
@@ -2083,7 +2083,7 @@ async function cleanUp(ids) {
   const payload = blocks.map(b => ({ id: b.id, type: b.type, kind: b.kind, title: b.title, text: b.text, rows: b.type === 'table' ? rowsOf(b) : undefined, aside: b.aside ? true : undefined }));
   const json = JSON.stringify(payload);
   if (json.length > 30000) { toast('That’s a lot at once — select one section (a heading and what follows) and try again'); return; }
-  const m = modal('<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b>✦ Clean up</b><span class="hint">Claude is tidying ' + blocks.length + ' block' + (blocks.length > 1 ? 's' : '') + '…</span></div><div class="cmp"><div><h4>Before</h4>' + blocks.map(b => '<div class="cb view">' + viewHtml(b) + '</div>').join('') + '</div><div><h4>After</h4><div class="after ph">Working…</div></div></div><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><span class="hint" style="margin-right:auto">Accepting saves your raw version first (Claude ▸ Version history), and ⌘Z undoes it.</span><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-x="ok" disabled>Use cleaned version</button></div>');
+  const m = modal('<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b>✦ Clean up</b><span class="hint">Claude is tidying ' + blocks.length + ' block' + (blocks.length > 1 ? 's' : '') + '…</span></div><div class="cmp"><div><h4>Before</h4>' + blocks.map(b => '<div class="cb view">' + viewHtml(b) + '</div>').join('') + '</div><div><h4>After</h4><div class="after ph">Working…</div></div></div><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><span class="hint" style="margin-right:auto">Undo any time in ⋯ > Versions.</span><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-x="ok" disabled>Use cleaned version</button></div>');
   const docM = state.docs.get(state.docId) || {};
   const prompt = 'You clean up a student\'s rough lecture notes for ' + (docM.course || 'a math/statistics course') + ' ("' + (docM.title || '') + '"). The notes are blocks in a forgiving syntax: plain text with math either written in words ("sum from i=1 to n of x_i", "x geq 0") or inside $...$ (LaTeX), lists as "- " lines, *bold*, _italic_, ==highlight==, ??question?? markers, and references like @[id] to other blocks. Shorthand like "b/c" (because), "w/" (with), "w/o" (without) and "b/w" (between) is English, not math: keep it as text, never as a fraction.\n\n' +
     'Clean them up: fix typos and garbled math (put math in $...$ with correct LaTeX), keep ordinary paragraphs together in one p block (blank line between paragraphs; start a new block only for headings, boxes, numbered equations, tables), turn obvious definitions/theorems/proofs/examples into boxes (type "box" with kind def|thm|prop|lem|cor|proof|ex|rmk|intu|motiv|warn|fix|sum and a short title), use type "math" for standalone displayed equations (text = the equation only, LaTeX ok), keep headings (h1/h2/h3) and tables (type "table" with rows). Keep ALL content and the student\'s own wording and meaning — do not add new facts, do not drop anything. Keep every @[id] reference and every ??question?? marker exactly. When an output block corresponds to an input block, reuse its "id"; new blocks have no id. Keep "aside": true on blocks that had it. A block that is already clean must come back unchanged (same id, same text) — never shorten, summarize or merge away content.\n\n' +
@@ -2127,7 +2127,7 @@ async function cleanUp(ids) {
     if (carry.length && touched.length) { const fb = state.blocks.get(touched[0]); fb.comments = (fb.comments || []).concat(carry); Store.saveBlock(state.docId, fb, 0); } // never drop their comment threads
     record('clean up', before, Object.keys(before));
     sortOrder(); renderAll(); m.remove(); clearSel();
-    toast('Cleaned up — your raw version is in Version history', 'Undo', undo);
+    toast('Cleaned up — your raw version is in Versions', 'Undo', undo);
   };
 }
 async function summarizeDoc() {
@@ -2157,14 +2157,14 @@ async function writeSection() {
   const sample = await getSample(); if (!sample) { toast('Asking Claude isn’t available in this view.'); return; }
   const last = state.order[state.order.length - 1];
   const R = Panel.reader && Panel.reader.pdf ? Panel.reader : null; const np = R ? R.pdf.numPages : 0;
-  const m = modal('<div class="pa ws"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>✦ Write a section</b></div>' +
+  const m = modal('<div class="pa ws"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>✦ Write</b></div>' +
     '' +
     '<label class="wsl">What should it cover?<textarea data-x="ask" rows="3" placeholder="e.g. Cholesky and spectral decompositions, using the matrix appendix"></textarea></label>' +
     (R ? '<label class="wsl row"><input type="checkbox" data-x="useR" checked> Base it on <b>' + esc(R.title) + '</b>, pages <input data-x="p0" type="number" min="1" max="' + np + '" value="' + R.page + '"> to <input data-x="p1" type="number" min="1" max="' + np + '" value="' + Math.min(np, R.page + 3) + '"></label>'
        : '<p class="hint wsl">Tip: to base it on the book, open it under Reading first and go to the pages you want (e.g. the appendix) — they’ll be offered here.</p>') +
     '<div class="wsl row">Put it <select data-x="where">' + (sel ? '<option value="after">after the selected block</option>' : '') + '<option value="end">at the end</option></select><label><input type="checkbox" data-x="aside"> as an aside</label></div>' +
     '<div class="after ph" hidden></div>' +
-    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn" data-x="go">Write it</button><button class="btn go" data-x="ok" hidden>Add to notes</button></div></div>', 'wsm');
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-x="go">Write it</button><button class="btn go" data-x="ok" hidden>Add to notes</button></div></div>', 'wsm');
   const q = k => m.querySelector('[data-x="' + k + '"]'); const af = m.querySelector('.after'); let out = [];
   setTimeout(() => q('ask').focus(), 30);
   q('ask').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); q('go').click(); } });

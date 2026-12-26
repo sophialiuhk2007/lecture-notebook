@@ -334,7 +334,7 @@ function moreItems() {
   return (typed ? (shown('#topf [data-t=undo]') ? [] : [{ row: () => '<button data-r="undo" aria-label="Undo" title="Undo">↶</button><button data-r="redo" aria-label="Redo" title="Redo">↷</button>', act: k => format(k) }]).concat([
     tile('find', 'Find', 'Find and replace   ' + KEY + 'F', { fn: openFind }), tile('show', 'Show', 'What the page shows', { sub: showItems })]) : [])
     .concat([tile('beside', 'Beside', 'Open another note beside this one', { on: NBH.Panel.tab === 'note', fn: () => { if (NBH.Panel.tab === 'note') NBH.Panel.close(); else NBH.SideNote.show(); } }), tile('scratch', 'Scratch', 'Scratch paper', { on: !!NBH.Panel.scr, fn: () => NBH.Panel.toggle('scratch') })],
-      typed ? [tile('spark', 'Claude', 'Clean up, summarize, draw', { sub: noteToolItems })] : [], [tile('export', 'Export', 'PDF or LaTeX', { sub: NBH.exportItems }), tile('past', 'Versions', 'Version history', { fn: openVersions })],
+      typed ? [tile('spark', 'Claude', 'Clean up, summarize, draw', { sub: noteToolItems })] : [], [tile('export', 'Export', 'PDF or LaTeX', { sub: NBH.exportItems }), tile('past', 'Versions', 'Older copies of this note', { fn: openVersions })],
       drive ? [tile('drive', 'Drive', 'Google Drive backup', { fn: () => Drive.menu() })] : [],
       web ? [tile('gear', 'Settings', '', { fn: () => web.settings() })] : [tile('zip', 'Back up', 'Back up everything (.zip)', { fn: backupNotebookFile }), tile('gear', 'Model', 'Claude model: ' + chosenModelLabel(), { fn: openModelChoice })],
       [tile('help', 'Help', '?', { fn: () => toggleHelp(true) })]);
@@ -345,6 +345,10 @@ $('barMore').onclick = () => openMenu($('barMore'), moreItems());
 { const side = $('side'), dim = document.createElement('div'); dim.className = 'sidedim'; dim.setAttribute('aria-hidden', 'true'); side.after(dim);
   const shut = e => { e.preventDefault(); e.stopPropagation(); if (!side.classList.contains('open') && !dim.classList.contains('hold')) return; side.classList.remove('open'); dim.classList.add('hold'); clearTimeout(dim._t); dim._t = setTimeout(() => dim.classList.remove('hold'), 450); };
   dim.addEventListener('pointerdown', shut); dim.addEventListener('touchstart', shut, { passive: false }); dim.addEventListener('mousedown', shut); dim.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+  // the drawer hangs under the top bar, so the button that opened it closes it; so do Esc and any other button up there
+  const bar = document.querySelector('header.bar'); if (window.ResizeObserver) new ResizeObserver(() => document.body.style.setProperty('--barh', bar.offsetHeight + 'px')).observe(bar);
+  bar.addEventListener('click', e => { if (!e.target.closest('#sideBtn')) side.classList.remove('open'); });
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing || !side.classList.contains('open') || state.sideSel.size || side.querySelector('.inlinein') || document.querySelector('.menu,.pop,.modal,.wdlg') || getComputedStyle(side).position !== 'fixed') return; e.preventDefault(); e.stopPropagation(); side.classList.remove('open'); if (side.contains(document.activeElement)) $('sideBtn').focus(); }, true);
   side.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-sread]')) side.classList.remove('open'); }, true); }
 
 // what app.js may use of this file

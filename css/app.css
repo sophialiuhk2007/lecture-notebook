@@ -704,3 +704,23 @@ body.scrfull .rpanel .rscr .rhead{padding-left:14px}
 /* a long formula goes on in the next line between two terms (the <wbr>s of eqBreaks, js/app.js), instead of being cut off at the edge */
 .katex-display:has(wbr) .katex-html{white-space:nowrap}.katex-display:has(wbr) .base{margin-block:.06em}
 #recall .katex-display wbr{display:none} /* (a recall card shrinks its formula to one line instead) */
+
+/* the notes drawer hangs under the top bar: the button that opens it also closes it (js/menus.js) */
+@media (max-width:900px){.side,.side.open+.sidedim,.sidedim.hold{top:var(--barh,0px)}.side{padding-top:0}}
+@media (max-width:1100px){.body.withpanel :is(.side,.side.open+.sidedim){top:var(--barh,0px)}}
+/* a note with nothing in it says so until you write */
+@media screen{#blocks>.blk-p:first-child:not(.editing):not(:has(~.blk)) .view>.ph:only-child::after{content:"Write here, or type / for a heading, box or equation"}}
+@media screen and (pointer:coarse){#blocks>.blk-p:first-child:not(.editing):not(:has(~.blk)) .view>.ph:only-child::after{content:"Write here"}}
+/* touch: room for a finger, with nothing drawn larger */
+@media screen and (pointer:coarse){
+  .xfbar .xfbtn{align-items:center}
+  .dmeta #dcourse{height:22px;padding-block:0 2px}:root .dmeta #dcourse:not(:focus){font-size:13px}
+  .dmeta .lnk{padding:9px 0;margin:-9px 0}
+  .topf button{min-width:32px;height:36px}body.fmtdock .topf{visibility:hidden} /* (the bar above the keyboard has these) */
+  .cmk::before{inset:-9px -8px}
+  .pgact{gap:16px}.pgb{min-width:36px;height:36px;margin:-4px 0 -10px}
+  #recall :is(.rc-act,.rv-add) .lnk{padding:9px 0;margin:-9px 0}
+  #recall .rc-more{min-width:36px;height:36px;padding:0;margin-top:-6px}
+  .inkdocbar:not(.inhdr) .inkbar .sw.inkpen{position:relative;width:24px;height:24px;margin-inline:3px}.inkdocbar:not(.inhdr) .inkbar .sw.inkpen::before{content:"";position:absolute;inset:-8px -6px}
+  .scr .inkbar{gap:2px;padding-inline:4px}.scr .inkbar .vsep{margin-inline:1px}
+}

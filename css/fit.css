@@ -5,6 +5,9 @@
 .wdlg>div:not([style])>.wh{position:sticky;top:-20px;z-index:3;margin:-20px -24px 0;padding:14px 20px 8px 24px;background:var(--panel)}
 .modal :is(.mbox,.mbox>div)>div:has(>[data-x="cancel"]){position:sticky;top:-14px;bottom:-14px;z-index:3;background:var(--panel);padding-block:6px}
 .wdlg section{padding:12px 0}
+.mbox:focus{outline:none}
+.texim{width:min(560px,100%);display:grid;gap:8px}.modal .mbox:has(>.texim){width:min(588px,100%);box-sizing:border-box}.texim :is(.row,.texgo){display:flex;gap:8px;align-items:center}.texgo .tprev{flex:1;min-width:0}
+.texim textarea{width:100%;box-sizing:border-box;border:1px solid var(--line-2);border-radius:8px;background:var(--panel-2);color:var(--ink);padding:8px;font:13px/1.45 var(--f-mono);resize:vertical}
 @media (min-width:860px) and (min-height:420px){
   .wdlg>div:has(>section:nth-of-type(3)):has(details){width:min(900px,100%);display:grid;grid-template-columns:1fr 1fr;column-gap:36px;align-content:start}
   .wdlg>div:has(>section:nth-of-type(3)):has(details)>:is(.wh,.wf){grid-column:1/-1}
