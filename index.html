@@ -24,7 +24,6 @@
 <link rel="stylesheet" href="css/math.css">
 <link rel="stylesheet" href="css/help.css">
 <link rel="stylesheet" href="css/fit.css">
-<link rel="stylesheet" href="css/ink.css">
 </head>
 <body>
 <script src="config.js"></script>
@@ -73,12 +72,10 @@
       </div>
       <div class="sheet" id="sheet">
         <div class="paper" id="paper">
-          <i class="dtop" id="dtop" aria-hidden="true"></i>
-          <div class="dhead" id="dhead">
           <div class="dtshow" id="dtshow" hidden><b></b><span></span></div>
           <textarea class="dtitle" id="dtitle" rows="1" placeholder="Untitled note" aria-label="Title" spellcheck="false"></textarea>
+          <i class="dtop" id="dtop" aria-hidden="true"></i>
           <div class="dmeta"><span id="dstat"></span><input id="dcourse" placeholder="Add a course" aria-label="Course" title="Course" list="courseList"><datalist id="courseList"></datalist><span id="dlink"></span><button class="lnk muted" id="xfAll" hidden>Show details</button><button class="lnk muted" id="showCmts" hidden></button></div>
-          </div>
           <div class="viewnote" id="viewNote" hidden><span></span><button class="lnk">Show everything</button></div>
           <div class="starter" id="starter" hidden></div>
           <i id="inkhome" hidden></i><div class="inkdocbar" id="inkdocbar" hidden></div>
@@ -139,7 +136,6 @@
 <script src="vendor/perfect-freehand.js"></script>
 <script src="js/inkline.js"></script>
 <script src="js/tlpage.js"></script>
-<script src="js/inkpull.js"></script>
 <script src="js/drawing.js"></script>
 <script src="js/export.js"></script>
 <script src="js/import.js"></script>

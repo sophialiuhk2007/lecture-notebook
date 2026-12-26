@@ -99,13 +99,9 @@ if (window.IntersectionObserver) new IntersectionObserver(es => { const e = es[e
 // the open note's name in the top bar (the window's title too)
 function barTitle() {
   const m = state.docs.get(state.docId), b = $('barTitle'); b.hidden = !m; if (!m) return; const t = m.title || 'Untitled';
-  b.querySelector('span').textContent = m.course || ''; b.querySelector('b').textContent = (splitTitle(t) || { name: t }).name; b.title = t; titleShow(); b.setAttribute('aria-label', t + (document.body.classList.contains('inkdoc') ? ', name and course' : ', go to the top')); document.title = t + ' · Lecture Notebook'; starterBar();
+  b.querySelector('span').textContent = m.course || ''; b.querySelector('b').textContent = (splitTitle(t) || { name: t }).name; b.title = t; titleShow(); b.setAttribute('aria-label', t + ', go to the top'); document.title = t + ' · Lecture Notebook'; starterBar();
 }
-// a handwritten note has no title over its pages: its name in the top bar opens name, course and date
-const headOpen = on => { document.body.classList.toggle('inkhead', on); if (!on) return; const r = $('barTitle').getBoundingClientRect(), h = $('dhead'); h.style.left = Math.max(8, Math.min(r.left, innerWidth - h.offsetWidth - 8)) + 'px'; h.style.top = r.bottom + 8 + 'px'; };
-$('barTitle').onclick = () => { if (document.body.classList.contains('inkdoc')) headOpen(!document.body.classList.contains('inkhead')); else $('scroll').scrollTo({ top: 0, behavior: 'smooth' }); };
-document.addEventListener('pointerdown', e => { if (document.body.classList.contains('inkhead') && !e.target.closest('#dhead,#barTitle')) headOpen(false); }, true);
-$('dhead').addEventListener('keydown', e => { if (!document.body.classList.contains('inkhead') || !(e.key === 'Enter' || e.key === 'Escape')) return; if (e.key === 'Enter' && e.target.id === 'dcourse') return; e.preventDefault(); e.stopPropagation(); e.target.blur(); headOpen(false); $('barTitle').focus(); }, true);
+$('barTitle').onclick = () => $('scroll').scrollTo({ top: 0, behavior: 'smooth' });
 // the top bar's own buttons: what you use most, without selecting or right-clicking first. The last one folds them away (remembered)
 const TopBar = {
   t: 0, soon() { clearTimeout(this.t); this.t = setTimeout(() => this.paint(), 60); },
