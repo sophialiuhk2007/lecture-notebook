@@ -20,7 +20,7 @@ const pdf = () => { const o = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/K
     if (process.env.SHOTS) await g.screenshot({ path: path.join(process.env.SHOTS, 'alone.png') });
     await g.waitForFunction(() => { const R = pdfAlone.Panel.reader; return !R.dirty && !R.saving && R.r.ann; }, null, { timeout: 15000 }); await g.reload(); await ready(); // (it opens the PDF you had open)
    
-    const p = await at(100, 96); await g.mouse.click(...p); await g.waitForSelector('.annpop .rep.claude .katex'); assert.deepStrictEqual(errs, []);
+    const p = await at(100, 96); await g.mouse.click(...p); await g.waitForSelector('.annpop .gist .ga .katex'); await g.click('.annpop [data-c="gfull"]'); await g.waitForSelector('.annpop .rep.claude .katex'); assert.deepStrictEqual(errs, []);
     console.log('ok   the PDF module without the notebook: add, mark, ask, and all of it is there after a reload');
   } catch (e) { bad = 1; console.log('FAIL ' + String(e.stack || e).split('\n').slice(0, 8).join('\n')); }
   await br.close(); srv.close(); process.exit(bad);

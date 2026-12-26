@@ -8,6 +8,6 @@
 .gfoot{margin-top:6px}
 .cr .gbar{font:12.5px/1.4 var(--f-ui);color:var(--muted);margin:0}.cr:has(.gbar.rerr){flex-wrap:wrap}.gbar.rerr{flex-basis:100%}
 /* the same two lines where the pointer rests on a mark, and in the list of threads */
-.cmpv:has(.gq){max-height:none;white-space:normal}.cmpv .gq{font-size:12px}.cmpv .ga{font-size:13.5px}
+.cmpv{white-space:normal}.cmpv :is(.gq,.ga){display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}.cmpv .gq{-webkit-line-clamp:3}.cmpv .ga{-webkit-line-clamp:7}.cmpv .gq{font-size:12px}.cmpv .ga{font-size:13.5px}
 .arow.two{display:block}.arow .gq{font-size:12.5px}.arow .ga{font-size:14px}
 .gall{font:12.5px var(--f-ui);margin:6px 8px;padding:0}
