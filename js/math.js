@@ -45,7 +45,10 @@ function eqEditor(b, label) {
 // the box with the source: under the start of the formula, or of its second line when it goes over the end of one, and never outside the column of text or, when that is zoomed past the window, the page
 function underFormula(lv, card, disp) {
   card.style.cssText = ''; const col = card.closest('.rt').getBoundingClientRect(), page = (card.closest('#scroll,.rbody') || document.body).getBoundingClientRect(), left = Math.max(col.left, page.left + 8), right = Math.min(col.right, page.right - 20), z = card.getBoundingClientRect().width / card.offsetWidth || 1; // (the page may be zoomed)
-  card.style.maxWidth = Math.floor(Math.min(560, Math.max((right - left) / z, 200))) + 'px'; card.style.boxSizing = 'border-box'; if (disp) return; // never wider than the text; a displayed formula's box is centred under it
+  card.style.maxWidth = Math.floor(Math.min(560, Math.max((right - left) / z, 200))) + 'px'; card.style.boxSizing = 'border-box';
+  const h = card.offsetHeight, t = document.createRange(); t.selectNodeContents(card); const R = [...t.getClientRects()]; // over several lines: only as wide as its longest line
+  if (R.length > 1) { const pad = card.offsetWidth - parseFloat(getComputedStyle(card).width) + 20, w = Math.ceil((Math.max(...R.map(r => r.right)) - Math.min(...R.map(r => r.left))) / z) + pad + 1; if (w < card.offsetWidth) { card.style.width = w + 'px'; if (card.offsetHeight > h) card.style.width = ''; } }
+  if (disp) return; // never wider than the text; a displayed formula's box is centred under it
   const L = [...lv.querySelectorAll('.base')].map(x => x.getBoundingClientRect()).filter(r => r.width), c = card.getBoundingClientRect(); if (!L.length) L.push(lv.getBoundingClientRect());
   const end = L.reduce((a, r) => r.bottom > a.bottom ? r : a), low = end.bottom, last = L.filter(r => r.bottom > end.top + 4), x = Math.max(left, Math.min(...last.map(r => r.left).concat(right - c.width)));
   card.style.left = card.offsetLeft + (x - c.left) / z + 'px'; card.style.top = card.offsetTop + (low + 3 - c.top) / z + 'px';
