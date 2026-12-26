@@ -128,6 +128,14 @@ T('restore: the backup replaces the note, and what was here stays as a version',
   assert.equal(vers(d, 'r2').length, 0, 'a note that is the same is left alone'); assert.equal(d['docs/r1/chat/log'].msgs.length, 2, 'the newer chat'); assert.deepEqual(d['courses/c'].readings.map(r => r.id), ['x', 'y']); assert.deepEqual(d['courses/c/ann/x'].box.map(b => b.id).sort(), ['k1', 'k2']);
   await g.evaluate(() => NB.openDoc('r1')); await g.wait(500); await g.click('#barMore'); await g.menu(/^Versions/); await g.locator('.vrow', { hasText: 'Before restoring a backup' }).locator('[data-v=restore]').click(); await g.wait(900); assert.deepEqual(texts(await dump(g), 'r1').filter(Boolean), ['added since', 'one, edited'], 'and back again'); assert.deepEqual(await g.strokes(), [3]);
 });
+T('restore: a paragraph you changed, or only the name, is the backup’s again; it says so', async g => {
+  await seedNow(g); await g.evaluate(d => window.__web.restoreData({ docs: d }), OLD); // (all else is as in the backup)
+  const back = async () => { await pick(g, OLD); await g.waitForSelector('.wdlg .go'); assert.match(await g.innerText('.wdlg'), /Replace 1 note with/); await Promise.all([g.waitForNavigation(), g.click('.wdlg .go')]); await g.waitForSelector('.toast'); assert.match(await g.innerText('.toast'), /Restored/); await g.wait(400); };
+  await g.evaluate(() => NB.openDoc('r2')); await g.wait(400); await g.locator('#b-s .view').click(); await g.keyboard.press('End'); await g.keyboard.type(' OOPS'); await back();
+  let d = await dump(g); assert.deepEqual(texts(d, 'r2'), ['same']); assert.deepEqual(vers(d, 'r2').map(v => v.blocks[0].text), ['same OOPS']);
+  await g.evaluate(() => { const m = NB.state.docs.get('r2'); m.title = 'New name'; NB.Store ? NB.Store.saveDoc(m) : window.__nb.Store.saveDoc(m); }); await g.wait(300); await back();
+  d = await dump(g); assert.equal(d['docs/r2'].title, 'Same'); assert(vers(d, 'r2').some(v => v.label === 'Before restoring a backup: New name'));
+});
 T('restore: no space, or Cancel, changes nothing', async g => {
   await seedNow(g); const was = await dump(g);
   await pick(g, OLD); await g.click('.wdlg [data-a=no]'); await g.wait(200); assert.deepEqual(await dump(g), was);
