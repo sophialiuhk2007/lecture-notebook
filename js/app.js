@@ -689,7 +689,7 @@ function keepFocus(fn) {
   const t = [...document.querySelectorAll('.cmt[data-cid="' + card.dataset.cid + '"] textarea[' + kind + ']')].find(x => x.offsetParent); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(s, e); } catch (er) {} }
 }
 // the cards under a block (narrow windows, or with a side panel open)
-function inlineCmts(b) { const el = $('b-' + b.id); if (el && b.type !== 'page') setCmtHtml(el.querySelector('.cmtinline'), cmtInlineOn() ? (b.comments || []).filter(c => !c.resolved || state.showResolved).map(c => cmtCardM(b, c)).join('') : ''); return el; }
+function inlineCmts(b) { const el = $('b-' + b.id); if (el) setCmtHtml(el.querySelector('.cmtinline'), cmtInlineOn() ? (b.comments || []).filter(c => !c.resolved || state.showResolved).map(c => cmtCardM(b, c)).join('') : ''); return el; }
 // perf: a card's HTML (Markdown + KaTeX) is rebuilt only when what it shows changes; threads being edited / answered are always drawn fresh
 const CMC = new Map();
 function cmtCardM(b, c) {
@@ -855,6 +855,9 @@ function keepThrScroll() { document.querySelectorAll(':is(#cmtList,.cmtinline)>.
 // without room beside the text, the open thread is a small box over the page at its mark: below it, or above it when there is no room below. It stays on the side it opened on
 let cmtSide = { id: null, up: false };
 function floatCmt(ci, card, k, at) {
+  const area = document.body.classList.contains('inkdoc') && k.parentNode.querySelector('.cbox[data-cid="' + card.dataset.cid + '"]'); // on a handwritten page: right under the area (or over it), starting where it starts
+  if (area) { const P = k.parentNode.getBoundingClientRect(), V = $('blocks').getBoundingClientRect(), a = area.getBoundingClientRect(), w = Math.min(350, P.width - 8), h = card.offsetHeight, z = P.width / (k.parentNode.offsetWidth || P.width) || 1;
+    const up = a.bottom + 8 + h > Math.min(V.bottom, innerHeight) - 8 && a.top - 8 - h > V.top; ci.style.width = w + 'px'; ci.style.right = 'auto'; ci.style.left = Math.max(4, Math.min(P.width - w - 4, a.left - P.left)) / z + 'px'; ci.style.top = (up ? a.top - P.top - h - 8 : a.bottom - P.top + 8) / z + 'px'; return; }
   const S = $('scroll').getBoundingClientRect(), z = pageZ(), h = card.offsetHeight, y = k.parentNode.getBoundingClientRect().top + at * z;
   if (cmtSide.id !== card.dataset.cid) cmtSide = { id: card.dataset.cid, up: y + (28 + h) * z > S.bottom - 8 && y - (h + 6) * z > S.top + 8 };
   ci.style.top = (cmtSide.up ? at - h - 6 : at + 27) + 'px';
