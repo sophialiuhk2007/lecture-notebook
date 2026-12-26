@@ -151,7 +151,7 @@ function focusField(id, opts) {
   if (opts.anchored) { const st1 = scr.scrollTop; requestAnimationFrame(() => { if (Math.abs(scr.scrollTop - st1) > 2 && state.editing === id) scr.scrollTop = st1; }); }
 }
 // the page scrolls for the caret only when the caret is off screen, and then just far enough; from further off, it comes in near the top
-function showCaret(f, room) { // room: this much free below it, when the page has to move at all or a new line was begun
+function showCaret(f, room) { // room: this much free below it
   if (!f || !f.isConnected) return; const sc = $('scroll'), s = sc.getBoundingClientRect(), vv = window.visualViewport, fb = $('findbar');
   const top = s.top + (fb && !fb.hidden ? fb.offsetHeight : 0) + 16, bot = Math.min(s.bottom, vv ? vv.offsetTop + vv.height : s.bottom) - (room || 24); let q = RT.is(f) && caretRect();
   if (!q) { q = f.getBoundingClientRect(); const card = f.closest('.eqcard'); if (card) q = card.getBoundingClientRect();
@@ -239,7 +239,7 @@ blocksEl.addEventListener('input', e => {
   if (field === 'text' && maybeShortcut(b, f)) return;
   if (field === 'kind') { blk.querySelector('.slot').innerHTML = ''; renderBlock(b); focusField(b.id, {}); }
   else refreshPreview(b);
-  if (field === 'text' && f === document.activeElement) showCaret(f, /Break|Replacement/.test(e.inputType) ? 80 : 0);
+  if (field === 'text' && f === document.activeElement) showCaret(f, /(?:^|\n)\s*(?:(?:[-•☐☑]|\d+[.)])\s)?$/.test(f.value.slice(0, f.selectionStart)) ? 80 : 0);
   Store.saveBlock(state.docId, b, 700);
   if (field === 'text' || field === 'title' || field === 'cap') { autoComplete(f); if (field === 'text') slashMenu(b, f); }
   clearTimeout(state.numT); state.numT = setTimeout(() => { computeNums(); renderSide(); H.updateDocStat(); layoutCmts(); }, 600);
@@ -294,10 +294,10 @@ function revertAuto(id) {
 }
 // ⌘Z (⇧⌘Z) past the block's own typing: the note's last step, and the caret where that changed something. With no step left nothing happens, and a note keeps its first line
 function undoPast(dir) {
-  const id = state.editing, i = state.order.indexOf(id), J = b => JSON.stringify(b, (k, v) => k === 'updated' ? undefined : v), dirty = state.editBefore && J(state.editBefore[id]) !== J(state.blocks.get(id));
+  const id = state.editing, i = state.order.indexOf(id), J = b => JSON.stringify(b, (k, v) => k === 'updated' || v === '' ? undefined : v), dirty = state.editBefore && J(state.editBefore[id]) !== J(state.blocks.get(id));
   const L = dir < 0 ? state.undo : state.redo, e = L[L.length - 1], first = e && dir < 0 && e.before && state.order.every(x => x in e.before && !e.before[x]);
   if (dir > 0 ? dirty || !e || e.doc !== state.docId : !dirty && (!e || e.doc !== state.docId || first)) return;
-  const was = new Map([...state.blocks].map(([k, b]) => [k, J(b)])), old = new Map([...state.blocks].map(([k, b]) => [k, b.text || ''])); if (dir < 0) undo(); else redo();
+  const was = new Map([...state.blocks].map(([k, b]) => [k, J(b)])), old = new Map([...state.blocks].map(([k, b]) => [k, b.text || ''])); if (!dirty) state.editBefore = null; if (dir < 0) undo(); else redo();
   const ok = x => { const b = state.blocks.get(x); return b && /^(p|h[123]|box|math|code|table)$/.test(b.type); }, ch = state.order.filter(x => ok(x) && was.get(x) !== J(state.blocks.get(x))), to = ch.includes(id) ? id : ch[0] || (ok(id) ? id : state.order[Math.max(0, i - 1)]); if (!ok(to)) return;
   const t = state.blocks.get(to).text || '', o = old.get(to) || ''; let q = 0; while (q < t.length && q < o.length && t[t.length - 1 - q] === o[o.length - 1 - q]) q++; startEdit(to, ch.includes(to) && t !== o ? { caret: t.length - q } : {});
 }

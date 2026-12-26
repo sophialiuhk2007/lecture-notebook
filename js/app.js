@@ -187,7 +187,8 @@ function applySnap(m, was, typing) {
 }
 function undo() {
   if (state.editing && !inkEditing()) stopEdit();
-  const e = state.undo.pop(); if (!e) { toast('Nothing to undo'); return; }
+  const only = state.order.length === 1 && state.blocks.get(state.order[0]), e = state.undo.pop(); if (e && only && only.type === 'p' && !only.text && e.before && e.before[only.id] === null) state.undo.push(e); // (a note keeps its first line)
+  if (!e || e === state.undo[state.undo.length - 1]) { toast('Nothing to undo'); return; }
   if (e.doc !== state.docId) { toast('That change was in other notes'); return; }
   if (e.ink) { applyInkOp(e, -1); state.redo.push(e); return; }
   if (e.run) { e.run(-1); state.redo.push(e); toast('Undid: ' + e.label); return; } // a change outside the blocks (Recall)
@@ -276,7 +277,7 @@ function viewHtml(b) {
     case 'math': return eqView(b, n.label);
     case 'box': {
       let h = '<div class="bx k-' + esc(b.kind) + (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.done ? ' answered' : '') + '">' + boxHead(b) +
-        '<div class="bb">' + (b.text ? textHtml(b.text) : '<span class="ph">' + (b.kind === 'proof' ? 'Write the proof…' : b.kind === 'sol' ? 'Write your solution…' : b.kind === 'ask' ? 'Your question…' : b.kind === 'fix' ? 'What was wrong, and the fix…' : 'Write the statement…') + '</span>') + (b.kind === 'proof' && !window.NBTidy.END.test(b.text || '') ? '<span class="qed">∎</span>' : '') + '</div>';
+        '<div class="bb">' + (b.text ? textHtml(b.text) : '<span class="ph"' + (b.title && b.kind !== 'proof' ? ' style="visibility:hidden"' : '') + '>' + (b.kind === 'proof' ? 'Write the proof…' : b.kind === 'sol' ? 'Write your solution…' : b.kind === 'ask' ? 'Your question…' : b.kind === 'fix' ? 'What was wrong, and the fix…' : 'Write the statement…') + '</span>') + (b.kind === 'proof' && !window.NBTidy.END.test(b.text || '') ? '<span class="qed">∎</span>' : '') + '</div>';
       const ans = b.marks && b.marks.ask && b.marks.ask.note;
       if (b.kind === 'ask' && ans) h += '<div class="bb" style="border-top:1px dashed var(--line)"><b style="font:600 12px var(--f-ui);color:var(--k-ex)">Answer</b> ' + textHtml(ans) + '</div>';
       const cai = b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.ai; if (cai) h += '<div class="bb" style="border-top:1px dashed var(--line)"><b style="font:600 12px var(--f-ui);color:var(--accent)">✦ Claude</b> ' + claudeHtml(cai) + '</div>';

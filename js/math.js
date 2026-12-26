@@ -216,7 +216,7 @@ function markSel() {
   document.querySelectorAll('.katex.msel').forEach(k => { if (!on.has(k)) k.classList.remove('msel'); }); on.forEach(k => k.classList.add('msel'));
 }
 document.addEventListener('selectionchange', () => {
-  markSel(); { const f = document.activeElement; if (RT.is(f)) RT.offMark(f); }
+  markSel(); { const f = document.activeElement; if (RT.is(f) && !xDrag) RT.offMark(f); }
   const cur = RT.curSrc();
   document.querySelectorAll('.rt .msrc').forEach(sp => { if (sp !== cur) RT.closeSrc(sp, null); });
   if (cur) RT.srcPrev(); else RT.srcPrev(true);
@@ -932,7 +932,7 @@ const RT = {
       if (e.shiftKey || mod || e.altKey) return;
       if (k === 'Backspace' || k === 'ArrowLeft') { const a = RT.near(d, -1); if (a) { e.preventDefault(); e.stopPropagation(); RT.openAtom(a, { at: 'end' }); return; } }
       if (k === 'Delete' || k === 'ArrowRight') { const a = RT.near(d, 1); if (a) { e.preventDefault(); e.stopPropagation(); RT.openAtom(a, { at: 'start' }); return; } }
-      if (k === 'Backspace') { const s = getSelection(), n = s.focusNode, p = n.nodeType === 3 && !n.nextSibling && !n.data.replace(/\uFEFF/g, '') && n.previousSibling; if (s.isCollapsed && p && p.nodeType === 1 && p.classList.contains('rtl')) { const v = RT.ser(d, { node: n, offset: 0 }).replace(/\n$/, '').length; RT.push(d); RT.render(d, RT.ser(d), v); RT.fire(d); eat(); return; } } // (the empty line after a list)
+      if (k === 'Backspace') { const s = getSelection(), n = s.focusNode, nx = n.nextSibling, p = n.nodeType === 3 && (!nx || nx.nodeName === 'DIV') && !n.data.replace(/\uFEFF/g, '') && n.previousSibling; if (s.isCollapsed && p && p.nodeType === 1 && p.classList.contains('rtl')) { RT.put(d, RT.ser(d), RT.ser(d, { node: n, offset: 0 }).replace(/\n$/, '').length); eat(); return; } } // (the empty line under a list line)
       if (k === 'Backspace') { const s = getSelection(); if (s.isCollapsed && s.focusNode.nodeType === 3 && s.focusOffset > 0 && s.focusNode.data[s.focusOffset - 1] === ZW) { const n = s.focusNode; let o = s.focusOffset; while (o > 0 && n.data[o - 1] === ZW) { n.data = n.data.slice(0, o - 1) + n.data.slice(o); o--; } const r = document.createRange(); r.setStart(n, o); r.collapse(true); s.removeAllRanges(); s.addRange(r); } }
     });
     // a drag that starts in the words and ends inside a formula: the browser stops the selection at the formula's edge; carry it on to
@@ -1078,7 +1078,7 @@ document.addEventListener('mousemove', e => {
   const f = caretAt(e.clientX, e.clientY); if (!xDrag.a || !f || !$('blocks').contains(f.startContainer)) return;
   e.preventDefault(); try { getSelection().setBaseAndExtent(xDrag.a.startContainer, xDrag.a.startOffset, f.startContainer, f.startOffset); } catch (err) {}
 }, true);
-document.addEventListener('mouseup', e => { if (xDrag && xDrag.on) { e.stopPropagation(); xDrag.skipClick = true; setTimeout(() => { xDrag = null; }, 0); } else xDrag = null; }, true);
+document.addEventListener('mouseup', e => { if (xDrag && xDrag.on) { e.stopPropagation(); xDrag.skipClick = true; setTimeout(() => { xDrag = null; }, 0); } else xDrag = null; const f = document.activeElement; if (!xDrag && RT.is(f)) RT.offMark(f); }, true);
 document.addEventListener('click', e => { if (xDrag && xDrag.skipClick) { e.stopPropagation(); e.preventDefault(); } }, true);
 // pasted HTML with rendered math (from these notes, Claude, Wikipedia, …) → plain text with $LaTeX$
 function htmlToTexText(html) {
