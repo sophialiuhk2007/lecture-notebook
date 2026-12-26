@@ -66,7 +66,7 @@ window.NBTidy = function (H) {
       sortOrder(); return made; });
     if (live) H.stayOpen(todo.map(x => x[0].id).concat([...state.order].filter(id => todo.some(x => id.startsWith(x[0].id + 's'))))); // just written: shut away the next time the note is opened
     const el = document.getElementById('blocks'); for (const [b] of todo) { const s = el.querySelector('#b-' + CSS.escape(b.id) + '>.slot'); if (s) s.innerHTML = ''; } renderAll();
-    const n = kinds.length, joined = !live && join(S, true), one = H.KINDS[kinds[0]].label.toLowerCase(); toast(n === 1 ? 'Made a ' + one + ' section' : 'Put ' + n + ' results into their sections', 'Undo', () => { undo(); if (joined) undo(); }); return n;
+    const n = kinds.length; if (live) toast(n === 1 ? 'Made a ' + H.KINDS[kinds[0]].label.toLowerCase() + ' section' : 'Put ' + n + ' results into their sections', 'Undo', undo); else join(S, true); return n; // (nothing is said when a note is opened: a version was saved, and the Undo of another message must stay)
   }
   // nothing stands in the middle of a proof: its pieces become one, and a remark or question that was in between comes right after it
   function join(S, quiet) {
@@ -77,7 +77,7 @@ window.NBTidy = function (H) {
       for (const x of todo) { const p = x.proof;
         if (x.join) { for (const b of x.parts) { p.text = glue(String(p.text || '').trim(), String(b.text || '').trim()); if ((b.comments || []).length) p.comments = (p.comments || []).concat(b.comments); state.blocks.delete(b.id); Store.deleteBlock(state.docId, b.id); } p.updated = now(); Store.saveBlock(state.docId, p, 0); }
         else { const z = L[L.indexOf(x.parts[x.parts.length - 1]) + 1], a = x.parts[x.parts.length - 1].pos, step = ((z ? z.pos : a + 1024) - a) / (x.aside.length + 1); x.aside.forEach((b, i) => { b.pos = a + step * (i + 1); Store.saveBlock(state.docId, b, 0); }); } } });
-    sortOrder(); for (const x of todo) { const s = document.querySelector('#b-' + CSS.escape(x.proof.id) + '>.slot'); if (s) s.innerHTML = ''; } renderAll(); if (!quiet) toast('Joined up a proof', 'Undo', undo); return todo.length;
+    sortOrder(); for (const x of todo) { const s = document.querySelector('#b-' + CSS.escape(x.proof.id) + '>.slot'); if (s) s.innerHTML = ''; } renderAll(); return todo.length;
   }
   return { run, left: id => run([id], true), all: () => run(state.order.slice()) };
 };

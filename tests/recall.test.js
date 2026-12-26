@@ -23,6 +23,9 @@ T('build from the notes, no AI', async g => {
   await g.reload(); await g.ready(); await g.go('l1', 'recall'); assert.equal(await txt(g, '.rc:nth-child(2) .rc-line'), 'u diffuses');
   assert.equal(await g.evaluate(() => window.NB.state.blocks.get('d1').text.includes('u_{xx}')), true, 'the notes stay as they were');
 });
+T('a line typed just before a reload is kept', async g => {
+  await build(g); await g.click('#recall .rc:nth-child(1) [data-f=line]'); await g.keyboard.type('gamma line'); await g.reload(); await g.ready(); assert.equal((await g.sheet()).cards[0].line, 'gamma line');
+});
 T('build with Claude; wording is not mine until I take it', async g => {
   g.ai = () => '```json\n' + PICKS + '\n```'; await g.go('l1', 'recall'); await g.click('[data-a=suggest]'); await g.waitForSelector('#recall .rv-pick:has-text("Claude picked")');
   assert(!/\\text\{undefined/.test(g.asked[0]) && g.asked[0].length < 4000 && /\bp1\b/.test(g.asked[0]));

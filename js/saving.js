@@ -289,8 +289,8 @@ const Store = {
   flushAll() { this.leaving = true; try { this.flushNow(); } finally { this.leaving = false; } },
   flushNow() { for (const k of Object.keys(this.timers)) { clearTimeout(this.timers[k]); delete this.timers[k]; const [d, b] = k.split('/'); const blk = state.blocks.get(b); if (blk && d === state.docId) this.saveBlock(d, blk, 0); } }
 };
-let touchT = null;
-function touchDoc(docId) { if (state.noTouch || Store.quiet) return; /* review/study state is not an edit: the note keeps its place in Recent */ clearTimeout(touchT); touchT = setTimeout(() => { const m = state.docs.get(docId); if (m) { m.updated = now(); Store.saveDoc(m); } }, 4000); }
+const touchT = Store.touched = {}; // one for each note: writing in a second note must not drop the first one's
+function touchDoc(docId) { if (state.noTouch || Store.quiet) return; /* review/study state is not an edit: the note keeps its place in Recent */ clearTimeout(touchT[docId]); touchT[docId] = setTimeout(() => { delete touchT[docId]; const m = state.docs.get(docId); if (m) { m.updated = now(); Store.saveDoc(m); } }, 4000); }
 function setSave(kind, msg) {
   const el = $('saveState');
   if (kind === 'busy') { el.className = 'savest'; el.textContent = 'Saving…'; return; }

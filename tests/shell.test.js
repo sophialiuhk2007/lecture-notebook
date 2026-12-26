@@ -38,6 +38,18 @@ T('notes and courses: create, move, rename, reorder, trash', async g => {
   await g.locator('.toast button').click(); await g.wait(); assert((await g.side())['Stat 210'].includes('Lecture 2'), 'Undo brings it back');
   await g.fill('#docSearch', 'three'); await g.waitForSelector('.fts-hit'); assert.match(await g.innerText('.fts-hit'), /Stat 210 · Lecture 2/);
 });
+T('title and course typed just before the page closes are kept', async g => {
+  await g.click('#newNoteBtn'); await g.wait(400); await g.locator('#dtshow:not([hidden]) b, #dtitle:not(.asleep)').first().click(); await g.keys('End'); await g.keyboard.type(' Zebra'); await g.reload(); await g.wait(1200); assert.match(await g.inputValue('#dtitle'), /Zebra$/);
+  await g.click('#dcourse'); await g.keyboard.type('Zoo 1'); await g.reload(); await g.wait(1200); assert.equal(await g.inputValue('#dcourse'), 'Zoo 1');
+});
+T('a message goes away when another note opens, so its Undo cannot act there', async g => {
+  await g.note('one'); await g.evaluate(() => window.NB.toast('Did it', 'Undo', () => {})); assert.equal(await g.locator('.toast').count(), 1); await g.click('#newNoteBtn'); await g.wait(); assert.equal(await g.locator('.toast').count(), 0);
+});
+T('search finds words of a note left a moment ago; writing in the next note does not hide them', async g => {
+  await g.note('one'); await g.note('two'); await g.fill('#docSearch', 'flamingo'); await g.wait(600); await g.fill('#docSearch', ''); const [b, a] = (await g.evaluate(() => [...window.NB.state.docs.values()].sort((x, y) => y.created.localeCompare(x.created)).map(d => d.id)));
+  for (const [id, w] of [[a, ' flamingo'], [b, ' x']]) { await g.click(`[data-open="${id}"]`); await g.wait(400); await g.locator('#blocks .blk .view').first().click(); await g.keys('Control+End'); await g.keyboard.type(w); await g.wait(900); }
+  await g.fill('#docSearch', 'flamingo'); await g.waitForSelector('.fts-hit'); const t = await g.evaluate(i => window.NB.state.docs.get(i).updated, a); await g.wait(4200); assert.notEqual(await g.evaluate(i => window.NB.state.docs.get(i).updated, a), t);
+});
 T('blocks: insert by /, by + and by prefix; turn into; undo and redo', async g => {
   await g.note('Alpha', 'Beta'); await g.atEnd(); await g.keyboard.type('/theo'); await g.wait(); await g.keys('Enter'); await g.keyboard.type('Big one'); await g.keys('Enter'); await g.keyboard.type('All is well.'); await g.keys('Escape', 'Escape');
   assert.deepEqual(await g.blocks(), ['p:Alpha', 'p:Beta', 'box:Theorem 1 Big one All is well.']);

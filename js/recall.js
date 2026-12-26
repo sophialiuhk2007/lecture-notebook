@@ -266,7 +266,7 @@ function startEdit(id, f, pt) {
   root.classList.add('editing'); root.querySelectorAll('.rc-act').forEach(x => x.remove());
   if (f === 'line' || f === 'one') { const a = document.createElement('div'); a.className = 'rc-act'; a.innerHTML = (faint ? '<div class="view sug">' + (f === 'one' ? N.inlineHtml(faint) : text(faint)) + '</div>' : '') + (f === 'line' ? '<button class="lnk" data-a="check">Check my line</button>' : '') + '<span class="hint">Enter for the next card</span>'; if (f === 'one') a.querySelector('.hint').remove(); if (a.firstChild) cell.append(a); }
   V.edit = { id, f, d, cell, before: N.clone(V.sheet) };
-  d.focus({ preventScroll: true }); N.setField(d); d.addEventListener('input', () => { clearTimeout(V.edit && V.edit.t); if (V.edit) V.edit.t = setTimeout(() => { if (V.edit && V.edit.d === d) { take(); save(V.doc, V.sheet, true); } }, 700); });
+  d.focus({ preventScroll: true }); N.setField(d); d.addEventListener('input', () => { clearTimeout(V.edit && V.edit.t); if (V.edit) V.edit.t = setTimeout(() => { if (V.edit && V.edit.d === d) { V.edit.t = 0; take(); save(V.doc, V.sheet, true); } }, 300); });
   const r = pt && document.caretRangeFromPoint ? document.caretRangeFromPoint(pt.x, pt.y) : null;
   if (r && d.contains(r.startContainer) && !(r.startContainer.parentElement && r.startContainer.parentElement.closest('.matom'))) { const s = getSelection(); s.removeAllRanges(); s.addRange(r); } else d.setSelectionRange(d.value.length, d.value.length);
   if (!pt || isTouch()) root.scrollIntoView({ block: 'nearest' });
@@ -550,7 +550,8 @@ window.addEventListener('keydown', e => {
   if ((mod && /^[fgvxd;.,]$/.test(k)) || e.key === 'Delete' || e.key === 'Backspace') e.stopImmediatePropagation(); // (the browser's own find, copy… still work)
 }, true);
 document.addEventListener('paste', e => { if (V.on && !(e.target.closest && e.target.closest('input,textarea,[contenteditable],math-field'))) e.stopImmediatePropagation(); }, true);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && V.edit) { take(); save(V.doc, V.sheet, true); } });
+// the line being typed is saved now (the page is hidden or closing); nothing is written when it is saved already
+function flush() { if (!V.edit) return; const was = J(strip(V.sheet)); take(); if (J(strip(V.sheet)) !== was || V.edit.t) save(V.doc, V.sheet, true); clearTimeout(V.edit.t); V.edit.t = 0; }
 // drag a card by its handle
 function drag(e) {
   const g = e.target.closest('[data-grip]'); if (!g || e.button > 0) return; e.preventDefault(); endEdit();
@@ -582,5 +583,5 @@ async function due(docId) {
   return S.reduce((n, s) => n + ((s && s.cards) || []).filter(isDue).length, 0);
 }
 
-window.RecallView = { show, hide, addLine, addBlocks, suggest, merge, due, _due: { dueDate, daysTo, whenIs } };
+window.RecallView = { show, hide, flush, addLine, addBlocks, suggest, merge, due, _due: { dueDate, daysTo, whenIs } };
 })();

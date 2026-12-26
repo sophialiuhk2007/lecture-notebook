@@ -125,7 +125,7 @@ const SVG = (d, w) => '<svg viewBox="0 0 18 18" width="' + (w || 16) + '" height
 const PIC = { lost: SVG('<circle cx="9" cy="9" r="6.500"/><path d="M7.200 7.300a1.900 1.900 0 1 1 2.600 1.800c-.6.300-.8.600-.8 1.200M9 12.600v.01"/>'), asked: SVG('<path d="M3 3.500h12v8.500H8.500l-3 2.700V12H3z"/>'), answered: SVG('<path d="M3 3.500h12v8.500H8.500l-3 2.700V12H3z"/><path d="m6.500 7.800 1.800 1.700 3.200-3.300"/>'),
   got: SVG('<path d="m3.500 9.500 3.700 3.700 7.300-8"/>'), ai: SVG('<path d="M9 2.500 10.600 7.400 15.500 9l-4.900 1.600L9 15.500 7.400 10.600 2.500 9l4.900-1.600z"/>'), del: SVG('<path d="m5 5 8 8M13 5l-8 8"/>') };
 const icb = (attr, ic, name) => '<button class="ib" ' + attr + ' title="' + name + '" aria-label="' + name + '">' + ic + '</button>';
-let acAt = null; const acText = {}; // the one being closed, and what is typed there
+let acAt = null; const acText = JSON.parse(lsGet('nb.ac') || '{}'), acKeep = () => lsSet('nb.ac', Object.keys(acText).length ? JSON.stringify(acText) : ''); // the one being closed, and what is typed there
 function openThreads() { const lost = [], asked = []; for (const b of ordered()) for (const c of b.comments || []) if (!c.resolved) { if (c.lost) lost.push([b, c]); else if (H.Ask.isThread(c)) asked.push([b, c]); } return lost.concat(asked); }
 function acRow([b, c]) {
   const t = H.Ask.turns(c), l = t[t.length - 1], done = l && !l.me && !l.bad, mode = c.mode && H.Ask.MODES[c.mode], q = c.lost ? c.quote || c.text : c.text || c.quote || (mode && mode.label);
@@ -143,8 +143,8 @@ function acClick(e) {
   if (to === 'got') { acAt = c.id; renderNoteSide(); const ta = $('noteBody').querySelector('[data-acline]'); if (ta) ta.focus(); }
   else if (to === 'show') { jumpTo(b.id); $('side').classList.remove('open'); }
   else if (to === 'explain') { jumpTo(b.id); $('side').classList.remove('open'); const w = H.Ask.waiting(c)[0]; H.Ask.askIn(H.Ask.onBlock(b.id, c.id), '', w ? '' : 'explain'); }
-  else if (to === 'skip') { delete acText[c.id]; toast('Done with that one', 'Undo', acClose(b, c)); }
-  else if (to === 'save') { const v = (acText[c.id] || '').trim(), ta = row.querySelector('textarea'); if (!v) { ta.focus(); return true; } delete acText[c.id]; acClose(b, c); window.RecallView.addLine(state.docId, b.id, v, { mine: true }); }
+  else if (to === 'skip') { delete acText[c.id]; acKeep(); toast('Done with that one', 'Undo', acClose(b, c)); }
+  else if (to === 'save') { const v = (acText[c.id] || '').trim(), ta = row.querySelector('textarea'); if (!v) { ta.focus(); return true; } delete acText[c.id]; acKeep(); acClose(b, c); window.RecallView.addLine(state.docId, b.id, v, { mine: true }); }
   return true;
 }
 document.addEventListener('ask:change', () => renderNoteSide());
@@ -405,7 +405,7 @@ $('noteBody').addEventListener('change', e => {
   const b = state.blocks.get(mi.dataset.mb); change('mark done', [b.id], () => { markState(b, mi).done = e.target.checked; Store.saveBlock(state.docId, b, 0); }); renderAll();
 });
 $('noteBody').addEventListener('input', e => {
-  if (e.target.matches('[data-acline]')) { acText[acAt] = e.target.value; return; }
+  if (e.target.matches('[data-acline]')) { if (e.target.value.trim()) acText[acAt] = e.target.value; else delete acText[acAt]; acKeep(); return; }
   const mi = e.target.closest('.mi'); if (!mi || !e.target.matches('[data-mnote]')) return;
   const b = state.blocks.get(mi.dataset.mb); markState(b, mi).note = e.target.value;
   Store.saveBlock(state.docId, b, 800); const el = $('b-' + b.id); if (el) el.querySelector('.slot').dataset.sig = '';
@@ -466,7 +466,7 @@ const Search = {
   async ensure() {
     for (const d of liveDocs()) {
       if (d.id === state.docId && state.loadedDoc) { this.idx.set(d.id, { updated: null, blocks: ordered().map(b => ({ id: b.id, t: this.text(b), label: (state.nums[b.id] || {}).label || '' })) }); continue; }
-      const c = this.idx.get(d.id); if (c && c.updated === d.updated) continue;
+      const c = this.idx.get(d.id); if (c && c.updated === d.updated && !Store.touched[d.id]) continue;
       try { const blocks = (await Store.blocksOf(d.id)).sort((a, b) => a.pos - b.pos); this.idx.set(d.id, { updated: d.updated, blocks: blocks.map(b => ({ id: b.id, t: this.text(b), label: '' })) }); } catch (e) {}
     }
   },
