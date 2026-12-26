@@ -269,7 +269,7 @@
   let gis = null;
   const loadGis = () => gis || (gis = new Promise((res, rej) => { if (window.google && google.accounts && google.accounts.oauth2) return res(); const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = () => res(); sc.onerror = () => { gis = null; rej({ code: 'server_unavailable', webMsg: 'Couldn’t load Google sign-in — check your connection or ad blocker.' }); }; document.head.appendChild(sc); }));
   if (!native && clientId() && ls.get(GON)) loadGis().catch(() => {}); // ready before the first click, so the sign-in pop-up isn't blocked
-  const needSignIn = { code: 'approval_required', webMsg: 'Google Drive needs you to sign in again — click “Back up now” in the Drive menu.' };
+  const needSignIn = { code: 'approval_required', webMsg: 'Click the cloud to sign in to Google again.' };
   function signIn(interactive) {
     if (tokOk()) return Promise.resolve(tok.t);
     if (!clientId()) return Promise.reject({ code: 'server_not_connected', webMsg: 'Google Drive isn’t set up on this site — see ⋯ › Settings.' });
@@ -367,12 +367,12 @@
       (hasKey ? modelRow + '<details class="sub"><summary>Change the key</summary>' + keyIn + gateway + '<div class="row"><button data-x="rmkey">Disconnect</button><button data-x="savekey">Save key</button></div></details>'
         : '<ol class="steps">' + howTo.map(x => '<li>' + x + '</li>').join('') + '<li>Paste it here. It is kept ' + (native ? 'on this device' : 'in this browser') + ' and sent only to ' + PV.co + '.</li></ol><div class="keyrow">' + keyIn + '<button class="go" data-x="savekey">Connect</button></div><details class="sub"><summary>Advanced</summary>' + modelRow + gateway + '</details>') +
       '<div class="msg" data-k="cmsg" role="status"></div></section>' +
-      '<section data-sec="drive"><h4>Backup ' + status(gOn, gOn ? 'Google Drive' : native ? 'This device only' : 'This browser only', 'data-gst') + '</h4>' +
-      (gOn ? '' : '<p>' + (native ? 'Deleting the app deletes your notes.' : 'Clearing this site’s data deletes your notes.') + '</p>') +
-      (gOn ? '<p>Your notes are copied to “Lecture Notebook backups” in your Drive.</p>' : '') +
+      '<section data-sec="drive"><h4>' + (gOn ? 'Sync' : 'Backup') + ' ' + status(gOn, gOn ? 'Google Drive' : native ? 'This device only' : 'This browser only', 'data-gst') + '</h4>' +
+      (gOn ? '' : '<p>' + (cid ? 'With Google, your notes are on all your devices. ' : '') + (native ? 'Deleting the app deletes your notes.' : 'Clearing this site’s data deletes your notes.') + '</p>') +
+      (gOn ? '<p>The same notes on every device you sign in on. They are kept in “Lecture Notebook backups” in your Drive. PDFs don’t sync.</p>' : '') +
       (cid || native ? '' : '<p class="msg err">This site has no Google sign-in set up yet. Add a client ID under Advanced.</p>') +
-      (gOn ? '<label class="ck"><input type="checkbox" data-k="auto"' + (D && D.cfg && D.cfg.auto ? ' checked' : '') + '> Back up as I write</label>' : '') +
-      '<div class="row l">' + (gOn ? '<button data-x="gnow">Back up now</button><button data-x="gload">Load from Drive</button><button data-x="gout">Disconnect</button>' : native && !cid ? '' : '<button data-x="gin"' + (cid ? '' : ' disabled') + '>Connect Drive</button>') + '<button data-x="backup">Save file</button><button data-x="restore">Restore file</button></div>' +
+      (gOn ? '<label class="ck"><input type="checkbox" data-k="auto"' + (D && D.cfg && D.cfg.auto ? ' checked' : '') + '> Sync as I write</label>' : '') +
+      '<div class="row l">' + (gOn ? '<button data-x="gnow">Sync now</button><button data-x="gload">Load from Drive</button><button data-x="gout">Sign out</button>' : native && !cid ? '' : '<button data-x="gin"' + (cid ? '' : ' disabled') + '>' + (native ? 'Connect Google Drive' : 'Sign in with Google') + '</button>') + '<button data-x="backup">Save file</button><button data-x="restore">Restore file</button></div>' +
       '<div class="msg" data-k="gmsg" role="status"></div>' +
       (native ? '' : '<details class="sub"' + (cid ? '' : ' open') + '><summary>Advanced</summary><label>Google client ID<input data-k="cid" placeholder="1234-abc.apps.googleusercontent.com" spellcheck="false" value="' + escH(ls.get(GID)) + '"></label><small>' + (CFG.googleClientId ? 'Leave this empty to use the site’s own.' : 'See “Google Drive” in the README.') + '</small><div class="row"><button data-x="savecid">Save</button></div></details>') + '</section>' +
       '<section data-sec="look"><h4>Appearance</h4><div class="prov" role="radiogroup" aria-label="Appearance">' + [['', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => '<label><input type="radio" name="nbtheme" value="' + k + '"' + (k === theme ? ' checked' : '') + '>' + l + '</label>').join('') + '</div></section>');

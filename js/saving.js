@@ -318,7 +318,10 @@ const DRIVE = 'Google Drive';
 const DRIVE_FOLDER = 'Lecture Notebook backups';
 const Drive = {
   mcp: null, fileArgs: false, cfg: null, dirty: new Set(), timer: null, firstDirty: 0, busy: false, status: 'off', msg: '', lastAt: null,
-  twoWay() { return !!window.__web; }, // claude.ai notebook: backup only (user, Nov 14); the website also brings other browsers' changes in
+  /* Sync (the website and the app; the claude.ai notebook only backs up): every note has one file in the Drive folder, replaced when the note changes.
+     pullLinked brings in what other devices changed, then pullNew the notes they made. A note in the Trash is sent with its mark, so it goes to the
+     Trash everywhere; deleted forever, its file goes to Drive's trash and it never comes back here (cfg.gone). Changed on both sides: both are kept. */
+  twoWay() { return !!window.__web; },
   async init() {
     try { this.mcp = window.claude && window.claude.use ? await window.claude.use('mcp') : null; } catch (e) { this.mcp = null; }
     await this.loadCfg();
@@ -332,11 +335,15 @@ const Drive = {
   async loadCfg() {
     let c = null;
     try { if (Store.mode === 'db') { const s = await Store.db.doc('settings/drive').get(); c = s.exists ? plainData(s) : null; } else c = JSON.parse(lsGet('nb.drive') || 'null'); } catch (e) {}
-    this.cfg = Object.assign({ auto: false, folderId: null, imgFolderId: null, folderUrl: null, files: {}, images: {}, lastAt: null }, c || {});
+    this.cfg = Object.assign({ auto: false, folderId: null, imgFolderId: null, folderUrl: null, files: {}, images: {}, gone: {}, skip: {}, lastAt: null }, c || {});
+  },
+  // another tab may have synced since: read it again, unless something here is still being written
+  async freshCfg() {
+    await Promise.race([this._cfgW, new Promise(r => setTimeout(r, 2000))]); if (this._cfgN) return; const old = this.cfg, n = this._cfgT; await this.loadCfg(); if (this._cfgT !== n) this.cfg = old;
   },
   saveCfg() {
-    const c = JSON.parse(JSON.stringify(this.cfg));
-    try { if (Store.mode === 'db') Store.write('settings/drive', () => Store.db.doc('settings/drive').set(c)); else lsSet('nb.drive', JSON.stringify(c)); } catch (e) {}
+    const c = JSON.parse(JSON.stringify(this.cfg)); this._cfgT = (this._cfgT || 0) + 1;
+    try { if (Store.mode === 'db') { this._cfgN = (this._cfgN || 0) + 1; const done = () => { this._cfgN--; }; this._cfgW = (Store.write('settings/drive', () => Store.db.doc('settings/drive').set(c)), Store.chains['settings/drive']).then(done, done); } else lsSet('nb.drive', JSON.stringify(c)); } catch (e) {}
   },
   mark(docId) {
     if (!docId || !this.cfg || !this.cfg.auto || !this.mcp) return;
@@ -414,7 +421,7 @@ const Drive = {
   },
   // what a note says (title, course, blocks) — not when it was saved: "changed here since the last sync?"
   // (the Recall sheet only counts once there is one, so notes synced before it existed don't look changed)
-  csig(m, blocks, st) { return H.hash(JSON.stringify({ r: (st && st.recall) || undefined, t: (m && m.title) || '', c: (m && m.course) || '', b: (blocks || []).filter(b => b && !(b.type === 'p' && !String(b.text || '').trim() && !(b.comments || []).length)).map(b => { const x = clone(b); delete x.updated; delete x.rv; return x; }) })); },
+  csig(m, blocks, st) { return H.hash(JSON.stringify({ x: (m && m.trashed) ? 1 : undefined, r: (st && st.recall) || undefined, t: (m && m.title) || '', c: (m && m.course) || '', b: (blocks || []).filter(b => b && !(b.type === 'p' && !String(b.text || '').trim() && !(b.comments || []).length)).map(b => { const x = clone(b); delete x.updated; delete x.rv; return x; }) })); },
   async localBlocks(id) { return id === state.docId ? ordered().map(clone) : (await Store.blocksOf(id)).map(clone); },
   // the study data a backup carries: the Recall sheet, and what it grew from (not the visuals' versions, which can be megabytes)
   async localStudy(id) { const o = {}; for (const k of ['recall', 'spine', 'explain']) { const v = await H.StudyDB.get(id, k); if (v) o[k] = v; } return Object.keys(o).length ? o : null; },
@@ -426,35 +433,57 @@ const Drive = {
     const changedHere = x.csig ? this.csig(m, local, st) !== x.csig : (m.updated && x.at && new Date(m.updated).getTime() > new Date(x.at).getTime() + 5000);
     const j = await this.fetchBackup(f.id);
     if (j.meta && j.meta.id !== id) return null;
-    if (!changedHere) { await this.importBackup(j, 'replace', f.id); return 'updated'; }
+    if (!changedHere || (m.trashed && !(j.meta && j.meta.trashed))) { await this.importBackup(j, 'replace', f.id, null, true); return 'updated'; } // (in the Trash here but still written in elsewhere: it comes back)
+    if (j.meta.trashed && !m.trashed) { this.cfg.files[id] = Object.assign({}, x, { fileId: f.id, csig: this.csig(j.meta, j.blocks, j.study), up: 1, at: now() }); this.saveCfg(); this.mark(id); return 'keep'; } // in the Trash there but still written in here: it stays, and goes up
     if (this.csig(j.meta, j.blocks, j.study) === this.csig(m, local, st)) { this.cfg.files[id] = Object.assign({}, x, { fileId: f.id, csig: this.csig(m, local, st), at: now() }); this.saveCfg(); return 'same'; }
     if (this.csig(j.meta, j.blocks) === this.csig(m, local)) { // only the Recall sheets differ: join them card by card, no second copy of the note
       await this.importStudy(id, j.study); this.cfg.files[id] = Object.assign({}, x, { fileId: f.id, csig: this.csig(j.meta, j.blocks, j.study), at: now() }); this.saveCfg(); return 'joined'; }
     // changed in both places: this note stays (and stays linked); the other version comes in as its own note
-    await this.importBackup(j, 'copy', null, ' (other browser’s version)');
-    this.cfg.files[id] = Object.assign({}, this.cfg.files[id], { fileId: f.id }); this.saveCfg();
+    await this.importBackup(j, 'copy', null, ' (other version)');
+    this.cfg.files[id] = Object.assign({}, this.cfg.files[id], { fileId: f.id, up: 1 }); this.saveCfg(); this.mark(id); // up: still to be sent
     return 'both';
   },
   async pullLinked(manual) {
     if (!this.mcp || this.pulling) return; this.pulling = true; this._pulledAt = Date.now();
-    let up = 0, both = 0;
+    let up = 0, both = 0, fresh = 0;
     try {
+      if (!this.syncing) await this.freshCfg();
       const files = this._list || await this.folderFiles();
       for (const id of Object.keys(this.cfg.files)) {
-        const d = state.docs.get(id); if (!d || d.trashed) continue;
+        const d = state.docs.get(id); if (!d || (id === state.docId && (state.editing || document.activeElement === $('dtitle')))) continue; // (never under your hands: the next round)
         const f = this.newestFor(files, id); if (!f || f.id === this.cfg.files[id].fileId) continue;
         const r = await this.pullOne(id, f); if (r === 'updated' || r === 'joined') up++; else if (r === 'both') both++;
       }
-      if (up || both) toast((up ? up + ' note' + (up > 1 ? 's' : '') + ' updated from Google Drive' : '') + (up && both ? ' · ' : '') + (both ? both + ' note' + (both > 1 ? 's were' : ' was') + ' changed here and elsewhere — the other version is added as a separate note' : ''));
-    } catch (e) { if (manual) toast(this.errText(e)); }
+      fresh = await this.pullNew(files); up += fresh;
+      if (up || both) toast((up ? up + ' note' + (up > 1 ? 's' : '') + ' synced' : '') + (up && both ? ' · ' : '') + (both ? both + ' changed in two places: both versions kept' : ''));
+      if (this.signin) { this.signin = false; this.status = 'ok'; this.msg = ''; this.render(); }
+    } catch (e) { if (manual) toast(this.errText(e)); if (e && e.code === 'approval_required') { this.signin = true; this.status = 'error'; this.msg = this.errText(e); this.render(); } }
     finally { this.pulling = false; }
     return { up, both };
+  },
+  // notes made on another device: in the folder, never seen here
+  async pullNew(files) {
+    if (!this.twoWay()) return 0;
+    const tail = id => id.slice(-6), known = new Set([...state.docs.keys(), ...Object.keys(this.cfg.files), ...Object.keys(this.cfg.gone)].map(tail)); let n = 0; // (linked but not here any more: deleted here)
+    for (const f of [...files].sort((a, b) => (b.modifiedTime || '').localeCompare(a.modifiedTime || ''))) {
+      const t = (String(f.title || '').match(/\[([\w-]{1,6})\]\.notebook\.json$/) || [])[1]; if (!t || known.has(t)) continue; known.add(t); if (this.cfg.skip[f.id]) continue;
+      let j; try { j = await this.fetchBackup(f.id); } catch (e) { if (e && e.code && e.code !== 'tool_error') throw e; continue; } // (a file that can't be read holds up nothing)
+      const m = j.meta; if (m.trashed || m.example || m.folder || (m.starter && m.updated === m.created)) { this.cfg.skip[f.id] = 1; this.saveCfg(); continue; }
+      j.meta = Object.assign({}, m); delete j.meta.starter;
+      await this.importBackup(j, 'add', f.id, null, true); n++;
+    }
+    return n;
+  },
+  // deleted forever here
+  forget(id) {
+    if (!this.cfg || !this.twoWay()) return; const x = this.cfg.files[id]; this.cfg.gone[id] = 1; delete this.cfg.files[id]; this.saveCfg();
+    if (x && x.fileId && this.cfg.auto && this.mcp) this.call('trash_file', { fileId: x.fileId }).catch(() => {});
   },
   // one backup at a time, so an automatic and a manual backup never both upload the same note
   q: Promise.resolve(),
   backupDoc(docId, manual, _a, quiet) { const run = () => this._backupDoc(docId, manual, 0, quiet); const p = this.q.then(run, run); this.q = p.catch(() => {}); return p; },
   async _backupDoc(docId, manual, attempt, quiet) {
-    const m = state.docs.get(docId); if (!m || !this.mcp) return null;
+    const m = state.docs.get(docId); if (!m || !this.mcp || (m.trashed && this.twoWay() && !this.cfg.files[docId])) return null;
     this.busy = true; this.status = 'busy'; this.render();
     try {
       const blocks = docId === state.docId ? ordered().map(clone) : (await Store.blocksOf(docId)).map(clone);
@@ -496,7 +525,7 @@ const Drive = {
       for (const o of olds) if (o.id !== fid) { try { await this.call('trash_file', { fileId: o.id }); } catch (e) {} }
       if (prev && prev.fileId && prev.fileId !== fid && !olds.some(o => o.id === prev.fileId)) { try { await this.call('trash_file', { fileId: prev.fileId }); } catch (e) {} }
       if (this._list) { this._list = this._list.filter(x => !olds.some(o => o.id === x.id && o.id !== fid)); if (!this._list.some(x => x.id === fid)) this._list.push({ id: fid, title, modifiedTime: now() }); }
-      this.cfg.files[docId] = { fileId: fid, sig, csig, at: now() }; this.cfg.lastAt = now(); this.lastAt = this.cfg.lastAt; this.saveCfg();
+      this.cfg.files[docId] = { fileId: fid, sig, csig, at: now(), tr: m.trashed ? 1 : undefined }; this.cfg.lastAt = now(); this.lastAt = this.cfg.lastAt; this.saveCfg();
       this.status = 'ok'; this.msg = '';
       return true;
     } catch (e) {
@@ -520,21 +549,27 @@ const Drive = {
     this.syncing = true; this.failed = []; this.progress = '';
     const FATAL = new Set(['needs_reauth', 'server_not_connected', 'server_not_found', 'selection_required', 'not_in_manifest', 'not_granted', 'blocked_by_policy', 'approval_required', 'consent_required']);
     try {
-      let files; try { files = await this.folderFiles(); } catch (e) { this.status = 'error'; this.msg = this.errText(e); this.render(); if (manual) toast(this.msg); return; }
+      if (this.twoWay()) await this.freshCfg();
+      let files; try { files = await this.folderFiles(); this.signin = false; } catch (e) { this.signin = !!e && e.code === 'approval_required'; this.status = 'error'; this.msg = this.errText(e); this.render(); if (manual) toast(this.msg); return; }
       this._list = files;
       if (this.twoWay()) { try { await this.pullLinked(false); } catch (e) {} } // changes made elsewhere come in before anything goes up
-      const docs = [...state.docs.values()].filter(d => !d.trashed && !d.example && !d.folder);
+      const docs = [...state.docs.values()].filter(d => !d.trashed && !d.example && !d.folder && !(this.twoWay() && d.starter && d.updated === d.created));
       const todo = []; this.foreign = [];
       for (const d of docs) {
         const title = this.baseOf(d) + ' [' + d.id.slice(-6) + '].notebook.json', old = this.baseOf(d) + '.notebook.json';
         const mine = files.filter(f => f.title === title || f.title === old).sort((a, b) => (b.modifiedTime || '').localeCompare(a.modifiedTime || ''));
         const newest = mine[0];
         // a backup this browser never made or loaded: another browser's copy of this note — never replace it from here
-        if (newest && !this.cfg.files[d.id] && this.twoWay()) { this.foreign.push(d.id); continue; }
-        const stale = !newest || newest.title !== title || (d.updated && new Date(d.updated).getTime() > new Date(newest.modifiedTime || 0).getTime() + 2000);
+        if (newest && !this.cfg.files[d.id] && this.twoWay()) { // (signed in again, or restored from a file on both)
+          this.cfg.files[d.id] = { fileId: null, sig: null, csig: null, at: '1970-01-02T00:00:00.000Z' };
+          let r = null; try { r = await this.pullOne(d.id, newest); } catch (e) {} if (!r) { delete this.cfg.files[d.id]; this.foreign.push(d.id); continue; }
+          if (r === 'both' || r === 'keep') todo.push(d); continue;
+        }
+        const stale = !newest || (this.twoWay() && this.cfg.files[d.id] && (this.cfg.files[d.id].tr || this.cfg.files[d.id].up)) || newest.title !== title || (d.updated && new Date(d.updated).getTime() > new Date(newest.modifiedTime || 0).getTime() + 2000);
         if (stale) todo.push(d);
         else if (mine.length > 1) { for (const f of mine.slice(1)) { try { await this.call('trash_file', { fileId: f.id }); } catch (e) {} } }
       }
+      if (this.twoWay()) for (const d of state.docs.values()) { const x = this.cfg.files[d.id]; if (d.trashed && x && !x.tr) todo.push(d); }
       // the note you have open first, then the most recently edited
       todo.sort((a, b) => (b.id === state.docId) - (a.id === state.docId) || String(b.updated || '').localeCompare(String(a.updated || '')));
       let done = 0, stop = null;
@@ -567,7 +602,7 @@ const Drive = {
   async backupAll(manual) { return this.syncAll(manual); },
   async setAuto(on) {
     this.cfg.auto = on; this.saveCfg(); this.status = on ? 'on' : 'off'; this.render();
-    if (on) { toast('Backing up all notes to Google Drive…'); await this.backupAll(true); }
+    if (on) { toast(this.twoWay() ? 'Syncing…' : 'Backing up all notes to Google Drive…'); await this.backupAll(true); }
   },
   render() {
     const b = $('driveBtn'); if (!b) return;
@@ -623,7 +658,7 @@ const Drive = {
       } catch (er) { a.disabled = false; a.textContent = old; toast(er && er.code ? this.errText(er) : 'That file couldn’t be loaded (' + ((er && er.message) || 'error') + ')'); }
     });
   },
-  localFor(f) { for (const [id, x] of Object.entries(this.cfg.files)) if (x.fileId === f.id && state.docs.has(id) && !state.docs.get(id).trashed) return id; const mm = String(f.title || '').match(/\[([\w-]{6})\]\.notebook\.json$/); if (mm) for (const id of state.docs.keys()) if (id.slice(-6) === mm[1] && !state.docs.get(id).trashed) return id; return null; },
+  localFor(f) { for (const [id, x] of Object.entries(this.cfg.files)) if (x.fileId === f.id && state.docs.has(id) && !state.docs.get(id).trashed) return id; const mm = String(f.title || '').match(/\[([\w-]{1,6})\]\.notebook\.json$/); if (mm) for (const id of state.docs.keys()) if (id.slice(-6) === mm[1] && !state.docs.get(id).trashed) return id; return null; },
   async fixImages(blocks, images) {
     for (const b of blocks) {
       const at = b.img ? [[b.img, 'asset'], [b.img, 'orig']] : b.ink ? [b.ink, ...(b.ink.shapes || [])].map(o => [o, 'img']) : [];
@@ -639,23 +674,23 @@ const Drive = {
   async importStudy(id, st) {
     for (const [k, v] of Object.entries(st || {})) { const cur = await H.StudyDB.get(id, k); H.StudyDB.put(id, k, k === 'recall' && cur ? window.RecallView.merge(cur, v) : v); }
   },
-  async importBackup(j, how, fileId, copyName) {
+  async importBackup(j, how, fileId, copyName, sync) { // sync: as it is on the other device, with its date and its place in the Trash
     const blocks = j.blocks.map(b => Object.assign({}, b));
     await this.fixImages(blocks, j.images);
     let meta = Object.assign({}, j.meta); const existing = state.docs.get(meta.id);
     if (how === 'copy' || (how === 'add' && existing)) { meta = Object.assign(meta, { id: uid('d'), title: (meta.title || 'Untitled') + (copyName || ' (from Drive)'), created: now() }); delete meta.typed; delete meta.from; }
-    delete meta.trashed; meta.updated = now();
+    if (!sync) { delete meta.trashed; meta.updated = now(); }
     if (how === 'replace' && existing) {
       const cur = meta.id === state.docId ? ordered() : await Store.blocksOf(meta.id);
       try { await Store.saveVersion(meta.id, 'Before restoring from Google Drive', cur); } catch (e) {}
       const keep = new Set(blocks.map(b => b.id)); for (const b of cur) if (!keep.has(b.id)) Store.deleteBlock(meta.id, b.id);
     }
-    state.docs.set(meta.id, meta); Store.saveDoc(meta);
+    if (!meta.trashed) state.docs.set(meta.id, meta); Store.saveDoc(meta); // (to the Trash: the notes list hears it from the store, and closes the note)
     for (const b of blocks) Store.saveBlock(meta.id, b, 0);
     await this.importStudy(meta.id, j.study);
-    if (fileId && how !== 'copy' && !(how === 'add' && existing)) { this.cfg.files[meta.id] = { fileId, sig: null, csig: this.csig(meta, blocks, j.study), at: now() }; this.saveCfg(); } // linked: kept in sync from now on
+    if (fileId && how !== 'copy' && !(how === 'add' && existing)) { this.cfg.files[meta.id] = { fileId, sig: null, csig: this.csig(meta, blocks, j.study), at: now(), tr: meta.trashed ? 1 : undefined }; this.saveCfg(); } // linked: kept in sync from now on
     if (Store.mode !== 'db' && Store.local.docs[meta.id]) { Store.local.docs[meta.id].blocks = Object.fromEntries(blocks.map(b => [b.id, clone(b)])); Store.persist(); }
-    if (meta.id === state.docId) { // the open note: show the new content now (don't wait for storage to report it back)
+    if (meta.id === state.docId && !meta.trashed) { // the open note: show the new content now (don't wait for storage to report it back)
       if (state.editing) { state.editing = null; state.field = null; }
       state.blocks = new Map(blocks.map(b => [b.id, clone(b)])); sortOrder(); renderAll();
       $('dtitle').value = meta.title || ''; $('dcourse').value = meta.course || '';
@@ -668,8 +703,9 @@ const Drive = {
   Store.saveBlock = (d, b, delay) => { sb(d, b, delay); Drive.mark(d); };
   Store.saveDoc = (m) => { sd(m); Drive.mark(m && m.id); };
   Store.deleteBlock = (d, id) => { db(d, id); Drive.mark(d); };
+  const pd = Store.purgeDoc.bind(Store); Store.purgeDoc = (id) => { Drive.forget(id); return pd(id); };
 })();
-$('driveBtn').addEventListener('click', () => Drive.menu());
+$('driveBtn').addEventListener('click', () => Drive.signin ? Drive.syncAll(true) : Drive.menu()); // (Google asks again now and then: one click)
 window.__nbDrive = Drive; // the web edition's Settings turns backups on/off and starts them
 setInterval(() => Drive.render(), 60000);
 async function openVersions() {

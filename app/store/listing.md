@@ -33,7 +33,7 @@ Everything works without an account, except Ask. Ask is optional and uses the pe
 
 ## App Store privacy answers
 
-Data collection: **No, we do not collect data.** Notes stay on the device. AI requests go straight to the person's own provider account, and Drive backups to their own Drive. Check this again if you ever add accounts, analytics or a server.
+Data collection: **No, we do not collect data.** Notes stay on the device. AI requests go straight to the person's own provider account, and synced notes to their own Drive. Check this again if you ever add accounts, analytics or a server.
 
 ## Pictures
 

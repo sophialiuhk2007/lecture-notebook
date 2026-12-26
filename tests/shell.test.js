@@ -257,7 +257,7 @@ T('search: dashes, quotes, accents and Greek letters are found as you type them;
 });
 T('a note moved to Trash in another tab is left here too; what was typed is kept', async g => {
   await g.note('First'); await g.note('Second'); const id = await g.evaluate(() => NB.state.docId), h = await g.context().newPage(); await h.goto(g.url()); await h.waitForSelector('#blocks .blk'); await h.waitForTimeout(700); assert.equal(await h.evaluate(() => NB.state.docId), id);
-  await h.locator('#blocks .blk .view').last().click(); await h.keyboard.press('End'); await h.keyboard.type(' typed'); await g.evaluate(i => { document.querySelector('[data-dm="' + i + '"]').click(); }, id); await g.menu('Move to Trash'); await h.waitForSelector('.toast'); assert.match(await h.innerText('.toast'), /Moved to Trash in another tab/); assert.notEqual(await h.evaluate(() => NB.state.docId), id);
+  await h.locator('#blocks .blk .view').last().click(); await h.keyboard.press('End'); await h.keyboard.type(' typed'); await g.evaluate(i => { document.querySelector('[data-dm="' + i + '"]').click(); }, id); await g.menu('Move to Trash'); await h.waitForSelector('.toast'); assert.match(await h.innerText('.toast'), /Moved to Trash elsewhere/); assert.notEqual(await h.evaluate(() => NB.state.docId), id);
   await h.click('.toast button'); await h.waitForTimeout(700); assert.equal(await h.evaluate(() => NB.state.docId), id); assert.match(await h.innerText('#blocks'), /Second typed/); assert(!await g.evaluate(i => NB.state.docs.get(i).trashed, id)); await h.close();
 });
 T('Trash opens into view; a jump’s way back stays in its note', async g => {

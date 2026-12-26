@@ -120,7 +120,7 @@ window.NBHelp = (function () {
       { t: 'PDF, LaTeX', at: ['⋯', 'Export'], f: 'print share send download overleaf homework hand in tex' },
       { t: 'Clean up, visuals', at: ['⋯', 'Claude'], f: 'fix summarize outline write tidy picture animation diagram plot graph' },
       { t: 'Save file', at: SET, f: 'backup zip restore export copy' },
-      { web: 1, t: 'Back up to Drive', at: SET, f: 'google backup cloud blocked sign in pop-up load second device sync ipad phone' },
+      { web: 1, t: 'Sync with Google', at: SET, f: 'back up to drive backup cloud blocked sign in login gmail pop-up load second device sync ipad phone' },
       { web: 1, t: 'Connect an AI', at: SET, f: 'api key openai gpt harvard anthropic claude cost money' },
       { t: 'Old versions', at: ['⋯', 'Versions'], f: 'old version restore undo history' },
       { t: 'Import LaTeX', at: NEW, f: 'open tex file problem set' },
