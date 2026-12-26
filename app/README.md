@@ -9,7 +9,7 @@ Texts and pictures for both listings: [`store/`](store/listing.md).
 
 Once:
 
-1. [Join the Apple Developer Program](https://developer.apple.com/programs/enroll/) ($99 a year).
+1. Use the company's Apple Developer account (The Great Icon LLC): it shows as the seller.
 2. [Register the identifier](https://developer.apple.com/account/resources/identifiers/add/bundleId) `io.github.sophialiuhk2007.lecturenotebook` (App IDs, App; no capabilities).
 3. [App Store Connect](https://appstoreconnect.apple.com/apps): **＋ → New App**, iOS, that identifier. The name must be free on the App Store.
 4. App Store Connect → **Users and Access → Integrations → Team Keys**: make a key with the **Admin** role (signing needs it) and download the `.p8` file.

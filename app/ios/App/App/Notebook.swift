@@ -11,11 +11,15 @@ class NotebookViewController: CAPBridgeViewController {
     }
 
     #if DEBUG
-    // A check from outside (app/check.sh): runs the JavaScript in NB_CHECK once the page has loaded, and writes what it returns to Documents/check.txt.
+    // A check from outside (app/check.sh): runs the JavaScript in NB_CHECK once a note is open, and writes what it returns to Documents/check.txt.
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        guard let js = ProcessInfo.processInfo.environment["NB_CHECK"] else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+        if let js = ProcessInfo.processInfo.environment["NB_CHECK"] { check(js) }
+    }
+
+    private func check(_ js: String) {
+        webView?.evaluateJavaScript("!!window.claude && !!document.querySelector('#blocks .blk')") { [weak self] ready, _ in
+            guard ready as? Bool == true else { return DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.check(js) } }
             self?.webView?.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
                 var text = ""
                 switch result {

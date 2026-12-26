@@ -21,6 +21,7 @@ jobs:
       - name: Open on an iPad
         run: app/check.sh build/Build/Products/Debug-iphonesimulator/App.app 'iPad Pro 13-inch (M5)' shots
       - name: Open on an iPhone
+        if: always()
         run: app/check.sh build/Build/Products/Debug-iphonesimulator/App.app 'iPhone 17 Pro Max' shots
       - uses: actions/upload-artifact@v4
         if: always()
