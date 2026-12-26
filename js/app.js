@@ -66,8 +66,7 @@ const RECALL = new Set(['def', 'thm', 'prop', 'lem', 'cor', 'conj']);
 const PREFIX = { def: 'def', defn: 'def', definition: 'def', thm: 'thm', theorem: 'thm', prop: 'prop', proposition: 'prop', lem: 'lem', lemma: 'lem', cor: 'cor', corollary: 'cor', conj: 'conj',
   ex: 'ex', eg: 'ex', pf: 'proof', proof: 'proof', rmk: 'rmk', remark: 'rmk', intuition: 'intu', intu: 'intu', motivation: 'motiv', motiv: 'motiv', mot: 'motiv', warn: 'warn', warning: 'warn',
   exercise: 'pencil', pencil: 'pencil', prob: 'prob', sol: 'sol', soln: 'sol', solution: 'sol', claim: 'claim', ask: 'ask', fix: 'fix', err: 'fix', correction: 'fix', erratum: 'fix', summary: 'sum', tldr: 'sum' };
-// "Note: …", "Example: …", "Idea: …", "Ex. 3 shows…" start ordinary sentences: only these short forms also work with a full stop ("Thm. ")
-const PREFIX_DOT = new Set(['def', 'defn', 'thm', 'prop', 'lem', 'cor', 'conj', 'pf', 'rmk', 'soln']);
+// (the colon is needed: "Thm. 3 says…" starts an ordinary sentence)
 // boxes that start in their title (a name: "Def (Markov chain)"); every other box starts in its body
 const TITLE_FIRST = new Set(['def', 'thm', 'prop', 'lem', 'cor']);
 const MARKS = {
@@ -458,7 +457,7 @@ function cvWarm() {
 // ---------------------------------------------------------------- blocks: js/blocks.js
 const {
   newBlock, posAfter, insertAfter, dropBlock, deleteBlocks, moveBlocks, convertBlocks, canBeComment, fromColor, fromName, blocksToComments, commentToBlock,
-  duplicateBlocks, setSel, clearSel, selIds, renderSelbar, copyBlocks, pasteCatcher, clipBlocks, pasteBlocks, VIEWS, setView, openFind, runFind, stepFind, tableAction,
+  duplicateBlocks, setSel, clearSel, selIds, renderSelbar, copyBlocks, pasteCatcher, clipBlocks, pasteBlocks, VIEWS, setView, openFind, closeFind, runFind, stepFind, tableAction,
   normalizeImage, storeImage, putImage, openCrop, combineBlocks
 } = window.NBBlocks({
   // small helpers
@@ -497,7 +496,7 @@ function openDoc(id) {
   if (state.courseDoc) commitCourse();
   Place.note(); Place.save(); Store.flushAll(); stopEdit(); clearSel();
   if (state.unsub) { state.unsub(); state.unsub = null; }
-  state.docId = id; state.blocks = new Map(); state.order = []; state.loadedDoc = false; state.undo = []; state.redo = []; state.back = []; showBack();
+  state.docId = id; state.blocks = new Map(); state.order = []; state.loadedDoc = false; state.undo = []; state.redo = []; state.back = []; showBack(); if (!$('findbar').hidden) { state.find.ret = null; closeFind(); }
   lsSet('nb.last', id);
   $('blocks').innerHTML = '<div class="loading">Opening…</div>';
   const m = state.docs.get(id) || {};
@@ -521,7 +520,7 @@ function openDoc(id) {
     }
     if (!meta.hasPendingWrites && !meta.fromCache) {
       const ids = new Set(list.map(d => d.id));
-      for (const k of [...state.blocks.keys()]) if (!ids.has(k) && !(meta.hold && meta.hold.has(k)) && k !== state.editing && !Store.timers[id + '/' + k] && !(Store.chains[id + '/' + k] && state.blocks.get(k)._fresh)) { state.blocks.delete(k); changed = true; }
+      for (const k of [...state.blocks.keys()]) if (!ids.has(k) && !(meta.hold && meta.hold.has(k)) && k !== state.editing && !Store.timers[id + '/' + k] && !Store.pending[id + '/' + k] && !(Store.chains[id + '/' + k] && state.blocks.get(k)._fresh)) { state.blocks.delete(k); changed = true; }
     }
     const first = !state.loadedDoc; state.loadedDoc = true;
     if (first) for (const b of state.blocks.values()) { const l = (b.comments || []).filter(c => !c.region || c.text || c.ask || c.lost || (c.replies || []).length || (cmtDrafts['e:' + c.id] || '').trim() || (cmtDrafts[c.id] || '').trim()); if (l.length < (b.comments || []).length) { b.comments = l; Store.saveBlock(id, b, 0); } } // area comments left empty by older versions
@@ -537,7 +536,7 @@ function openDoc(id) {
 function setNoteView(v) {
   const on = v === 'recall' && !!state.docId && !isInkDoc(), was = document.body.classList.contains('recallmode'), sc = $('scroll'), id = state.docId; if (state.editing) stopEdit(); clearSel();
   if (on && !was) { Place.note(); Place.save(); } else if (was && Place.rcd) Place.rcp.set(Place.rcd, sc.scrollTop); Place.rcd = on ? id : null; // each view keeps its own place
-  if (on !== was) { state.back = []; showBack(); } state.noteView = on ? 'recall' : 'notes';
+  if (on !== was) { state.back = []; showBack(); if (on && !$('findbar').hidden) { state.find.ret = null; closeFind(); } } state.noteView = on ? 'recall' : 'notes';
   document.body.classList.toggle('recallmode', on);
   document.querySelectorAll('#viewSeg [data-nv]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.nv === 'recall') === on)));
   if (window.RecallView) { if (on) { const y = Place.rcp.get(id) || 0; sc.scrollTop = 0; const p = window.RecallView.show(id); if (y && p) p.then(() => { if (Place.rcd === id && sc.scrollTop < 2) sc.scrollTop = y; }); } else window.RecallView.hide(); }
@@ -798,7 +797,7 @@ function remarkSpan(c, host) { for (const x of (c && c.span) || []) { if (x.b ==
 // ---- one small mark at the line of a commented block; its thread opens on a click, one at a time
 const cmtOpen = () => state.activeCmt || state.editingCmt || null;
 const CMK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 2.8h8.8a1.6 1.6 0 0 1 1.6 1.6v5a1.6 1.6 0 0 1-1.6 1.6H8.2L5 13.6V11H3.6A1.6 1.6 0 0 1 2 9.4v-5a1.6 1.6 0 0 1 1.6-1.6z"/></svg>';
-const cmtWords = c => { const g = Ask.gist.line(c), t = String((g && g.q) || (c.who === 'claude' ? c.text : Ask.typed(c.text)) || (c.lost ? 'Lost here' : '') || c.quote || ((c.replies || []).find(r => r && r.text) || {}).text || 'Area of the drawing').replace(/\s+/g, ' ').trim(); if (t.length < 100) return t; let k = t.lastIndexOf(' ', 100); if ((t.slice(0, k).match(/\$/g) || []).length % 2) k = t.indexOf('$', k) + 1 || t.length; return t.slice(0, k) + '…'; };
+const cmtWords = c => { const g = Ask.gist.line(c), t = String((g && g.q) || (c.who === 'claude' ? c.text : Ask.typed(c.text)) || (c.lost ? 'Lost here' : '') || c.quote || ((c.replies || []).find(r => r && r.text) || {}).text || 'Area of the drawing').replace(/\s+/g, ' ').trim(); if (t.length < 100) return (t.match(/\$/g) || []).length % 2 ? t.slice(0, t.lastIndexOf('$')).trim() + '…' : t; let k = t.lastIndexOf(' ', 100); if ((t.slice(0, k).match(/\$/g) || []).length % 2) k = t.indexOf('$', k) + 1 || t.length; return t.slice(0, k) + '…'; };
 function paintCmtMarks(items) {
   const per = new Map(); for (const { b, c } of items) { if (!per.has(b.id)) per.set(b.id, []); per.get(b.id).push(c); }
   document.querySelectorAll('#blocks .cmk').forEach(x => { if (!per.has(x.dataset.cb)) x.remove(); });
@@ -818,7 +817,7 @@ function openCmt(cid, kbd) { selectCmt(cid); const c = shownCmt(cid); if (!c) re
 // an opened thread starts where the text is; the page moves only when almost nothing of it can be seen, and never so far that its line leaves
 function peekCmt(c) {
   const S = $('scroll').getBoundingClientRect(), q = c.getBoundingClientRect(), b = $('b-' + c.dataset.cb), a = b && (b.querySelector('.cmk') || b).getBoundingClientRect().top, see = Math.min(q.height, c.closest('.cmtinline') ? S.height - 24 : 200);
-  const by = q.top < S.top + 8 ? q.top - S.top - 8 : q.top + see > S.bottom - 12 ? Math.min(q.top + see - S.bottom + 12, a != null && a > S.top ? a - S.top - 40 : 1e9) : 0; if (Math.abs(by) > 1) $('scroll').scrollTop += by;
+  const by = q.top < S.top + 8 ? q.top - S.top - 8 : q.top + see > S.bottom - 48 ? Math.min(q.top + see - S.bottom + 48, a != null && a > S.top ? a - S.top - 40 : 1e9) : 0; if (Math.abs(by) > 1) $('scroll').scrollTop += by;
 }
 function closeCmt(kbd) { const h = document.querySelector('.cmt.sel'), bid = h && h.dataset.cb; if (state.editingCmt && !state.activeCmt) return; selectCmt(null); if (kbd && bid) { const k = document.querySelector('#b-' + CSS.escape(bid) + '>.cmk'); if (k) k.focus({ preventScroll: true }); } }
 document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented || !state.activeCmt || state.editingCmt || state.editing || document.querySelector('.menu,.pop,.modal,.keepbox')) return; closeCmt(!!(e.target.closest && e.target.closest('.cmt,.cmk'))); });
@@ -1375,7 +1374,7 @@ const {
   // small helpers
   esc, now, STY_HEX, clone, isMac, MOD, lsSet, frozen, freezeMath,
   // the open note, undo
-  KINDS, PREFIX, PREFIX_DOT, state, snapBlock, snap, record, change, oneStep, undo, redo,
+  KINDS, PREFIX, state, snapBlock, snap, record, change, oneStep, undo, redo,
   // saving
   Store,
   // messages, menus and dialogs

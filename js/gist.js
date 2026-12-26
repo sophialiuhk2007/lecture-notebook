@@ -49,7 +49,7 @@ window.NBGist = function (H) {
     let n = 0, math = false, word = false; t = String(t).replace(/\s+/g, ' ').trim();
     for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === '\\') { i++; if (!word) { word = true; n++; } continue; } if (ch === '$') { math = !math; if (math && !word) { word = true; n++; } continue; } if (math) continue;
       if (ch === ' ') { word = false; if (n >= max) return t.slice(0, i).replace(/[,;:]$/, '') + '…'; } else if (!word) { word = true; n++; } }
-    return t;
+    return math ? t.slice(0, t.lastIndexOf('$')).trim() + '…' : t; // (a quote that was cut inside a formula)
   }
   function point(t) { // whole sentences while they fit
     const S = t.match(/(?:\$[^$]*\$|[^$])+?(?:[.!?](?=\s|$)|$)/g) || [t]; let out = ''; for (const x of S) { if (out && count(out + x) > 28) break; out += x; if (count(out) >= 14) break; } return cut(out || t, 34);

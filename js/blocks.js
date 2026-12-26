@@ -591,7 +591,7 @@ function combineBlocks(ids, kind) {
 // what app.js may use of this file
 return {
   newBlock, posAfter, insertAfter, dropBlock, deleteBlocks, moveBlocks, convertBlocks, canBeComment, fromColor, fromName, blocksToComments, commentToBlock,
-  duplicateBlocks, setSel, clearSel, selIds, renderSelbar, copyBlocks, pasteCatcher, clipBlocks, pasteBlocks, VIEWS, setView, openFind, runFind, stepFind, tableAction,
+  duplicateBlocks, setSel, clearSel, selIds, renderSelbar, copyBlocks, pasteCatcher, clipBlocks, pasteBlocks, VIEWS, setView, openFind, closeFind, runFind, stepFind, tableAction,
   normalizeImage, storeImage, putImage, openCrop, combineBlocks
 };
 };

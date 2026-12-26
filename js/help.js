@@ -133,7 +133,7 @@ window.NBHelp = (function () {
       { t: 'Move', k: ['⌥', '↑↓'], f: 'reorder up down block' }, { t: 'Select more', k: ['⇧', 'click'], f: 'range several multiple blocks' },
       { t: 'Select all', k: ['⌘', 'A', 'A'], f: 'everything' }, { t: 'Duplicate', k: ['⌘', 'D'], f: 'repeat copy' }] }];
   let art = window.__art; try { art = art || window.parent.__art; } catch (e) {}
-  const phone = matchMedia('(hover:none) and (max-width:760px)').matches; // no keys there, so none are shown
+  const phone = matchMedia('(hover:none)').matches; // no keys there, so none are shown
   if (phone) for (const x of TOPICS) { for (const c of x.figs || []) { if (c.p === 'menu') c.k = ['⋯']; else delete c.k; } x.rows = x.rows.filter(c => !c.k); } if (phone) TOPICS.pop();
   for (const x of TOPICS) { x.rows = x.rows.filter(c => !(c.web && art)); for (const c of [...(x.figs || []), ...x.rows]) c.in = x; }
   const every = TOPICS.flatMap(x => [...(x.figs || []), ...x.rows]).filter((c, i, L) => L.findIndex(d => d.t === c.t) === i);

@@ -77,7 +77,7 @@ T('keys in Recall don’t reach the hidden notes', async g => {
 T('source changed, source deleted', async g => {
   await build(g); assert.equal(await n(g, '.rc-mark'), 0);
   await g.evaluate(async () => { const d = await window.claude.use('db'); const r = d.doc('docs/l1/blocks/t1'); const x = (await r.get()).data(); await r.set(Object.assign({}, x, { text: x.text.replace('maximum', 'minimum') })); await d.doc('docs/l1/blocks/d1').delete(); });
-  await g.reload(); await g.ready(); await g.go('l1', 'recall'); assert.equal(await txt(g, '.rc:nth-child(3) .rc-mark'), 'note changed'); assert.equal(await txt(g, '.rc:nth-child(2) .rc-mark'), 'not in notes'); assert.equal(await n(g, '.rc-mark'), 2);
+  await g.reload(); await g.ready(); await g.go('l1', 'recall'); assert.equal(await txt(g, '.rc:nth-child(3) .rc-mark'), 'note changed'); assert.equal(await txt(g, '.rc:nth-child(2) .rc-mark'), 'source deleted'); assert.equal(await n(g, '.rc-mark'), 2);
   await g.click('.rc:nth-child(3) .rc-mark'); await g.click('.menu >> text=My card is still right'); await wait(g); assert.equal(await n(g, '.rc-mark'), 1);
   await g.click('.rc:nth-child(3) .rc-src'); await wait(g, 700); assert(await g.locator('#b-t1').isVisible()); assert(!await g.locator('#recall').isVisible());
 });

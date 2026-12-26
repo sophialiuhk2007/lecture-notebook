@@ -349,6 +349,7 @@
         : '<ol class="steps">' + howTo.map(x => '<li>' + x + '</li>').join('') + '<li>Paste it here. It is kept in this browser and sent only to ' + PV.co + '.</li></ol><div class="keyrow">' + keyIn + '<button class="go" data-x="savekey">Connect</button></div><details class="sub"><summary>Advanced</summary>' + modelRow + gateway + '</details>') +
       '<div class="msg" data-k="cmsg" role="status"></div></section>' +
       '<section data-sec="drive"><h4>Backup ' + status(gOn, gOn ? 'Google Drive' : 'This browser only', 'data-gst') + '</h4>' +
+      (gOn ? '' : '<p>Clearing this site’s data deletes your notes.</p>') +
       (gOn ? '<p>Your notes are copied to “Lecture Notebook backups” in your Drive.</p>' : '') +
       (cid ? '' : '<p class="msg err">This site has no Google sign-in set up yet. Add a client ID under Advanced.</p>') +
       (gOn ? '<label class="ck"><input type="checkbox" data-k="auto"' + (D && D.cfg && D.cfg.auto ? ' checked' : '') + '> Back up as I write</label>' : '') +

@@ -55,7 +55,7 @@ body.inkdoc #barTitle{display:none}
 .newcourse{padding:4px 2px 8px}
 .ssbar{position:sticky;top:-4px;z-index:3;background:var(--panel)}
 .sidenote{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;max-height:48%;border-top:1px solid var(--line)}
-.sidenote.folded{flex:none}.sidenote.folded #noteBody{display:none}.sidenote.folded .fold svg{transform:rotate(180deg)}
+.sidenote.searching{display:none}.sidenote.folded{flex:none}.sidenote.folded #noteBody{display:none}.sidenote.folded .fold svg{transform:rotate(180deg)}
 .tabs{display:flex;align-items:center;gap:2px;padding:6px 8px 2px;flex:none}
 .tabs button{border:0;background:transparent;padding:5px 9px;border-radius:7px;cursor:pointer;color:var(--muted);font-size:13px;font-weight:500}
 .tabs button:hover{background:var(--panel-2)}.tabs button[aria-selected="true"]{color:var(--ink)}.sidenote.folded .tabs button{color:var(--muted)}
@@ -244,7 +244,7 @@ body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset
   .blk .gut{display:none}
   .blk:is(.editing,.sel) .more{display:inline-grid;place-items:center;border:0;background:none;color:var(--muted);width:36px;height:32px;font-size:17px;cursor:pointer}
   .blk .tools{right:-14px;top:-4px}
-  @media (max-width:760px){.fmtbar .phb{display:inline-grid}.fmtdock .blk.editing .more{display:none}} /* (a phone has no room beside the text: ⋯ is in the bar) */
+  @media (max-width:760px){.fmtbar .phb{display:inline-grid}.fmtbar.dock [data-f=ask]{display:none}.fmtdock .blk.editing .more{display:none}} /* (a phone has no room beside the text: ⋯ is in the bar) */
   .fhead>button,.shead>button,.docrow>button.more{display:block;width:34px;height:34px;opacity:.7}.fhead .n,.shead .n{display:none}
 }
 @media (pointer:coarse){

@@ -43,6 +43,9 @@ T('a title’s name typed over: the lines under it stay as they are', async g =>
     await g.click('#newNoteBtn'); await g.wait(400); await g.locator('#dtshow:not([hidden]) b, #dtitle:not(.asleep)').first().click(); await g.keys('Control+a'); await g.keyboard.type(t); await g.keys('Enter'); await g.wait();
     await g.click('#dtshow b'); await g.keys('End'); await g.keyboard.type('b'); await g.wait(); assert.equal(await g.inputValue('#dtitle'), to); await g.keys('Backspace'); assert.equal(await g.inputValue('#dtitle'), t); await g.keys('Enter'); }
 });
+T('Find goes away with the note it was opened in', async g => {
+  await g.note('Alpha beta'); await g.keys('Control+f'); await g.keyboard.type('beta'); await g.wait(); assert(await g.locator('#findbar').isVisible()); await g.click('#newNoteBtn'); await g.wait(400); assert(!await g.locator('#findbar').isVisible());
+});
 T('notes and courses: create, move, rename, reorder, trash', async g => {
   await g.course('Stat 210'); await g.keyboard.type('one'); await g.course('Math 55'); await g.keyboard.type('two'); await g.click('#newNoteBtn'); await g.wait(400); await g.keyboard.type('three');
   let s = await g.side(); assert.deepEqual(s['Math 55'], ['Lecture 2', 'Lecture 1']); assert.deepEqual(s['Stat 210'], ['Lecture 1']);

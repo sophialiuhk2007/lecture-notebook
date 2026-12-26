@@ -25,8 +25,8 @@ function setSide(t) { state.side = t; $('tOutline').setAttribute('aria-selected'
 function foldNoteSide(on) { $('sideNote').classList.toggle('folded', on); $('sideNoteFold').setAttribute('aria-expanded', !on); $('sideNoteFold').setAttribute('aria-label', on ? 'Unfold' : 'Fold'); if (!on) olRoom(); } // (starts folded, in index.html; its height is measured while it shows)
 $('tOutline').onclick = () => setSide('outline'); $('tQs').onclick = () => setSide('qs');
 $('sideNoteFold').onclick = () => foldNoteSide(!$('sideNote').classList.contains('folded'));
-$('docSearch').addEventListener('input', () => renderSide());
-$('docSearch').addEventListener('keydown', e => { if (e.key === 'Escape' && $('docSearch').value) { e.preventDefault(); e.stopPropagation(); $('docSearch').value = ''; renderSide(); } });
+$('docSearch').addEventListener('input', () => { $('sideNote').classList.toggle('searching', !!$('docSearch').value.trim()); renderSide(); });
+$('docSearch').addEventListener('keydown', e => { if (e.key === 'Escape' && $('docSearch').value) { e.preventDefault(); e.stopPropagation(); $('docSearch').value = ''; $('sideNote').classList.remove('searching'); renderSide(); } });
 $('newNoteBtn').onclick = () => { const tg = newTarget(); newDoc(tg.course, { section: tg.section }); };
 $('newMoreBtn').onclick = e => openMenu(e.currentTarget, [
   { html: 'Handwritten note', fn: () => { const tg = newTarget(); newDoc(tg.course, { section: tg.section, ink: true }); } },
@@ -144,8 +144,8 @@ function acClick(e) {
   const k = e.target.closest('[data-ac]'), row = k && k.closest('.ac'); if (!row) return false; const b = state.blocks.get(row.dataset.acb), c = b && (b.comments || []).find(x => x.id === row.dataset.acid); if (!c) return true;
   const to = k.dataset.ac;
   if (to === 'got') { acAt = c.id; renderNoteSide(); const ta = $('noteBody').querySelector('[data-acline]'); if (ta) ta.focus(); }
-  else if (to === 'show') { jumpTo(b.id); $('side').classList.remove('open'); H.openCmt(c.id); }
-  else if (to === 'explain') { jumpTo(b.id); $('side').classList.remove('open'); const w = H.Ask.waiting(c)[0]; H.Ask.askIn(H.Ask.onBlock(b.id, c.id), '', w ? '' : 'explain'); H.openCmt(c.id); }
+  else if (to === 'show') { jumpTo(b.id, true); $('side').classList.remove('open'); H.openCmt(c.id); }
+  else if (to === 'explain') { jumpTo(b.id, true); $('side').classList.remove('open'); const w = H.Ask.waiting(c)[0]; H.Ask.askIn(H.Ask.onBlock(b.id, c.id), '', w ? '' : 'explain'); H.openCmt(c.id); }
   else if (to === 'skip') { delete acText[c.id]; acKeep(); toast('Done with that one', 'Undo', acClose(b, c)); }
   else if (to === 'save') { const v = (acText[c.id] || '').trim(), ta = row.querySelector('textarea'); if (!v) { ta.focus(); return true; } delete acText[c.id]; acKeep(); acClose(b, c); window.RecallView.addLine(state.docId, b.id, v, { mine: true }); }
   return true;

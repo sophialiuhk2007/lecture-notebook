@@ -176,7 +176,7 @@ function srcHtml(c) {
   const ok = L.filter(x => x.b), seen = new Set();
   const links = ok.filter(x => !seen.has(x.b.id) && seen.add(x.b.id)).slice(0, 3).map(x => { const lab = labelOf(x.b) || 'Notes'; return '<a class="rc-src" data-src="' + esc(x.b.id) + '" href="#b-' + esc(x.b.id) + '" title="Open it in the notes">' + esc(lab) + '</a>'; }).join(' ');
   const mark = L.some(x => x.state === 'gone') ? 'gone' : L.some(x => x.state === 'changed') ? 'changed' : '';
-  return links + (mark ? ' <button class="rc-mark" data-a="srcmenu" title="' + (mark === 'gone' ? 'The part of the notes this card came from was deleted' : 'The notes changed since you wrote this card') + '">' + (mark === 'gone' ? 'not in notes' : 'note changed') + '</button>' : '');
+  return links + (mark ? ' <button class="rc-mark" data-a="srcmenu" title="' + (mark === 'gone' ? 'The part of the notes this card came from was deleted' : 'The notes changed since you wrote this card') + '">' + (mark === 'gone' ? 'source deleted' : 'note changed') + '</button>' : '');
 }
 function lineHtml(c, away) {
   if (c.line) return '<div class="rc-line view" data-f="line" tabindex="0">' + text(c.line, away) + '</div>';
