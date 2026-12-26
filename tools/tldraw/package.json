@@ -1,0 +1,5 @@
+{
+  "name": "notebook-tldraw", "private": true, "description": "Makes vendor/tldraw/ (see entry.js). npm install && npm run build",
+  "scripts": { "build": "esbuild entry.js --bundle --minify --format=iife --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --loader:.woff2=dataurl --legal-comments=linked --outfile=../../vendor/tldraw/tldraw.js" },
+  "dependencies": { "react": "18.3.1", "react-dom": "18.3.1", "tldraw": "5.7.0" }, "devDependencies": { "esbuild": "0.28.2" }
+}

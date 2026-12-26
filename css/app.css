@@ -368,7 +368,7 @@ canvas.inkview{display:block;border:1px solid var(--line-2);border-radius:6px;ma
 .bx .bh .refc{color:inherit;border-bottom-color:currentColor}
 .rt mark.hl{border-radius:2px}
 /* ---- drawings */
-.drawbox .livecv{position:absolute;left:0;top:0;pointer-events:none;z-index:2;will-change:transform}
+.drawbox .livecv{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
 .drawbox{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .drawbox{position:relative;width:100%;background:#fff;border-radius:6px;overflow:hidden;touch-action:none;outline:none}
 .drawbox canvas{position:absolute;left:0;top:0;display:block}
@@ -729,3 +729,9 @@ body.scrfull .rpanel .rscr .rhead{padding-left:14px}
   .inkdocbar:not(.inhdr) .inkbar .sw.inkpen{position:relative;width:24px;height:24px;margin-inline:3px}.inkdocbar:not(.inhdr) .inkbar .sw.inkpen::before{content:"";position:absolute;inset:-8px -6px}
   .scr .inkbar{gap:2px;padding-inline:4px}.scr .inkbar .vsep{margin-inline:1px}
 }
+.pentally{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:90;padding:6px 10px;border-radius:8px;background:#1B2430;color:#fff;font:13px/1.4 var(--f-ui);pointer-events:none}
+/* a page in tldraw's hands (js/tlpage.js): it lies on the paper and gets its presses from the page */
+.drawbox .tlink{position:absolute;inset:0;z-index:1;pointer-events:none;visibility:hidden;--tl-color-background:transparent}.drawbox.tl .tlink{visibility:visible}.drawbox.tl svg.dsvg{z-index:2}.drawbox.tlmul .tlink{mix-blend-mode:multiply}
+.drawbox .tlink .tl-container{background:transparent}.drawbox .tlink *{pointer-events:none!important}
+:root[data-theme="dark"] .drawbox .tlink{filter:invert(.9) hue-rotate(180deg);mix-blend-mode:normal}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .drawbox .tlink{filter:invert(.9) hue-rotate(180deg);mix-blend-mode:normal}}

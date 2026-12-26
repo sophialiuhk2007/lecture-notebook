@@ -1494,6 +1494,8 @@ const {
   get INK_MODES() { return INK_MODES; }, get SAMPLE_STOP() { return SAMPLE_STOP; }, get cap1() { return cap1; }, get INK_KINDS() { return INK_KINDS; },
   // PDFs and the right panel
   pickPrintout, get Panel() { return Panel; },
+  // pictures
+  normalizeImage, storeImage,
   // export
   get parseRange() { return parseRange; }, get exportInkPdf() { return exportInkPdf; }
 });
