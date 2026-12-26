@@ -24,7 +24,7 @@ window.NBPdf = function (H) {
   // asking (js/ask.js) and what goes with a question
   const { Ask, getSample, blockPlain, docContextNear, ctxClean, chatBlocks } = H;
   // what else the right panel can show
-  const { Ink, INK_CUR, Scratch, SideNote } = H;
+  const { Extras, Ink, INK_CUR, Scratch, SideNote } = H;
 
 // ---------------------------------------------------------------- comments on a PDF reading
 // Highlights, pen strokes and text boxes live in the PDF's own copy (see Panel.saveMarks). Comments are kept per reading, for all notes of
@@ -1404,7 +1404,7 @@ const Panel = {
     if (!state.docId) return null; if (isInkDoc()) { toast('This is a handwritten note. Open a typed note to put it in.'); return null; } if (this.page) this.setPage(false);
     const at = [state.editing, selIds().pop(), lastBlk.d === state.docId && lastBlk.id].find(i => i && state.blocks.has(i)) || state.order[state.order.length - 1] || null; if (state.editing) stopEdit();
     const a = state.blocks.get(at), empty = a && a.type === 'p' && !String(a.text || '').trim() && !(a.comments || []).length;
-    const id = insertBlocksAfter(at, [Object.assign({ type, pg: { r: R.r.id, p, q: 1 } }, x, state.asideMode ? { aside: { t: now() } } : {})], 'added to your notes')[0];
+    const id = insertBlocksAfter(at, [Object.assign({ type, pg: { r: R.r.id, p, q: 1 } }, x, state.asideMode ? { aside: { t: now() } } : {})], 'added to your notes')[0]; Extras.fresh.add(id); renderAll(); // (it lands open)
     if (empty) { const b = state.blocks.get(id), i = state.order.indexOf(at); b.pos = i > 0 ? (state.blocks.get(state.order[i - 1]).pos + a.pos) / 2 : a.pos - 1024; Store.saveBlock(state.docId, b, 0); sortOrder(); renderAll(); } // (the empty line stays under it, ready for your own words)
     else lastBlk.id = id;
     lastBlk.d = state.docId; const nm = state.docs.get(state.docId) || {}, far = R.course != null && (nm.course || '') !== (R.course === 'No course' ? '' : R.course || ''); const el = $('b-' + id); if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }

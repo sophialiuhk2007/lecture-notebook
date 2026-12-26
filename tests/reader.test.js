@@ -56,7 +56,7 @@ const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { 
     await note(g); await add(g, F.slides); await ready(g); await shot(g, 'open');
     assert.strictEqual(await g.locator('.rdbar .rpn').innerText(), '/ 24'); await words(g); await shot(g, 'select');
     assert.deepStrictEqual(await g.locator('.pdfbub button').evaluateAll(L => L.map(b => b.getAttribute('aria-label') || b.innerText)), ['Highlight', 'Quote', 'Explain', 'Ask']);
-    await g.click('.pdfbub [data-pb=quote]'); await g.waitForTimeout(300); const b = (await blocks(g)).find(b => b.kind === 'read'); assert(b, 'quote box'); assert.match(b.text, /^Slutsky lets us replace/); assert.strictEqual(b.pg.p, 1);
+    await g.click('.pdfbub [data-pb=quote]'); await g.waitForTimeout(300); const b = (await blocks(g)).find(b => b.kind === 'read'); assert(b, 'quote box'); assert.match(b.text, /^Slutsky lets us replace/); assert.strictEqual(b.pg.p, 1); assert(await g.locator('#b-' + b.id).isVisible(), 'the quote lands open');
     await g.evaluate(() => __nb.Panel.goPage(20)); await g.waitForFunction(() => __nb.Panel.reader.page === 20); await g.click('#rclose'); await g.click('#b-' + b.id + ' .pgmk'); await g.waitForFunction(() => __nb.Panel.reader && __nb.Panel.reader.page === 1 && !document.getElementById('epLayer').hidden);
   });
   await test('words put in a note of another course: the message names the note', async g => {

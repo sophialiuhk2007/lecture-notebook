@@ -59,6 +59,10 @@ T('Recall: a card stays where it is pressed', async g => {
 T('touch: nothing zooms in by itself', async g => {
   await g.click('#sideBtn'); await g.wait(400); assert(await g.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#docSearch')).fontSize)) >= 16); assert.equal(await g.evaluate(() => getComputedStyle(document.body).touchAction), 'manipulation');
 }, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+T('touch: an equation keeps the bar, with symbols', async g => {
+  await g.evaluate(() => document.querySelector('#newNoteBtn').click()); await g.wait(500); await g.locator('#blocks .blk').first().tap(); await g.keyboard.type('Hi'); await g.wait(); await g.locator('#fmtbar [data-f=insert]').tap(); await g.wait(); await g.locator('.pop.ins [aria-label=Equation]').first().tap(); await g.keyboard.type('x'); await g.wait(400);
+  assert(await g.locator('#fmtbar [data-f=symbols]').isVisible()); assert.equal(await g.locator('#fmtbar [data-f=bold]').count(), 0); assert(!await g.locator('#tzoom').isVisible()); await g.locator('#fmtbar [data-f=symbols]').tap(); await g.wait(); assert(await g.locator('.pal').isVisible());
+}, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
 (async () => {
   const srv = process.env.NB_URL ? null : await serve(), url = process.env.NB_URL || 'http://localhost:' + srv.address().port + '/', b = await chromium.launch(); let bad = 0;

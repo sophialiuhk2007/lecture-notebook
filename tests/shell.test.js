@@ -266,6 +266,9 @@ T('Trash opens into view; a jump’s way back stays in its note', async g => {
   const L = ['# One']; for (let i = 0; i < 40; i++) L.push('Words.'); await g.note(...L, '# Two', 'End'); await g.wait(500); const back = () => g.locator('.backbtn').count(), go = async () => { await g.locator('#noteBody .ol a').last().click(); await g.wait(500); await g.locator('#noteBody .ol a').first().click(); await g.wait(500); assert.equal(await back(), 1); };
   await g.click('#tOutline'); await go(); await g.click('[data-nv=recall]'); await g.wait(); assert.equal(await back(), 0); await g.click('[data-nv=notes]'); await g.wait(500); await go(); await g.evaluate(() => NB.openDoc('k1')); await g.wait(); assert.equal(await back(), 0);
 });
+T('“@” offers a name before words inside a block', async g => {
+  await g.note('def: Covariance matrix', 'Given the covariance, stop.', 'See '); await g.keys('Enter'); await g.keyboard.type('@cov'); await g.wait(300); assert.match(await g.locator('.pop.ac button').first().innerText(), /Definition 1/);
+});
 T('a heading moves with its section, in one step', async g => {
   await g.note('# A', 'a', '## In A', 'x', '# B', 'b'); const o = async () => (await kinds(g)).map(x => x.split(':')[1]).join(), was = 'A,a,In A,x,B,b'; assert.equal(await o(), was);
   await g.locator('#blocks .blk').nth(4).click(); await g.keys('Alt+ArrowUp'); assert.equal(await o(), 'B,b,A,a,In A,x'); await g.keys('Escape', 'Escape', 'Control+z'); assert.equal(await o(), was);

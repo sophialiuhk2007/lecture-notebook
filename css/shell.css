@@ -187,7 +187,7 @@ body:is(.inkdoc,.recallmode,.inkfull,.scrfull,.pdfpage) #tzoom{display:none}
 .fmtbar i{width:1px;height:18px;background:var(--line);margin:0 3px;flex:none}
 .fmtbar.dock{left:0;right:0;bottom:0;max-width:none;border-width:1px 0 0;border-radius:0;box-shadow:none;overflow-x:auto;scrollbar-width:none;padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px))}.fmtbar.dock::-webkit-scrollbar{display:none}
 .fmtbar.dock button{min-width:40px;height:40px}
-body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset-bottom,0px))}body.fmtdock .sheet{padding-bottom:55vh}
+body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset-bottom,0px))}body.fmtdock .sheet{padding-bottom:55vh}body.fmtdock #tzoom{display:none}
 .selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:66;display:flex;gap:2px;align-items:center;width:max-content;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:4px;box-shadow:var(--shadow);max-width:calc(100vw - 16px);overflow-x:auto;scrollbar-width:none}
 .selbar button{border:0;background:transparent;border-radius:7px;padding:6px 10px;cursor:pointer;font-size:13.5px;white-space:nowrap;flex:none}
 .selbar button:hover{background:var(--panel-2)}.selbar .cnt{font-size:13px;color:var(--muted);padding:0 6px 0 10px;white-space:nowrap}.selbar [data-s=ask]{color:var(--accent);font-weight:600}.selbar [data-s=del]{color:var(--k-warn)}
