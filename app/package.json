@@ -1,0 +1,9 @@
+{
+  "name": "lecture-notebook-app", "private": true, "type": "module",
+  "description": "The App Store app: the website's own files inside a small iPad and iPhone app. See README.md.",
+  "scripts": { "build": "node build.js && cap sync ios" },
+  "dependencies": {
+    "@capacitor/cli": "8.7.2", "@capacitor/core": "8.7.2", "@capacitor/ios": "8.7.2",
+    "@fontsource-variable/source-serif-4": "6.0.0", "@fontsource/ibm-plex-mono": "6.0.0", "@fontsource/ibm-plex-sans": "6.0.0"
+  }
+}

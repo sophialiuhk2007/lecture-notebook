@@ -1,0 +1,46 @@
+# The App Store app. On a pull request that touches it: built, and opened on a simulated iPad and iPhone.
+# By hand (Actions, App Store app, Run workflow): the same, then sent to TestFlight. That needs the four secrets in app/README.md.
+name: App Store app
+on:
+  pull_request:
+    paths: ['app/**', '.github/workflows/app.yml', 'index.html', 'js/web.js']
+  workflow_dispatch:
+    inputs:
+      version: { description: 'Version, such as 1.0', required: true, default: '1.0' }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci && npm run build
+        working-directory: app
+      - name: Build for the simulator
+        run: xcodebuild -project app/ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Open on an iPad
+        run: app/check.sh build/Build/Products/Debug-iphonesimulator/App.app 'iPad Pro 13-inch (M5)' shots
+      - name: Open on an iPhone
+        run: app/check.sh build/Build/Products/Debug-iphonesimulator/App.app 'iPhone 17 Pro Max' shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: shots }
+  testflight:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 45
+    env: { VERSION: '${{ inputs.version }}', BUILD: '${{ github.run_number }}', TEAM: '${{ secrets.APPLE_TEAM_ID }}', KEY_ID: '${{ secrets.ASC_KEY_ID }}', ISSUER: '${{ secrets.ASC_ISSUER_ID }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci && npm run build
+        working-directory: app
+      - name: Archive
+        run: xcodebuild archive -project app/ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath build/App.xcarchive MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" DEVELOPMENT_TEAM="$TEAM" CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Sign and send to TestFlight
+        env: { KEY: '${{ secrets.ASC_KEY }}' }
+        run: |
+          printf '%s' "$KEY" > "$RUNNER_TEMP/key.p8"
+          plutil -create xml1 "$RUNNER_TEMP/export.plist"
+          for kv in method:app-store-connect destination:upload signingStyle:automatic teamID:"$TEAM"; do plutil -insert "${kv%%:*}" -string "${kv#*:}" "$RUNNER_TEMP/export.plist"; done
+          xcodebuild -exportArchive -archivePath build/App.xcarchive -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath build/out -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/key.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"

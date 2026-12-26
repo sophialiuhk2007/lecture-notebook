@@ -86,6 +86,14 @@ Harvard's gateway works from code but doesn't send the CORS headers browsers req
 
 The relay only forwards chat and model-list requests to Harvard's two OpenAI products, and only for pages from the allowed sites.
 
+### Without a connection
+
+`sw.js` keeps a copy of the site's files as they are used, so the notebook opens offline after a first visit. Online, files always come from the network, so an update shows on the next load.
+
+## The apps
+
+The App Store app is in [`app/`](app/README.md), with the steps for both stores. The Microsoft Store app opens the website, so it updates with it. [`privacy.html`](privacy.html) is the privacy policy both stores ask for: change it when the notebook sends something somewhere new.
+
 ## The pen: tldraw
 
 With a [tldraw licence key](https://tldraw.dev/get-a-license/plans) as `tldrawKey` in `config.js`, drawing uses [tldraw](https://tldraw.dev); without one, or after a trial ends, the notebook's own pen takes over. Drawings are kept in the notebook's own form, so nothing is lost either way. The key can be read by anyone who opens the site. On `localhost`, `tldraw: true` is enough. The bundle in `vendor/tldraw/` is built from `tools/tldraw/`.
