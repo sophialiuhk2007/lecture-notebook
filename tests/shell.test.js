@@ -36,7 +36,17 @@ T('notes and courses: create, move, rename, reorder, trash', async g => {
   await g.dblclick('#sideBody .fhead[data-course="Math 55"] b'); await g.wait(); await g.keys('Control+a'); await g.keyboard.type('Math 56'); await g.keys('Enter'); await g.wait(); assert.deepEqual((await g.side())['Math 56'], ['Lecture 1']);
   await g.locator('#sideBody .docrow:has-text("Lecture 2")').click({ button: 'right' }); await g.menu('Move to Trash'); assert(!(await g.side())['Stat 210'].includes('Lecture 2'));
   await g.locator('.toast button').click(); await g.wait(); assert((await g.side())['Stat 210'].includes('Lecture 2'), 'Undo brings it back');
-  await g.fill('#docSearch', 'three'); await g.waitForSelector('.fts-hit'); assert.match(await g.innerText('.fts-hit'), /Stat 210 · Lecture 2/);
+  await g.fill('#docSearch', 'three'); await g.waitForSelector('.fts-hit'); assert.match(await g.innerText('.fts-d'), /Stat 210 · Lecture 2/);
+});
+T('a note opened from the list stays under the pointer; moving it can be undone; its name is typed from the start', async g => {
+  await g.course('Aaa'); await g.course('Bbb'); await g.click('#sideBody .fhead[data-course="Aaa"]').catch(() => {}); await g.wait(500); if (!await g.locator('.folder[data-course="Aaa"] .docrow').count()) { await g.click('#sideBody .fhead[data-course="Aaa"]'); await g.wait(500); }
+  await g.locator('.folder[data-course="Aaa"] .docitem').click(); await g.wait(400); const row = g.locator('.folder[data-course="Bbb"] .docrow'), y = (await row.boundingBox()).y; await row.locator('.docitem').click(); await g.wait(500); assert.equal((await row.boundingBox()).y, y, 'the course you left stays open');
+  await row.hover(); await row.locator('.more').click(); await g.menu('Move to', /^Aaa$/); assert.equal(await g.inputValue('#dcourse'), 'Aaa'); assert.match(await g.innerText('.toast'), /^Moved Lecture 1 to Aaa/); await g.click('.toast button'); await g.wait(); assert.equal(await g.inputValue('#dcourse'), 'Bbb');
+  await row.hover(); await row.locator('.more').click(); await g.menu('Rename'); assert.equal(await row.locator('.more').isVisible(), false); assert.equal(await g.evaluate(() => document.activeElement.scrollLeft), 0); await g.keys('Escape');
+});
+T('search: one heading for each note, three places and the rest on a press; a hit opens a small Find bar', async g => {
+  await g.note('duck a', 'duck b', 'duck c', 'duck d', 'duck e'); await g.fill('#docSearch', 'duck'); await g.waitForSelector('.fts-more'); assert.equal(await g.locator('.fts-d').count(), 1); assert.equal(await g.innerText('.fts-d i'), '5'); assert.equal(await g.innerText('.fts-more'), '2 more');
+  await g.click('.fts-more'); await g.wait(); assert.equal(await g.locator('.fts-hit').count(), 5); await g.click('.fts-hit >> nth=1'); await g.wait(500); assert(!await g.locator('#replIn').isVisible()); await g.keys('Control+f'); assert(await g.locator('#replIn').isVisible());
 });
 T('title and course typed just before the page closes are kept', async g => {
   await g.click('#newNoteBtn'); await g.wait(400); await g.locator('#dtshow:not([hidden]) b, #dtitle:not(.asleep)').first().click(); await g.keys('End'); await g.keyboard.type(' Zebra'); await g.reload(); await g.wait(1200); assert.match(await g.inputValue('#dtitle'), /Zebra$/);
@@ -65,6 +75,13 @@ T('formatting: the bar on selected words, comment, undo', async g => {
   assert.equal(await g.innerText('#blocks .view b, #blocks .view strong'), 'mean'); await g.keys('Control+z'); assert.equal(await g.locator('#blocks .view b, #blocks .view strong').count(), 0);
   await g.select(0, 4, 8); await g.click('#fmtbar [data-f=comment]'); await g.wait(); await g.keyboard.type('of what?'); await g.keys('Control+Enter'); assert.equal(await g.locator('.cmts .cmt').count(), 1);
   await g.click('#barMore'); await g.menu('Show', /^Comments$/); assert.equal(await g.innerText('#showCmts'), 'Show 1 comment'); assert(!await g.locator('.cmts').isVisible()); assert(!await g.locator('.cmk').isVisible()); await g.click('#showCmts'); await g.click('.cmk'); assert(await g.locator('.cmt.sel:visible').count());
+});
+T('the headings at the right edge mark the one you went to', async g => {
+  const L = []; for (let i = 1; i < 5; i++) L.push('# Part ' + i, ...Array(9).fill('Words here.')); await g.note(...L); await g.wait(700); const A = g.locator('#noteBody .ol a.h1'); await g.click('#tOutline'); await g.wait();
+  for (const i of [1, 2]) { await A.nth(i).click(); await g.wait(900); assert.match(await g.evaluate(() => document.querySelector('#jump [aria-current]').textContent), new RegExp('Part ' + (i + 1))); }
+});
+T('the @ list draws formulas and never shows their source', async g => {
+  await g.note('def: Norm. The norm of $\\alpha$ is one.', 'see '); const b = g.locator('#blocks .blk .view').last(); await b.click(); await g.keys('End'); await g.keyboard.type(' @'); await g.waitForSelector('.pop.ac .katex'); assert(!/\$/.test(await g.$eval('.pop.ac', x => { x = x.cloneNode(true); x.querySelectorAll('.katex').forEach(k => k.remove()); return x.textContent; })));
 });
 T('several blocks: select, drag, move, duplicate, delete, undo', async g => {
   await g.note('A', 'B', 'C', 'D'); await g.locator('#blocks .blk').nth(0).hover(); await g.drag('#blocks .blk:nth-child(1) [title^="Click for the block menu"]', '#blocks .blk:nth-child(3)', 14);

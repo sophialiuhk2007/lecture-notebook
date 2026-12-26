@@ -342,7 +342,7 @@ function openFind(focusId) {
   if (typeof focusId !== 'string') { try { if (ae && ae.setSelectionRange && typeof ae.value === 'string' && ae.selectionEnd > ae.selectionStart && ae.closest('#blocks')) sel = ae.value.slice(ae.selectionStart, ae.selectionEnd); else if (window.getSelection) sel = getSelection().toString(); } catch (e) {} }
   if ($('findbar').hidden || state.editing) state.find.ret = state.editing ? { id: state.editing, caret: state.field && RT.is(state.field) ? state.field.selectionStart : null } : (ae && ae !== document.body && !ae.closest('#findbar') ? { el: ae } : null);
   if (state.editing) H.stopEdit();
-  const fb = $('findbar'); fb.hidden = false; fb.style.marginBottom = -fb.offsetHeight + 'px'; const f = $('findIn'); f.focus({ preventScroll: true }); // over the page: it doesn't push the text down
+  const fb = $('findbar'); fb.hidden = false; fb.classList.toggle('mini', typeof focusId === 'string'); fb.style.marginBottom = -fb.offsetHeight + 'px'; const f = $('findIn'); f.focus({ preventScroll: true }); // over the page: it doesn't push the text down
   if (sel && sel.trim() && sel.length < 60 && !/\n/.test(sel)) { f.value = sel.trim(); } f.select();
   runFind();
   // opened from a search result: start at the match in that block, not the first one in the notes

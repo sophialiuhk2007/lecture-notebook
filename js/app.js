@@ -614,7 +614,7 @@ function trashDocs(ids) {
   for (const id of set) state.sideSel.delete(id);
   if (set.has(state.docId)) { const live = liveDocs(); const next = live.find(d => cur && (d.course || '') === (cur.course || '')) || live[0]; if (next) openDoc(next.id); else newDoc(cur ? cur.course || '' : ''); }
   renderSide();
-  toast(ms.length > 1 ? 'Moved ' + ms.length + ' notes to Trash' : 'Moved “' + (ms[0].title || 'Untitled') + '” to Trash', 'Undo', () => {
+  toast(ms.length > 1 ? 'Moved ' + ms.length + ' notes to Trash' : 'Moved ' + (splitTitle(ms[0].title) || { name: ms[0].title || 'Untitled' }).name + ' to Trash', 'Undo', () => {
     const back = [...set].map(id => state.docs.get(id)).filter(Boolean); back.forEach(m => { delete m.trashed; }); Store.saveDocs(back); renderSide();
   });
 }
@@ -683,7 +683,7 @@ const { hash, renderSide, SideReads, sideReadingMenu, fmtShort, fmtDate, markSta
   Store, setSave, change, undo,
   km, claudeHtml, inlineHtml, renderBlock, renderAll, viewHidden, barTitle: (...a) => barTitle(...a), hlKeepText, wrapQuote,
   openDoc, newDoc, importTex: (...a) => importTex(...a), duplicateDoc, convertInkDoc: (...a) => convertInkDoc(...a), trashDoc, trashDocs, restoreDoc, purgeDoc, liveDocs, moveDocToCourse, courseNames, sectionNames, renameCourse, makeFolder, folderDocs, dropFolders, newTarget,
-  jumpTo, openFind, openMenu: (...a) => openMenu(...a), toast, stopEdit: (...a) => stopEdit(...a), insertAfter, selIds, setCmtsHidden, refreshCmtCards, askMark, Place,
+  jumpTo, openFind, openMenu: (...a) => openMenu(...a), toast, stopEdit: (...a) => stopEdit(...a), insertAfter, selIds, setCmtsHidden, openCmt, refreshCmtCards, askMark, Place,
   get SideNote() { return SideNote; }, get Panel() { return Panel; }, get Ask() { return Ask; }, convertReading: (r) => convertReading(r)
 });
 
@@ -989,7 +989,7 @@ function jumpTo(id, instant) {
   const sc = $('scroll');
   const from = Place.take(); Place.near(el); const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect(), by = r.top - s.top - s.height / 3;
   if (r.top < s.top + 20 || r.top > s.top + s.height * .6) { state.back.push(from || { top: 1, at: [] }); showBack(); sc.scrollTo({ top: sc.scrollTop + by, behavior: instant ? 'auto' : glide(by) }); } // (already in front of you: just the flash)
-  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); if (window.NBJump) window.NBJump(el);
 }
 function showBack() {
   let b = document.querySelector('.backbtn');

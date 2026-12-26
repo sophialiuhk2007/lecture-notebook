@@ -265,6 +265,12 @@ function slashMenu(b, f) {
   const go = t => { b.text = ''; f.value = ''; if (t === 'p') { refreshPreview(b); return; } convertBlocks([b.id], t); };
   showAc(f, q ? typeList(q).map(t => ({ label: t[1], meta: t[0] === 'p' ? '' : t[2], fn: () => go(t[0]) })) : typeCells(go), 'slash');
 }
+// a block's name with its formulas drawn (one line high; a taller equation is only named); '' when it has none
+function mathLabel(b) {
+  const N = window.NB, s = b.type === 'math' ? '$' + (String(b.text).startsWith(window.AnnCore.TY) ? b.text : N.eqTex(b.text)) + '$' : String(b.title || b.text || '').split('\n').find(x => x.trim()) || '';
+  if (b.type === 'math' && /\\begin|\\(under|over)brace|\n/.test(s)) return 'Equation';
+  try { return s.length > 2 && s.includes('$') ? N.inlineHtml(s.replace(/@\[[^\]]+\]/g, '')) : ''; } catch (e) { return ''; }
+}
 function autoComplete(f) {
   const pos = f.selectionStart; const before = f.value.slice(0, pos);
   const m = before.match(/(^|[\s(])@([^\s@\[\]]{0,24})$/);
@@ -276,14 +282,14 @@ function autoComplete(f) {
   const cands = ordered().filter(b => b.id !== cur && state.nums[b.id] && (b.type !== 'p' || q.length >= 2)).map(b => ({ b, lab: state.nums[b.id].label, t: plain(b.title || b.text || (b.img && b.img.cap) || (b.ink && b.ink.cap) || ''), k: key(b) }))
     .filter(x => !q || (x.lab + ' ' + x.k + ' ' + x.t).toLowerCase().includes(q) || (x.lab + ' ' + x.k).toLowerCase().split(/\s+/).some(w => w.startsWith(q))).reverse().slice(0, 12);
   if (!cands.length) { closePops(true); return; }
-  showAc(f, cands.map(x => ({ label: x.t.slice(0, 50) || '—', meta: x.lab, fn: () => { f.setSelectionRange(pos - m[2].length - 1, pos); typeText(f, '@[' + x.b.id + '] '); } })), 'ref');
+  showAc(f, cands.map(x => ({ label: x.t.slice(0, 50) || '—', html: mathLabel(x.b), meta: x.lab, fn: () => { f.setSelectionRange(pos - m[2].length - 1, pos); typeText(f, '@[' + x.b.id + '] '); } })), 'ref');
 }
 function showAc(f, items, kind) {
   const was = state.ac && state.ac.kind === kind && state.ac.el.isConnected ? state.ac.el.dataset.at : '';
   document.querySelectorAll('.pop.ac').forEach(p => p.remove());
   if (!items.length) return;
   const p = document.createElement('div'); p.className = 'pop ac';
-  p.innerHTML = cellRuns(items, (it, k) => it.cell ? cellHtml(it, k) : '<button data-k="' + k + '"><span>' + esc(it.label) + '</span><em>' + esc(it.meta) + '</em></button>'); p.querySelector('button').classList.add('on');
+  p.innerHTML = cellRuns(items, (it, k) => it.cell ? cellHtml(it, k) : '<button data-k="' + k + '"><span>' + (it.html || esc(it.label)) + '</span><em>' + esc(it.meta) + '</em></button>'); p.querySelector('button').classList.add('on');
   document.body.appendChild(p);
   // at the caret: a long block's own bottom can be far away. It follows the caret as the page scrolls under it, and closes once that is out of sight
   const place = () => { const r = f.getBoundingClientRect(), c = RT.is(f) && getSelection().rangeCount ? getSelection().getRangeAt(0).getClientRects()[0] : null, at = c ? { left: r.left, right: r.right, top: c.top, bottom: c.bottom } : r;

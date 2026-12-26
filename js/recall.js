@@ -66,11 +66,11 @@ function cueOf(b, head) {
   }
   if (/^h[123]$/.test(b.type)) return bare(b.text);
   if (b.type === 'math' || b.type === 'image' || b.type === 'ink') return bare((b.img && b.img.cap) || (b.ink && b.ink.cap) || '') || head || 'Key formula';
-  return clip(bare(b.text).replace(/^[-•]\s*/, '').replace(/[*_]/g, ''), 7) || head || 'Card';
+  return clip(bare(b.text).replace(/^[-•]\s*/, '').replace(/(\$[^$]+\$)|[*_]/g, '$1'), 7) || head || 'Card';
 }
 function candidates(blocks, sheet) {
   const have = new Set(); for (const c of (sheet && sheet.cards) || []) for (const s of c.src || []) have.add(s.id);
-  const out = []; const heads = []; let head = null, usedEq = null;
+  const out = []; const heads = []; let head = null, usedEq = null, loose = 0;
   const add = (b, score, o) => { if (head) head.n++; if (have.has(b.id)) return; out.push(Object.assign({ at: blocks.indexOf(b), score, cue: '', f: '', sug: '', src: [srcOf(b)], kind: '', rev: b.rev }, o)); };
   blocks.forEach((b, i) => {
     const next = blocks[i + 1], K = N.KINDS[b.kind] || {};
@@ -82,12 +82,14 @@ function candidates(blocks, sheet) {
     else if (star) add(b, 4, { cue: cueOf(b, h), f: keyFormula(b, next), kind: '★ ' + (K.label || 'Starred') });
     else if (hl.length) hl.slice(0, 2).forEach(n => { const t = core().inlText(n.v).trim(); if (t.length < 4) return; const short = wordsOf(t).length <= 5; add(b, 2.5, { cue: short ? t : h || clip(t, 6), sug: short ? '' : t, f: '', kind: 'Highlighted' }); });
     else if (b.type === 'box' && b.kind === 'warn') add(b, 1.5, { cue: bare(b.title) || 'Watch out: ' + clip(bare(b.text), 5), kind: K.label });
-    else if (b.type === 'math' && b.id !== usedEq && b.text) add(b, 1, { cue: h || 'Key formula', f: noStop(b.text), kind: 'Equation' });
+    else if (b.type === 'math' && b.id !== usedEq && b.text) { // the first one stands for its section; a later one is named by the words before it, and not ticked
+      const n = head ? head.eq = (head.eq || 0) + 1 : ++loose, p = blocks[i - 1], w = n > 1 && p && p.type === 'p' ? wordsOf((sentences(bare(p.text)).pop() || '').replace(/(\$[^$]+\$)|[*_]/g, '$1').replace(/[\s:;,.]+$/, '')) : [];
+      add(b, 1, { cue: n < 2 ? h || 'Key formula' : w.length > 2 ? (w.length > 9 ? '… ' : '') + w.slice(-9).join(' ') : (h || 'Key formula') + ' (' + n + ')', f: noStop(b.text), kind: 'Equation', again: n > 1 }); }
   });
   for (const h of heads) if (!h.n && !have.has(h.b.id) && h.text && blocks[h.i + 1] && !/^h[123]$/.test(blocks[h.i + 1].type)) out.push({ at: h.i, score: 1.2, cue: h.text, f: '', sug: '', src: [srcOf(h.b)], kind: 'Section' });
   out.sort((a, b) => a.at - b.at);
   const rank = out.slice().sort((a, b) => b.score - a.score); const strong = rank.filter(x => x.score >= 2).length;
-  const on = new Set(rank.slice(0, strong >= 3 ? Math.min(9, strong) : 5));
+  const on = new Set(rank.filter(x => !x.again).slice(0, strong >= 3 ? Math.min(9, strong) : 5));
   return out.map(x => Object.assign(x, { on: on.has(x) }));
 }
 function newCard(o) { const c = { id: N.uid('r'), cue: '', line: '', f: '', src: [], t: N.now() }; for (const k of ['id', 'cue', 'line', 'sug', 'f', 'src', 'ck', 'rev']) if (o && o[k]) c[k] = o[k]; return c; }
@@ -174,11 +176,11 @@ function srcHtml(c) {
   const ok = L.filter(x => x.b), seen = new Set();
   const links = ok.filter(x => !seen.has(x.b.id) && seen.add(x.b.id)).slice(0, 3).map(x => { const lab = labelOf(x.b) || 'Notes'; return '<a class="rc-src" data-src="' + esc(x.b.id) + '" href="#b-' + esc(x.b.id) + '" title="Open it in the notes">' + esc(lab) + '</a>'; }).join(' ');
   const mark = L.some(x => x.state === 'gone') ? 'gone' : L.some(x => x.state === 'changed') ? 'changed' : '';
-  return links + (mark ? ' <button class="rc-mark" data-a="srcmenu" title="' + (mark === 'gone' ? 'The part of the notes this card came from was deleted' : 'The notes changed since you wrote this card') + '">' + (mark === 'gone' ? 'source deleted' : 'note changed') + '</button>' : '');
+  return links + (mark ? ' <button class="rc-mark" data-a="srcmenu" title="' + (mark === 'gone' ? 'The part of the notes this card came from was deleted' : 'The notes changed since you wrote this card') + '">' + (mark === 'gone' ? 'not in notes' : 'note changed') + '</button>' : '');
 }
 function lineHtml(c, away) {
   if (c.line) return '<div class="rc-line view" data-f="line" tabindex="0">' + text(c.line, away) + '</div>';
-  if (c.sug) return '<div class="rc-line view sug" data-f="line" tabindex="0" title="Suggested wording, not yours yet">' + text(c.sug, away) + '</div>' + (away ? '' : '<div class="rc-act"><button class="lnk" data-a="use">Use this wording</button><button class="lnk muted" data-a="own">Write my own</button></div>');
+  if (c.sug) return '<div class="rc-line view sug" data-f="line" tabindex="0" title="Suggested wording, not yours yet">' + text(c.sug, away) + '</div>' + (away ? '' : '<div class="rc-act"><button class="lnk" data-a="use" title="Use this wording">Use</button><button class="lnk muted" data-a="own" title="Write my own">Write</button></div>');
   return away ? '' : '<div class="rc-line view none" data-f="line" tabindex="0">In your own words…</div>';
 }
 function ckHtml(c) {
@@ -193,7 +195,7 @@ function cardHtml(c) {
     '<div class="rc-r">' + lineHtml(c) + (c.f ? '<div class="rc-f" data-f="f" tabindex="0">' + eq(c.f) + '</div>' : '') + ckHtml(c) + '</div>' +
     '<button class="rc-more" data-a="menu" aria-label="Card options" title="Card options">⋯</button></li>';
 }
-function countLine(cards) { const w = cards.filter(c => !c.line).length; return plur(cards.length, 'card') + (w ? ' · ' + w + ' without your line' : ''); }
+function countLine(cards) { const w = cards.filter(c => !c.line).length; return plur(cards.length, 'card') + (w ? ' · ' + w + ' to write' : ''); }
 function barHtml() {
   const m = N.state.docs.get(V.doc) || {}, many = m.course && N.courseDocs(m.course).filter(d => d.kind !== 'ink').length > 1; const co = V.scope === 'course';
   const cards = co ? V.course.flatMap(x => x.sheet.cards) : V.sheet.cards, due = cards.filter(isDue).length;
@@ -203,7 +205,7 @@ function barHtml() {
 }
 function oneHtml(s, away) {
   if (away && !s.one) return '';
-  return '<div class="rv-one"><div class="rv-lab">This lecture in one sentence</div><div class="view' + (s.one ? '' : s.oneSug ? ' sug' : ' none') + '" data-f="one" tabindex="0">' + (s.one ? N.inlineHtml(s.one) : s.oneSug ? N.inlineHtml(s.oneSug) : 'What was it about?') + '</div>' + (!s.one && s.oneSug ? '<div class="rc-act"><button class="lnk" data-a="useone">Use this wording</button></div>' : '') + '</div>';
+  return '<div class="rv-one"><div class="view' + (s.one ? '' : s.oneSug ? ' sug' : ' none') + '" data-f="one" tabindex="0" title="This lecture in one sentence">' + (s.one ? N.inlineHtml(s.one) : s.oneSug ? N.inlineHtml(s.oneSug) : 'What was it about?') + '</div>' + (!s.one && s.oneSug ? '<div class="rc-act"><button class="lnk" data-a="useone" title="Use this wording">Use</button></div>' : '') + '</div>';
 }
 function pickHtml() {
   const p = V.picks[V.doc]; const has = V.sheet.cards.length;

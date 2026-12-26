@@ -18,7 +18,7 @@ function kit(g) {
   return g;
 }
 
-const NOTE = ['h1||Ducks', 'def|Duck|A bird that quacks.', 'intu||If it quacks, it is one.', 'warn||Geese honk instead.', 'Ducks float on ponds.', '**Proof.** Every duck was seen floating.', 'They also swim.'];
+const NOTE = ['h1||Ducks', 'def|Duck|A bird that quacks.', 'intu||If it quacks, it is one.', 'warn||Geese honk instead.', 'Ducks float on ponds.', '**Proof.** Every duck was seen floating, again and again, on each of the ponds we looked at.', 'They also swim.'];
 
 T('support is shut in a reopened note, open when just written', async g => {
   await g.note(NOTE); assert.deepEqual(await g.rows(), ['Intuition | Watch out · Geese honk instead.', 'Proof']); assert.equal((await g.seen()).length, 4);
@@ -50,6 +50,17 @@ T('never a page of rows; a block can be kept open', async g => {
 });
 T('paper and LaTeX have everything', async g => {
   await g.note(NOTE); const tex = await g.evaluate(() => { const r = window.__nb.docLatex(); return typeof r === 'string' ? r : JSON.stringify(r); }); for (const w of ['quacks, it is one', 'Geese honk', 'seen floating']) assert(tex.includes(w), w); await g.emulateMedia({ media: 'print' }); assert.equal((await g.seen()).length, 7); assert.deepEqual(await g.rows(), []);
+});
+T('a proof of one line stands open in one line; a longer one is shut', async g => {
+  await g.note(['h1||Ducks', 'Ducks float.', 'proof||Expand and add.', 'They swim.', 'proof||' + 'Take a duck and look at it for a while. '.repeat(3), 'They quack.']); assert.deepEqual(await g.rows(), ['Proof']); assert((await g.seen()).some(x => /^Proof\. Expand and add/.test(x)));
+  assert.equal(await g.evaluate(() => { const b = document.querySelector('.xf-line .bx'), a = b.querySelector('.bh').getBoundingClientRect(), c = b.querySelector('.bb').getBoundingClientRect(); return a.top < c.bottom && c.top < a.bottom; }), true);
+});
+T('After class: a line being written is kept over a reload; “why” names its place; Explain opens its card', async g => {
+  await g.note(['h1||Ducks', 'All ducks float.', 'Geese $\\alpha$ honk ' + 'and $\\beta$ '.repeat(40), 'The end.']); await g.evaluate(() => { const S = window.__nb.state, L = [...S.blocks.values()], a = L.find(b => /float/.test(b.text)), b = L.find(b => /honk/.test(b.text)), t = new Date().toISOString();
+    a.comments = [{ id: 'c1', quote: 'ducks float', text: 'why', ask: 1, who: 'me', created: t }]; b.comments = [{ id: 'c2', quote: b.text, text: '', who: 'me', created: t, lost: t }]; for (const x of [a, b]) window.__nb.Store.saveBlock(S.docId, x, 0); }); await g.again(); await g.click('#tQs');
+  const txt = await g.$$eval('.acq', L => L.map(x => { x = x.cloneNode(true); x.querySelectorAll('.katex').forEach(k => k.remove()); return x.textContent; })); assert(txt.includes('ducks float'), JSON.stringify(txt)); assert(!/[$\\]/.test(txt.join('')), JSON.stringify(txt));
+  await g.click('.ac >> nth=0 >> [data-ac=got]'); await g.keyboard.type('my line'); await g.again(); await g.click('#tQs'); await g.click('.ac >> nth=0 >> [data-ac=got]'); assert.equal(await g.inputValue('[data-acline]'), 'my line'); await g.keys('Escape');
+  await g.click('.ac >> nth=0 >> [data-ac=explain]'); await g.wait(600); assert.equal(await g.locator('.cmt.sel[data-cid="c2"]').count() > 0, true);
 });
 T('After class: lost places, questions and marks in one list; each ends as a line of your own', async g => {
   await g.note(['h1||Ducks', 'All ducks float.', 'Geese honk.', 'The end.']);
