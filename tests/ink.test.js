@@ -62,6 +62,22 @@ T('two fingers tapped undo; two fingers dragged do not', async g => {
   const send = (type, touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints }); await send('touchStart', at(0)); await send('touchMove', at(30)); await send('touchMove', at(60)); await send('touchEnd', []); await g.wait(); assert.equal((await g.ink()).s.length, 2);
   await g.wait(400); await send('touchStart', at(0)); await send('touchEnd', []); await g.wait(); assert.equal((await g.ink()).s.length, 1);
 }, { touch: 1 });
+T('Apple Pencil on an iPad: quick strokes that Safari gives to Scribble are all drawn, once', async g => { // (Chromium has no touchType: the events are made here, as Safari sends them)
+  await g.newPage_(); const n = await g.evaluate(() => { const b = document.querySelector('.blk-page .drawbox'), r = b.getBoundingClientRect(), strokes = () => [...__nb.state.blocks.values()].find(x => x.ink).ink.strokes.length, out = { prevented: true };
+    const P = (n, x, y) => b.dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, pointerId: 5, pointerType: 'pen', pressure: .5, button: n === 'pointermove' ? -1 : 0, buttons: n === 'pointerup' ? 0 : 1, clientX: r.left + x, clientY: r.top + y }));
+    const T = (n, x, y, kind = 'stylus') => { const t = new Touch({ identifier: 1, target: b, clientX: r.left + x, clientY: r.top + y, force: .5 }); Object.defineProperty(t, 'touchType', { value: kind }); const e = new TouchEvent(n, { bubbles: true, cancelable: true, changedTouches: [t], touches: n === 'touchend' ? [] : [t] }); Object.defineProperty(e, 'changedTouches', { value: [t] }); b.dispatchEvent(e); return e.defaultPrevented; };
+    const go = (x, y, lost) => { const pt = (p, t, i) => { if (!lost.includes(p)) P(p, x + i, y + i * 3); if (t && !T(t, x + i, y + i * 3) && t !== 'touchend') out.prevented = false; }; pt('pointerdown', 'touchstart', 0); for (let i = 1; i < 8; i++) pt('pointermove', 'touchmove', i); pt('pointerup', 'touchend', 8); };
+    const all = ['pointerdown', 'pointermove', 'pointerup']; for (let i = 0; i < 8; i++) go(100 + i * 30, 100, i % 2 ? all : []); out.half = strokes();
+    go(100, 200, ['pointerup']); go(130, 200, []); go(160, 200, ['pointerdown']); go(190, 200, []); out.ends = strokes() - out.half;
+    T('touchstart', 100, 300); T('touchend', 100, 300); out.dot = strokes() - out.half - out.ends; out.finger = T('touchstart', 300, 300, 'direct');
+    __nb.Ink.setTool('select'); out.select = T('touchstart', 400, 300); T('touchend', 400, 300); return out; });
+  assert.deepEqual(n, { prevented: true, half: 8, ends: 4, dot: 1, finger: false, select: false }); await g.shot('pencil');
+});
+T('writing quickly over a shape is ink, not its text box', async g => {
+  await g.newPage_(); await g.evaluate(() => { const b = [...__nb.state.blocks.values()].find(x => x.ink); b.ink.shapes.push({ id: 'z', t: 'rect', x: 80, y: 80, w: 200, h: 100, c: '#1B2430', sw: 2 }); const x = document.querySelector('.blk-page .drawbox'), r = x.getBoundingClientRect(), P = (n, a, c) => x.dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, pointerId: 5, pointerType: 'pen', pressure: .5, button: n === 'pointermove' ? -1 : 0, buttons: n === 'pointerup' ? 0 : 1, clientX: r.left + a, clientY: r.top + c }));
+    for (let k = 0; k < 4; k++) { P('pointerdown', 150 + k * 4, 110); for (let i = 1; i < 9; i++) P('pointermove', 150 + k * 4, 110 + i * 3); P('pointerup', 150 + k * 4, 135); } });
+  assert.equal((await g.ink()).s.length, 4); assert.equal(await g.locator('.dlabel-wrap').count(), 0);
+});
 T('a full page stays quick', async g => {
   await g.newPage_(); await g.evaluate(() => { const b = [...__nb.state.blocks.values()].find(x => x.ink); for (let i = 0; i < 2000; i++) { const p = [], x = 60 + (i % 50) * 14, y = 60 + Math.floor(i / 50) * 24; for (let j = 0; j < 20; j++) p.push(x + j / 2, y + 6 * Math.sin(j), 50); b.ink.strokes.push({ t: 'pen', c: '#1B2430', w: 2.4, q: 4, p }); } });
   await g.tool('erase'); await g.tool('erase'); await g.locator('.rubpop [data-rm="part"]').click(); await g.mouse.click(5, 400); const t = Date.now(); await g.draw([[60, 60], [700, 500]], { steps: 40 }); assert(Date.now() - t < 4000, (Date.now() - t) + ' ms'); assert((await g.ink()).s.length > 1900);
