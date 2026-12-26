@@ -1,52 +1,50 @@
-/* Help: the panel in the app and the User guide page (js/help.js). The search, the topics and ✕ stay; only the cards scroll. */
-.nbhelp{box-sizing:border-box;display:flex;flex-direction:column;padding:0;overflow:hidden;width:min(720px,calc(100% - 32px));container-type:inline-size;font-family:var(--f-ui)}
+/* Help: the panel in the app and the User guide page (js/help.js). Topics, search and ✕ in one line; under it pictures of the screen, then rows. Only the part under the line scrolls. */
+.nbhelp{box-sizing:border-box;display:flex;flex-direction:column;padding:0;overflow:hidden;width:min(620px,calc(100% - 32px));container-type:inline-size;font:13px/18px var(--f-ui);color:var(--ink)}
 .nbhelp[hidden]{display:none}
-.nbhelp .hbar{flex:none;display:flex;align-items:center;gap:4px;padding:8px 8px 4px}
-.nbhelp .hq{flex:1;min-width:0;height:34px;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);color:var(--ink);padding:0 12px;font:15px var(--f-ui)}
-.nbhelp .hq:focus{outline:2px solid var(--accent);outline-offset:-1px}
-.nbhelp .hbar>:is(button,a){flex:none;display:grid;place-items:center;height:34px;min-width:34px;box-sizing:border-box;border:0;border-radius:9px;background:none;color:var(--ink);font:15px var(--f-ui);text-decoration:none;cursor:pointer;padding:0 8px}
-.nbhelp .hbar>:is(button,a):hover{background:var(--panel-2)}.nbhelp .hbar>.hstart{color:var(--accent);font-weight:600;font-size:14px;padding:0 10px}
-.nbhelp .hbig svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.nbhelp .htabs{flex:none;display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:2px;padding:0 8px 6px;border-bottom:1px solid var(--line-2)}
-.nbhelp .htabs button{display:flex;flex-direction:column;align-items:center;gap:1px;border:0;border-radius:9px;background:none;color:var(--muted);font:12.5px/16px var(--f-ui);padding:3px 0 4px;cursor:pointer}
-.nbhelp .htabs svg{width:100%;height:22px}.nbhelp .htabs button:hover{background:var(--panel-2);color:var(--ink)}
-.nbhelp .htabs [aria-selected=true]{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--ink);font-weight:600}
+.nbhelp .hbar{flex:none;display:flex;align-items:center;gap:6px;padding:6px 6px 6px 8px;border-bottom:1px solid var(--line-2)}
+.nbhelp .htabs{display:flex}
+.nbhelp :is(.htabs button,.hx){height:28px;border:0;border-radius:7px;background:none;color:var(--muted);font:13px var(--f-ui);padding:0 8px;cursor:pointer}
+.nbhelp .hx{flex:none;width:30px;padding:0;font-size:14px}.nbhelp :is(.htabs button,.hx):hover{color:var(--ink)}
+.nbhelp .htabs [aria-selected=true]{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--ink);font-weight:500}
+.nbhelp .hq{flex:1;min-width:0;height:28px;box-sizing:border-box;border:0;border-radius:7px;background:var(--panel-2);color:var(--ink);padding:0 10px;font:13px var(--f-ui);outline:0;-webkit-appearance:none;appearance:none}
+.nbhelp .hq::placeholder{color:var(--muted)}
 .nbhelp :is(button,a,.hcards):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.nbhelp .hcards{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;list-style:none;margin:0;padding:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;gap:5px;outline:0}
-/* a card is one row: the picture, then the name and the key. The name is only for screen readers when the picture says it (.says) */
-.nbhelp .hc{display:flex;align-items:center;gap:8px;min-width:0;min-height:40px;box-sizing:border-box;border:1px solid var(--line-2);border-radius:9px;background:var(--paper);padding:3px 8px 3px 6px}
-.nbhelp .hp{flex:none;min-width:52px;display:grid;place-items:center;color:var(--ink)}.nbhelp .hp>svg{height:28px;width:52px}
-.nbhelp .hd{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1px 8px}
-.nbhelp .says .hd,.nbhelp .says .hk{justify-content:flex-end;text-align:right}.nbhelp .says .ht{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.nbhelp .hm{font-size:14px;white-space:nowrap}
-.nbhelp .ht{font-size:13.5px;line-height:17px;font-weight:600;color:var(--ink)}
-.nbhelp .hs{font-size:12.5px;line-height:16px;color:var(--muted)}
-.nbhelp .hw{font:12.5px/18px var(--f-mono);color:var(--accent);background:none;border:0;padding:0;overflow-wrap:anywhere}
-.nbhelp .konly .hw{display:none}.nbhelp .konly .hd{gap:0}
-.nbhelp .hk{display:flex;flex-wrap:wrap;align-items:center;gap:3px;font-size:12.5px;color:var(--muted)}
-.nbhelp kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--panel);color:var(--ink);font:500 12.5px var(--f-ui)}
-.nbhelp .hat{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;font-size:12.5px;line-height:16px;color:var(--ink)}.nbhelp .hat span{border:1px solid var(--line);border-radius:7px;background:var(--panel-2);padding:1px 7px}.nbhelp .hat i{font-style:normal;color:var(--muted)}
-.nbhelp .hnone{grid-column:1/-1;display:grid;justify-items:center;gap:8px;padding:40px 0;color:var(--muted);font-size:14px}.nbhelp .hnone svg{width:96px}
-/* drawings */
-.nbhelp :is(.hp>svg,.htabs svg,.hnone svg){fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.nbhelp svg .q{stroke:var(--muted);opacity:.65}.nbhelp svg .a{stroke:var(--accent);stroke-width:2.2}.nbhelp svg .f{fill:color-mix(in srgb,var(--accent) 20%,transparent);stroke:none}.nbhelp svg .g{fill:var(--accent);stroke:none}
-.nbhelp svg .s{fill:var(--paper)}.nbhelp svg .n{fill:var(--ink);stroke:var(--paper);stroke-width:1.2}.nbhelp svg .hl{stroke:var(--hl-yellow);stroke-width:9;stroke-linecap:butt;opacity:.7}
-.nbhelp svg .dots{stroke-width:3}.nbhelp svg .dash{stroke-dasharray:3 3;stroke:var(--muted)}.nbhelp svg .dashf{stroke-dasharray:3 3;stroke:var(--accent);fill:color-mix(in srgb,var(--accent) 14%,transparent)}
-.nbhelp svg text{stroke:none;fill:var(--accent);font:700 11px var(--f-ui);text-anchor:middle}.nbhelp svg .b{font-size:20px}.nbhelp svg .w{fill:var(--ink);font-weight:500}
-.nbhelp .htabs svg :is(path,rect,circle){stroke-width:2.4}.nbhelp .htabs svg .a{stroke-width:3.2}.nbhelp .htabs svg :is(.f,.g){stroke:none}.nbhelp .htabs svg .hl{stroke-width:9}
+.nbhelp .hcards{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px;outline:0}
+.nbhelp ul{list-style:none;margin:0;padding:0}
+.nbhelp .ht{font-weight:500}.nbhelp .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* pictures */
+.nbhelp .hfigs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px}.nbhelp .hfigs+.hrows{margin-top:10px;padding-top:8px;border-top:1px solid var(--line-2)}
+.nbhelp .hf>svg{display:block;width:100%;fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.nbhelp .hf>div{display:flex;align-items:center;justify-content:center;gap:7px;min-height:22px;margin-top:2px}
+.nbhelp svg .q{stroke:var(--line);stroke-width:2}.nbhelp svg .a,.nbhelp svg .a0{stroke:var(--accent);stroke-width:2;fill:none}.nbhelp svg .s{fill:var(--paper);stroke:var(--line)}.nbhelp svg .pg{fill:var(--panel-2);stroke:var(--line)}
+.nbhelp svg .f{fill:color-mix(in srgb,var(--accent) 22%,transparent);stroke:none}.nbhelp svg .g{fill:var(--accent);stroke:none}.nbhelp svg .cut{stroke:var(--accent-ink);opacity:.35;stroke-width:1}.nbhelp svg path.on{stroke:var(--accent-ink);stroke-width:1.8}
+.nbhelp svg .th{fill:var(--k-thm-soft);stroke:none}.nbhelp svg .hl{fill:var(--hl-yellow);stroke:none}.nbhelp svg .key{fill:color-mix(in srgb,var(--ink) 10%,transparent);stroke:none}
+.nbhelp svg .dash{stroke:var(--muted);stroke-dasharray:4 4}.nbhelp svg .lasso{stroke:var(--accent);stroke-width:1.8;stroke-dasharray:5 4}.nbhelp svg .dot{fill:var(--muted);stroke:none}.nbhelp svg .ink{stroke-width:2.2}
+.nbhelp svg .cur{fill:var(--ink);stroke:var(--panel);stroke-width:1.4}
+.nbhelp svg .ink1{fill:var(--ink);stroke:none}.nbhelp svg .ink2{fill:#3B74B0;stroke:none}.nbhelp svg .ink3{fill:#C5473A;stroke:none}.nbhelp svg .w1{stroke-width:1.5}.nbhelp svg .w2{stroke-width:3}.nbhelp svg .w3{stroke-width:5}.nbhelp svg .w4{stroke-width:8}
+.nbhelp svg text{stroke:none;fill:var(--ink);font:12px var(--f-ui)}.nbhelp svg .c{text-anchor:middle}.nbhelp svg text.m{fill:var(--muted)}.nbhelp svg text.z{fill:var(--accent);font-weight:600}.nbhelp svg text.on{fill:var(--accent-ink);font-weight:500}
+.nbhelp svg text.sm{font-size:10.5px}.nbhelp svg text.b{font:13.5px var(--f-body)}.nbhelp svg text.b.z,.nbhelp svg text.bold{font-weight:600}.nbhelp svg text.it{font-style:italic}.nbhelp svg text.big{font-size:18px}
+/* rows: what you do, then what you get */
+.nbhelp .hrows{display:grid;grid-auto-flow:column;grid-template:repeat(var(--n),minmax(27px,auto))/repeat(2,minmax(0,1fr));gap:0 24px}
+.nbhelp .hc{display:grid;grid-template-columns:124px minmax(0,1fr);align-items:center;gap:8px;min-width:0;white-space:nowrap}
+.nbhelp .wide .hc{grid-template-columns:146px minmax(0,1fr)}
+.nbhelp .hr{display:flex;align-items:center;min-width:0;position:relative}.nbhelp .hr .katex{font-size:14px}
+.nbhelp .hw{font:12.5px/16px var(--f-mono);color:var(--accent);background:none;border:0;padding:0;white-space:pre}.nbhelp .hs{color:var(--muted)}
+.nbhelp .hk{display:flex;align-items:center;gap:3px}
+.nbhelp kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border:0;border-radius:5px;background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink);font:500 12px var(--f-ui)}
+.nbhelp .hnone{margin:0;padding:50px 0;text-align:center;color:var(--muted)}
+.nbhelp .hfoot{display:flex;justify-content:center;gap:18px;margin:8px 0 -4px}.nbhelp .hfoot>*{border:0;background:none;padding:2px 4px;color:var(--accent);font:13px var(--f-ui);text-decoration:none;cursor:pointer}
 /* small pieces of the page */
-.nbhelp .hb{box-sizing:border-box;border-left:3px solid var(--c);background:var(--b);border-radius:0 5px 5px 0;padding:4px 9px;text-align:left;font:12.5px/16px var(--f-body)}.nbhelp .hb b{color:var(--c)}
-.nbhelp .hsay{font:500 14px var(--f-mono);color:var(--ink);display:flex;align-items:center;gap:5px}.nbhelp .hsay u{text-decoration:none;color:var(--accent)}.nbhelp .hsay sub{font-size:12px}
-.nbhelp .slot{width:14px;height:18px;border:1.5px dashed var(--muted);border-radius:5px}.nbhelp .slot.on{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}.nbhelp .slot+u::before{content:"→"}
-.nbhelp .hh{font:600 18px var(--f-body)}
-.nbhelp .big{font:16px var(--f-body)}.nbhelp b.big{font-weight:700}.nbhelp em.big{font-style:italic}.nbhelp .big :is(sup,sub){font-size:.7em}.nbhelp .hlm{background:var(--hl-yellow);color:inherit;border-radius:3px;padding:0 4px}
-.nbhelp .hli{font:13px/15px var(--f-body);text-align:left;padding-left:14px;position:relative}.nbhelp .hli::before{content:"•\A •";white-space:pre;position:absolute;left:0;color:var(--accent)}
-.nbhelp .hrule{width:52px;height:2px;background:var(--muted);opacity:.6}.nbhelp .hcode{font:13px var(--f-mono);background:var(--code-bg);color:var(--code-ink);border:1px solid var(--line);border-radius:6px;padding:3px 7px}.nbhelp .hcode b{color:var(--tok-k);font-weight:500}
-.nbhelp .htab{display:grid;grid-template-columns:repeat(3,17px);border:1px solid var(--muted);border-width:1px 0 0 1px}.nbhelp .htab i{height:11px;border:solid var(--muted);border-width:0 1px 1px 0}.nbhelp .htab i:nth-child(-n+3){background:color-mix(in srgb,var(--accent) 16%,transparent)}
-@container (max-width:640px){.nbhelp .htabs{grid-template-columns:repeat(6,minmax(0,1fr))}.nbhelp .hcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@container (max-width:460px){.nbhelp .hc{gap:6px;padding:3px 6px 3px 4px}.nbhelp .hp{min-width:40px}.nbhelp .hp>svg{width:40px}.nbhelp .hm{font-size:12.5px}.nbhelp .ht{font-size:13px}}
+.nbhelp .hb{border-left:3px solid var(--c);background:var(--b);color:var(--c);border-radius:0 5px 5px 0;padding:2px 10px 2px 8px;font:600 13px/17px var(--f-body)}
+.nbhelp .hh{font:600 17px/22px var(--f-body)}.nbhelp .big{font:15px/20px var(--f-body)}.nbhelp b.big{font-weight:700}.nbhelp em.big{font-style:italic}.nbhelp .big :is(sup,sub){font-size:.7em;line-height:0}
+.nbhelp .hlm{background:var(--hl-yellow);color:inherit;border-radius:3px;padding:0 4px}.nbhelp .hln{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.nbhelp .hsym{display:flex;align-items:center;gap:6px;font:15px/20px var(--f-body)}.nbhelp .hsym sub{font-size:.7em;margin-left:-5px;align-self:end;line-height:14px}.nbhelp .hcm{border:1px solid var(--line);border-radius:6px;padding:0 6px;font:12px/18px var(--f-ui)}
+.nbhelp .slot{width:12px;height:16px;border:1.5px dashed var(--muted);border-radius:4px}.nbhelp .slot.on{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.nbhelp .hrule{width:80px;height:2px;background:var(--muted);opacity:.6}.nbhelp .hcode{font:12.5px/18px var(--f-mono);background:var(--code-bg);color:var(--code-ink);border:1px solid var(--line);border-radius:5px;padding:0 7px}.nbhelp .hcode b{color:var(--tok-k);font-weight:500}
+.nbhelp .htab{display:grid;grid-template-columns:repeat(2,28px);border:solid var(--line);border-width:1px 0 0 1px}.nbhelp .htab i{border:solid var(--line);border-width:0 1px 1px 0;font:11px/12px var(--f-body);text-align:center}.nbhelp .htab i:nth-child(-n+2){font-weight:600}
+/* a phone: the topics go under the search, two pictures and one row across */
+@container (max-width:560px){.nbhelp .hbar{flex-wrap:wrap;padding:8px}.nbhelp .htabs{order:3;width:100%;display:grid;grid-template-columns:repeat(5,1fr)}.nbhelp .htabs button{height:34px;font-size:14px}.nbhelp :is(.hq,.hx){height:36px}.nbhelp .hq{font-size:16px}
+.nbhelp .hfigs{grid-template-columns:repeat(2,minmax(0,1fr))}.nbhelp .hrows{display:block}.nbhelp .hc{min-height:36px}}
 @media (max-width:700px){.help.nbhelp{width:auto}}
 /* the User guide page */
-.nbhelp.full{position:fixed;inset:0;width:auto;max-width:1120px;margin:0 auto;background:var(--paper);padding-bottom:env(safe-area-inset-bottom,0px)}
-.nbhelp.full .hc{background:var(--panel)}
-@container (min-width:900px){.nbhelp.full .hcards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.nbhelp.full{position:fixed;inset:0;width:auto;max-width:760px;margin:0 auto;background:var(--paper);padding-bottom:env(safe-area-inset-bottom,0px)}
