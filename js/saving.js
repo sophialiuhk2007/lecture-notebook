@@ -723,7 +723,7 @@ async function backupNotebookFile() {
   const notesList = await col('docs'); let read = 0;
   await pool(notesList, 6, async ([id, mm]) => {
     if (mm) docs['docs/' + id] = mm;
-    const subs = await Promise.all(['blocks', 'inkx', 'chat', 'study'].map(sub => col('docs/' + id + '/' + sub).then(r => [sub, r])));
+    const subs = await Promise.all(['blocks', 'inkx', 'chat', 'study', 'versions'].map(sub => col('docs/' + id + '/' + sub).then(r => [sub, r])));
     for (const [sub, rows] of subs) for (const [k, v] of rows) if (v != null) docs['docs/' + id + '/' + sub + '/' + k] = v;
     read++; say('Reading your notes: ' + read + ' of ' + notesList.length + '…'); bar(read / Math.max(1, notesList.length));
   });
@@ -735,16 +735,16 @@ async function backupNotebookFile() {
   bar(null);
   const notes = Object.keys(docs).filter(k => /^docs\/[^/]+$/.test(k)).length;
   // ---- the pictures and PDFs the notes and readings use (stored files have 32-character ids), with their sizes and types
-  const ids = [...new Set((JSON.stringify(docs).match(/"[0-9a-f]{32}"/g) || []).map(x => x.slice(1, -1)))];
+  const idsIn = o => [...new Set((JSON.stringify(o).match(/"[0-9a-f]{32}"/g) || []).map(x => x.slice(1, -1)))], inUse = new Set(idsIn(Object.fromEntries(Object.entries(docs).filter(([k]) => !k.includes('/versions/')))));
   const info = {};
   if (Store.assets && Store.assets.list) { try { const L = await Store.assets.list(); for (const a of (L && L.assets) || []) info[a.id] = { size: a.sizeBytes, type: a.contentType }; } catch (e) {} }
+  const ids = idsIn(docs).filter(id => inUse.has(id) || info[id]); // (an old version may show a picture that is gone)
   const known = ids.filter(id => info[id]);
   const all = known.reduce((a, id) => a + info[id].size, 0), pdf = known.filter(id => info[id].type === 'application/pdf').reduce((a, id) => a + info[id].size, 0);
   const sized = known.length === ids.length && ids.length > 0;
-  say(pl(notes, 'note') + ', ' + pl(ids.length, 'picture') + ' and PDFs' + (sized ? ' (' + MB(all) + ')' : '') + '. What should the backup include?');
+  say(pl(notes, 'note') + ', ' + pl(ids.length, 'picture') + ' and PDFs');
   const parts = (n) => Math.max(1, Math.ceil(n / PART));
-  ch.innerHTML = '<button class="btn go" data-bk="all" style="text-align:left;padding:8px 12px">Everything<br><small style="opacity:.85">notes, handwriting, pictures and course PDFs' + (sized ? ' · ' + MB(all) + (parts(all) > 1 ? ' in about ' + parts(all) + ' .zip files' : '') : ' · big notebooks are saved as several .zip files') + '</small></button>' +
-    '<button class="btn" data-bk="nopdf" style="text-align:left;padding:8px 12px">Without the PDFs<br><small class="hint">notes, handwriting and pictures' + (sized ? ' · ' + MB(all - pdf) : '') + ' — quicker; add the readings again later</small></button>';
+  ch.innerHTML = '<button class="btn go" data-bk="all">Everything' + (sized ? ' · ' + MB(all) + (parts(all) > 1 ? ', about ' + parts(all) + ' files' : '') : '') + '</button><button class="btn" data-bk="nopdf">Without PDFs' + (sized ? ' · ' + MB(all - pdf) : '') + '</button>';
   const mode = await new Promise(res => { ch.addEventListener('click', e => { const b = e.target.closest('[data-bk]'); if (b) res(b.dataset.bk); }); m.querySelector('[data-x="cancel"]').addEventListener('click', () => res(null)); });
   if (!mode || gone()) return;
   ch.innerHTML = '';
@@ -811,10 +811,11 @@ async function backupNotebookFile() {
   if (!m.isConnected) return;
   if (!saved.length) { say('Nothing was saved.'); }
   else say((stop ? 'Stopped after ' : 'Done: ') + pl(saved.length, 'file') + ' saved, with ' + pl(notes, 'note') + ' and ' + files + ' pictures/PDFs' + (failed ? ' (' + failed + ' couldn’t be downloaded and are missing)' : '') + '.');
-  if (saved.length) ch.innerHTML = '<div class="hint">' + saved.map(esc).join('<br>') + '</div><div class="hint" style="margin-top:4px">To open them on the website: <b>⋯ › Settings › Restore from a file</b>, and pick ' + (saved.length > 1 ? '<b>all ' + saved.length + ' files at once</b>' : 'this file') + '.</div>';
+  if (saved.length) ch.innerHTML = '<div class="hint">' + saved.map(esc).join('<br>') + '</div><div class="hint" style="margin-top:4px">To open them on the website: <b>⋯ › Settings › Restore file</b>, and pick ' + (saved.length > 1 ? '<b>all ' + saved.length + ' files at once</b>' : 'this file') + '.</div>';
   const c = m.querySelector('[data-x="cancel"]'); c.textContent = 'Close'; c.removeAttribute('data-x'); c.onclick = () => m.remove();
 }
 window.__nbBackupFile = backupNotebookFile;
+window.__nbFlush = async () => { Store.flushAll(); await Promise.all(Object.values(Store.chains)); return !Object.keys(Store.failed).length; }; // before a restore: everything typed is stored
 
 // what app.js may use of this file
 return {

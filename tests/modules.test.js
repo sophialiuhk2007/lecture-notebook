@@ -68,6 +68,34 @@ T('saving: words, a version, and everything in one file', async g => {
 });
 
 // ---------------------------------------------------------------- alone: js/app.js is not loaded
+
+// ---------------------------------------------------------------- a backup put back (tests/restore: the browser's own database is read, not what the page shows)
+const dump = g => g.evaluate(() => new Promise(ok => { const q = indexedDB.open('lecture-notebook'); q.onsuccess = () => { const o = q.result.transaction('docs').objectStore('docs'), k = o.getAllKeys(), v = o.getAll(); v.onsuccess = () => { q.result.close(); ok(Object.fromEntries(k.result.map((x, i) => [x, v.result[i]]))); }; }; }));
+const texts = (d, id) => Object.entries(d).filter(([k]) => k.startsWith('docs/' + id + '/blocks/')).map(([, b]) => b.text).sort(), vers = (d, id) => Object.entries(d).filter(([k]) => k.startsWith('docs/' + id + '/versions/')).map(([, v]) => v);
+const pick = async (g, docs) => { const [fc] = await Promise.all([g.waitForEvent('filechooser'), g.evaluate(() => { window.__web.restore(); })]); await fc.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'lecture-notebook', docs })) }); };
+const B = (id, text, pos, o) => Object.assign({ id, type: 'p', text, pos }, o), st = n => ({ t: 'pen', c: '#000', w: 2, q: 4, z: 'S' + n });
+const OLD = { 'docs/r1': { id: 'r1', title: 'Old', updated: '1' }, 'docs/r1/blocks/a': B('a', 'one', 1), 'docs/r1/blocks/i': { id: 'i', type: 'ink', pos: 3, ink: { w: 850, h: 200, nx: 1, strokes: [st(1)] } }, 'docs/r1/inkx/i-1': { b: 'i', i: 1, strokes: [st(2)] }, 'docs/r1/chat/log': { updated: '1', msgs: [{ role: 'user', text: 'q' }] },
+  'docs/r2': { id: 'r2', title: 'Same', updated: '1' }, 'docs/r2/blocks/s': B('s', 'same', 1), 'courses/c': { name: 'C', readings: [{ id: 'x', kind: 'link' }] }, 'courses/c/ann/x': { updated: '1', box: [{ id: 'k1', text: 'old' }] } };
+const NOW = Object.assign({}, OLD, { 'docs/r1/blocks/a': B('a', 'one, edited', 1), 'docs/r1/blocks/z': B('z', 'added since', 2), 'docs/r1/blocks/i': { id: 'i', type: 'ink', pos: 3, ink: { w: 850, h: 200, nx: 2, strokes: [st(1)] } }, 'docs/r1/inkx/i-2': { b: 'i', i: 2, strokes: [st(3)] }, 'docs/r1/chat/log': { updated: '2', msgs: [{ role: 'user', text: 'q' }, { role: 'assistant', text: 'newer' }] },
+  'courses/c': { name: 'C', readings: [{ id: 'x', kind: 'link' }, { id: 'y', kind: 'link' }] }, 'courses/c/ann/x': { updated: '2', box: [{ id: 'k2', text: 'new' }] } });
+const seedNow = async g => { await g.evaluate(d => window.__web.restoreData({ docs: d }), NOW); await g.reload(); await g.waitForSelector('#blocks .blk'); await g.wait(500); };
+T('restore: the backup replaces the note, and what was here stays as a version', async g => {
+  await seedNow(g); await pick(g, OLD); await g.waitForSelector('.wdlg .go'); assert.match(await g.innerText('.wdlg'), /Replace 1 note with/); await Promise.all([g.waitForNavigation(), g.click('.wdlg .go')]); await g.waitForSelector('#blocks .blk'); await g.wait(500);
+  const d = await dump(g); assert.deepEqual(texts(d, 'r1').filter(Boolean), ['one']); assert(!d['docs/r1/inkx/i-2']); const v = vers(d, 'r1'); assert.equal(v.length, 1); assert.deepEqual(v[0].blocks.map(b => b.text).filter(Boolean).sort(), ['added since', 'one, edited']); assert.equal(v[0].blocks.find(b => b.ink).ink.strokes.length, 3, 'the whole drawing');
+  assert.equal(vers(d, 'r2').length, 0, 'a note that is the same is left alone'); assert.equal(d['docs/r1/chat/log'].msgs.length, 2, 'the newer chat'); assert.deepEqual(d['courses/c'].readings.map(r => r.id), ['x', 'y']); assert.deepEqual(d['courses/c/ann/x'].box.map(b => b.id).sort(), ['k1', 'k2']);
+  await g.evaluate(() => NB.openDoc('r1')); await g.wait(500); await g.click('#barMore'); await g.menu(/^Versions/); await g.locator('.vrow', { hasText: 'Before restoring a backup' }).locator('[data-v=restore]').click(); await g.wait(900); assert.deepEqual(texts(await dump(g), 'r1').filter(Boolean), ['added since', 'one, edited'], 'and back again'); assert.deepEqual(await g.strokes(), [3]);
+});
+T('restore: no space, or Cancel, changes nothing', async g => {
+  await seedNow(g); const was = await dump(g);
+  await pick(g, OLD); await g.click('.wdlg [data-a=no]'); await g.wait(200); assert.deepEqual(await dump(g), was);
+  await g.evaluate(() => { const p = IDBObjectStore.prototype.put; let n = 0; IDBObjectStore.prototype.put = function (...a) { if (this.name === 'docs' && ++n > 2) throw new DOMException('full', 'QuotaExceededError'); return p.apply(this, a); }; window.unfull = () => { IDBObjectStore.prototype.put = p; }; });
+  await pick(g, OLD); await g.click('.wdlg .go'); await g.waitForFunction(() => /Not enough space\. Nothing was restored/.test((document.querySelector('.wdlg') || {}).innerText || '')); assert.deepEqual(await dump(g), was);
+  await g.click('.wdlg .go'); await g.evaluate(() => window.unfull()); await g.evaluate(() => NB.openDoc('r2')); await g.wait(400); await g.locator('#b-s .view').click(); await g.keyboard.press('End'); await g.keyboard.type(' more'); await g.wait(1500); assert.deepEqual(texts(await dump(g), 'r2'), ['same more'], 'saving goes on');
+});
+T('restore: a full backup put back onto itself changes nothing', async g => {
+  await seedNow(g); await g.evaluate(() => { window.__nbBackupFile(); }); const f = await g.file(() => g.click('[data-bk=all]')); const was = await dump(g);
+  const [fc] = await Promise.all([g.waitForEvent('filechooser'), g.evaluate(() => { window.__web.restore(); })]); await Promise.all([g.waitForNavigation(), fc.setFiles({ name: 'b.zip', mimeType: 'application/zip', buffer: f.data })]); await g.waitForSelector('#blocks .blk'); await g.wait(500); assert.deepEqual(await dump(g), was);
+});
 T('drawing alone', async g => {
   const r = await g.evaluate(src => { const { base, state, saved, put } = eval('(' + src + ')()'); put([{ id: 'k', type: 'ink', ink: { w: 1000, h: 420, bg: 'plain', strokes: [], shapes: [] } }]);
     const D = window.D = window.NBDrawing({ ...base, snap: 0, record: 0, change: (l, ids, f) => f(), undo: 0, redo: 0, closePops: () => {}, openMenu: 0, modal: 0, RT: { is: () => false }, renderBlock: 0, NBSTATS: {}, renderAll: 0, newBlock: 0, posAfter: 0, clearSel: () => {}, selIds: () => [], openDoc: 0, renderSide: 0, docLinkHtml: 0,

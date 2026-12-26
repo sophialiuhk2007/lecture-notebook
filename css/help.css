@@ -26,7 +26,7 @@
 .nbhelp svg text.sm{font-size:10.5px}.nbhelp svg text.b{font:13.5px var(--f-body)}.nbhelp svg text.b.z,.nbhelp svg text.bold{font-weight:600}.nbhelp svg text.it{font-style:italic}.nbhelp svg text.big{font-size:18px}
 /* rows: what you do, then what you get */
 .nbhelp .hrows{display:grid;grid-auto-flow:column;grid-template:repeat(var(--n),minmax(27px,auto))/repeat(2,minmax(0,1fr));gap:0 24px}
-.nbhelp .hc{display:grid;grid-template-columns:124px minmax(0,1fr);align-items:center;gap:8px;min-width:0;white-space:nowrap}
+.nbhelp .hc{display:grid;grid-template-columns:144px minmax(0,1fr);align-items:center;gap:8px;min-width:0;white-space:nowrap}
 .nbhelp .wide .hc{grid-template-columns:146px minmax(0,1fr)}
 .nbhelp .hr{display:flex;align-items:center;min-width:0;position:relative}.nbhelp .hr .katex{font-size:14px}
 .nbhelp .hw{font:12.5px/16px var(--f-mono);color:var(--accent);background:none;border:0;padding:0;white-space:pre}.nbhelp .hs{color:var(--muted)}
