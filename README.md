@@ -12,7 +12,7 @@ Three jobs, in the order you need them: **write** during the lecture, **ask** ab
 
 - **Math without the pain.** Type `$`, then LaTeX or short forms such as `sum_(i=1)^n x_i`, mixed as you like, and see real math as you type. Your ordinary words are never rewritten.
 - **Tidy structure.** Start a line with `def:`, `thm:`, `pf:`, `ex:` for coloured boxes; `$$` and a space for numbered equations; write “by Theorem 3” and it becomes a live link.
-- **Handwriting.** Pages for Apple Pencil, Windows pens or a mouse, plus scratch paper beside your typed notes.
+- **Handwriting.** Pages for Apple Pencil, Windows pens or a mouse, plus scratch paper beside your typed notes. Scribble to erase, tap with two fingers to undo, hold still to snap a shape.
 - **Course readings.** Keep PDFs next to your notes: highlight, draw, box a formula and comment on it.
 - **Comments and marks.** Comment in the margin. **After class** in the sidebar collects where you were lost, what you asked and what you marked; each ends as one line in your own words on the Recall sheet.
 - **Recall.** A short sheet per lecture: cues, one line each in your own words, a key formula. Test yourself on it, search or print a whole course.
@@ -88,6 +88,6 @@ The relay only forwards chat and model-list requests to Harvard's two OpenAI pro
 
 ## Credits
 
-Built with [KaTeX](https://katex.org) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [EmbedPDF](https://www.embedpdf.com) / [PDFium](https://pdfium.googlesource.com/pdfium/) (MIT / BSD-3-Clause), [highlight.js](https://highlightjs.org) (BSD-3-Clause) and [JSZip](https://stuk.github.io/jszip/) (MIT or GPLv3). KaTeX's math fonts are included under their own open-source license (see the KaTeX repository). Text fonts (IBM Plex, Source Serif) are loaded from Google Fonts under the SIL Open Font License.
+Built with [KaTeX](https://katex.org) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [EmbedPDF](https://www.embedpdf.com) / [PDFium](https://pdfium.googlesource.com/pdfium/) (MIT / BSD-3-Clause), [highlight.js](https://highlightjs.org) (BSD-3-Clause) [JSZip](https://stuk.github.io/jszip/) (MIT or GPLv3) and the [$1 recognizer](https://depts.washington.edu/acelab/proj/dollar/index.html) (New BSD) for hand-drawn shapes. KaTeX's math fonts are included under their own open-source license (see the KaTeX repository). Text fonts (IBM Plex, Source Serif) are loaded from Google Fonts under the SIL Open Font License.
 
 The reader can open a PDF in PDF-OS by [@nebhron](https://x.com/nebhron) (made with Claude) when its files are in a `pdfos/` folder beside `index.html`. They are not part of this repository; see `js/pdf-tools.js`.
