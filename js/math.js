@@ -703,7 +703,7 @@ const RT = {
   },
   // from the symbols palette or a command: src goes in as a finished formula, or open with the caret at ‸
   insertMath(d, src, open) {
-    const sp = RT.curSrc(); if (sp && d.contains(sp)) { document.execCommand('insertText', false, src.replace('\u2038', '')); return; }
+    const sp = RT.curSrc(); if (sp && d.contains(sp)) { const v = RT.view(sp), gap = /[A-Za-z0-9)\]]$/.test(v.before) && /^[A-Za-z]/.test(src) ? ' ' : '', c = (gap + src).indexOf(K.CARET), t = (gap + src).replace(K.CARET, ''), u = RT.edit(sp, { del: 0, ins: t, cut: 0, at: c < 0 ? t.length : c }); sp._undo = u; sp._hist.length = ++sp._hi; sp._hist.push({ t: RT.inn(sp).textContent, o: u.c }); RT.fire(d); RT.srcPrev(); return; }
     if (open || !src) { RT.openNew(d, '', false, src); return; }
     if (document.activeElement !== d) d.focus({ preventScroll: true }); const [a, b] = RT.selOff(d); RT.place(d, a, b, src);
   },
@@ -1187,50 +1187,88 @@ function pasteBlocksInto(d, bs) {
 
 // ---------------------------------------------------------------- symbol palette
 // what goes in is what you would type inside a formula, so the palette also teaches the short forms. ‸ = where the caret goes in a template
+// the symbols palette. One tab for each kind; six to a row, and each row is one family. [ how it is drawn, what goes in (‸ = the caret), what it is called ]
+// Keep a tab to three rows: everything else is a word away in the search (js/mathwords.js has the names)
 const PAL = {
-  Stats: ['bar(x)', 'hat(theta)', 'sigma^2', 'E[X]', 'Var(X)', 'Cov(X, Y)', 'P(A | B)', 'X ~ ', 'iid', 'N(mu, sigma^2)', 'Bin(n, p)', 'Pois(lambda)', 'Expo(lambda)', 'Unif(0, 1)', 'Beta(a, b)', '"Gamma"(a)', 'chi^2_k', 't_n', 'Phi(z)', 'z_(alpha/2)', '->^d', '->^P', '->^as', 'eqd', 'indep', '1/n sum_(i=1)^n x_i', '(bar(x) - mu)/(sigma/sqrt(n))', 'f_X(x)', 'F_X(x)', 'I(A)', 'binom(n, k) p^k q^(n-k)'],
-  Relations: ['<=', '>=', '!=', '~~', '~', 'equiv', 'prop', '->', '=>', '<=>', '|->', '<<', '>>', ':='],
-  Operators: ['sum_(i=1)^n ', 'prod_(i=1)^n ', 'int_a^b ', 'lim_(n->oo) ', 'a/b', 'sqrt(x)', 'abs(x)', 'norm(x)', 'binom(n, k)', 'n!', '+-', 'times', 'dot', 'compose', 'x^(-1)', 'x^*', 'floor(x)', 'max_x ', 'argmax_x '],
-  Greek: 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Sigma Phi Psi Omega'.split(' '),
-  Sets: ['in', 'notin', 'subseteq', 'union', 'inter', 'setminus', 'A^c', 'emptyset', 'forall', 'exists', 'RR', 'NN', 'ZZ', 'QQ', '2^Omega', 'sigma(cal(A))', 'bigunion_n A_n', 'biginter_n A_n', 'cal(F)'],
-  Matrices: [['[[a, b], [c, d]]', '[[‸, ], [, ]]'], ['[[a], [b]]', '[[‸], []]'], '\\underset{n \\times p}{X}', 'A^T', 'A^(-1)', 'det(A)', 'tr(A)', 'I_n', 'norm(x)', '\\langle x, y \\rangle', 'x^T A y', 'rank(A)', 'otimes'],
-  Calculus: ['partial', 'nabla', 'oo', 'dy/dx', "f'(x)", 'e^x', 'log', 'exp', 'int_0^oo ', 'dx']
+  Statistics: ['bar(x)', [
+    ['bar(x)', 'bar(‸)', 'mean'], ['hat(theta)', 'hat(‸)', 'hat, estimate'], ['mu', 'mu', 'mu'], ['sigma^2', 'sigma^2', 'variance'], ['s^2', 's^2', 'sample variance'], ['binom(n, k)', 'binom(‸, )', 'choose'],
+    ['EE', 'E[‸]', 'expected value'], ['Var', 'Var(‸)', 'variance of'], ['Cov', 'Cov(‸, )', 'covariance'], ['Corr', 'Corr(‸, )', 'correlation'], ['P', 'P(‸)', 'probability'], ['A | B', 'P(‸ | )', 'given'],
+    ['~', '~ ', 'distributed as'], ['iid', 'iid ', 'iid'], ['indep', 'indep ', 'independent'], ['->^d', '->^d ', 'converges in distribution'], ['->^P', '->^P ', 'converges in probability'], ['->^as', '->^as ', 'converges almost surely']]],
+  Distributions: ['cal(N)', [
+    ['N', 'N(‸, )', 'normal'], ['Unif', 'Unif(‸, )', 'uniform'], ['Expo', 'Expo(‸)', 'exponential'], ['"Gamma"', '"Gamma"(‸, )', 'gamma'], ['Beta', 'Beta(‸, )', 'beta'], ['chi^2_k', 'chi^2_(‸)', 'chi squared'],
+    ['Bern', 'Bern(‸)', 'bernoulli'], ['Bin', 'Bin(‸, )', 'binomial'], ['Geom', 'Geom(‸)', 'geometric'], ['Pois', 'Pois(‸)', 'poisson'], ['t_n', 't_(‸)', 't distribution'], ['z_alpha', 'z_(‸)', 'z value'],
+    ['f_X', 'f_X(‸)', 'density'], ['F_X', 'F_X(‸)', 'distribution function'], ['Phi', 'Phi(‸)', 'normal distribution function'], ['I_A', 'I(‸)', 'indicator']]],
+  Relations: ['<=', [
+    ['<=', '<= ', 'less than or equal'], ['>=', '>= ', 'greater than or equal'], ['!=', '!= ', 'not equal'], ['~~', '~~ ', 'approximately'], ['equiv', 'equiv ', 'equivalent'], ['prop', 'prop ', 'proportional to'],
+    ['->', '-> ', 'goes to'], ['=>', '=> ', 'implies'], ['<=>', '<=> ', 'if and only if'], ['|->', '|-> ', 'maps to'], ['<<', '<< ', 'much less than'], [':=', ':= ', 'defined as']]],
+  Operations: ['sum', [
+    ['sum', 'sum_(‸)^() ', 'sum'], ['prod', 'prod_(‸)^() ', 'product'], ['a/b', '(‸)/()', 'fraction'], ['x^a', '^(‸)', 'power'], ['x_i', '_(‸)', 'index'], ['sqrt(x)', 'sqrt(‸)', 'square root'],
+    ['abs(x)', 'abs(‸)', 'absolute value'], ['norm(x)', 'norm(‸)', 'norm'], ['floor(x)', 'floor(‸)', 'floor'], ['+-', '+- ', 'plus or minus'], ['times', 'times ', 'times'], ['dot', 'dot ', 'dot'],
+    ['max', 'max_(‸) ', 'maximum'], ['min', 'min_(‸) ', 'minimum'], ['argmax', 'argmax_(‸) ', 'argmax'], ['argmin', 'argmin_(‸) ', 'argmin'], ['log', 'log(‸)', 'log'], ['exp', 'exp(‸)', 'exponential']]],
+  Calculus: ['int', [
+    ['int_a^b', 'int_(‸)^() ', 'integral'], ['lim', 'lim_(‸ -> oo) ', 'limit'], ['oo', 'oo', 'infinity'], ['dy/dx', '(d‸)/(dx)', 'derivative'], ['(partial f)/(partial x)', '(partial ‸)/(partial )', 'partial derivative'], ['nabla', 'nabla ', 'gradient']]],
+  Sets: ['in', [
+    ['in', 'in ', 'in'], ['notin', 'notin ', 'not in'], ['subseteq', 'subseteq ', 'subset'], ['union', 'union ', 'union'], ['inter', 'inter ', 'intersection'], ['setminus', 'setminus ', 'without'],
+    ['forall', 'forall ', 'for all'], ['exists', 'exists ', 'there exists'], ['emptyset', 'emptyset', 'empty set'], ['A^c', '^c', 'complement'], ['bigunion', 'bigunion_(‸)^() ', 'union of many'], ['biginter', 'biginter_(‸)^() ', 'intersection of many'],
+    ['RR', 'RR', 'real numbers'], ['NN', 'NN', 'natural numbers'], ['ZZ', 'ZZ', 'integers'], ['QQ', 'QQ', 'rationals'], ['cal(F)', 'cal(‸)', 'script letter'], ['Omega', 'Omega', 'sample space']]],
+  Matrices: ['[[a, b], [c, d]]', [
+    ['[[a, b], [c, d]]', '[[‸, ], [, ]]', 'matrix'], ['[[a], [b]]', '[[‸], []]', 'column'], ['A^T', '^T', 'transpose'], ['A^(-1)', '^(-1)', 'inverse'], ['vec(v)', 'vec(‸)', 'vector'], ['perp', 'perp ', 'perpendicular'],
+    ['det', 'det(‸)', 'determinant'], ['tr', 'tr(‸)', 'trace'], ['rank', 'rank(‸)', 'rank'], ['\\langle x, y \\rangle', '\\langle ‸, \\rangle', 'inner product'], ['otimes', 'otimes ', 'tensor product'], ['I_n', 'I_n', 'identity']]],
+  Greek: ['alpha', 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Sigma Phi Psi Omega'.split(' ').map(g => [g, g, g])]
 };
+// the caret stays in the note while the palette is open: letters go to the search, arrows choose, Enter puts the symbol in, Esc closes
 function openPalette() {
   closePops();
-  const p = document.createElement('div'); p.className = 'pop pal';
-  const tabs = Object.keys(PAL); let cur = lsGet('nb.palTab') || 'Stats'; if (!PAL[cur]) cur = 'Stats'; let q = '';
-  const all = () => Object.values(PAL).flat(), YOURS = 'Yours'; tabs.push(YOURS); if (lsGet('nb.palTab') === YOURS) cur = YOURS;
-  const shown = it => Array.isArray(it) ? it[0] : it, texOf = it => F.toTex(shown(it)).tex;
-  const items = () => { if (!q) return PAL[cur]; const by = window.MathWords.find(q).map(r => r.ins.includes(K.CARET) ? [r.ins.replace(K.CARET, ''), r.ins, r.name] : [r.ins, r.ins, r.name]), has = new Set(by.map(x => x[0].trim())); // what it means, then how it is typed
-    return by.concat(all().filter(it => !has.has(shown(it).trim()) && (shown(it) + ' ' + texOf(it)).toLowerCase().includes(q.toLowerCase()))).slice(0, 40); };
-  const yours = () => { const m = mine(); return '<div class="mykeys"><form><input name="k" placeholder="xn" aria-label="Short name" maxlength="12" autocapitalize="off" autocomplete="off"><input name="v" placeholder="\\bar{X}_n" aria-label="Formula" autocapitalize="off" autocomplete="off"><button class="btn go">Add</button></form>' + Object.keys(m).sort().map(k => '<div class="row"><b>' + esc(k) + '</b><span>' + km(F.toTex(m[k]).tex, false) + '</span><button type="button" class="ib" data-rmkey="' + esc(k) + '" aria-label="Remove ' + esc(k) + '">✕</button></div>').join('') + '</div>'; };
-  const drawGrid = () => { const own = cur === YOURS && !q, g = p.querySelector('.grid'); g.style.display = own ? 'block' : ''; if (own) { g.innerHTML = yours(); return; } p.querySelector('.grid').innerHTML = items().map((it, k) => '<button data-k="' + k + '" data-say="' + esc((Array.isArray(it) && it[2] ? it[2] + '  ' : '') + shown(it).trim()) + '" aria-label="' + esc((Array.isArray(it) && it[2]) || shown(it).trim()) + '"><span class="g">' + km(texOf(it), false) + '</span></button>').join('') || '<span class="hint">No match</span>'; };
-  p.innerHTML = '<input class="psearch" placeholder="less than, infinity, fraction…" aria-label="Search symbols"><div class="ptabs">' + tabs.map(t => '<button data-t="' + t + '" aria-selected="' + (t === cur) + '">' + t + '</button>').join('') + '</div><div class="grid"></div><div class="palfoot"><span class="palsay"></span><label title="x_i or n >= 30 turns into math by itself, and phrases are offered with Tab"><input type="checkbox" data-automath' + (autoMathOn() ? ' checked' : '') + '>Auto-math</label></div>';
-  document.body.appendChild(p); drawGrid();
-  placePop(p, popRect(null));
-  const srch = p.querySelector('.psearch');
-  srch.addEventListener('input', () => { q = srch.value.trim(); drawGrid(); });
-  srch.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = p.querySelector('.grid button'); if (b) b.click(); } if (e.key === 'Escape') p.remove(); });
-  p.addEventListener('pointerover', e => { const b = e.target.closest('[data-say]'); p.querySelector('.palsay').textContent = b ? b.dataset.say : ''; }); // what to type for the symbol under the pointer
-  p.addEventListener('mousedown', e => { if (!e.target.closest('.psearch,.mykeys input')) e.preventDefault(); });
-  p.addEventListener('submit', e => { e.preventDefault(); const k = e.target.k.value.trim().replace(/^;/, ''), v = bareTex(e.target.v.value).replace(/^\$+|\$+$/g, '').trim(); if (!/^[A-Za-z][A-Za-z0-9]*$/.test(k)) { toast('A short name is letters and digits, such as xn'); return; } if (!v) return; lsSet('nb.mathkeys', JSON.stringify(Object.assign({}, mine(), { [k]: v }))); drawGrid(); p.querySelector('.mykeys input').focus(); });
-  p.addEventListener('keydown', e => { if (e.key === 'Escape') p.remove(); });
-  p.querySelector('[data-automath]').addEventListener('change', e => { lsSet('nb.automath', e.target.checked ? 'on' : 'off'); RT.tip(null); });
+  const p = document.createElement('div'), YOURS = 'Your own', tabs = Object.keys(PAL).concat(YOURS); p.className = 'pop pal';
+  let cur = lsGet('nb.palTab'), q = '', at = -1, items = []; if (!tabs.includes(cur)) cur = tabs[0];
+  const here = RT.is(state.field) && document.activeElement === state.field && !RT.curSrc() ? RT.selOff(state.field)[0] : null;
+  const draw = (t) => km(F.toTex(t).tex, false), $p = (s) => p.querySelector(s), srch = () => $p('.psearch');
+  const found = () => { const lq = q.toLowerCase(), out = [], seen = new Set(), put = it => { const k = it[1].replace(/[\s\u2038]/g, ''); if (!seen.has(k)) { seen.add(k); out.push(it); } }, all = Object.values(PAL).flatMap(t => t[1]);
+    all.forEach(it => { if (it[2] === lq) put(it); }); window.MathWords.find(q).forEach(r => { const it = all.find(x => x[1].trim() === r.ins.trim()); put([it ? it[0] : r.ins.replace(K.CARET, 'x').replace(/\(\)/g, '(y)'), r.ins, r.says.find(x => x.startsWith(lq)) || r.name]); });
+    all.forEach(it => { if (it[2].split(' ').some(w => w.startsWith(lq)) || it[0].toLowerCase().startsWith(lq)) put(it); }); return out.slice(0, 6); };
+  const yours = () => { const m = mine(); return '<div class="mykeys">' + Object.keys(m).sort().map(k => '<div class="row"><b>' + esc(k) + '</b><span>' + draw(m[k]) + '</span><button type="button" class="ib" data-rmkey="' + esc(k) + '" aria-label="Remove ' + esc(k) + '">✕</button></div>').join('') + '<form><input name="k" placeholder="xn" aria-label="Short name" maxlength="12" autocapitalize="off" autocomplete="off"><input name="v" placeholder="\\bar{X}_n" aria-label="Formula" autocapitalize="off" autocomplete="off"><button class="btn go">Add</button></form><label title="x_i or n >= 30 turns into math by itself, and phrases are offered with Tab"><input type="checkbox" data-automath' + (autoMathOn() ? ' checked' : '') + '>Auto-math</label></div>'; };
+  const say = (k) => { const it = items[k], el = $p('.palsay'); el.textContent = q ? '' : it ? it[2] : cur; el.hidden = !!q; };
+  const pick = (k) => { at = k; p.querySelectorAll('[data-k]').forEach((b, i) => { b.setAttribute('aria-selected', i === k); if (i === k) b.scrollIntoView({ block: 'nearest' }); }); say(k); };
+  const paint = () => {
+    const g = $p('.grid'), own = !q && cur === YOURS; items = own ? [] : q ? found() : PAL[cur][1]; at = -1; g.className = 'grid' + (q ? ' hits' : own ? ' own' : cur === 'Greek' ? ' small' : '');
+    g.innerHTML = own ? yours() : items.map((it, k) => '<button data-k="' + k + '" role="option" aria-label="' + esc(it[2]) + '"><span class="g">' + draw(it[0]) + '</span>' + (q ? '<span class="w">' + esc(it[2]) + '</span>' : '') + '</button>').join('') || '<span class="none">–</span>';
+    if (!q) g.querySelectorAll('.g').forEach(x => { const b = x.parentElement.getBoundingClientRect(), r = x.getBoundingClientRect(), f = Math.min(1, (b.width - 6) / r.width, (b.height - 4) / r.height); if (f < 1) x.style.transform = 'scale(' + f.toFixed(2) + ')'; });
+    p.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-selected', !q && x.dataset.t === cur)); pick(q && items.length ? 0 : -1);
+  };
+  const find = (v) => { q = v.trim(); if (srch().value !== v) srch().value = v; paint(); };
+  const insert = (it) => {
+    const fld = state.field && document.body.contains(state.field) ? state.field : null; if (!fld) { toast('Click into a block first'); return; } const ins = it[1], away = p.contains(document.activeElement); p.remove();
+    if (RT.is(fld)) { if (away && here != null) { fld.focus({ preventScroll: true }); RT.setSel(fld, here); } RT.insertMath(fld, ins, /\s$|‸|^[\^_]/.test(ins)); return; }
+    const v = fld.value, before = v.slice(0, fld.selectionStart), raw = fld.dataset.eq || fld.closest('.codeb') || (before.match(/(^|[^\\])\$/g) || []).length % 2, t = raw ? (/[A-Za-z0-9)\]]$/.test(before) && /^[A-Za-z]/.test(ins) ? ' ' : '') + ins : '$' + ins.trim() + '$', c = t.indexOf('‸');
+    typeText(fld, t.replace('‸', '')); const o = before.length + (c >= 0 ? c : t.length); fld.setSelectionRange(o, o);
+  };
+  p.innerHTML = '<input class="psearch" type="search" placeholder="Search" aria-label="Search symbols by name" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="ptabs" role="tablist">' + tabs.map(t => '<button role="tab" data-t="' + t + '" title="' + t + '" aria-label="' + t + '">' + (PAL[t] ? draw(PAL[t][0]) : '★') + '</button>').join('') + '</div><div class="grid" role="listbox" aria-label="Symbols"></div><div class="palsay"></div>';
+  document.body.appendChild(p); paint(); placePop(p, popRect(null));
+  const key = e => {
+    if (!p.isConnected) return document.removeEventListener('keydown', key, true); const inp = p.contains(e.target) && e.target !== srch(), k = e.key; if (e.isComposing) return;
+    if (k === 'Escape') { if (q) find(''); else p.remove(); } else if (inp && e.target.tagName === 'INPUT') return;
+    else if (e.metaKey || e.ctrlKey || e.altKey) { if (/^[a-z;]$/i.test(k) && e.target !== srch()) p.remove(); return; }
+    else if (k === 'Enter') { const it = items[at]; if (it) insert(it); else if (inp) return; }
+    else if (/^Arrow/.test(k) && items.length) { const n = q ? 1 : cur === 'Greek' ? 8 : 6, d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: n, ArrowUp: -n }[k]; if (q && /Left|Right/.test(k) && e.target === srch()) return; pick(at < 0 ? 0 : Math.max(0, Math.min(items.length - 1, at + d))); }
+    else if (k === 'Tab' && !inp) { const i = tabs.indexOf(cur) + (e.shiftKey ? -1 : 1); cur = tabs[(i + tabs.length) % tabs.length]; lsSet('nb.palTab', cur); find(''); }
+    else if (e.target === srch() || (inp && k === ' ')) return;
+    else if (k === 'Backspace') { if (!q) { p.remove(); return; } find(srch().value.slice(0, -1)); }
+    else if (k.length === 1) find(srch().value + k); else return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  };
+  document.addEventListener('keydown', key, true);
+  srch().addEventListener('input', () => find(srch().value));
+  p.addEventListener('pointerover', e => { const b = e.target.closest('[data-k]'), t = e.target.closest('[data-t]'); if (t && !q) $p('.palsay').textContent = t.dataset.t; else if (!q) say(b ? +b.dataset.k : at); });
+  p.addEventListener('mousedown', e => { if (!e.target.closest('.mykeys input') && !(e.target === srch() && (!state.field || matchMedia('(pointer:coarse)').matches))) e.preventDefault(); }); // (the caret stays where it is; on a touch screen the search needs the focus for its keyboard)
+  p.addEventListener('submit', e => { e.preventDefault(); const k = e.target.k.value.trim().replace(/^;/, ''), v = bareTex(e.target.v.value).replace(/^\$+|\$+$/g, '').trim(); if (!/^[A-Za-z][A-Za-z0-9]*$/.test(k)) { toast('A short name is letters and digits, such as xn'); return; } if (!v) return; lsSet('nb.mathkeys', JSON.stringify(Object.assign({}, mine(), { [k]: v }))); paint(); $p('.mykeys input').focus(); });
+  p.addEventListener('change', e => { if (e.target.matches('[data-automath]')) { lsSet('nb.automath', e.target.checked ? 'on' : 'off'); RT.tip(null); } });
   p.addEventListener('click', e => {
-    const rm = e.target.closest('[data-rmkey]'); if (rm) { const m = Object.assign({}, mine()); delete m[rm.dataset.rmkey]; lsSet('nb.mathkeys', JSON.stringify(m)); drawGrid(); return; }
-    const t = e.target.closest('[data-t]'); if (t) { cur = t.dataset.t; lsSet('nb.palTab', cur); q = ''; srch.value = ''; p.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-selected', x.dataset.t === cur)); drawGrid(); return; }
-    const b = e.target.closest('[data-k]'); if (!b) return;
-    const fld = state.field && document.body.contains(state.field) ? state.field : null;
-    if (!fld) { toast('Click into a block first'); return; }
-    const it = items()[+b.dataset.k], ins = Array.isArray(it) ? it[1] : it;
-    if (RT.is(fld)) RT.insertMath(fld, ins, /\s$|‸/.test(ins));
-    else { const v = fld.value, before = v.slice(0, fld.selectionStart), raw = fld.dataset.eq || fld.closest('.codeb') || (before.match(/(^|[^\\])\$/g) || []).length % 2, t = raw ? (/[A-Za-z0-9)\]]$/.test(before) && /^[A-Za-z]/.test(ins) ? ' ' : '') + ins : '$' + ins.trim() + '$', at = t.indexOf('‸');
-      typeText(fld, t.replace('‸', '')); const c = before.length + (at >= 0 ? at : raw ? t.length : t.length - (/\s$/.test(ins) ? 1 : 0)); fld.setSelectionRange(c, c); }
-    if (q) p.remove();
+    const rm = e.target.closest('[data-rmkey]'); if (rm) { const m = Object.assign({}, mine()); delete m[rm.dataset.rmkey]; lsSet('nb.mathkeys', JSON.stringify(m)); paint(); return; }
+    const t = e.target.closest('[data-t]'); if (t) { cur = t.dataset.t; lsSet('nb.palTab', cur); find(''); return; }
+    const b = e.target.closest('[data-k]'); if (b) insert(items[+b.dataset.k]);
   });
   setTimeout(() => document.addEventListener('mousedown', function off(ev) { if (!p.contains(ev.target)) { p.remove(); document.removeEventListener('mousedown', off); } }), 0);
-  if (!state.field) srch.focus();
+  if (!state.field) srch().focus();
 }
 
 return { eqView, eqEditor, eqRefresh, mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette, caretAt };
