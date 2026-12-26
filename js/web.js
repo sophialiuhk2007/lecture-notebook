@@ -349,7 +349,7 @@
         : '<ol class="steps">' + howTo.map(x => '<li>' + x + '</li>').join('') + '<li>Paste it here. It is kept in this browser and sent only to ' + PV.co + '.</li></ol><div class="keyrow">' + keyIn + '<button class="go" data-x="savekey">Connect</button></div><details class="sub"><summary>Advanced</summary>' + modelRow + gateway + '</details>') +
       '<div class="msg" data-k="cmsg" role="status"></div></section>' +
       '<section data-sec="drive"><h4>Backup ' + status(gOn, gOn ? 'Google Drive' : 'This browser only', 'data-gst') + '</h4>' +
-      '<p>' + (gOn ? 'Your notes are copied to “Lecture Notebook backups” in your Drive.' : 'Notes are only in this browser. Drive adds a copy and syncs devices.') + '</p>' +
+      '<p>' + (gOn ? 'Your notes are copied to “Lecture Notebook backups” in your Drive.' : 'Drive adds a copy and syncs devices.') + '</p>' +
       (cid ? '' : '<p class="msg err">This site has no Google sign-in set up yet. Add a client ID under Advanced.</p>') +
       (gOn ? '<label class="ck"><input type="checkbox" data-k="auto"' + (D && D.cfg && D.cfg.auto ? ' checked' : '') + '> Back up as I write</label>' : '') +
       '<div class="row l">' + (gOn ? '<button data-x="gnow">Back up now</button><button data-x="gload">Load from Drive</button><button data-x="gout">Disconnect</button>' : '<button data-x="gin"' + (cid ? '' : ' disabled') + '>Connect Drive</button>') + '<button data-x="backup">Save file</button><button data-x="restore">Restore file</button></div>' +
@@ -522,7 +522,7 @@
         j.docs[k] = Object.assign({}, v, { readings: v.readings.map(r => { if (!r || r.kind === 'link' || !r.asset) return r; const ok = have(r.asset) || have(r.ann); const x = Object.assign({}, r); if (ok) delete x.missing; else x.missing = true; if (ok && !have(r.ann)) delete x.ann; return x; }) });
       await init(); if (window.__nbFlush && !await window.__nbFlush()) { ask('Your last changes aren’t saved yet. Nothing was restored.'); return; }
       const n = planRestore(j).here.length;
-      if (n && !await ask('Replace ' + n + (n > 1 ? ' notes' : ' note') + ' with this backup? The current ' + (n > 1 ? 'ones stay' : 'one stays') + ' in ⋯ › Versions.', 'Replace')) return;
+      if (n && !await ask('Replace ' + n + (n > 1 ? ' notes' : ' note') + ' with this backup? The old ' + (n > 1 ? 'ones stay' : 'one stays') + ' in Versions.', 'Replace')) return;
       let free; hold = new Promise(ok => { free = ok; }); const wait = dialog('<h3>Restoring…</h3>'); // (saves wait, so an old one can't land on top)
       try { await W.restoreData(j); } catch (e) { hold = null; free(); wait.close(); ask((e && e.name) === 'QuotaExceededError' ? 'Not enough space. Nothing was restored.' : 'Couldn’t save it. Nothing was restored.'); return; }
       if (bc) bc.postMessage({ reload: 1 }); location.reload();

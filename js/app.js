@@ -1932,7 +1932,7 @@ const {
 function fmtAgo(s) { const d = (Date.now() - new Date(s).getTime()) / 1000; return d < 60 ? 'just now' : d < 3600 ? Math.round(d / 60) + ' min ago' : d < 86400 ? Math.round(d / 3600) + ' h ago' : fmtDate(s); }
 // ---------------------------------------------------------------- import: js/import.js
 const {
-  texSigOf, texToBlocks, importTex
+  texSigOf, texToBlocks, importTex, texPaste
 } = window.NBImport({
   // small helpers
   now, uid, clone,
@@ -1951,7 +1951,7 @@ const {
   // drawing
   isInkDoc
 });
-Object.assign(window.__nb || (window.__nb = {}), { texToBlocks, combineBlocks, importTex, docLatex: (o) => docLatex(o) });
+Object.assign(window.__nb || (window.__nb = {}), { texToBlocks, combineBlocks, importTex, texPaste, docLatex: (o) => docLatex(o) });
 
 // ---------------------------------------------------------------- asides (things added while reviewing)
 function toggleAsideMode() { state.asideMode = !state.asideMode; $('paper').classList.toggle('asidemode', state.asideMode); toast(state.asideMode ? 'New blocks are asides until you turn this off' : 'New blocks are part of the notes again', state.asideMode ? 'Turn off' : '', toggleAsideMode); }
