@@ -11,7 +11,9 @@ const { Store } = host;
 // messages, menus and dialogs
 const { toast, modal } = host;
 // notes and blocks
-const { newBlock, openDoc, newTarget, renderSide } = host;
+const { newBlock, openDoc, newTarget } = host;
+// courses, notes and outline
+const { renderSide } = host;
 // Claude
 const { insertBlocksAfter } = host;
 // drawing
