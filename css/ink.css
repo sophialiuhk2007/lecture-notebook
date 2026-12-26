@@ -35,23 +35,22 @@ body.inkdoc .dhead .dtshow b,body.inkdoc .dhead textarea.dtitle:not(.asleep){fon
 body.inkdoc .dhead .dmeta{margin:8px 0 0}
 .dhead{display:contents}
 
-/* ---------- the pages: as wide as the window lets them, one under the other ---------- */
+/* ---------- the pages: each fits the window whole, one under the other (PZ.layout in js/drawing.js) ---------- */
 :root{--inkdesk:#F3F1EB}:root[data-theme="dark"]{--inkdesk:#131210}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--inkdesk:#131210}}
 body.inkdoc{--col:1080px}
 body.inkdoc #scroll{background:var(--inkdesk)}
 body.inkdoc .sheet{padding:4px 14px 14px}
 body.inkdoc .paper{padding:0;background:none}
-body.inkdoc .blk-page{margin-bottom:8px}
+@media screen{body.inkdoc .blk-page{width:var(--pg1,100%);margin-bottom:8px}}
 body.inkdoc .blk-page .drawbox{border:0;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 1px 3px rgba(0,0,0,.10)}
 .inkdocbar:not(.inhdr){top:6px;margin:0 0 8px;display:flex;justify-content:center;pointer-events:none}.inkdocbar:not(.inhdr) .inkbar{pointer-events:auto}
 .pgpull{display:none}
-body.inkdoc .pgpull{display:grid;place-items:center;width:calc(min(1,var(--pz,1)) * 100%);height:60px;margin:0 auto;border:1.5px dashed var(--line);border-radius:6px;background:none;color:var(--muted);cursor:pointer;position:relative}
+body.inkdoc .pgpull{display:grid;place-items:center;width:var(--pgm,100%);max-width:100%;height:60px;margin:0 auto;border:1.5px dashed var(--line);border-radius:6px;background:none;color:var(--muted);cursor:pointer;position:relative}
 .pgpull:hover{color:var(--accent);border-color:var(--accent)}
 .pgpull i{grid-area:1/1;width:34px;height:34px;border-radius:50%;background:conic-gradient(var(--accent) calc(var(--p,0)*360deg),transparent 0);-webkit-mask:radial-gradient(circle 14px,transparent 97%,#000);mask:radial-gradient(circle 14px,transparent 97%,#000)}
 .pgpull b{grid-area:1/1;font:400 22px/1 var(--f-ui)}
-#pzoom{display:none;position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;padding:2px;align-items:center}
-body.inkdoc:not(.recallmode,.pdfpage) #pzoom{display:flex}
-#pzoom .ib{min-width:30px;height:28px;padding:0 4px;border-radius:9px;font-size:16px}#pzoom [data-z="0"]{min-width:46px;font-size:12.5px;font-variant-numeric:tabular-nums}
-@media (pointer:coarse){.inkbar .ib,.inkbar .btn.drop{min-width:36px!important;height:38px!important}#pzoom .ib{height:36px;min-width:36px}}
+#pzoom{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;height:32px;padding:0 11px;color:var(--ink);cursor:pointer;font:500 12.5px var(--f-ui);font-variant-numeric:tabular-nums}
+#pzoom[hidden],body:not(.inkdoc) #pzoom,body:is(.recallmode,.pdfpage) #pzoom{display:none}#pzoom:hover{color:var(--accent)}
+@media (pointer:coarse){.inkbar .ib,.inkbar .btn.drop{min-width:36px!important;height:38px!important}#pzoom{height:38px}}
 @media (max-width:600px){body.inkdoc .sheet{padding:2px 4px 10px}body:not(.inkfull) .inkdocbar .inkbar{flex-wrap:wrap;justify-content:center}.inkdocbar .inkbar .vsep{display:none}}
 @media print{.pgpull,#pzoom{display:none!important}}

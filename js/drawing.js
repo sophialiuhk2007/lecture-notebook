@@ -1674,30 +1674,31 @@ async function convertInkDoc() {
 // perf: before the visibility watcher has reported, a notebook page far off screen isn't drawn (it is, once it scrolls near)
 function inkFarOff(box) { if (!('IntersectionObserver' in window) || !box.closest('.blk-page')) return false; const sc = $('scroll'); if (!sc) return false; const r = box.getBoundingClientRect(), R = sc.getBoundingClientRect(); return r.bottom < R.top - 1600 || r.top > R.bottom + 1600 || r.right < R.left - 1600 || r.left > R.right + 1600; }
 var PZ = {
-  z: Math.max(0.5, Math.min(3, +(lsGet('nb.pgzoom') || 1) || 1)), full: false, raf: 0, pend: null,
-  // the note scrolls as one piece, title and pages, like a typed note; zoomed in, the sheet itself gets wider
+  z: 1, doc: null, full: false, raf: 0, pend: null, // z: 1 = the whole page fits the window, the smallest there is (as in GoodNotes); a note opens like that
+  // the pages scroll as one piece; zoomed in, the sheet itself gets wider
   layout() {
     const bd = document.body, ink = isInkDoc(); bd.classList.toggle('inkfull', ink && PZ.full); bd.classList.toggle('pz', ink); bd.style.setProperty('--pz', String(PZ.z)); if (!ink) return;
     const px = (e, ...k) => { const s = getComputedStyle(e); return k.reduce((n, x) => n + (parseFloat(s[x]) || 0), 0); }, sh = $('sheet'), side = PZ.full ? $('cmts').offsetWidth : 0;
-    const room = $('scroll').clientWidth - px(sh, 'paddingLeft', 'paddingRight') - (side ? side + px(sh, 'columnGap') : 0), w = Math.max(200, PZ.full ? room : Math.min(parseFloat(getComputedStyle(bd).getPropertyValue('--col')) || 1080, room));
-    bd.style.setProperty('--pgw', w * Math.max(1, PZ.z) + 'px'); bd.style.setProperty('--pgb', w - px($('paper'), 'paddingLeft', 'paddingRight') + 'px'); PZ.corner(); // the sheet; the room for the tools above it
+    const sc = $('scroll'), room = Math.max(200, sc.clientWidth - px(sh, 'paddingLeft', 'paddingRight') - (side ? side + px(sh, 'columnGap') : 0)), bar = $('inkdocbar'), over = bar && !bar.classList.contains('inhdr') ? bar.offsetHeight + px(bar, 'marginBottom') : 0;
+    const tall = Math.max(200, sc.clientHeight - px(sh, 'paddingTop') - over - 14); let wide = 0; // (14: a sliver of what comes after the page)
+    for (const b of ordered()) { const el = b.type === 'page' && $('b-' + b.id); if (!el) continue; const k = b.ink || {}, w = Math.floor(Math.min(room, tall * Math.max(0.5, (k.w || 850) / (k.h || 1100)))) * PZ.z; el.style.setProperty('--pg1', w + 'px'); wide = Math.max(wide, w); }
+    bd.style.setProperty('--pgm', (wide || room) + 'px'); bd.style.setProperty('--pgw', Math.max(room, wide) + 'px'); bd.style.setProperty('--pgb', room - px($('paper'), 'paddingLeft', 'paddingRight') + 'px'); PZ.corner(); // the widest page; the sheet; the room for the tools above it
   },
-  quick() { let w = 0; for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && c.box && c.box.isConnected) { if (c.label) c.commitLabel(); if (!w) w = c.box.clientWidth; Ink.quickScale(c, w); } } },
+  quick() { const l = []; for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && c.box && c.box.isConnected) { if (c.label) c.commitLabel(); l.push([c, c.box.clientWidth]); } } for (const [c, w] of l) Ink.quickScale(c, w); },
   repaint() { for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && document.body.contains(c.box)) { if (c.label) c.commitLabel(); c.repaint(); } } },
-  // the zoom in the corner of the page area
+  // zoomed in: how far, in the corner; a click goes back to the whole page
   corner() {
-    let el = $('pzoom'); if (!el) { const b = (k, t, h) => '<button class="ib" data-z="' + k + '" title="' + t + '" aria-label="' + t.replace(/ \(.*$/, '') + '">' + h + '</button>'; el = document.createElement('div'); el.id = 'pzoom'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Zoom');
-      el.innerHTML = b('-', 'Zoom out (⌘−)', '−') + b('0', 'Fit the page to the window (⌘0)', '100%') + b('+', 'Zoom in (⌘+)', '+'); el.addEventListener('mousedown', e => e.preventDefault()); el.addEventListener('click', e => { const z = e.target.closest('[data-z]'); if (z) PZ.zoomAt(z.dataset.z === '0' ? 1 : z.dataset.z === '+' ? PZ.z * 1.2 : PZ.z / 1.2); }); document.body.appendChild(el); }
+    let el = $('pzoom'); if (!el) { el = document.createElement('button'); el.id = 'pzoom'; el.type = 'button'; el.title = 'Fit to page (⌘0)'; el.hidden = true; el.addEventListener('mousedown', e => e.preventDefault()); el.addEventListener('click', () => PZ.zoomAt(1)); document.body.appendChild(el); }
     const sc = $('scroll'); el.style.right = Math.round(innerWidth - sc.getBoundingClientRect().left - sc.clientWidth + 12) + 'px';
   },
-  label() { const l = $('pzoom') && $('pzoom').querySelector('[data-z="0"]'); if (l) l.textContent = Math.round(PZ.z * 100) + '%'; const f = document.querySelector('#inkdocbar [data-pa="full"]'); if (f) { f.classList.toggle('on', PZ.full); f.title = PZ.full ? 'Leave full screen (Esc)' : 'Full screen — the pages fill the window (Esc to leave)'; } },
+  label() { const l = $('pzoom'); if (l) { l.hidden = PZ.z <= 1; l.textContent = Math.round(PZ.z * 100) + '%'; l.setAttribute('aria-label', 'Fit to page, now ' + l.textContent); } const f = document.querySelector('#inkdocbar [data-pa="full"]'); if (f) { f.classList.toggle('on', PZ.full); f.title = PZ.full ? 'Leave full screen (Esc)' : 'Full screen — the pages fill the window (Esc to leave)'; } },
   // zoom keeping the point under (cx, cy) in place
   zoomAt(z, cx, cy) {
-    z = Math.max(0.5, Math.min(3, z)); const vp = $('scroll'), r0 = vp.getBoundingClientRect(); if (cx == null) { cx = r0.left + vp.clientWidth / 2; cy = r0.top + vp.clientHeight / 3; }
+    z = z < 1.02 ? 1 : Math.min(5, z); const vp = $('scroll'), r0 = vp.getBoundingClientRect(); if (cx == null) { cx = r0.left + vp.clientWidth / 2; cy = r0.top + vp.clientHeight / 3; }
     PZ.pend = { z, cx, cy }; if (PZ.raf) return;
     PZ.raf = requestAnimationFrame(() => {
       PZ.raf = 0; const p = PZ.pend; if (!p) return; PZ.pend = null; const pages = ordered().filter(x => x.type === 'page').map(x => $('b-' + x.id)).filter(Boolean), el = pages.find(e => e.getBoundingClientRect().bottom >= p.cy) || pages[pages.length - 1], q = el && el.getBoundingClientRect();
-      PZ.z = p.z; lsSet('nb.pgzoom', String(PZ.z)); PZ.layout(); PZ.quick(); PZ.label(); if (!el) return;
+      PZ.z = p.z; PZ.layout(); PZ.quick(); PZ.label(); if (!el) return;
       const n = el.getBoundingClientRect(), s = n.width / (q.width || 1); vp.scrollLeft += n.left + (p.cx - q.left) * s - p.cx; vp.scrollTop += n.top + (p.cy > q.top ? (p.cy - q.top) * s : p.cy - q.top) - p.cy;
     });
   },
@@ -1712,9 +1713,11 @@ var PZ = {
   fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; },
   enterFs() { const de = document.documentElement; if (PZ.fsEl()) return; try { const r = de.requestFullscreen ? de.requestFullscreen({ navigationUI: 'hide' }) : de.webkitRequestFullscreen ? de.webkitRequestFullscreen() : null; if (r && r.catch) r.catch(() => {}); } catch (e) {} },
   exitFs() { if (!PZ.fsEl()) return; try { const r = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen ? document.webkitExitFullscreen() : null; if (r && r.catch) r.catch(() => {}); } catch (e) {} },
-  sync() { if (!isInkDoc() && PZ.full) { PZ.full = false; PZ.exitFs(); } PZ.layout(); PZ.label(); if (typeof NBH.TZ !== 'undefined') NBH.TZ.apply(); if (isInkDoc()) requestAnimationFrame(() => PZ.layout()); }
+  sync() { if (PZ.doc !== state.docId) { PZ.doc = state.docId; PZ.z = 1; } if (!isInkDoc() && PZ.full) { PZ.full = false; PZ.exitFs(); } PZ.layout(); PZ.label(); if (typeof NBH.TZ !== 'undefined') NBH.TZ.apply(); if (isInkDoc()) requestAnimationFrame(() => PZ.layout()); }
 };
-$('scroll').addEventListener('wheel', e => { if (!isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); const d = Math.max(-20, Math.min(20, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1))); PZ.zoomAt((PZ.pend ? PZ.pend.z : PZ.z) * Math.exp(-d * 0.01), e.clientX, e.clientY); }, { passive: false });
+// (small steps add up, also from the whole page, where a zoom this near to 1 is still 1)
+let pzL = 0, pzLt = 0; const pzW = d => { const t = performance.now(), z = PZ.pend ? PZ.pend.z : PZ.z; if (z > 1 || t - pzLt > 300) pzL = Math.log(z); pzLt = t; pzL = Math.max(0, pzL + d); return Math.exp(pzL); };
+$('scroll').addEventListener('wheel', e => { if (!isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); const d = Math.max(-20, Math.min(20, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1))); PZ.zoomAt(pzW(-d * 0.01), e.clientX, e.clientY); }, { passive: false });
 let pzG = 1; $('scroll').addEventListener('gesturestart', e => { if (!isInkDoc()) return; e.preventDefault(); pzG = PZ.z; });
 $('scroll').addEventListener('gesturechange', e => { if (!isInkDoc()) return; e.preventDefault(); PZ.zoomAt(pzG * e.scale, e.clientX, e.clientY); });
 // two fingers tapped on a drawing, not dragged or held: undo. On the window, so that it sees them before the pinch below does
@@ -1750,8 +1753,8 @@ document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !isInkDoc(
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && PZ.full && isInkDoc() && !document.querySelector('.modal') && !(Ink.active && Ink.active.sel && Ink.active.sel.size) && !e.target.closest('input,textarea,.dlabel-wrap')) PZ.setFull(false); });
 const pzFsChange = () => { const on = !!PZ.fsEl(); document.body.classList.toggle('fsapi', on); if (on) PZ.fsApi = true; else if (PZ.fsApi) { PZ.fsApi = false; if (PZ.full) PZ.setFull(false); } if (PZ.full) requestAnimationFrame(() => { PZ.layout(); if (typeof layoutCmts === 'function') layoutCmts(); }); };
 document.addEventListener('fullscreenchange', pzFsChange); document.addEventListener('webkitfullscreenchange', pzFsChange);
-let pzRz; window.addEventListener('resize', () => { if (!isInkDoc()) return; clearTimeout(pzRz); pzRz = setTimeout(() => { PZ.layout(); }, 120); });
-if (typeof ResizeObserver !== 'undefined') { let w0 = 0, raf = 0; new ResizeObserver(() => { const bl = $('scroll'); if (!isInkDoc() || Math.abs(bl.clientWidth - w0) < 2) { w0 = bl.clientWidth; return; } w0 = bl.clientWidth;
+// the window or a panel changed the room for the pages (not the keyboard on the screen: it would shrink the page under the pen)
+if (typeof ResizeObserver !== 'undefined') { let w0 = 0, h0 = 0, raf = 0; new ResizeObserver(() => { const bl = $('scroll'), w = bl.clientWidth, h = bl.clientHeight, typing = /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '') && matchMedia('(pointer:coarse)').matches; if (Math.abs(w - w0) < 2 && (Math.abs(h - h0) < 2 || typing)) return; w0 = w; h0 = h;
   cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (!isInkDoc()) return; const at = PZ.anchor(); PZ.layout(); PZ.quick(); PZ.restore(at); if (typeof layoutCmts === 'function') layoutCmts(); }); }).observe($('scroll')); }
 // an area comment you can't see (full screen hides the comments): drop it if nothing was written in it
 function inkDropEmptyCmt() {
