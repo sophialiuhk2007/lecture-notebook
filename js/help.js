@@ -139,7 +139,7 @@ window.NBHelp = (function () {
       { t: 'Add a page', p: 'addpage', s: 'Point at a page number. Click ＋.', f: 'new page' },
       { t: 'Full screen', p: 'full', s: 'Click the corner arrows.', f: 'large ipad window' },
       { t: 'Change to typed notes', p: 'typed', s: 'Right-click the note. Your pages stay.', at: ['Convert to typed notes'], f: 'convert handwriting recognize ocr' },
-      { t: 'Scratch paper', p: 'scratch', at: ['⋯', 'Scratch paper'], f: 'rough work beside' }] },
+      { t: 'Scratch paper', p: 'scratch', at: ['⋯', 'Scratch'], f: 'rough work beside' }] },
     { id: 'read', name: 'PDFs', pic: 'drop', cards: [
       { t: 'Add a PDF', p: 'drop', s: 'Drag the file to the page.', f: 'upload reading slides book' },
       { t: 'Read beside notes', p: 'beside', at: ['Reading'], f: 'side panel split' },
@@ -149,8 +149,8 @@ window.NBHelp = (function () {
     { id: 'ask', name: 'Claude', pic: 'ask', cards: [
       { t: 'Ask about words', p: 'ask', k: ['⌘', 'J'], s: 'Select the words first.', f: 'explain ai question chat' },
       { t: 'Lost here', p: 'lost', s: 'Right-click the block. Read it again after class.', at: ['Lost here'], f: 'confused later' },
-      { t: 'Clean up notes', p: 'tidy', at: ['⋯', 'Claude tools'], f: 'fix summarize outline write tidy' },
-      { t: 'Make a visual', p: 'visual', at: ['⋯', 'Claude tools'], f: 'picture animation diagram plot graph' },
+      { t: 'Clean up notes', p: 'tidy', at: ['⋯', 'Claude'], f: 'fix summarize outline write tidy' },
+      { t: 'Make a visual', p: 'visual', at: ['⋯', 'Claude'], f: 'picture animation diagram plot graph' },
       { web: 1, t: 'Connect an AI', p: 'key', at: ['⋯', 'Settings'], s: 'The steps are there. All other tools work without it.', f: 'api key openai gpt harvard anthropic cost money' }] },
     { id: 'recall', name: 'Recall', pic: 'recall', cards: [
       { t: 'Make cards', p: 'pick', at: ['Recall'], s: 'Select the important ideas.', f: 'study sheet flashcards suggest' },
@@ -166,7 +166,7 @@ window.NBHelp = (function () {
       { t: 'PDF', p: 'pdf', at: ['⋯', 'Export'], f: 'print share send download' },
       { t: 'LaTeX', p: 'tex', at: ['⋯', 'Export'], f: 'overleaf homework hand in tex' },
       { t: 'Import LaTeX', p: 'tex', at: ['New note ▾', 'Import LaTeX'], f: 'open tex file problem set' },
-      { t: 'Old versions', p: 'clock', at: ['⋯', 'Version history'], f: 'old version restore undo' },
+      { t: 'Old versions', p: 'clock', at: ['⋯', 'Versions'], f: 'old version restore undo' },
       { t: 'Private', p: 'lock', s: 'There is no account. Ask sends your notes to your AI.', f: 'privacy account server security data' },
       { web: 1, t: 'Put it on an iPad', p: 'home', at: ['Share', 'Add to Home Screen'], f: 'app install phone' }] },
     { id: 'keys', name: 'Keys', pic: 'keys', cards: [
