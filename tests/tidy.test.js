@@ -13,7 +13,7 @@ function kit(g) {
     await g.evaluate(L => { const { state: s, Store } = window.__nb, z = s.order[0], base = s.blocks.get(z); L.forEach((l, i) => { const [k, title, text] = l.includes('|') ? l.split('|') : ['p', '', l], b = Object.assign({}, base, { id: i ? 'zz' + i : z, pos: (i + 1) * 1024, text }, /^(p|h1|math)$/.test(k) ? { type: k } : { type: 'box', kind: k, title }); s.blocks.set(b.id, b); Store.saveBlock(s.docId, b, 0); }); }, lines);
     await g.wait(700); await g.again(); };
   g.again = async () => { await g.reload(); await g.waitForSelector('#blocks .blk'); await g.wait(700); };
-  g.before = async () => { await g.click('#barMore'); await g.locator('.menu button', { hasText: /^Versions/ }).click(); await g.locator('.vrow', { hasText: 'Before results' }).first().locator('[data-v=restore]').click(); await g.wait(700); }; // the note as it was before it was tidied
+  g.before = async () => { await g.click('#barMore'); await g.locator('.menu button', { hasText: /^Versions/ }).click(); await g.locator('.vrow', { hasText: 'Before tidying' }).first().locator('[data-v=restore]').click(); await g.wait(700); }; // the note as it was before it was tidied
   g.seen = () => g.$$eval('#blocks .blk .slot', L => L.filter(x => x.offsetHeight).map(x => x.innerText.replace(/[\u200b\s]+/g, ' ').trim()).filter(Boolean));
   g.rows = () => g.$$eval('.xfbar', L => L.filter(x => x.offsetHeight).map(b => [...b.children].map(x => x.innerText.replace(/\s+/g, ' ').trim() + (x.getAttribute('aria-expanded') === 'true' ? ' (open)' : '')).join(' | ')));
   return g;
