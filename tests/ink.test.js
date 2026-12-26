@@ -49,6 +49,10 @@ T('in a note: hold still and a triangle or an arrow becomes one', async g => {
   const on = '.drawbox.edit'; await g.draw([[120, 40], [180, 140], [60, 138], [118, 44]], { on, hold: 1 }); await g.draw([[260, 90], [400, 90], [375, 72], [400, 90], [376, 108]], { on, hold: 1 }); await g.shot('snapped');
   const i = await g.ink(); assert.deepEqual(i.h.map(x => x.t), ['triangle', 'arrow']); assert.equal(i.s.length, 0);
 });
+T('circle some writing and ask: a comment on just that part of the page', async g => {
+  await g.newPage_(); await g.draw([[200, 200], [260, 215]]); await g.draw([[500, 400], [560, 410]]); await g.tool('lasso'); await g.draw([[180, 180], [290, 180], [290, 240], [180, 240], [180, 182]]); await g.waitForSelector('.inkfloat [data-ia="asksel"]'); await g.shot('circle'); await g.locator('.inkfloat:visible [data-ia="asksel"]').click(); await g.wait(500); await g.shot('circle-ask');
+  const c = await g.evaluate(() => { const b = [...__nb.state.blocks.values()].find(x => x.ink); return { r: b.comments[0].region, w: b.ink.w, px: document.querySelector('.blk-page .drawbox').clientWidth, boxes: document.querySelectorAll('.drawbox .cbox').length }; }), k = c.w / c.px; assert(Math.abs(c.r.x + 8 - 200 * k) < 6 && Math.abs(c.r.w - 16 - 60 * k) < 8, JSON.stringify(c)); assert.equal(c.boxes, 1); assert(await g.locator('textarea[data-ctext], [data-ctext]').count(), 'a box to write the question in');
+});
 T('scratch paper: scribble to erase and its undo', async g => {
   await g.click('#newNoteBtn'); await g.wait(400); await g.keyboard.press('Escape'); await g.click('#barMore'); await g.menu(/^Scratch paper/); await g.waitForSelector('#rbody2 .drawbox'); await g.wait(500); const on = '#rbody2 .scrpad', n = () => g.evaluate(() => (__nbScratch().b.ink.strokes || []).length);
   await g.draw([[60, 80], [100, 90]], { on }); assert.equal(await n(), 1); await g.draw(zig(45, 65, 75, 40), { on, steps: 5 }); assert.equal(await n(), 0); await g.locator('.toast button').click(); await g.wait(300); assert.equal(await n(), 1);

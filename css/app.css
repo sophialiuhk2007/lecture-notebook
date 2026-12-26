@@ -417,7 +417,7 @@ canvas.inkview{display:block;border:1px solid var(--line-2);border-radius:6px;ma
 .inked input[data-field="cap"]{font:14px var(--f-body)}
 :is(.inkbar,.inkpop) .dotw{display:inline-block;border-radius:50%;background:currentColor;vertical-align:middle}
 .inkfloat{position:absolute;z-index:6;display:flex;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow)}
-.inkfloat button{border:0;background:none;color:var(--ink);font:13px var(--f-ui);padding:3px 7px;border-radius:5px;cursor:pointer;min-width:28px}.inkfloat button:hover{background:var(--panel-2)}
+.inkfloat button svg{display:block}.inkfloat button{border:0;background:none;color:var(--ink);font:13px var(--f-ui);padding:3px 7px;border-radius:5px;cursor:pointer;min-width:28px}.inkfloat button:hover{background:var(--panel-2)}
 .drawbox.prev{border:1px solid var(--line-2)}
 .pathumb{max-width:100%;border-radius:6px;border:1px solid var(--line);margin-bottom:6px;display:block}
 .pa .cmp{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
