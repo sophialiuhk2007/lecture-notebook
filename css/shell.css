@@ -146,6 +146,16 @@ body.recallmode .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz
 .cell i{flex:none;width:7px;height:7px;border-radius:2px;background:var(--c)}.inslist{overflow:auto;min-height:0;overscroll-behavior:contain}.inslist .hint{padding:6px 10px}
 .pal{display:flex;flex-direction:column;overflow:auto}.pal>*{flex:none}
 
+/* ---------- the formatting buttons in the top bar ---------- */
+.topf{display:flex;align-items:center;gap:1px;flex:none;margin-left:4px}.topf[hidden],body:is(.recallmode,.pdfpage,.inkdoc) .topf{display:none}
+.topf button{flex:none;display:inline-grid;grid-auto-flow:column;place-items:center;min-width:28px;height:28px;border:0;background:transparent;border-radius:6px;cursor:pointer;color:var(--ink);font:500 13px var(--f-ui);padding:0 5px}
+.topf button:hover,.topf button[aria-pressed="true"]{background:var(--panel-2)}.topf button[aria-pressed="true"]{color:var(--accent)}
+.topf :is(b,em,u){font-family:var(--f-body);font-size:15.5px}.topf .fx{letter-spacing:-.02em}.topf svg{width:15px;height:15px}.topf .hlsw{border-radius:3px;padding:0 5px;font:500 13px/18px var(--f-body)}
+.topf .ty{width:106px;grid-template-columns:minmax(0,1fr) 15px;justify-items:start;padding:0 4px 0 8px}.topf .ty span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topf i{width:1px;height:16px;background:var(--line);margin:0 3px;flex:none}.topf .fold,.topf.shut button{color:var(--muted)}
+@media (max-width:1000px){.topf .wide{display:none}.topf .ty{width:88px}.topf~.ib{flex:none}}
+@media (max-width:860px){.topf{display:none}}
+
 /* ---------- format bar, selected blocks ---------- */
 .fmtbar{position:fixed;z-index:75;display:flex;align-items:center;gap:1px;background:var(--panel);border:1px solid var(--line);border-radius:9px;box-shadow:var(--shadow);padding:3px;box-sizing:border-box;max-width:calc(100vw - 16px)}
 .fmtbar button{flex:none;display:inline-grid;place-items:center;min-width:30px;height:30px;border:0;background:transparent;border-radius:6px;cursor:pointer;color:var(--ink);font-size:14px;padding:0 7px}

@@ -1133,6 +1133,7 @@ function setSel(ids, anchor) { state.sel = new Set(ids); state.selAnchor = ancho
 function clearSel() { if (!state.sel.size) return; state.sel = new Set(); document.querySelectorAll('.blk.sel').forEach(el => el.classList.remove('sel')); renderSelbar(); }
 function selIds() { return state.order.filter(id => state.sel.has(id)); }
 function renderSelbar() {
+  TopBar.soon();
   const bar = $('selbar'); const n = state.sel.size;
   if (n < 2 || state.editing) { bar.hidden = true; document.body.classList.remove('hasSelbar'); return; } // one block: its own menu has everything
   bar.hidden = false; document.body.classList.add('hasSelbar');
@@ -2811,6 +2812,33 @@ $('fmtbar').addEventListener('click', e => {
   if (k === 'insert') { openInsertMenu(b, state.editing || state.order[state.order.length - 1]); return; }
   format(k); SelBub.soon(0);
 });
+// the top bar's own buttons: what you use most, without selecting or right-clicking first. The last one folds them away (remembered)
+const TopBar = {
+  t: 0, soon() { clearTimeout(this.t); this.t = setTimeout(() => this.paint(), 60); },
+  ids() { return state.editing ? [state.editing] : selIds(); },
+  paint() {
+    const el = $('topf'), off = lsGet('nb.topf') === '0'; el.hidden = isInkDoc() || !state.docId; el.classList.toggle('shut', off);
+    const svg = d => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + d + '</svg>', on = k => { try { return state.editing && document.queryCommandState(k) ? ' aria-pressed="true"' : ''; } catch (e) { return ''; } };
+    const B = (f, h, t, x) => '<button data-t="' + f + '" title="' + t + '" aria-label="' + t.replace(/ \(.*/, '') + '"' + (x || '') + '>' + h + '</button>', b = state.blocks.get(this.ids()[0]), T = b && TYPES.find(x => x[0] === (b.type === 'box' ? 'box:' + b.kind : b.type)), name = !T ? 'Text' : T[0] === 'box:ask' ? 'Question' : T[0] === 'ink' ? 'Drawing' : T[1];
+    const h = off ? B('fold', 'Aa', 'Show the formatting buttons', ' aria-expanded="false"') :
+      B('undo', svg('<path d="M5 4 2 7l3 3"/><path d="M2 7h7.5a3.5 3.5 0 0 1 0 7H7"/>'), 'Undo (' + KEY + 'Z)') + B('redo', svg('<path d="m11 4 3 3-3 3"/><path d="M14 7H6.5a3.5 3.5 0 0 0 0 7H9"/>'), 'Redo (' + KEY + SHIFT + 'Z)') + '<i></i>' +
+      B('type', '<span>' + esc(name) + '</span>' + svg('<path d="m5 6.5 3 3 3-3"/>'), 'Kind of block', ' class="ty" aria-haspopup="true"') + '<i></i>' +
+      B('bold', '<b>B</b>', 'Bold (' + KEY + 'B)', on('bold')) + B('italic', '<em>I</em>', 'Italic (' + KEY + 'I)', on('italic')) + B('underline', '<u>U</u>', 'Underline (' + KEY + 'U)', on('underline')) + B('hl', '<span class="hlsw" style="background:var(--hl-' + state.hlColor + ')">a</span>', 'Highlight (' + KEY + SHIFT + 'H)') + B('math', '<em class="fx">fx</em>', 'Formula (' + KEY + SHIFT + 'E)') + '<i></i>' +
+      B('ul', svg('<path d="M6 4h8M6 8h8M6 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/>'), 'Bulleted list (' + KEY + SHIFT + '8)', ' class="wide"') + B('task', svg('<path d="m2 4.5 1.3 1.3L5.500 3M2 11l1.300 1.300 2.200-2.800M8.500 4.500H14M8.500 11H14"/>'), 'Checklist (' + KEY + SHIFT + '9)', ' class="wide"') +
+      B('comment', svg('<path d="M2.5 3h11v8H8l-3 2.5V11H2.5z"/>'), 'Comment (' + KEY + SHIFT + 'M)', ' class="wide"') + B('insert', svg('<path d="M8 3v10M3 8h10"/>'), 'Insert a block', ' aria-haspopup="true"') + B('more', svg('<path d="M3.500 8h.01M8 8h.01M12.500 8h.01" stroke-width="2"/>'), 'More formatting', ' aria-haspopup="true"') + B('fold', svg('<path d="m10 4-4 4 4 4"/>'), 'Hide these buttons', ' class="fold" aria-expanded="true"');
+    if (el._h !== h) { const k = el.contains(document.activeElement) && document.activeElement.dataset.t; el.innerHTML = h; el._h = h; if (k) { const x = el.querySelector('[data-t="' + k + '"]'); if (x) x.focus(); } }
+  },
+  press(k, b) {
+    if (k === 'fold') { lsSet('nb.topf', lsGet('nb.topf') === '0' ? '1' : '0'); this.paint(); return; }
+    if (k === 'more') { openMenu(b, moreFormat()); return; }
+    if (k === 'insert') { openInsertMenu(b, this.ids().pop() || state.order[state.order.length - 1]); return; }
+    if (k === 'type') { const ids = this.ids(); if (!ids.length) { toast('Click into a block first'); return; } openMenu(b, turnItems(ids)); return; }
+    format(k); this.soon();
+  }
+};
+$('topf').addEventListener('mousedown', e => e.preventDefault()); // (the words you selected, or the caret, stay)
+$('topf').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) TopBar.press(b.dataset.t, b); });
+document.addEventListener('selectionchange', () => TopBar.soon());
 function moreFormat() {
   const f = (kind, html, key) => ({ html: html + (key ? '<small class="key">' + key + '</small>' : ''), fn: () => format(kind) });
   return [f('underline', 'Underline', KEY + 'U'), { html: 'Highlight colour', sub: hlItems }, { html: 'Text colour and size', sub: styleItems },
