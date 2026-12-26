@@ -170,7 +170,7 @@ body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset
 .selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:66;display:flex;gap:2px;align-items:center;width:max-content;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:4px;box-shadow:var(--shadow);max-width:calc(100vw - 16px);overflow-x:auto;scrollbar-width:none}
 .selbar button{border:0;background:transparent;border-radius:7px;padding:6px 10px;cursor:pointer;font-size:13.5px;white-space:nowrap;flex:none}
 .selbar button:hover{background:var(--panel-2)}.selbar .cnt{font-size:13px;color:var(--muted);padding:0 6px 0 10px;white-space:nowrap}.selbar [data-s=ask]{color:var(--accent);font-weight:600}.selbar [data-s=del]{color:var(--k-warn)}
-.help{z-index:60;padding:16px 20px}.help h3{text-transform:none;letter-spacing:0;font-size:13.5px;font-weight:600;color:var(--ink);margin-top:20px}.help td:first-child{color:var(--ink)}.help summary{cursor:pointer;margin-top:20px;font-weight:600;font-size:13.5px}.help details h3{margin-top:8px}.toast{z-index:95}
+.help{z-index:60}.toast{z-index:95}
 
 /* ---------- Settings and other small dialogs (js/web.js) ---------- */
 .wdlg{position:fixed;inset:0;z-index:2000;background:rgba(20,24,30,.38);display:flex;align-items:flex-start;justify-content:center;padding:max(12px,7vh) 12px 12px;overflow:auto}

@@ -1,0 +1,36 @@
+/* Less scrolling: the way out of a dialog is always in view, lists are closer together, and a long note has its headings at the right edge (js/jump.js). */
+/* dialogs: ✕, Cancel and Save stay while the rest scrolls */
+.wdlg:has(>div:not([style])){overflow:hidden;padding-top:max(12px,5vh)}
+.wdlg>div:not([style]){max-height:100%;overflow:auto;overscroll-behavior:contain}
+.wdlg>div:not([style])>.wh{position:sticky;top:-20px;z-index:3;margin:-20px -24px 0;padding:14px 20px 8px 24px;background:var(--panel)}
+.modal :is(.mbox,.mbox>div)>div:has(>[data-x="cancel"]){position:sticky;top:-14px;bottom:-14px;z-index:3;background:var(--panel);padding-block:6px}
+.wdlg section{padding:12px 0}
+@media (min-width:860px) and (min-height:420px){
+  .wdlg>div:has(>section:nth-of-type(3)):has(details){width:min(900px,100%);display:grid;grid-template-columns:1fr 1fr;column-gap:36px;align-content:start}
+  .wdlg>div:has(>section:nth-of-type(3)):has(details)>:is(.wh,.wf){grid-column:1/-1}
+  .wdlg>div:has(>section:nth-of-type(3)):has(details)>section:first-of-type{grid-row:span 2;border:0}
+}
+/* Recall: the button that adds the cards you picked */
+.rv-pick>.rv-act{position:sticky;bottom:0;z-index:2;background:var(--paper);padding:10px 0;margin-top:0;border-top:1px solid var(--line)}
+.rv-pick label{padding:5px 0}
+/* the lists at the left */
+.sidenote:not(.folded){max-height:max(48%,100% - 250px)}
+@media (hover:hover){
+  .fhead,.shead,.docrow{min-height:27px}.folder{margin-bottom:0}.docitem{padding-block:3px}
+  .ol a{padding-block:2px;line-height:17px}
+}
+/* headings of a long note */
+#jump{position:absolute;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;padding:6px 0;border-radius:10px 0 0 10px;border:1px solid transparent;border-right:0}
+#jump[hidden],body:is(.recallmode,.pdfpage,.inkdoc) #jump{display:none}
+#jump button{display:flex;align-items:center;justify-content:flex-end;gap:10px;height:13px;padding:0 8px 0 10px;border:0;background:none;cursor:pointer;color:var(--muted);font:13px var(--f-ui);text-align:left}
+#jump i{flex:none;width:14px;height:2px;border-radius:2px;background:var(--muted);opacity:.45}#jump .h2 i{width:10px}#jump .h3 i{width:6px}
+#jump [aria-current] i{background:var(--accent);opacity:1;height:3px}
+#jump span{display:none;flex:1;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#jump:is(:hover,.open,:has(:focus-visible)){background:var(--panel);border-color:var(--line);box-shadow:var(--shadow)}
+#jump:is(:hover,.open,:has(:focus-visible)) button{height:clamp(18px,3.4vh,26px)}#jump:is(:hover,.open,:has(:focus-visible)) span{display:block}
+#jump:is(:hover,.open) .h2 span,#jump:has(:focus-visible) .h2 span{padding-left:10px}#jump:is(:hover,.open) .h3 span,#jump:has(:focus-visible) .h3 span{padding-left:20px}
+#jump button:hover,#jump [aria-current]{color:var(--ink)}#jump button:hover{background:var(--panel-2)}
+@media (hover:none){#jump:not(.open) button{padding:0 3px 0 6px}#jump:not(.open) i{width:8px}#jump.open button{height:min(34px,(100dvh - 90px)/var(--n))!important}}
+@media print{#jump{display:none}}
+/* phone menus: the rows are closer when the window is short */
+@media (pointer:coarse) and (max-height:720px){.menu button{min-height:36px;padding-block:5px}}

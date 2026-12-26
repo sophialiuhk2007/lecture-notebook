@@ -1,0 +1,36 @@
+// A long note without the scrolling: one small line for each heading at the right edge of the page.
+// Point at the lines (or tap them) to see the titles; click a title to go there. It reads only the page itself.
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id), sc = $('scroll'), blocks = $('blocks'); if (!sc || !blocks) return;
+  const nav = document.createElement('nav'); nav.id = 'jump'; nav.hidden = true; nav.setAttribute('aria-label', 'Headings in this note'); sc.parentNode.appendChild(nav);
+  let heads = [], sig = '', t = 0, raf = 0;
+  const text = h => { const v = (h.querySelector('.view') || h).cloneNode(true); v.querySelectorAll('.katex-mathml,button').forEach(x => x.remove()); return v.textContent.replace(/[\u200b\s]+/g, ' ').trim(); };
+  function place() { const r = sc.getBoundingClientRect(), p = nav.offsetParent; if (p) nav.style.right = Math.round(p.getBoundingClientRect().right - r.right + (sc.offsetWidth - sc.clientWidth)) + 'px'; }
+  function here() {
+    raf = 0; if (nav.hidden) return; const top = sc.getBoundingClientRect().top + 120; let k = 0;
+    heads.forEach((h, i) => { if (h.getBoundingClientRect().top < top) k = i; });
+    [...nav.children].forEach((b, i) => { if (i === k) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+  }
+  function build() {
+    let L = [...blocks.querySelectorAll('.blk-h1,.blk-h2,.blk-h3')].filter(h => h.offsetHeight && text(h));
+    if (L.length > 24) L = L.filter(h => !h.classList.contains('blk-h3')); if (L.length > 24) L = L.filter(h => h.classList.contains('blk-h1'));
+    heads = L; nav.hidden = L.length < 3 || sc.scrollHeight < sc.clientHeight * 2 || L.length * 13 > sc.clientHeight - 40;
+    if (nav.hidden) return; place();
+    const s = L.map(h => h.className.match(/blk-(h\d)/)[1] + text(h)).join('\n');
+    if (s !== sig) { sig = s; nav.style.setProperty('--n', L.length); nav.replaceChildren(...L.map((h, i) => { const b = document.createElement('button'), w = document.createElement('span'); b.className = h.className.match(/blk-(h\d)/)[1]; b.dataset.i = i; w.textContent = text(h); b.append(w, document.createElement('i')); return b; })); }
+    here();
+  }
+  const soon = () => { clearTimeout(t); t = setTimeout(build, 350); };
+  nav.addEventListener('mousedown', e => e.preventDefault()); // (the caret stays where you were writing)
+  nav.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (matchMedia('(hover:none)').matches && !nav.classList.contains('open')) { nav.classList.add('open'); return; } // the first tap shows the titles
+    const h = heads[+b.dataset.i]; nav.classList.remove('open'); if (h && h.isConnected) sc.scrollTo({ top: sc.scrollTop + h.getBoundingClientRect().top - sc.getBoundingClientRect().top - 24 });
+  });
+  document.addEventListener('pointerdown', e => { if (!nav.contains(e.target)) nav.classList.remove('open'); }, true);
+  new MutationObserver(soon).observe(blocks, { childList: true, subtree: true, characterData: true });
+  new ResizeObserver(soon).observe(sc); sc.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(here); }, { passive: true });
+  new MutationObserver(soon).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  soon();
+})();
