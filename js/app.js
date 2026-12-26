@@ -931,7 +931,8 @@ function addComment(bid, quote, text, who, span) {
   const c = { id: uid('c'), quote: (quote || '').slice(0, 4000), text: text || '', who: who || 'me', created: now() };
   if (span && span.length > 1) { c.span = span.map(x => ({ b: x.b, q: String(x.q).slice(0, 4000) })); setTimeout(() => remarkSpan(c, bid), 0); }
   b.comments = (b.comments || []).concat([c]);
-  if (!text) { state.editingCmt = c.id; freshCmts.add(c.id); } else Store.saveBlock(state.docId, b, 0); // (an empty one is not stored)
+  if (!text) { state.editingCmt = c.id; freshCmts.add(c.id); }
+  Store.saveBlock(state.docId, b, 0); // (without the comment while it is empty: Store.stored)
   state.activeCmt = c.id;
   refreshCmtCards(b);
 }
@@ -1143,7 +1144,7 @@ document.addEventListener('keydown', e => {
     if (t.matches('[data-ctext]')) leaveCmt(card);
     else { const cid = card.dataset.cid; if (Ask.escape(cid)) { const [cb] = cmtOfCard(card); if (cb) refreshCmtCards(cb); return; } delete cmtDrafts[cid]; document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-creply]').forEach(x => { x.value = ''; x.style.height = ''; const cr = x.closest('.creply'); if (cr) cr.classList.remove('has'); }); t.blur(); layoutCmts(); } }
 });
-document.addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('textarea[data-repedit]')) { cmtDrafts['r:' + t.closest('.cmt').dataset.cid + ':' + t.closest('.rep').dataset.rk] = t.value; return; } if (t.matches && t.matches('textarea[data-creply],textarea[data-ctext]')) { if (t.matches('[data-ctext]')) { const cid = t.closest('.cmt').dataset.cid, h = freshCmts.has(cid) && Ask.find(cid); cmtDrafts['e:' + cid] = t.value; if (h && state.blocks.get(h[0].id) === h[0]) { h[1].text = markMath(t.value.trim()); Store.saveBlock(state.docId, h[0], 500); } } /* (a reload keeps the words) */ if (t.matches('[data-creply]')) { const cid = t.closest('.cmt').dataset.cid; if (t.value) cmtDrafts[cid] = t.value; else delete cmtDrafts[cid]; t.closest('.creply').classList.toggle('has', !!t.value); document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-creply]').forEach(x => { if (x !== t) x.value = t.value; }); } t.style.height = 'auto'; t.style.height = (t.matches('[rows="2"]') ? Math.min(320, Math.max(52, t.scrollHeight + 2)) : t.scrollHeight) + 'px'; layoutCmts(); } });
+document.addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('textarea[data-repedit]')) { cmtDrafts['r:' + t.closest('.cmt').dataset.cid + ':' + t.closest('.rep').dataset.rk] = t.value; return; } if (t.matches && t.matches('textarea[data-creply],textarea[data-ctext]')) { if (t.matches('[data-ctext]')) { const cid = t.closest('.cmt').dataset.cid, h = freshCmts.has(cid) && Ask.find(cid); cmtDrafts['e:' + cid] = t.value; if (h && state.blocks.get(h[0].id) === h[0]) { h[1].text = markMath(t.value.trim()); if (!Store.timers[state.docId + '/' + h[0].id]) Store.saveBlock(state.docId, h[0], 300); } } /* (a reload keeps the words) */ if (t.matches('[data-creply]')) { const cid = t.closest('.cmt').dataset.cid; if (t.value) cmtDrafts[cid] = t.value; else delete cmtDrafts[cid]; t.closest('.creply').classList.toggle('has', !!t.value); document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-creply]').forEach(x => { if (x !== t) x.value = t.value; }); } t.style.height = 'auto'; t.style.height = (t.matches('[rows="2"]') ? Math.min(320, Math.max(52, t.scrollHeight + 2)) : t.scrollHeight) + 'px'; layoutCmts(); } });
 
 // ---------------------------------------------------------------- selected text → explain / comment
 function selQuoteFor(id) {
