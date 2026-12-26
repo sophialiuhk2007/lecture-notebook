@@ -62,7 +62,7 @@ button.mq{cursor:pointer}button.mq:hover{color:var(--accent)}
 /* small cards: a new one is a single line; at rest a thread is its question and the point of the answer */
 .pcmt{font-size:13px}.cmt.pcmt{padding:6px 9px 5px}.cmt.pcmt.fresh{padding:3px;border-left-width:1px}.cmt.pcmt:not(.inlist)>.cq{display:none}
 .cmt.pcmt .cthr{font:13.5px/1.42 var(--f-body)}.cmt.pcmt .ga{font-size:13.5px}.cmt.pcmt .cdate{display:none}
-.cmt .creply{position:relative}.cmt .creply textarea{display:block}.cmt.pcmt.fresh .creply{margin:0;display:block}.cmt .creply textarea[data-creply],.cmt .creply textarea[data-ctext],.cmt.pcmt .creply textarea{width:100%;box-sizing:border-box;min-height:28px;padding:4px 34px 4px 8px;font-size:13px;line-height:19px;resize:none;field-sizing:content;max-height:120px}.cmt.pcmt.fresh .creply textarea{padding-right:70px;border-color:transparent;background:transparent;outline:none}
+.cmt .creply{position:relative}.cmt .creply textarea{display:block}.cmt.pcmt.fresh .creply{margin:0;display:block}.cmt .creply textarea[data-creply],.cmt .creply textarea:is([data-ctext],[data-repedit]),.cmt.pcmt .creply textarea{width:100%;box-sizing:border-box;min-height:28px;padding:4px 34px 4px 8px;font-size:13px;line-height:19px;resize:none;field-sizing:content;max-height:120px}.cmt.pcmt.fresh .creply textarea{padding-right:70px;border-color:transparent;background:transparent;outline:none}
 .cmt .cr2.ci{display:flex;position:absolute;right:3px;bottom:3px;margin:0;gap:2px;align-items:center}.cr2.ci .btn{width:22px;height:22px;padding:0;display:grid;place-items:center;border-radius:6px}.cr2.ci .lnk{font-size:12.5px;padding:0 5px;height:22px}@media (pointer:coarse){.cmt .cr2.ci .btn{width:28px;height:28px;min-height:0}.cmt .cr2.ci .lnk{height:28px;min-height:0}}.cr2.ci svg{width:14px;height:14px}
 /* at rest in the margin: what was asked, and the point */
 .cmt.pcmt.rest{cursor:pointer;padding:5px 9px}.rest :is(.gq,.ga){display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}.rest .gq{-webkit-line-clamp:1;font-size:12.5px;color:var(--ink)}.cmt.pcmt.rest .ga{-webkit-line-clamp:2;font-size:13px;line-height:1.35;color:var(--muted)}.cmt.pcmt.rest .ga{max-height:2.7em}.rest .katex-display{display:inline;margin:0}.rest p{display:inline;margin:0}
@@ -101,6 +101,7 @@ body.pdfpage :is(#sheet,#findbar,#tzoom,#outlineFab,#fmt,#cmtTog,#asideBtn,#revi
 
 /* ---------- "p. 12" beside a block: the page of the reading it was written beside ---------- */
 .pgmk{position:absolute;left:calc(100% + 6px);top:5px;border:0;background:none;padding:2px 3px;font:11.5px/1.3 var(--f-ui);color:var(--muted);opacity:.65;cursor:pointer;white-space:nowrap;border-radius:4px;font-variant-numeric:tabular-nums;user-select:none}
+.blk:has(>.cmk)>.pgmk{left:calc(100% + 45px)}@media (max-width:800px){.blk:has(>.cmk)>.pgmk{display:none}}
 .pgmk:hover,.pgmk:focus-visible{opacity:1;color:var(--accent);text-decoration:underline}
 .blk-box>.pgmk,.blk-image>.pgmk{top:9px}
 @media print{.pgmk{display:none}}

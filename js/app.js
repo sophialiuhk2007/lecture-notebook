@@ -862,7 +862,7 @@ function layoutCmts() {
 }
 // a whole conversation scrolls inside its box: it keeps its place when redrawn, and an answer being written is followed from its question on
 const thrAt = new Map(); document.addEventListener('scroll', e => { const t = e.target; if (t.classList && t.classList.contains('cthr') && t._at) thrAt.set(t.closest('.cmt').dataset.cid, t.scrollTop); }, true);
-function keepThrScroll() { document.querySelectorAll(':is(#cmtList,.cmtinline)>.cmt.sel>.cthr').forEach(t => { const c = t.parentNode.dataset.cid, w = t.querySelector('.astop'), rid = w && w.closest('.rep').dataset.rid; if (t._at && t._rid === rid) return; t._at = 1; t._rid = rid;
+function keepThrScroll() { document.querySelectorAll(':is(#cmtList,.cmtinline)>.cmt.sel>.cthr').forEach(t => { const c = t.parentNode.dataset.cid, w = t.querySelector('.rep .aw,.rep .ph'), rid = w && w.closest('.rep').dataset.rid; if (t._at && t._rid === rid) return; t._at = 1; t._rid = rid;
   if (w && thrAt.get('q' + c) !== rid) { thrAt.set('q' + c, rid); const r = w.closest('.rep'), q = r.previousElementSibling || r; t.scrollTop = q.getBoundingClientRect().top - t.getBoundingClientRect().top + t.scrollTop - 4; thrAt.set(c, t.scrollTop); } else if (thrAt.has(c)) t.scrollTop = thrAt.get(c); }); }
 // without room beside the text, the open thread is a small box over the page at its mark: below it, or above it when there is no room below. It stays on the side it opened on
 let cmtSide = { id: null, up: false };
@@ -935,9 +935,9 @@ document.addEventListener('click', e => {
   if (k === 'redit' || k === 'rsave' || k === 'rcancel' || k === 'rdel') {
     const rk = act.dataset.rk; const r = repOf(c, rk); if (!r) return;
     if (k === 'redit') { state.editingRep = { cid: c.id, rk }; state.editingCmt = null; }
-    if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const v = ta ? markMath(ta.value.trim(), r.text) : r.text;
+    if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const was = r.text, v = ta ? markMath(ta.value.trim(), r.text) : r.text;
       if (v) { if (v !== r.text) { r.text = v; r.edited = now(); } } else c.replies = c.replies.filter(x => x !== r);
-      state.editingRep = null; delete cmtDrafts['r:' + c.id + ':' + rk]; Store.saveBlock(state.docId, b, 0); }
+      state.editingRep = null; delete cmtDrafts['r:' + c.id + ':' + rk]; Store.saveBlock(state.docId, b, 0); if (v && v !== was && r.ask) { Ask.again(T, rk); return; } }
     if (k === 'rcancel') { state.editingRep = null; delete cmtDrafts['r:' + c.id + ':' + rk]; }
     if (k === 'rdel') { const at = c.replies.indexOf(r); if (r.who === 'claude') delete (c.replies[at - 1] || c).ask; /* (the question no longer waits for an answer) */ c.replies = c.replies.filter(x => x !== r); if (state.editingRep && state.editingRep.cid === c.id) state.editingRep = null; Store.saveBlock(state.docId, b, 0);
       toast('Reply deleted', 'Undo', () => { const cc = (b.comments || []).find(x => x.id === c.id); if (!cc) return; cc.replies = (cc.replies || []).slice(); cc.replies.splice(Math.min(at, cc.replies.length), 0, r); Store.saveBlock(state.docId, b, 0); refreshCmtCards(b); }); }
@@ -968,7 +968,7 @@ document.addEventListener('keydown', e => {
   const re = e.target.closest && e.target.closest('.cmt textarea[data-repedit]');
   if (re) { const rk = re.closest('.rep').dataset.rk, cardEl = re.closest('.cmt');
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); cardEl.querySelector('[data-c="rsave"][data-rk="' + rk + '"]').click(); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cardEl.querySelector('[data-c="rcancel"][data-rk="' + rk + '"]').click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); state.editingRep = null; delete cmtDrafts['r:' + cardEl.dataset.cid + ':' + rk]; const [cb] = cmtOfCard(cardEl); if (cb) refreshCmtCards(cb); }
     return; }
   // the reply box and the comment editor are handled below (Enter sends: a reply, or a question in a thread with answers; ⌘/Ctrl+Enter always asks)
 });

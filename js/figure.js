@@ -23,13 +23,14 @@ window.NBFigure = function (H) {
   function curve(p) { const m = p.match(/^(.*?):?\s*((?:[-−+]?[\d.]+\s*,\s*[-−+]?[\d.]+[\s;]*){3,})$/); if (!m) return null; const pts = m[2].match(/[-−+]?[\d.]+\s*,\s*[-−+]?[\d.]+/g).map(x => x.split(',').map(num)).filter(x => x.every(isFinite)).sort((a, b) => a[0] - b[0]); return pts.length > 2 && pts[0][0] < pts[pts.length - 1][0] ? { t: m[1].trim(), pts } : null; }
   function good(k, a) { return k === 'line' ? a.length > 0 && a.every(span) : k === 'plot' ? a.length > 0 && a.every(curve) : a.length > 1; }
 
-  // a table written the Markdown way is drawn as one
-  function grid(text) {
-    const m = text.match(/^[ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|[ \t]*\n(?:[ \t]*\|.+\|[ \t]*(?:\n|$))+/m); if (!m || m[0].includes(';')) return null;
-    const a = m[0].trim().split('\n').filter((_, i) => i !== 1).map(r => split(r.trim().slice(1, -1), '|').join(' ; ')); return { text: text.replace(m[0], '').replace(/\n{3,}/g, '\n\n').trim(), fig: { k: 'table', a: a.slice(0, 8) } };
+  // the words of an answer, with a table written the Markdown way drawn where it stands
+  const GRID = /(?:^|\n)([ \t]*\|.+\|[ \t]*\n[ \t]*\|[ \t:|-]+\|[ \t]*(?:\n[ \t]*\|.+\|[ \t]*)+)(?=\n|$)/;
+  function words(t, draw) {
+    const m = String(t).match(GRID); if (!m) return draw(t); const a = t.slice(0, m.index).trim(), b = t.slice(m.index + m[0].length).trim(), rows = m[1].trim().split('\n').filter((_, i) => i !== 1);
+    return (a ? draw(a) : '') + '<div class="fig f-table"><table>' + rows.map((r, i) => '<tr>' + split(r.trim().slice(1, -1), '|').map(c => (i ? '<td>' : '<th>') + lab(c) + (i ? '</td>' : '</th>')).join('') + '</tr>').join('') + '</table></div>' + (b ? words(b, draw) : '');
   }
   // takes the figure out of an answer
-  function take(text) { text = String(text || ''); const m = text.match(ONE); if (!m) return grid(text) || { text }; const k = m[1].toLowerCase(), a = split(m[2], '|').slice(0, 5); return { text: text.replace(ANY, '').replace(/\n{3,}/g, '\n\n').trim(), fig: good(k, a) ? { k, a } : null }; }
+  function take(text) { text = String(text || ''); const m = text.match(ONE); if (!m) return { text }; const k = m[1].toLowerCase(), a = split(m[2], '|').slice(0, 5); return { text: text.replace(ANY, '').replace(/\n{3,}/g, '\n\n').trim(), fig: good(k, a) ? { k, a } : null }; }
   // while the answer is written: without the line that is still coming
   const hide = t => String(t || '').replace(ANY, '').replace(/\n[ \t]*\[\[?[ \t]*[a-z]*$/i, '').trimEnd();
 
@@ -55,5 +56,5 @@ window.NBFigure = function (H) {
         : f.k === 'table' ? '<table>' + a.map((r, i) => '<tr>' + split(r, ';').slice(0, 4).map(c => (i ? '<td>' : '<th>') + lab(c) + (i ? '</td>' : '</th>')).join('') + '</tr>').join('') + '</table>' : f.k === 'line' ? line(a) : plot(a);
     return '<div class="fig f-' + f.k + '">' + body + '</div>';
   }
-  return { RULE, take, hide, html };
+  return { RULE, take, hide, html, words };
 };

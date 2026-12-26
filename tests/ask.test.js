@@ -73,8 +73,8 @@ const errs = []; let G; // the page in use (SHOT=file.png saves it when a check 
 
   // ---- keep a line: the sentences of the answer, in place of the thread
   const K = card + '.keeping';
-  await g.evaluate(() => { window.kept = []; window.RecallView = Object.assign(window.RecallView || {}, { addLine: (...a) => kept.push(a) }); }); await g.click(C + ' [data-c="tools"]'); await g.click('.menu >> text=Add a line to Recall'); const line = await g.innerText(K + ' .ks >> nth=1'); await g.click(K + ' .ks >> nth=1'); assert.ok(line.length > 5 && (await g.evaluate(() => kept))[0][2].length > 5);
-  await g.click(C + ' [data-c="tools"]'); await g.click('.menu >> text=Copy a line to notes'); const l0 = (await g.innerText(K + ' .ks >> nth=0')).trim().split(/\s/)[0]; await g.click(K + ' .ks >> nth=0'); await g.waitForSelector('#blocks .blk:has-text(' + JSON.stringify(l0) + ')'); assert.equal(await g.locator(K).count(), 0); ok('keep a line, in the notes and in Recall');
+  await g.evaluate(() => { window.kept = []; window.RecallView = Object.assign(window.RecallView || {}, { addLine: (...a) => kept.push(a) }); }); await g.click(C + ' [data-c="tools"]'); await g.click('.menu >> text=Add to Recall'); const line = await g.innerText(K + ' .ks >> nth=1'); await g.click(K + ' .ks >> nth=1'); assert.ok(line.length > 5 && (await g.evaluate(() => kept))[0][2].length > 5);
+  await g.click(C + ' [data-c="tools"]'); await g.click('.menu >> text=Copy to notes'); const l0 = (await g.innerText(K + ' .ks >> nth=0')).trim().split(/\s/)[0]; await g.click(K + ' .ks >> nth=0'); await g.waitForSelector('#blocks .blk:has-text(' + JSON.stringify(l0) + ')'); assert.equal(await g.locator(K).count(), 0); ok('keep a line, in the notes and in Recall');
 
   // ---- an answer that is too long is folded
   await g.evaluate(t => { ai.reply = t; ai.ms = 1; }, LONG); await g.click('#blocks .blk:has-text("Multivariate Normal") .bh'); await g.waitForTimeout(200); await g.keyboard.press('Control+j'); await g.click('.askbox [data-ab="explain"]'); await g.waitForFunction(() => ai.calls.length === 8 && !document.querySelector('.astop'));

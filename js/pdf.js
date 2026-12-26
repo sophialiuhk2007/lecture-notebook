@@ -195,7 +195,7 @@ const Ann = {
   closePop() { document.querySelectorAll('.annpop').forEach(x => x.remove()); },
   // what you began and left empty goes, with its mark
   dismissPop() {
-    this.closePop(); this.pgAct = null; if (this.data && this.data.box.some(b => Ask.keeping(b.id))) Ask.keepOff(); if (this.data && this.data.box.some(b => b.id === state.editingCmt)) { delete cmtDrafts['e:' + state.editingCmt]; state.editingCmt = null; } if (!this.data) return;
+    this.closePop(); this.pgAct = null; if (this.data && this.data.box.some(b => Ask.keeping(b.id))) Ask.keepOff(); if (this.data && this.data.box.some(b => b.id === state.editingCmt)) state.editingCmt = null; if (!this.data) return;
     for (const b of this.data.box.filter(b => b.kind === 'new' && !b.text && !(b.replies || []).length && !pendingReps[b.id] && !(cmtDrafts['e:' + b.id] || '').trim() && !(cmtDrafts[b.id] || '').trim())) { if (state.editingCmt === b.id) state.editingCmt = null; this.remove('box:' + b.id, true); }
   },
   // the open comment is put away, and its mark is no longer selected, so that the next press on it opens it again
@@ -225,6 +225,7 @@ const Ann = {
   showPop(id, edit) {
     this.closePop(); const b = this.data && this.data.box.find(x => x.id === id); const R = Panel.reader; if (!b || !R) return; this.norm(b); this._peek = b.resolved ? b.id : null;
     this.unread.delete(id); if (this.cmtsShown() && Panel.page) this.pgAct = id;
+    const e = cmtDrafts['e:' + id]; if (e != null) { if (e.trim()) state.editingCmt = id; else delete cmtDrafts['e:' + id]; } // (a question you were changing when you closed it)
     if (edit === 'ask' || edit === 'note') { state.editingCmt = b.id; state.editingRep = null; }
     this.renderCmts();
     let card;
