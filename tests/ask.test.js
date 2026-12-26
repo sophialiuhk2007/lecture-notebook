@@ -5,7 +5,7 @@ const ROOT = path.join(__dirname, '..'), TYPE = { '.html': 'text/html', '.js': '
 const srv = http.createServer((q, r) => { let f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); });
 
 function stub() {
-  localStorage.setItem('nb.web.welcomed', '1'); if (!localStorage.getItem('t.nokey')) { localStorage.setItem('nb.web.anthropicKey', 'sk-ant-test'); localStorage.setItem('nb.web.openaiKey', 'sk-test'); localStorage.setItem('nb.web.oaModel', 'gpt-test'); }
+  localStorage.setItem('nb.web.welcomed', '1'); localStorage.setItem('nb.tzfit', '0'); if (!localStorage.getItem('t.nokey')) { localStorage.setItem('nb.web.anthropicKey', 'sk-ant-test'); localStorage.setItem('nb.web.openaiKey', 'sk-test'); localStorage.setItem('nb.web.oaModel', 'gpt-test'); }
   const real = window.fetch.bind(window); window.ai = { calls: [], reply: 'It holds because $t\'X$ is Normal for every $t$.', ms: 5, fail: 0 };
   window.fetch = async (u, o) => {
     u = String(u && u.url || u); const claude = u.includes('api.anthropic.com/v1/messages'), oa = u.includes('api.openai.com/v1/chat/completions'); if (!claude && !oa) return real(u, o);
