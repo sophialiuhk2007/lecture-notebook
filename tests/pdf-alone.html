@@ -31,7 +31,7 @@
   const host = { esc, now, uid, plainData, isMac: /Mac/.test(navigator.platform), lsGet, lsSet, cap1: s => s[0].toUpperCase() + s.slice(1), fmtAgo: fmt, Store, BLOB: id => window.__blobURL(id), setSave: no, toast, openMenu: no, modal: no, copyText: no,
     state, ordered, sortOrder: no, insertBlocksAfter: no, storeImage: no, renderAll: no, stopEdit: no, clearSel: no, selIds, undo: no, jumpTo: no, openDoc: no, isInkDoc: () => true, courseNames: () => [], renderSide: no, SideReads: { get: () => [], set: no }, sideReadingMenu: no, convertReading: no, makeOutline: no, makePdf: no,
     textHtml, inlineHtml, viewHtml: textHtml, markMath: t => t, normClaude: t => t, richSelText: no, cmtDrafts: drafts, pendingReps: pending, cmtCard: (b, c) => Ask.card(b, c), keepFocus, cmtInlineSync: no, repOf, keepHighlights: no, fitCmtUI: no, layoutCmts: no, paintCmtHl: no,
-    Ask, getSample, blockPlain: () => '', docContextNear: () => '', ctxClean: t => t, chatBlocks: () => [], Ink: { ctl: {} }, INK_CUR: undefined, pdfTools: null, Scratch: { flush: no, render: no }, SideNote: { stop: no, render: no } };
+    Ask, getSample, blockPlain: () => '', docContextNear: () => '', ctxClean: t => t, chatBlocks: () => [], Extras: { fresh: new Set() }, Ink: { ctl: {} }, INK_CUR: undefined, pdfTools: null, Scratch: { flush: no, render: no }, SideNote: { stop: no, render: no } };
   // the module says what it uses: anything missing from the host is an error here, not a surprise later
   const strict = new Proxy(host, { get(o, k) { if (!(k in o)) throw new Error('the PDF module needs “' + String(k) + '” from its host'); return o[k]; } });
   const M = window.NBPdf(strict); Panel = M.Panel; Books = M.Books; window.pdfAlone = M; Panel.open('read');
