@@ -783,8 +783,8 @@ async function copyText(t, msg, html) {
 function exportItems() {
   if (isInkDoc()) return [tile('pdf', 'PDF', '', { fn: () => exportInkPdf() })];
   let hand = false; const opt = () => hand ? { plain: true, noAsides: true, comments: false, marks: false } : {}; // (the switch: plain LaTeX with no comments, marks or asides)
-  return [tile('pdf', 'PDF', '', { fn: () => exportNotesPdfDialog() }), tile('tex', 'LaTeX', 'A .zip for Overleaf', { fn: () => exportZip(opt()) }), tile('copy', 'Copy LaTeX', '', { fn: () => copyText(docLatex(opt()), 'LaTeX copied. Paste it into Overleaf.') }), { sep: 1 },
-    { row: () => '<button data-r="hand" class="swrow" role="menuitemcheckbox" aria-checked="' + hand + '" title="Plain LaTeX without comments, marks or asides">LaTeX to hand in<i class="sw"></i></button>', act: () => { hand = !hand; } }];
+  return [tile('pdf', 'PDF', '', { fn: () => exportNotesPdfDialog() }), tile('tex', 'LaTeX', 'A .zip for Overleaf', { fn: () => exportZip(opt()) }), tile('copy', 'Copy', 'Copy as LaTeX', { fn: () => copyText(docLatex(opt()), 'LaTeX copied. Paste it into Overleaf.') }), { sep: 1 },
+    { row: () => '<button data-r="hand" class="swrow" role="menuitemcheckbox" aria-checked="' + hand + '" title="Plain LaTeX without comments, marks or asides">To hand in<i class="sw"></i></button>', act: () => { hand = !hand; } }];
 }
 
 // what app.js may use of this file

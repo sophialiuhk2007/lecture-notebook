@@ -17,8 +17,8 @@ const { toast, openMenu, modal } = H;
 const { ordered, sortOrder } = H;
 // notes and blocks
 const { viewHtml, renderAll, openDoc } = H;
-// notes and blocks, made later, so read when needed: H.hash, H.renderSide, H.fmtDate
 // drawing, made later, so read when needed: H.INK_CHUNK, H.chunkSig
+// courses, notes and outline, made later, so read when needed: H.hash, H.renderSide, H.fmtDate
 // export, made later, so read when needed: H.saveFile
 // Claude, made later, so read when needed: H.StudyDB
 

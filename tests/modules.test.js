@@ -51,9 +51,9 @@ T('a handwritten note: write on a page, zoom, save it as a PDF', async g => {
   await g.click('#barMore'); await g.menu(/^Export/); await g.menu(/^PDF/); const f = await g.file(() => g.locator('.pdfx button', { hasText: /Save|Download/ }).last().click()); assert.match(f.name, /\.pdf$/); assert.equal(f.data.slice(0, 5).toString(), '%PDF-'); assert(f.data.length > 900, String(f.data.length));
 });
 T('scratch paper: draw beside the notes, kept with the note', async g => {
-  await g.note('Some notes'); await g.click('#barMore'); await g.menu(/^Scratch paper/); await g.waitForSelector('#rbody2 .drawbox'); await g.wait(400); await g.stroke('#rbody2 .scrpad', 40, 60, 160, 110);
+  await g.note('Some notes'); await g.click('#barMore'); await g.menu(/^Scratch/); await g.waitForSelector('#rbody2 .drawbox'); await g.wait(400); await g.stroke('#rbody2 .scrpad', 40, 60, 160, 110);
   const n = () => g.evaluate(() => (__nbScratch().b.ink.strokes || []).length); assert.equal(await n(), 1); await g.wait(1500); await g.reload(); await g.wait(1200);
-  if (!await g.locator('#rbody2 .drawbox').count()) { await g.click('#barMore'); await g.menu(/^Scratch paper/); await g.wait(600); } assert.equal(await n(), 1, 'after a reload');
+  if (!await g.locator('#rbody2 .drawbox').count()) { await g.click('#barMore'); await g.menu(/^Scratch/); await g.wait(600); } assert.equal(await n(), 1, 'after a reload');
 });
 T('export: a PDF, a LaTeX zip, and the LaTeX read back in', async g => {
   await g.note('def: A limit is $L$', 'Plain words with $x^2$'); await g.click('#barMore'); await g.menu(/^Export/); await g.menu(/^PDF/); const p = await g.file(() => g.locator('.modal button', { hasText: /Save|Download/ }).last().click()); assert.equal(p.data.slice(0, 5).toString(), '%PDF-');
@@ -61,9 +61,9 @@ T('export: a PDF, a LaTeX zip, and the LaTeX read back in', async g => {
   const r = await g.evaluate(() => { const t = __nb.docLatex({}); return { t, b: __nb.texToBlocks(t, {}) }; }); assert.match(r.t, /\{nbdef\}[\s\S]*limit/); assert.match(r.t, /x\^\{?2/); assert.match(JSON.stringify(r.b), /limit/); assert.match(JSON.stringify(r.b), /x\^\{?2/);
 });
 T('saving: words, a version, and everything in one file', async g => {
-  await g.note('First words'); await g.click('#barMore'); await g.menu(/^Version history/); await g.click('[data-v=save]'); await g.wait(500); assert(await g.locator('.vrow').count() >= 1); await g.locator('.verlist [data-v=close], .modal .ib, .verlist button').last().press('Escape').catch(() => {}); await g.evaluate(() => document.querySelectorAll('.modal').forEach(m => m.remove()));
+  await g.note('First words'); await g.click('#barMore'); await g.menu(/^Versions/); await g.click('[data-v=save]'); await g.wait(500); assert(await g.locator('.vrow').count() >= 1); await g.locator('.verlist [data-v=close], .modal .ib, .verlist button').last().press('Escape').catch(() => {}); await g.evaluate(() => document.querySelectorAll('.modal').forEach(m => m.remove()));
   await g.locator('#blocks .blk .view').first().click(); await g.keys('End'); await g.keyboard.type(' and more'); await g.keys('Escape', 'Escape'); await g.wait(800); await g.reload(); await g.wait(1200); assert.match(await g.innerText('#blocks'), /First words and more/);
-  await g.click('#barMore'); await g.menu(/^Version history/); await g.locator('.vrow [data-v=restore]').first().click(); await g.wait(500); assert.doesNotMatch(await g.innerText('#blocks'), /and more/);
+  await g.click('#barMore'); await g.menu(/^Versions/); await g.locator('.vrow [data-v=restore]').first().click(); await g.wait(500); assert.doesNotMatch(await g.innerText('#blocks'), /and more/);
   const f = await g.file(async () => { await g.evaluate(() => { __nbBackupFile(); }); await g.wait(400); const go = g.locator('.modal button', { hasText: /^Everything/ }); await go.first().click(); }); assert.match(f.name, /\.(zip|json)$/);
 });
 

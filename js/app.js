@@ -100,13 +100,15 @@ const {
   // the open note, undo
   state, snap, record, undo,
   // messages, menus and dialogs
-  toast, openMenu, modal,
+  toast, openMenu: (...a) => openMenu(...a), modal: (...a) => modal(...a),
   // the open note: text as shown, numbering
   ordered, sortOrder,
   // notes and blocks
-  viewHtml, renderAll, openDoc, get hash() { return hash; }, get renderSide() { return renderSide; }, get fmtDate() { return fmtDate; },
+  viewHtml, renderAll, openDoc,
   // drawing
   get INK_CHUNK() { return INK_CHUNK; }, get chunkSig() { return chunkSig; },
+  // courses, notes and outline
+  get hash() { return hash; }, get renderSide() { return renderSide; }, get fmtDate() { return fmtDate; },
   // export
   get saveFile() { return saveFile; },
   // Claude
@@ -232,7 +234,7 @@ function textHtml(src) { return C.noteToHtml(src || '', km, ctxHtml); }
 function claudeHtml(src) { C.setRealTex(true); try { return textHtml(src); } finally { C.setRealTex(false); } } // Claude's own words: its LaTeX is shown as written
 function inlineHtml(src) { return textHtml(src).replace(/^<p>([\s\S]*)<\/p>$/, '$1'); }
 // ---------------------------------------------------------------- math: js/math.js
-const { eqView, eqEditor, eqRefresh, mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette, caretAt } = window.NBMath({ state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks: (...a) => clipBlocks(...a), closePops, computeNums, convertBlocks: (...a) => convertBlocks(...a), dropBlock: (...a) => dropBlock(...a), insertAfter: (...a) => insertAfter(...a), insertBlocksAfter, oneStep, pasteBlocks: (...a) => pasteBlocks(...a), placePop, popRect, putImage: (...a) => putImage(...a), redo, revertAuto: (...a) => revertAuto(...a), selIds: (...a) => selIds(...a), selSource, setSel: (...a) => setSel(...a), stopEdit: (...a) => stopEdit(...a), toast, typeText: (...a) => typeText(...a), undo });
+const { eqView, eqEditor, eqRefresh, mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette, caretAt } = window.NBMath({ state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks: (...a) => clipBlocks(...a), closePops: (...a) => closePops(...a), computeNums, convertBlocks: (...a) => convertBlocks(...a), dropBlock: (...a) => dropBlock(...a), insertAfter: (...a) => insertAfter(...a), insertBlocksAfter, oneStep, pasteBlocks: (...a) => pasteBlocks(...a), placePop: (...a) => placePop(...a), popRect: (...a) => popRect(...a), putImage: (...a) => putImage(...a), redo, revertAuto: (...a) => revertAuto(...a), selIds: (...a) => selIds(...a), selSource, setSel: (...a) => setSel(...a), stopEdit: (...a) => stopEdit(...a), toast, typeText: (...a) => typeText(...a), undo });
 
 // ---------------------------------------------------------------- rendering
 function boxHead(b) {
@@ -450,7 +452,7 @@ const {
   // saving
   Store,
   // messages, menus and dialogs
-  toast, openMenu, askHere, turnItems, openBlockMenu,
+  toast, openMenu: (...a) => openMenu(...a), askHere: (...a) => askHere(...a), turnItems: (...a) => turnItems(...a), openBlockMenu: (...a) => openBlockMenu(...a),
   // the open note: text as shown, numbering
   ordered, sortOrder, computeNums,
   // math
@@ -664,7 +666,7 @@ const { hash, renderSide, SideReads, sideReadingMenu, fmtShort, fmtDate, markSta
   Store, setSave, change, undo,
   km, claudeHtml, inlineHtml, renderBlock, renderAll, viewHidden, barTitle: (...a) => barTitle(...a), hlKeepText, wrapQuote,
   openDoc, newDoc, importTex: (...a) => importTex(...a), duplicateDoc, convertInkDoc: (...a) => convertInkDoc(...a), trashDoc, trashDocs, restoreDoc, purgeDoc, liveDocs, moveDocToCourse, courseNames, sectionNames, renameCourse, makeFolder, folderDocs, dropFolders, newTarget,
-  jumpTo, openFind, openMenu, toast, stopEdit: (...a) => stopEdit(...a), insertAfter, selIds, setCmtsHidden, refreshCmtCards, askMark, Place,
+  jumpTo, openFind, openMenu: (...a) => openMenu(...a), toast, stopEdit: (...a) => stopEdit(...a), insertAfter, selIds, setCmtsHidden, refreshCmtCards, askMark, Place,
   get SideNote() { return SideNote; }, get Panel() { return Panel; }, get Ask() { return Ask; }, convertReading: (r) => convertReading(r)
 });
 
@@ -701,12 +703,13 @@ function cmtCardM(b, c) {
 let cmtInl = null;
 // is there room beside the text for an open thread? The page is placed once, by the width there is, so that opening one never moves the text
 const CMW = 300, CMMIN = 250, CMX = 56;
+const pageZ = () => typeof TZ !== 'undefined' && TZ && !isInkDoc() ? TZ.z : 1;
 function cmtRoom() {
-  const sc = $('scroll'), pa = document.querySelector('.sheet .paper'); if (!sc || !pa || !pa.offsetWidth) return null; const w = sc.clientWidth, pw = pa.offsetWidth, pr = parseFloat(getComputedStyle(pa).paddingRight) || 0;
-  const left = Math.max(0, (w - pw) / 2), x = left + pw - pr + CMX, need = Math.max(0, x + CMMIN + 10 - w), move = need <= left - 12 ? Math.ceil(need) : 0; return { x: x - move, move, width: Math.min(CMW, w - 10 - (x - move)) };
+  const sc = $('scroll'), pa = document.querySelector('.sheet .paper'); if (!sc || !pa || !pa.offsetWidth) return null; const z = pageZ(), w = sc.clientWidth, pw = pa.offsetWidth * z, pr = (parseFloat(getComputedStyle(pa).paddingRight) || 0) * z; // (all as seen on the screen, zoom included)
+  const left = Math.max(0, (w - pw) / 2), x = left + pw - pr + CMX * z, need = Math.max(0, x + CMMIN + 10 - w), move = need <= left - 12 ? Math.ceil(need) : 0; return { x: x - move, move, width: Math.min(CMW, w - 10 - (x - move)) };
 }
 function pagePlace() {
-  const pa = document.querySelector('.sheet .paper'), c = document.body.classList; if (!pa) return; const r = isInkDoc() || c.contains('inkfull') || document.querySelector('.body').classList.contains('withpanel') ? null : cmtRoom(), v = r && r.move && r.width >= CMMIN ? -r.move + 'px' : ''; if (pa.style.left !== v) pa.style.left = v;
+  const pa = document.querySelector('.sheet .paper'), c = document.body.classList; if (!pa) return; const r = isInkDoc() || c.contains('inkfull') || document.querySelector('.body').classList.contains('withpanel') ? null : cmtRoom(), v = r && r.move && r.width >= CMMIN ? Math.round(-r.move / pageZ() * 100) / 100 + 'px' : ''; if (pa.style.left !== v) pa.style.left = v;
 }
 function cmtInlineOn() { if (cmtInl === null) { const bd = document.querySelector('.body'); cmtInl = !document.body.classList.contains('asktab') && (!!(bd && bd.classList.contains('withpanel')) || (r => !!r && r.width < CMMIN)(document.body.classList.contains('inkfull') && innerWidth > 600 ? null : cmtRoom())); } return cmtInl; }
 function cmtInlineSync() { const was = cmtInl; cmtInl = null; if (cmtInlineOn() === was || !state.docId) return; for (const b of ordered()) inlineCmts(b); if (cmtInl) { fitCmtUI(); paintCmtHl(); } }
@@ -1325,7 +1328,7 @@ const {
   // saving
   Store,
   // messages, menus and dialogs
-  toast, closePops, openMenu, openInsertMenu, askHere, slashMenu, autoComplete, popKey, toggleHelp, get KEY() { return KEY; }, get SHIFT() { return SHIFT; },
+  toast, closePops: (...a) => closePops(...a), openMenu: (...a) => openMenu(...a), openInsertMenu: (...a) => openInsertMenu(...a), askHere: (...a) => askHere(...a), slashMenu: (...a) => slashMenu(...a), autoComplete: (...a) => autoComplete(...a), popKey: (...a) => popKey(...a), toggleHelp, get KEY() { return KEY; }, get SHIFT() { return SHIFT; },
   // the open note: text as shown, numbering
   sortOrder, computeNums,
   // math
@@ -1358,7 +1361,7 @@ const {
   // the open note, undo
   TYPES, state,
   // messages, menus and dialogs
-  toast, openMenu, openInsertMenu, turnItems, get KEY() { return KEY; }, get SHIFT() { return SHIFT; },
+  toast, openMenu: (...a) => openMenu(...a), openInsertMenu: (...a) => openInsertMenu(...a), turnItems: (...a) => turnItems(...a), get KEY() { return KEY; }, get SHIFT() { return SHIFT; },
   // the open note: text as shown, numbering
   ordered,
   // the text editor
@@ -1370,253 +1373,45 @@ const {
   // drawing
   get isInkDoc() { return isInkDoc; }
 });
+// ---------------------------------------------------------------- menus: js/menus.js
+const {
+  closePops, popRect, placePop, openMenu, KEY, SHIFT, openInsertMenu, askHere, turnItems, openBlockMenu, tile, slashMenu, autoComplete, popKey, modal
+} = window.NBMenus({
+  // small helpers
+  esc, uid, isMac,
+  // the open note, undo
+  KINDS, RECALL, TYPES, state,
+  // saving
+  Drive, openVersions, backupNotebookFile,
+  // the open note: text as shown, numbering
+  ordered, plain,
+  // math
+  RT,
+  // notes and blocks
+  renderAll, setNoteView, toggleAsideMode, mergeAside, makeAside,
+  // blocks
+  insertAfter, deleteBlocks, moveBlocks, convertBlocks, canBeComment, blocksToComments, duplicateBlocks, selIds, copyBlocks, VIEWS, setView, combineBlocks,
+  // messages, menus and dialogs
+  openFind, toggleHelp,
+  // courses, notes and outline
+  markItems, Extras,
+  // comments and references
+  setCmtsHidden, cmtCount, addComment, selQuoteFor, COARSE, SelBub,
+  // the text editor
+  refreshPreview, startEdit, stopEdit, typeText, format,
+  // Claude
+  photoAI, photoAside, chosenModelLabel, openModelChoice, isProofBlock, cleanUp, summarizeDoc, writeSection, makeOutline, askWidget, askVisual,
+  get Ask() { return Ask; },
+  // PDFs and the right panel
+  pickPrintout, get SideNote() { return SideNote; }, get Panel() { return Panel; },
+  // drawing
+  get isInkDoc() { return isInkDoc; },
+  // export
+  get blockLatex() { return blockLatex; }, get copyText() { return copyText; }, get exportItems() { return exportItems; },
+  // import
+  get importTex() { return importTex; }
+});
 
-// ---------------------------------------------------------------- menus / popups
-function closePops(keepMenu) { document.querySelectorAll('.pop' + (keepMenu ? '.ac' : '')).forEach(p => p.remove()); if (!keepMenu) document.querySelectorAll('.menu').forEach(p => p.remove()); state.ac = null; }
-// where a menu or popup hangs: the button it was opened from; else the selected words, the block you're in, or the ⋯ button
-function popRect(anchor) {
-  const ok = r => r && (r.width || r.height || !anchor || !anchor.nodeType) && r.bottom > 0 && r.top < innerHeight ? r : null;
-  if (anchor) { const r = ok(anchor.getBoundingClientRect()); if (r && (!anchor.nodeType || anchor.isConnected)) return r; }
-  const s = getSelection(); if (s && s.rangeCount && $('blocks').contains(s.anchorNode)) { const r = s.getRangeAt(0).getBoundingClientRect(); if ((r.width || r.height) && r.bottom > 0 && r.top < innerHeight) return r; }
-  const el = $('b-' + (state.editing || selIds()[0])); if (el) { const r = el.getBoundingClientRect(), top = Math.max(60, r.top), bottom = Math.min(top + 30, innerHeight); if (r.bottom > 60 && r.top < innerHeight) return { left: r.left + 40, right: r.right, top, bottom, width: 1, height: 1 }; }
-  return $('barMore').getBoundingClientRect();
-}
-// below the anchor when it fits, else above, else on the roomier side with its own scrolling; never past an edge of the window
-function placePop(m, r, was) { // was: the side it was on just before ('over', 'under'), kept while it fits there
-  m.style.maxHeight = ''; const vv = window.visualViewport, H = vv ? vv.offsetTop + vv.height : innerHeight, w = m.offsetWidth, h = m.offsetHeight, under = H - 8 - (r.bottom + 4), over = r.top - 4 - 8;
-  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + w > innerWidth - 8 ? r.right - w : r.left)) + 'px';
-  const up = was === 'over' && h <= over ? true : was === 'under' && under >= 140 ? false : h > under && under < over; m.dataset.at = up ? 'over' : 'under';
-  if (!up) { m.style.top = Math.max(8, r.bottom + 4) + 'px'; if (h > under) m.style.maxHeight = Math.max(140, under) + 'px'; }
-  else { m.style.top = Math.max(8, r.top - h - 4) + 'px'; if (h > over) m.style.maxHeight = Math.max(140, over) + 'px'; }
-  const b = m.getBoundingClientRect(); if (b.bottom > H - 4) m.style.top = Math.max(8, H - 8 - b.height) + 'px';
-}
-// a run of items with the same `cell` stands in a grid: t = small words, c = kinds of box in three columns, i = pictures (named on hover)
-const cellHtml = (it, k, attr) => '<button ' + (attr || '') + ' data-k="' + k + '" class="cell' + (it.danger ? ' danger' : '') + (it.sub ? ' msub" aria-haspopup="true" aria-expanded="false' : '') + '" title="' + esc(it.name + (it.hint ? '   ' + it.hint : '')) + '" aria-label="' + esc(it.name) + '">' + it.html + '</button>';
-const cellRuns = (items, one) => items.map((it, k) => { const c = it.cell; return (c && (!k || items[k - 1].cell !== c) ? '<div class="cells c-' + c + '">' : '') + one(it, k) + (c && (!items[k + 1] || items[k + 1].cell !== c) ? '</div>' : ''); }).join('');
-// the arrow keys in a list or a grid: the button to go to from the one at i, or -1 (nothing beside it)
-function arrowTo(btns, i, key) {
-  btns = [...btns]; const n = btns.length; if (!n) return -1; if (i < 0) return key === 'ArrowUp' ? n - 1 : key === 'ArrowDown' ? 0 : -1;
-  const R = btns.map(b => b.getBoundingClientRect()), a = R[i], mid = r => (r.left + r.right) / 2, same = r => Math.abs((r.top + r.bottom) / 2 - (a.top + a.bottom) / 2) < 6;
-  if (key === 'ArrowLeft' || key === 'ArrowRight') { const j = i + (key === 'ArrowRight' ? 1 : -1); return btns[j] && same(R[j]) ? j : -1; }
-  const down = key === 'ArrowDown', y = r => down ? r.top : -r.bottom, all = R.map((_, j) => j).filter(j => !same(R[j])); if (!all.length) return i;
-  const past = all.filter(j => y(R[j]) > y(a)), from = past.length ? past : all, near = Math.min(...from.map(j => y(R[j])));
-  return from.filter(j => y(R[j]) - near < 6).sort((p, q) => Math.abs(mid(R[p]) - mid(a)) - Math.abs(mid(R[q]) - mid(a)))[0];
-}
-// items: { html, fn, key?, danger?, on? (a tick), sub? (() => items, opens in place) } | { cell, html, name, hint?, fn } | { head } | { sep } | { row: html, act: k => … } (buttons data-r that keep the menu open)
-let menuShut = null; // the button whose menu a press on it just closed: the click that follows doesn't open it again
-// a submenu opens beside its row and the menu under it stays where it is; with no room at either side (a phone) it covers that menu instead
-function openMenu(anchor, items) {
-  if (menuShut && menuShut.a === anchor && Date.now() - menuShut.t < 500) { menuShut = null; return null; }
-  closePops();
-  const P = []; let act = 0, timer = 0; // the open menus, outermost first: { el, items, btns, idx, row }; act: the one the keys move in
-  const draw = p => {
-    p.idx = -1;
-    p.el.innerHTML = (p.name ? '<button role="menuitem" class="mback" data-back="1">' + esc(p.name) + '</button>' : '') + cellRuns(p.items, (it, k) => it.cell ? cellHtml(it, k, 'role="menuitem"') : it.head ? '<div class="mh">' + esc(it.head) + '</div>' : it.sep ? '<hr>' : it.row ? '<div class="mrowx" data-k="' + k + '">' + it.row() + '</div>' :
-      '<button role="menuitem' + (it.on === undefined ? '' : 'checkbox" aria-checked="' + !!it.on) + '" data-k="' + k + '" class="' + (it.danger ? 'danger' : '') + (it.sub ? ' msub' : '') + (it.on ? ' ticked' : '') + '"' + (it.sub ? ' aria-haspopup="true" aria-expanded="false"' : '') + '>' + it.html + '</button>');
-    { const IC = /^\s*((?:\p{Extended_Pictographic}|\p{So}|\p{Sm}|[@＋⧉•?])\uFE0F?)\s+/u, bs = [...p.el.querySelectorAll('button[data-k]:not(.cell)')], hit = bs.filter(b => b.firstChild && b.firstChild.nodeType === 3 && IC.test(b.firstChild.data));
-      if (hit.length >= 2) bs.forEach(b => { const t = b.firstChild, g = t && t.nodeType === 3 && t.data.match(IC); if (!g && t && t.nodeType === 1) return; const i = document.createElement('i'); i.className = 'mic'; i.setAttribute('aria-hidden', 'true'); if (g) { i.textContent = g[1]; t.data = t.data.slice(g[0].length); } b.prepend(i); }); }
-    p.btns = [...p.el.querySelectorAll('button')];
-  };
-  const add = (its, row, name) => {
-    const el = document.createElement('div'), p = { el, items: its, row, name: '' }, n = P.length; el.className = 'menu'; el.setAttribute('role', 'menu'); if (anchor && anchor.closest && anchor.closest('#side')) el.dataset.side = '1';
-    el.addEventListener('mousedown', e => e.preventDefault()); el.addEventListener('click', e => click(p, e)); el.addEventListener('pointerover', e => over(p, e));
-    document.body.appendChild(el); draw(p); P.push(p);
-    if (!row) { placePop(el, popRect(anchor)); return p; }
-    row.classList.add('open'); row.setAttribute('aria-expanded', 'true'); const up = P[n - 1].el.getBoundingClientRect(), r = row.getBoundingClientRect(), w = el.offsetWidth, right = innerWidth - 8 - up.right, left = up.left - 8, vv = window.visualViewport, H = (vv ? vv.offsetTop + vv.height : innerHeight) - 8;
-    let x, y; if (w <= right || w <= left) { x = w <= right ? up.right - 2 : up.left - w + 2; y = r.top - 5; }
-    else { p.name = name; draw(p); el.style.minWidth = up.width + 'px'; el.style.minHeight = up.height + 'px'; x = Math.min(up.left, innerWidth - 8 - el.offsetWidth); y = up.top; }
-    el.style.maxHeight = H - 8 + 'px'; el.style.left = Math.max(8, x) + 'px'; el.style.top = Math.max(8, Math.min(y, H - el.offsetHeight)) + 'px'; return p;
-  };
-  const cut = n => { clearTimeout(timer); while (P.length > n) { const p = P.pop(); p.el.remove(); if (p.row) { p.row.classList.remove('open'); p.row.setAttribute('aria-expanded', 'false'); } } act = Math.min(act, Math.max(0, P.length - 1)); };
-  const shut = () => { cut(0); document.removeEventListener('keydown', keys, true); document.removeEventListener('pointerdown', off, true); document.removeEventListener('mousedown', off, true); };
-  const into = (p, k) => { const n = P.indexOf(p) + 1, row = p.el.querySelector('button[data-k="' + k + '"]'); clearTimeout(timer); if (P[n] && P[n].row === row) return P[n]; cut(n);
-    return add(p.items[k].sub(), row, p.items[k].name || new DOMParser().parseFromString(p.items[k].html.replace(/<small[^>]*>[\s\S]*?<\/small>/g, ''), 'text/html').body.textContent.trim()); };
-  const on = (p, i) => { p.idx = i; p.btns.forEach((b, j) => b.classList.toggle('on', j === i)); if (p.btns[i]) p.btns[i].scrollIntoView({ block: 'nearest' }); };
-  const pick = (p, k) => { const it = p.items[k]; if (it.sub) { act = P.indexOf(into(p, k)); return; } shut(); it.fn(); };
-  const back = () => { const row = P[P.length - 1].row; cut(P.length - 1); act = P.length - 1; on(P[act], P[act].btns.indexOf(row)); };
-  const click = (p, e) => {
-    if (e.target.closest('[data-back]')) { back(); return; }
-    const rb = e.target.closest('[data-r]'); if (rb) { const h = rb.closest('.mrowx'), it = p.items[+h.dataset.k]; it.act(rb.dataset.r); if (p.el.isConnected) { h.innerHTML = it.row(); p.btns = [...p.el.querySelectorAll('button')]; } return; }
-    const b = e.target.closest('button[data-k]'); if (b) pick(p, +b.dataset.k);
-  };
-  // the mouse resting on a row opens its submenu, or shuts another row's; the wait lets the pointer cross other rows on its way there
-  const over = (p, e) => { if (e.pointerType !== 'mouse') return; const n = P.indexOf(p) + 1, b = e.target.closest('button'); if (!b || !n) return; clearTimeout(timer); act = n - 1; if (p.idx >= 0) on(p, -1);
-    if (P[n] && P[n].row === b) return; const sub = b.matches('.msub'); if (sub || P[n]) timer = setTimeout(() => { if (!p.el.isConnected) return; if (sub) into(p, +b.dataset.k); else cut(n); }, P[n] ? 260 : 130); };
-  const keys = (e) => {
-    if (!P.length || !P[0].el.isConnected) { shut(); return; }
-    const p = P[act], b = p.btns[p.idx], stop = () => { e.preventDefault(); e.stopPropagation(); };
-    const side = /^Arrow(Left|Right)$/.test(e.key) && b && b.matches('.cell') ? arrowTo(p.btns, p.idx, e.key) : -1;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || side >= 0) { stop(); if (P.length > act + 1) cut(act + 1); on(p, side >= 0 ? side : arrowTo(p.btns, p.idx, e.key)); }
-    else if (e.key === 'ArrowRight' && b && b.matches('.msub') || e.key === 'Enter' && b) { stop(); b.click(); if (P[act] && P[act] !== p) on(P[act], P[act].name ? 1 : 0); }
-    else if (e.key === 'ArrowLeft' && P.length > 1) { stop(); back(); }
-    else if (e.key === 'Escape') { stop(); if (P.length > 1) back(); else shut(); } // (only the menu closes, not the block you're typing in)
-    else if (e.key === 'Tab') { stop(); shut(); }
-    else { const it = p.items.findIndex(x => x.key && x.key === e.key); if (it >= 0) { stop(); pick(p, it); } }
-  };
-  const off = (ev) => { if (!P.length || !P[0].el.isConnected) { shut(); return; } if (!P.some(p => p.el.contains(ev.target))) { shut(); if (anchor && anchor.nodeType && anchor.contains(ev.target)) menuShut = { a: anchor, t: Date.now() }; } };
-  const m = add(items).el; document.addEventListener('keydown', keys, true);
-  setTimeout(() => { if (m.isConnected) { document.addEventListener('pointerdown', off, true); document.addEventListener('mousedown', off, true); } }, 0);
-  return m;
-}
-const KEY = isMac ? '⌘' : 'Ctrl+', SHIFT = isMac ? '⇧' : 'Shift+', ALT = isMac ? '⌥' : 'Alt+';
-// every kind of block, the six you use most first; typing narrows it down, names that start with what you typed on top
-const COMMON = ['p', 'h2', 'math', 'box:def', 'box:thm', 'box:ex'];
-function typeList(q) {
-  q = (q || '').trim().toLowerCase(); const often = COMMON.concat(['box:proof', 'h1', 'h3', 'box:sol', 'box:prob', 'box:lem']);
-  const at = t => { const i = often.indexOf(t[0]); return i < 0 ? 50 + TYPES.indexOf(t) : i; }, starts = t => t[1].toLowerCase().startsWith(q) || t[2].toLowerCase().startsWith(q);
-  return TYPES.filter(t => !q || t[1].toLowerCase().includes(q) || t[2].toLowerCase().includes(q) || t[0].includes(q)).sort((x, y) => (q ? starts(y) - starts(x) : 0) || at(x) - at(y));
-}
-// all of them at a glance: words for text, a coloured dot for each kind of box, pictures for the rest. `on(type)` is what a press does
-const PICS = (d => ({ ink: d('<path d="m11.5 3 3.5 3.5L7 14.5H3.5V11z"/>'), table: d('<rect x="2.500" y="3.500" width="13" height="11" rx="1.500"/><path d="M2.500 7.500h13M7.500 3.500v11"/>'), image: d('<rect x="2.500" y="3.500" width="13" height="11" rx="1.500"/><circle cx="6.500" cy="7" r="1.200"/><path d="m3 13 4-3.500 2.500 2 2.500-2.500 3.500 3.500"/>'),
-  code: d('<path d="m6 5.500-3.500 3.500L6 12.500M12 5.500 15.500 9 12 12.500"/>'), divider: d('<path d="M2.500 9h13"/>'), pdf: d('<path d="M4 2.500h7l3.500 3.500v9.500H4z"/><path d="M11 2.500V6h3.500M6.500 9.500h5M6.500 12h3"/>'), demo: d('<path d="M2.500 5.500h7M13 5.500h2.500M2.500 12.500h2.500M8.500 12.500h7"/><circle cx="11" cy="5.500" r="1.800"/><circle cx="6.500" cy="12.500" r="1.800"/>'),
-  copy: d('<rect x="6.500" y="6.500" width="9" height="9" rx="1.500"/><path d="M4 11.500h-.500a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1V4"/>'), up: d('<path d="M9 15V3.500M4.500 8 9 3.500 13.500 8"/>'), down: d('<path d="M9 3v11.500M4.500 10 9 14.500l4.500-4.500"/>'), del: d('<path d="M3.500 5h11M7 5V3.500h4V5M5 5l.7 9.500h6.600L13 5"/>') }))(p => '<svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>');
-const DOT = { def: 'def', thm: 'thm', prop: 'thm', lem: 'thm', cor: 'thm', claim: 'thm', proof: 'thm', ex: 'ex', pencil: 'ex', prob: 'ex', sol: 'ex', warn: 'warn', fix: 'warn' };
-function typeCells(on, skip) {
-  const info = t => TYPES.find(x => x[0] === t), has = t => !(skip || []).includes(t), cell = (c, t, html, name) => ({ cell: c, t, html, name: name || info(t)[1], hint: /^(p|ink|table|image)$/.test(t) ? '' : info(t)[2], fn: () => on(t) });
-  return [['p', 'Text'], ['h1', 'H1'], ['h2', 'H2'], ['h3', 'H3'], ['math', 'Equation']].map(([t, l]) => cell('t', t, l))
-    .concat(['def', 'thm', 'ex', 'proof', 'lem', 'prop', 'cor', 'claim', 'rmk', 'prob', 'sol', 'pencil', 'intu', 'motiv', 'warn', 'sum', 'fix', 'ask'].map(k => { const l = k === 'ask' ? 'Question' : info('box:' + k)[1]; return cell('c', 'box:' + k, '<i style="--c:var(--k-' + (DOT[k] || 'rmk') + ')"></i>' + esc(l), k === 'ask' ? '' : l); }),
-      ['ink', 'table', 'image', 'code', 'divider'].filter(has).map(t => cell('i', t, PICS[t])));
-}
-// put a new block after this one; an empty text block becomes the new block instead
-function insertType(id, type) {
-  const b = state.blocks.get(id); if (state.editing) stopEdit();
-  const cur = state.blocks.get(id); if (cur && b.type === 'p' && !(cur.text || '').trim() && !(cur.comments || []).length) { if (type === 'p') startEdit(id); else convertBlocks([id], type); return; }
-  insertAfter(id, type);
-}
-function openInsertMenu(anchor, afterId) {
-  if (menuShut && menuShut.a === anchor && Date.now() - menuShut.t < 500) { menuShut = null; return; }
-  closePops(); const rect = popRect(anchor), p = document.createElement('div'); p.className = 'pop ins'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Insert');
-  p.innerHTML = '<div class="inshead"><input type="search" placeholder="Search" aria-label="Search kinds of block"><small aria-hidden="true"></small></div><div class="inslist" role="listbox"></div>'; document.body.appendChild(p);
-  const inp = p.querySelector('input'), host = p.querySelector('.inslist'), tip = p.querySelector('.inshead small'); let list = [], idx = 0;
-  const more = [['PDF pages', PICS.pdf, () => { if (state.editing) stopEdit(); pickPrintout(afterId); }], ['LaTeX', '<b>TeX</b>', () => { if (state.editing) stopEdit(); importTex(afterId); }], ['Interactive demo', PICS.demo, () => askWidget(afterId)]];
-  const shut = () => { p.remove(); document.removeEventListener('pointerdown', off, true); };
-  const draw = () => {
-    const q = inp.value.trim().toLowerCase(); idx = 0;
-    list = q ? typeList(q).map(t => ({ name: t[1], hint: t[0] === 'p' ? '' : t[2], fn: () => insertType(afterId, t[0]) })).concat(more.filter(x => x[0].toLowerCase().includes(q)).map(x => ({ name: x[0], hint: '', fn: x[2] })))
-      : typeCells(t => insertType(afterId, t)).concat(more.map(x => ({ cell: 'i', html: x[1], name: x[0], fn: x[2] })));
-    host.innerHTML = cellRuns(list, (it, k) => it.cell ? cellHtml(it, k, 'role="option"') : '<button role="option" data-k="' + k + '">' + esc(it.name) + '<small>' + esc(it.hint) + '</small></button>') || '<div class="hint">No match</div>'; show();
-  };
-  // the one the keys are on, and beside the search box what the one under the pointer is called and what to type for it
-  const say = k => { const it = list[k]; tip.textContent = it && it.cell ? it.name + (it.hint ? '  ' + it.hint : '') : ''; };
-  const show = () => { host.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === idx)); say(idx); };
-  host.addEventListener('mouseover', e => { const b = e.target.closest('[data-k]'); say(b ? +b.dataset.k : idx); }); host.addEventListener('mouseleave', () => say(idx));
-  const pick = k => { const it = list[k]; if (!it) return; shut(); it.fn(); };
-  const off = ev => { if (!p.isConnected) { shut(); return; } if (!p.contains(ev.target)) { shut(); if (anchor && anchor.nodeType && anchor.contains(ev.target)) menuShut = { a: anchor, t: Date.now() }; } };
-  inp.addEventListener('input', draw);
-  inp.addEventListener('keydown', e => {
-    e.stopPropagation();
-    if (/^Arrow/.test(e.key)) { if (/Left|Right/.test(e.key) && inp.value) return; e.preventDefault(); const bs = host.querySelectorAll('button'), to = arrowTo(bs, idx, e.key); if (to < 0) return; idx = to; show(); bs[idx].scrollIntoView({ block: 'nearest' }); }
-    else if (e.key === 'Enter') { e.preventDefault(); pick(idx); }
-    else if (e.key === 'Escape') { e.preventDefault(); shut(); if (state.editing) startEdit(state.editing); }
-  });
-  host.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) pick(+b.dataset.k); });
-  p.addEventListener('mousedown', e => { if (e.target !== inp) e.preventDefault(); });
-  draw(); placePop(p, rect); setTimeout(() => document.addEventListener('pointerdown', off, true), 0);
-  if (!COARSE.matches) inp.focus({ preventScroll: true }); // (on a phone the list matters more than the keyboard)
-}
-// Ask about the selected words, else the selected blocks or the block you're in, else the whole note
-// the one way into Ask: about the selected words, else the block you are in, else the whole note (js/ask.js decides which)
-function askHere() { SelBub.hide(); Ask.open(); }
-function turnItems(ids) {
-  const one = ids.length < 2;
-  return (one ? [] : [{ html: 'Join into one box', sub: () => ['prob', 'sol', 'proof', 'thm', 'lem', 'claim', 'def', 'ex', 'rmk'].map(k => ({ cell: 'c', html: '<i style="--c:var(--k-' + (DOT[k] || 'rmk') + ')"></i>' + esc(KINDS[k].label), name: KINDS[k].label, fn: () => combineBlocks(ids, k) })) }, { sep: 1 }])
-    .concat(typeCells(t => convertBlocks(ids, t), ['image', 'divider'].concat(one ? [] : ['ink'])), ids.some(canBeComment) ? [{ sep: 1 }, { html: ids.length > 1 ? 'Comments in the margin' : 'Comment in the margin', fn: () => blocksToComments(ids) }] : []);
-}
-function openBlockMenu(id, anchor) {
-  const b = state.blocks.get(id); const ids = state.sel.has(id) && state.sel.size > 1 ? selIds() : [id];
-  openMenu(anchor, [
-    { html: 'Ask<small class="key">' + KEY + 'J</small>', fn: askHere },
-    { html: 'Lost here', fn: () => Ask.lostHere() },
-    { html: 'Comment<small class="key">' + KEY + SHIFT + 'M</small>', fn: () => addComment(id, '', '', 'me') },
-    { html: 'Mark<small class="key">' + KEY + SHIFT + 'K</small>', sub: () => markItems(ids) }].concat(window.RecallView && window.RecallView.addBlocks ? [{ html: 'Add to Recall', fn: () => window.RecallView.addBlocks(ids) }] : [], [{ sep: 1 },
-    { html: 'Turn into', sub: () => turnItems(ids) },
-    { html: 'Copy', sub: () => [{ html: ids.length > 1 ? 'Blocks' : 'Block', fn: () => copyBlocks(ids) }, { html: 'LaTeX', fn: () => copyText(ids.map(x => blockLatex(state.blocks.get(x), {})).join('\n\n'), 'LaTeX copied') }].concat(ids.length > 1 ? [] : [{ html: 'A link to this block', fn: () => copyText('@[' + id + ']', 'Link copied. Paste it in another block.') }]) },
-    { html: 'Claude tools', sub: () => claudeItems(id, ids) },
-    { html: 'Set aside', sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Make it an aside', fn: () => makeAside(ids) }, Extras.menuItem(ids), { html: 'Whiteboard photo as an aside', fn: () => photoAside({ ids, quote: '' }) }] }, { sep: 1 },
-    { cell: 'i', html: PICS.copy, name: 'Duplicate', hint: KEY + 'D', fn: () => duplicateBlocks(ids) }, { cell: 'i', html: PICS.up, name: 'Move up', hint: ALT + '↑', fn: () => moveBlocks(ids, -1) }, { cell: 'i', html: PICS.down, name: 'Move down', hint: ALT + '↓', fn: () => moveBlocks(ids, 1) },
-    { cell: 'i', html: PICS.del, name: 'Delete', hint: '⌫', danger: 1, fn: () => deleteBlocks(ids) }]));
-}
-// what the AI can do with a block (also in its ⋯ menu): ask about it, make something from it, tidy it
-function claudeItems(id, ids) {
-  const b = state.blocks.get(id); const items = []; const multi = ids && ids.length > 1; const sq = !multi ? selQuoteFor(id) : ''; const t = { bid: id, quote: sq, blocks: multi ? ids : null };
-  const ask = mode => () => Ask.ask(t, '', mode);
-  items.push({ html: 'Explain', fn: ask('explain') });
-  if (!multi && isProofBlock(b)) items.push({ html: 'Check this proof', fn: ask('proof') });
-  if (!multi && b && b.type === 'box' && RECALL.has(b.kind)) items.push({ html: 'Quiz me on this', fn: ask('quiz') });
-  items.push({ html: 'Make a visual', sub: () => visualItems(multi ? ids : [id], sq) });
-  if (multi || isProofBlock(b)) items.push({ html: 'Outline ' + (multi ? 'these blocks' : 'this proof'), fn: () => makeOutline(multi ? ids : [id]) });
-  if (!multi && b && (b.type === 'ink' || b.type === 'image')) items.push({ html: 'Type it up', fn: () => photoAI(id, 'transcribe') }, { html: 'Redraw as a clean diagram', fn: () => photoAI(id, 'diagram') });
-  items.push({ html: 'Clean up', fn: () => cleanUp(multi ? ids : [id]) });
-  return items;
-}
-// a tile in a menu: a small picture of what you get, and a word or two under it
-const TILE = (d => ({
-  clean: d('<path class="q" d="M5 8c4-4 6 4 10 0M4 17c5 3 7-4 11-1M5 26c3-3 7 3 10-1"/><path class="q" d="m19 17h5m-2-2.500 2.500 2.500-2.500 2.500"/><path class="a" d="M29 8h14M29 17h14M29 26h9"/>'),
-  sum: d('<path class="q" d="M6 5h36M6 10h36M6 15h28"/><rect class="f" x="5" y="20" width="38" height="11" rx="2.500"/><path class="a" d="M10 25.500h22"/>'),
-  outline: d('<path class="a" d="M6 7h3M12 17h3M12 27h3"/><path d="M14 7h26M20 17h20M20 27h14"/>'),
-  visual: d('<path class="q" d="M8 4v25h34"/><path class="f" d="M10 28c8 0 8-20 15-20s7 20 15 20z"/><path class="a" d="M10 28c8 0 8-20 15-20s7 20 15 20"/>'),
-  cards: d('<rect class="q" x="15" y="4" width="26" height="18" rx="3"/><rect class="s" x="7" y="11" width="26" height="19" rx="3"/><path class="a" d="M17 18.500c0-4 6-4 6-.500 0 2.200-3 2.200-3 4.500M20 26v.100"/>'),
-  write: d('<path class="q" d="M6 7h36M6 14h24"/><path d="M6 27h13"/><path class="a" d="m24 28 1.500-5.500L37 11l4 4-11.500 11.500z"/>'),
-  still: d('<rect class="q" x="5" y="4" width="38" height="26" rx="3"/><path class="a" d="M10 25c7 0 8-15 14-15s7 15 14 15"/>'),
-  anim: d('<path class="q" d="M6 28C14 4 32 4 42 28"/><circle class="q" cx="10" cy="20" r="2.500"/><circle class="q" cx="17" cy="12.500" r="3"/><circle class="g" cx="28" cy="11" r="4.500"/>'),
-  play: d('<path class="q" d="M6 11h36M6 24h36"/><circle class="g" cx="30" cy="11" r="4.500"/><circle class="g" cx="16" cy="24" r="4.500"/>'),
-  pdf: d('<path d="M13 3h15l8 8v20H13z"/><path class="q" d="M28 3v8h8"/><text class="t" x="24.500" y="24">PDF</text>'),
-  tex: d('<path d="M13 3h15l8 8v20H13z"/><path class="q" d="M28 3v8h8"/><text class="t" x="24.500" y="24">TeX</text>'),
-  copy: d('<path class="q" d="M12 24H9V4h20v3"/><rect x="16" y="9" width="22" height="22" rx="2"/><text class="t" x="27" y="24">TeX</text>') }))(p => '<svg viewBox="0 0 48 34" width="54" height="38" aria-hidden="true">' + p + '</svg>');
-const tile = (pic, label, does, o) => Object.assign({ cell: 'p', html: TILE[pic] + '<span>' + esc(label) + '</span>', name: label, hint: does }, o);
-function visualItems(ids, sq) {
-  const items = [tile('still', 'Still', 'A picture', { fn: () => askVisual(ids, false, sq) }), tile('anim', 'Animated', 'A picture that moves', { fn: () => askVisual(ids, true, sq) })];
-  if (ids.length === 1) items.push(tile('play', 'Interactive', 'Something to play with', { fn: () => askWidget(ids[0], true) }));
-  return items;
-}
-// what Claude can do with the whole note
-function noteToolItems() {
-  return [tile('clean', 'Clean up', 'Tidy these notes', { fn: () => cleanUp(state.order.slice()) }), tile('sum', 'Summarize', '', { fn: summarizeDoc }), tile('outline', 'Outline', '', { fn: () => makeOutline() }),
-    tile('visual', 'Visual', 'Draw an idea', { sub: () => visualItems([], '') }), tile('cards', 'Recall cards', 'Suggest cards from this note', { fn: () => { setNoteView('recall'); window.RecallView.suggest(); } }), tile('write', 'Write', 'Write a section', { fn: () => writeSection() })];
-}
-function slashMenu(b, f) {
-  if (b.type !== 'p') return;
-  const m = f.value.match(/^\/(\w*)$/);
-  if (!m) { if (state.ac && state.ac.kind === 'slash') closePops(true); return; }
-  const q = m[1];
-  const go = t => { b.text = ''; f.value = ''; if (t === 'p') { refreshPreview(b); return; } convertBlocks([b.id], t); };
-  showAc(f, q ? typeList(q).map(t => ({ label: t[1], meta: t[0] === 'p' ? '' : t[2], fn: () => go(t[0]) })) : typeCells(go), 'slash');
-}
-function autoComplete(f) {
-  const pos = f.selectionStart; const before = f.value.slice(0, pos);
-  const m = before.match(/(^|[\s(])@([^\s@\[\]]{0,24})$/);
-  if (!m) { if (state.ac && state.ac.kind === 'ref') closePops(true); return; }
-  const q = m[2].toLowerCase();
-  const cur = f.closest('.blk').dataset.id;
-  const ALIAS = { def: 'def defn definition', thm: 'thm theorem', prop: 'prop proposition', lem: 'lem lemma', cor: 'cor corollary', ex: 'ex eg example', pencil: 'exercise try', prob: 'prob problem', sol: 'sol solution', claim: 'claim', proof: 'pf proof', rmk: 'rmk remark', motiv: 'motiv motivation why', ask: 'q question', fix: 'fix correction', sum: 'summary' };
-  const key = (b) => b.type === 'math' ? 'eq equation' : (b.type === 'image' || b.type === 'ink') ? 'fig figure' : /^h/.test(b.type) ? 'sec section' : b.type === 'box' ? (ALIAS[b.kind] || '') : '';
-  const cands = ordered().filter(b => b.id !== cur && state.nums[b.id] && (b.type !== 'p' || q.length >= 2)).map(b => ({ b, lab: state.nums[b.id].label, t: plain(b.title || b.text || (b.img && b.img.cap) || (b.ink && b.ink.cap) || ''), k: key(b) }))
-    .filter(x => !q || (x.lab + ' ' + x.k + ' ' + x.t).toLowerCase().includes(q) || (x.lab + ' ' + x.k).toLowerCase().split(/\s+/).some(w => w.startsWith(q))).reverse().slice(0, 12);
-  if (!cands.length) { closePops(true); return; }
-  showAc(f, cands.map(x => ({ label: x.t.slice(0, 50) || '—', meta: x.lab, fn: () => { f.setSelectionRange(pos - m[2].length - 1, pos); typeText(f, '@[' + x.b.id + '] '); } })), 'ref');
-}
-function showAc(f, items, kind) {
-  const was = state.ac && state.ac.kind === kind && state.ac.el.isConnected ? state.ac.el.dataset.at : '';
-  document.querySelectorAll('.pop.ac').forEach(p => p.remove());
-  if (!items.length) return;
-  const p = document.createElement('div'); p.className = 'pop ac';
-  p.innerHTML = cellRuns(items, (it, k) => it.cell ? cellHtml(it, k) : '<button data-k="' + k + '"><span>' + esc(it.label) + '</span><em>' + esc(it.meta) + '</em></button>'); p.querySelector('button').classList.add('on');
-  document.body.appendChild(p);
-  // at the caret: a long block's own bottom can be far away. It follows the caret as the page scrolls under it, and closes once that is out of sight
-  const place = () => { const r = f.getBoundingClientRect(), c = RT.is(f) && getSelection().rangeCount ? getSelection().getRangeAt(0).getClientRects()[0] : null, at = c ? { left: r.left, right: r.right, top: c.top, bottom: c.bottom } : r;
-    if (at.bottom < 44 || at.top > innerHeight) { p.remove(); state.ac = null; } else placePop(p, at, p.dataset.at || was); };
-  p.addEventListener('mousedown', e => e.preventDefault());
-  p.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; p.remove(); state.ac = null; items[+b.dataset.k].fn(); });
-  state.ac = { el: p, items, idx: 0, kind, place }; place();
-}
-function popKey(e) {
-  const ac = state.ac; if (!ac || !document.body.contains(ac.el)) return false;
-  const btns = ac.el.querySelectorAll('button');
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || (/^Arrow(Left|Right)$/.test(e.key) && btns[ac.idx].matches('.cell'))) { e.preventDefault(); const to = arrowTo(btns, ac.idx, e.key); if (to < 0) return true; ac.idx = to; btns.forEach((b, k) => b.classList.toggle('on', k === ac.idx)); btns[ac.idx].scrollIntoView({ block: 'nearest' }); return true; }
-  if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); const it = ac.items[ac.idx]; closePops(true); it.fn(); return true; }
-  if (e.key === 'Escape') { e.preventDefault(); closePops(true); return true; }
-  return false;
-}
 // ---------------------------------------------------------------- drawing: js/drawing.js
 const {
   INK_CHUNK, chunkSig, applyInkOp, inkEditing, repaintInk, markRegions, regionImages, SHP, shpGeo, INK_COLORS, HL_COLORS, sPts, setPts, BOXY, LINEY, lblHtml, hexRgb,
@@ -1635,15 +1430,17 @@ const {
   // math
   RT,
   // notes and blocks
-  renderBlock, NBSTATS, renderAll, stopEdit, newBlock, posAfter, clearSel, selIds, openDoc, renderSide, docLinkHtml, get TZ() { return TZ; },
+  renderBlock, NBSTATS, renderAll, stopEdit, newBlock, posAfter, clearSel, selIds, openDoc, docLinkHtml, get TZ() { return TZ; },
+  // courses, notes and outline
+  renderSide,
   // comments and references
-  cmtDrafts, setCmtsHidden, layoutCmts, jumpTo, refreshCmtCards, get Panel() { return Panel; },
+  cmtDrafts, setCmtsHidden, layoutCmts, jumpTo, refreshCmtCards,
   // Claude
   parseJSONReply, normClaude, inkFromDiagram, normBlocks, insertBlocksAfter, inkMode, setInkMode, cvErr, prevBlocksText, inkTranscribeRules, inkFixCount, photoAI,
   getSample, aiModelPref, aiModelOpts, aiModelPicker, aiModelRead, get BLOCK_SCHEMA() { return BLOCK_SCHEMA; }, get DIAGRAM_SCHEMA() { return DIAGRAM_SCHEMA; },
   get INK_MODES() { return INK_MODES; }, get SAMPLE_STOP() { return SAMPLE_STOP; }, get cap1() { return cap1; }, get INK_KINDS() { return INK_KINDS; },
   // PDFs and the right panel
-  pickPrintout,
+  pickPrintout, get Panel() { return Panel; },
   // export
   get parseRange() { return parseRange; }, get exportInkPdf() { return exportInkPdf; }
 });
@@ -2128,7 +1925,9 @@ const {
   // messages, menus and dialogs
   toast, modal,
   // notes and blocks
-  newBlock, openDoc, newTarget, renderSide,
+  newBlock, openDoc, newTarget,
+  // courses, notes and outline
+  renderSide,
   // Claude
   insertBlocksAfter,
   // drawing
@@ -2445,27 +2244,6 @@ async function makeOutline(scopeIds) {
   if (Panel.tab === 'outline') Panel.render();
   toast((proof ? 'Proof outline' : 'Outline') + ' added — click a link to jump to that part; Ctrl+Z undoes it');
 }
-function modal(html, cls) {
-  const m = document.createElement('div'); m.className = 'modal' + (cls ? ' ' + cls : '');
-  m.innerHTML = '<div class="mbox" role="dialog" aria-modal="true" tabindex="-1">' + html + '</div>'; document.body.appendChild(m);
-  const box = m.firstChild; const lab = box.querySelector('b'); if (lab) { lab.id = lab.id || uid('mt'); box.setAttribute('aria-labelledby', lab.id); }
-  const back = document.activeElement;
-  // a click on the dark backdrop closes a dialog — but not one that is working or holds a form (it has a Cancel button): that would lose the work
-  const cancelBtn = () => [...m.querySelectorAll('[data-x="cancel"]')].find(x => /cancel/i.test(x.textContent)) || null;
-  m.addEventListener('click', e => { if ((e.target === m && !cancelBtn()) || e.target.closest('[data-x="cancel"]')) m.remove(); });
-  const focusable = () => [...box.querySelectorAll('input:not([type=hidden]):not([disabled]),textarea:not([disabled]),select:not([disabled]),button:not([disabled]),[href],[tabindex]:not([tabindex="-1"])')].filter(x => x.offsetParent !== null || x === document.activeElement);
-  const keys = e => {
-    if (!m.isConnected) { document.removeEventListener('keydown', keys, true); return; }
-    const top = [...document.querySelectorAll('.modal')].pop(); if (top !== m) return; // the dialog in front handles the keys
-    if (e.key === 'Escape' && !e.defaultPrevented && !(document.querySelector('.menu,.pop') && !m.contains(document.querySelector('.menu,.pop')))) { e.preventDefault(); e.stopPropagation(); const c = cancelBtn() || m.querySelector('[data-x="cancel"]'); if (c) c.click(); if (m.isConnected) m.remove(); return; }
-    if (e.key === 'Tab') { const f = focusable(); if (!f.length) { e.preventDefault(); box.focus(); return; } const i = f.indexOf(document.activeElement);
-      if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i < 0 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); } } // Tab stays inside the dialog
-  };
-  document.addEventListener('keydown', keys, true);
-  new MutationObserver((ms, ob) => { if (m.isConnected) return; ob.disconnect(); document.removeEventListener('keydown', keys, true); if (back && back.isConnected && !document.querySelector('.modal') && (document.activeElement === document.body || !document.activeElement)) { try { back.focus({ preventScroll: true }); } catch (e) {} } }).observe(document.body, { childList: true });
-  setTimeout(() => { if (!m.isConnected || box.contains(document.activeElement)) return; const fld = box.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([disabled]),textarea:not([disabled])'); try { (fld || box).focus({ preventScroll: true }); } catch (e) {} }, 0);
-  return m;
-}
 
 // ---------------------------------------------------------------- interactive explanations
 function widgetDoc(html, id) {
@@ -2545,50 +2323,69 @@ async function buildWidget(id) {
 }
 
 // ---------------------------------------------------------------- typed notes: zoom the page in and out (handwritten notes have their own zoom)
+// "Fit" is how it starts: the page fills the width it has, and follows it when the window or a panel changes size. Zooming by hand leaves it; Fit goes back
 var TZ = {
-  z: Math.max(0.5, Math.min(2.5, +(lsGet('nb.tzoom') || 1) || 1)), steps: [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5],
-  pw: 0,
-  apply() { const ink = isInkDoc(); document.body.style.setProperty('--tz', ink ? '1' : String(TZ.z)); if (TZ.z !== 1 && !ink && TZ.pw) { document.body.style.setProperty('--pw', TZ.pw + 'px'); document.body.classList.add('tzfix'); } else { document.body.classList.remove('tzfix'); document.body.style.removeProperty('--pw'); if (TZ.z === 1) TZ.pw = 0; } },
-  set(z, cx, cy) {
-    z = Math.max(0.5, Math.min(2.5, Math.round(z * 100) / 100)); if (z === TZ.z || isInkDoc()) return;
+  LO: 0.5, HI: 2.5, FIT: 1.6, // (Fit stops at 160%: on a very wide window the lines would be huge)
+  fit: lsGet('nb.tzfit') !== '0', z: Math.max(0.5, Math.min(2.5, +(lsGet('nb.tzoom') || 1) || 1)), steps: [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5],
+  pw: 0, key: '',
+  apply() { const ink = isInkDoc(), k = $('scroll').clientWidth + '/' + innerWidth; if (TZ.fit && !ink && TZ.key !== k) { const f = TZ.fitZ(); if (f) { TZ.key = k; TZ.z = f; } }
+    document.body.style.setProperty('--tz', ink ? '1' : String(TZ.z)); if (TZ.z !== 1 && !ink && TZ.pw) { document.body.style.setProperty('--pw', TZ.pw + 'px'); document.body.classList.add('tzfix'); } else { document.body.classList.remove('tzfix'); document.body.style.removeProperty('--pw'); if (TZ.z === 1) TZ.pw = 0; } TZ.label(); },
+  // the zoom at which the page is as wide as the room for it (never under 100%: there the text wraps to the width instead); 0: no page to measure
+  fitZ() { const w = TZ.natural(); if (!(w > 0)) return 0; TZ.pw = w; const cs = getComputedStyle($('sheet')), z = ($('scroll').clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / w; return z < 1.02 ? 1 : Math.min(TZ.FIT, Math.floor(z * 1000) / 1000); },
+  set(z, cx, cy) { z = Math.max(TZ.LO, Math.min(TZ.HI, z)); if (isInkDoc()) return; if (TZ.fit) { TZ.fit = false; lsSet('nb.tzfit', '0'); } TZ.go(z, cx, cy); lsSet('nb.tzoom', String(Math.round(TZ.z * 1000) / 1000)); },
+  toFit() { if (isInkDoc()) return; const f = TZ.fitZ(); if (!f) return; TZ.fit = true; TZ.key = ''; lsSet('nb.tzfit', '1'); TZ.go(f); },
+  go(z, cx, cy) {
+    if (Math.abs(z - TZ.z) < 0.0005) { TZ.apply(); TZ.hot(); return; }
     const sc = $('scroll'), paper = $('paper'), r = sc.getBoundingClientRect();
     if (cx == null) { cx = r.left + r.width / 2; cy = r.top + r.height / 3; }
     const P0 = paper.getBoundingClientRect(); const k = z / TZ.z; const dx = cx - P0.left, dy = cy - P0.top;
     // keep the page's line width fixed while zoomed, so text never re-wraps and the spot under your pointer stays put
     if (!TZ.pw) TZ.pw = TZ.natural();
-    TZ.z = z; lsSet('nb.tzoom', String(z)); TZ.apply();
+    const l0 = paper.style.left; TZ.z = z; TZ.apply(); pagePlace(); if (paper.style.left !== l0) cx = null;
     const P1 = paper.getBoundingClientRect();
-    sc.scrollLeft += (P1.left + dx * k) - cx; sc.scrollTop += (P1.top + dy * k) - cy;
-    hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows();
+    if (cx != null) sc.scrollLeft += (P1.left + dx * k) - cx; sc.scrollTop += (P1.top + dy * k) - cy;
+    TZ.hot(); hidePreview(); if (state.editing) drawArrowsFor(state.editing); else clearArrows();
     if (typeof layoutCmts === 'function') requestAnimationFrame(layoutCmts);
   },
+  // pinching and the wheel send many small steps: add them up and draw once a frame
+  by(f, cx, cy) { TZ.f = (TZ.f || 1) * f; TZ.at = [cx, cy]; clearTimeout(TZ.endT); TZ.endT = setTimeout(TZ.settle, 220); if (TZ.raf) return; TZ.raf = requestAnimationFrame(() => { const f = TZ.f; TZ.raf = 0; TZ.f = 1; TZ.set(TZ.z * f, TZ.at[0], TZ.at[1]); }); },
+  settle() { if (TZ.fit || isInkDoc()) return; const f = TZ.fitZ(); if (f && Math.abs(TZ.z / f - 1) < 0.035) TZ.toFit(); else TZ.apply(); }, // let go close to Fit: that is Fit
   // the page's natural width (at 100%) for the current layout: measured with the zoom briefly switched off
-  natural() { const b = document.body, had = b.classList.contains('tzfix'), tz = b.style.getPropertyValue('--tz');
+  natural() { const sc = $('scroll'), sx = sc.scrollLeft, sy = sc.scrollTop, b = document.body, had = b.classList.contains('tzfix'), tz = b.style.getPropertyValue('--tz');
     b.classList.remove('tzfix'); b.style.setProperty('--tz', '1'); const w = $('paper').getBoundingClientRect().width;
-    if (had) b.classList.add('tzfix'); b.style.setProperty('--tz', tz); return w; },
-  // the side panel, sidebar or window changed size: re-measure so the page uses the room it now has
-  refit() { if (TZ.z === 1 || isInkDoc() || !TZ.pw) return; const w = TZ.natural(); if (w > 0 && Math.abs(w - TZ.pw) > 1) { TZ.pw = w; TZ.apply(); if (typeof layoutCmts === 'function') requestAnimationFrame(layoutCmts); } },
-  step(d) { const s = TZ.steps; let i = s.findIndex(v => v >= TZ.z - 0.001); if (i < 0) i = s.length - 1; if (d > 0) i = s[i] > TZ.z + 0.001 ? i : i + 1; else i = i - 1; TZ.set(s[Math.max(0, Math.min(s.length - 1, i))]); }
+    if (had) b.classList.add('tzfix'); b.style.setProperty('--tz', tz); if (sc.scrollLeft !== sx) sc.scrollLeft = sx; if (sc.scrollTop !== sy) sc.scrollTop = sy; return w; }, // (the page is narrower and shorter for a moment, which would lose the scroll)
+  // the side panel, sidebar or window changed size: re-measure so the page uses the room it now has, with what you are reading kept in place
+  refit() { TZ.place(); if (isInkDoc() || !TZ.fit && (TZ.z === 1 || !TZ.pw)) return; const was = TZ.z, pw = TZ.pw; if (TZ.fit) TZ.key = ''; else { const w = TZ.natural(); if (w > 0) TZ.pw = w; } if (!TZ.fit && Math.abs(TZ.pw - pw) <= 1) { TZ.pw = pw; return; }
+    TZ.apply(); pagePlace(); if (was === TZ.z && Math.abs(TZ.pw - pw) <= 1) return; if (Place.doc === state.docId && Place.last) Place.put(Place.last); if (typeof layoutCmts === 'function') requestAnimationFrame(layoutCmts); },
+  step(d) { const s = TZ.steps, z = TZ.z; TZ.set(d > 0 ? s.find(v => v > z + 0.01) || TZ.HI : [...s].reverse().find(v => v < z - 0.01) || TZ.LO); },
+  // the level, always in the corner of the page: − 125% + and Fit
+  label() { const el = $('tzoom'); if (!el) return; el.querySelector('.zl').textContent = Math.round(TZ.z * 100) + '%'; el.classList.toggle('fit', TZ.fit); el.querySelector('[data-z=fit]').setAttribute('aria-pressed', TZ.fit); el.querySelector('[data-z="-"]').disabled = TZ.z <= TZ.LO + 0.001; el.querySelector('[data-z="+"]').disabled = TZ.z >= TZ.HI - 0.001; },
+  hot() { const el = $('tzoom'); if (!el) return; el.classList.add('hot'); clearTimeout(TZ.hotT); TZ.hotT = setTimeout(() => el.classList.remove('hot'), 1200); },
+  place() { const el = $('tzoom'), sc = $('scroll'); if (el) el.style.right = Math.round(innerWidth - sc.getBoundingClientRect().left - sc.clientWidth + 12) + 'px'; }
 };
-TZ.apply();
+{ const el = document.createElement('div'); el.id = 'tzoom'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Zoom');
+  el.innerHTML = '<button data-z="-" title="Zoom out   ' + KEY + '−" aria-label="Zoom out">−</button><button data-z="1" class="zl" title="Zoom level. Press for 100%"></button><button data-z="+" title="Zoom in   ' + KEY + '+" aria-label="Zoom in">+</button><button data-z="fit" title="Fit the page to the screen   ' + KEY + '0" aria-label="Fit the page to the screen"><svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 4v10M15.500 4v10M5.500 9h7M7.500 7l-2 2 2 2M10.500 7l2 2-2 2"/></svg></button>';
+  el.addEventListener('mousedown', e => e.preventDefault()); el.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const k = b.dataset.z; if (k === 'fit') TZ.toFit(); else if (k === '1') TZ.set(1); else TZ.step(k === '+' ? 1 : -1); });
+  document.body.appendChild(el); }
+TZ.apply(); TZ.place(); addEventListener('resize', () => TZ.place());
 // Ctrl/⌘ + scroll wheel, and trackpad pinch (which arrives as Ctrl + wheel)
-$('scroll').addEventListener('wheel', e => { if (isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); TZ.set(TZ.z * Math.exp(-Math.max(-20, Math.min(20, e.deltaY)) * 0.01), e.clientX, e.clientY); }, { passive: false });
+$('scroll').addEventListener('wheel', e => { if (isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); TZ.by(Math.exp(-Math.max(-20, Math.min(20, e.deltaY)) * 0.01), e.clientX, e.clientY); }, { passive: false });
 // Ctrl/⌘ +, −, 0
 document.addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || isInkDoc()) return;
-  if (e.key === '=' || e.key === '+') { e.preventDefault(); TZ.step(1); } else if (e.key === '-' || e.key === '_') { e.preventDefault(); TZ.step(-1); } else if (e.key === '0') { e.preventDefault(); TZ.set(1); }
+  if (e.key === '=' || e.key === '+') { e.preventDefault(); TZ.step(1); } else if (e.key === '-' || e.key === '_') { e.preventDefault(); TZ.step(-1); } else if (e.key === '0') { e.preventDefault(); TZ.toFit(); }
 });
 // two-finger pinch on a touch screen
 (function () {
   let p0 = null;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   $('scroll').addEventListener('touchstart', e => { if (isInkDoc() || e.touches.length !== 2) return; p0 = { d: dist(e.touches), z: TZ.z }; }, { passive: true });
-  $('scroll').addEventListener('touchmove', e => { if (!p0 || e.touches.length !== 2 || isInkDoc()) return; e.preventDefault(); const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2; TZ.set(p0.z * dist(e.touches) / p0.d, cx, cy); }, { passive: false });
+  $('scroll').addEventListener('touchmove', e => { if (!p0 || e.touches.length !== 2 || isInkDoc()) return; e.preventDefault(); const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2; TZ.set(p0.z * dist(e.touches) / p0.d, cx, cy); clearTimeout(TZ.endT); TZ.endT = setTimeout(TZ.settle, 260); }, { passive: false });
   $('scroll').addEventListener('touchend', e => { if (e.touches.length < 2) p0 = null; }, { passive: true });
 })();
 
-(function () { let w = 0, raf = 0; const sc = $('scroll'); if (!sc || typeof ResizeObserver === 'undefined') return;
-  new ResizeObserver(() => { if (Math.abs(sc.clientWidth - w) < 2) return; w = sc.clientWidth; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => TZ.refit()); }).observe(sc); })();
+(function () { let w = 0; const sc = $('scroll'); if (!sc || typeof ResizeObserver === 'undefined') return;
+  new ResizeObserver(() => { if (Math.abs(sc.clientWidth - w) < 2) return; w = sc.clientWidth; TZ.refit(); }).observe(sc); })();
 
 // ---------------------------------------------------------------- side by side: read another note in the right panel
 const SideNote = {
@@ -2656,54 +2453,14 @@ const { convertReading } = window.NBPdfToNotes({
   getSample, aiModelOpts, aiModelPicker, aiModelRead, BLOCK_SCHEMA, parseJSONReply, normBlocks, joinSpecs, noImgErr, SAMPLE_STOP, cvErr,
   pdfjsReady, Panel
 });
-// what the page shows: a filter, comments, and whether new blocks are asides
-function showItems() {
-  const res = cmtCount(true), hid = document.body.classList.contains('nocmts');
-  return Object.entries(VIEWS).map(([k, l]) => ({ html: l, on: state.view === k, fn: () => setView(k) }))
-    .concat([{ sep: 1 }, { html: 'Comments', on: !hid, fn: () => setCmtsHidden(!hid) }], res || state.showResolved ? [{ html: 'Resolved comments' + (res ? '<small>' + res + '</small>' : ''), on: !!state.showResolved, fn: () => { state.showResolved = !state.showResolved; renderAll(); } }] : [],
-      [{ sep: 1 }, { html: 'Write new blocks as asides', on: !!state.asideMode, fn: toggleAsideMode }]);
-}
-function moreItems() {
-  const typed = !isInkDoc() && !document.body.classList.contains('pdfpage'), web = window.__web, drive = Drive.mcp && !(Drive.mcp.hidden && Drive.mcp.hidden());
-  return (typed ? [{ row: () => '<button data-r="undo">Undo</button><button data-r="redo">Redo</button>', act: k => format(k) },
-    { row: () => '<span>Zoom</span><button data-r="-" aria-label="Zoom out">−</button><button data-r="0" title="Back to 100%" class="zl">' + Math.round(TZ.z * 100) + '%</button><button data-r="+" aria-label="Zoom in">+</button>', act: k => { if (k === '0') TZ.set(1); else TZ.step(k === '+' ? 1 : -1); } },
-    { html: 'Find and replace<small class="key">' + KEY + 'F</small>', fn: openFind }, { html: 'Show', sub: showItems }] : [])
-    .concat([{ html: 'Open another note beside', on: Panel.tab === 'note' || undefined, fn: () => { if (Panel.tab === 'note') Panel.close(); else SideNote.show(); } }, { html: 'Scratch paper', on: Panel.scr ? true : undefined, fn: () => Panel.toggle('scratch') }, { sep: 1 }],
-      typed ? [{ html: 'Claude tools', sub: noteToolItems }] : [], [{ html: 'Export', sub: exportItems }, { html: 'Version history', fn: openVersions }, { sep: 1 }],
-      drive ? [{ html: 'Google Drive backup', fn: () => Drive.menu() }] : [],
-      web ? [{ html: 'Settings', fn: () => web.settings() }] : [{ html: 'Back up everything<small>.zip</small>', fn: backupNotebookFile }, { html: 'Claude model<small>' + esc(chosenModelLabel()) + '</small>', fn: openModelChoice }],
-      [{ html: 'Help<small class="key">?</small>', fn: () => toggleHelp(true) }]);
-}
-$('barMore').addEventListener('mousedown', e => e.preventDefault());
-$('barMore').onclick = () => openMenu($('barMore'), moreItems());
-// phone / small iPad: the notes drawer sits over a dim backdrop; a tap on it only closes the drawer (it doesn't reach the page underneath)
-{ const side = $('side'), dim = document.createElement('div'); dim.className = 'sidedim'; dim.setAttribute('aria-hidden', 'true'); side.after(dim);
-  const shut = e => { e.preventDefault(); e.stopPropagation(); if (!side.classList.contains('open') && !dim.classList.contains('hold')) return; side.classList.remove('open'); dim.classList.add('hold'); clearTimeout(dim._t); dim._t = setTimeout(() => dim.classList.remove('hold'), 450); };
-  dim.addEventListener('pointerdown', shut); dim.addEventListener('touchstart', shut, { passive: false }); dim.addEventListener('mousedown', shut); dim.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
-  side.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-sread]')) side.classList.remove('open'); }, true); }
 // ---------------------------------------------------------------- help
+// the cards, their drawings and the search are in js/help.js (the User guide page shows the same ones)
 function renderHelp() {
-  const M = isMac ? '⌘' : 'Ctrl+';
-  const ex = ['sum_(i=1)^n x_i', 'int_0^oo e^(-x) dx', 'lim_(n -> oo) a_n', 'x_i, x^(n+1), x_ij^2', '(a + b)/2, sqrt(n)', 'x >= 0, a != b', 'sqrt(n) (bar(X) - mu)/sigma', 'X ~ N(mu, sigma^2)', 'X_n ->^d Z', 'E[X | Y], Var(X), Cov(X, Y)', 'x in A, A union B, RR', '[[1, 2], [3, 4]]', 'cases(1 & x >= 0, 0 & x < 0)', '\\frac{a}{b} + hat(theta) "if" n > 1'];
-  const T = (rows) => '<table>' + rows.map(r => '<tr><td>' + esc(r[0]) + '</td><td>' + r[1] + '</td></tr>').join('') + '</table>';
-  $('help').innerHTML = '<div style="display:flex;align-items:center"><h2>Help</h2><span class="grow"></span>' + (starterNote() ? '<button class="lnk" id="helpStart">Open “Start here”</button>' : '') + '<a class="lnk" href="guide.html" target="_blank" rel="noopener" style="margin:0 14px">User guide</a><button class="ib" id="helpClose" aria-label="Close">✕</button></div>' +
-    '<h3>Keys</h3>' + T([[M + 'J', 'ask about the selected words, the block you’re in, or the note'], [M + 'Z / ' + M + SHIFT + 'Z', 'undo / redo (text inside a block, or whole-block changes outside)'], [M + 'F', 'find & replace (' + M + 'G / ' + M + SHIFT + 'G next / previous)'], [M + '/', 'in code: comment / uncomment the line or the selected lines (also on selected code blocks); elsewhere this help'], ['? · ' + M + '/', 'this help'], [M + 'A', 'select all blocks (press twice inside a block)'], ['Shift-click / ' + M + 'click', 'select several blocks'], ['⌫ · ' + M + 'C · ' + M + 'X · ' + M + 'V · ' + M + 'D', 'delete · copy · cut · paste · duplicate selected blocks'], [M + '↵', 'new block below'], [M + 'B / I / U', 'bold / italic / underline'], [M + SHIFT + 'H', 'highlight'], [M + SHIFT + 'K', 'mark (to-do, double-check, ask, try it, important, possible error)'], [M + SHIFT + 'M', 'comment'], [M + ';', 'symbols & stats shortcuts'], [ALT + '↑ / ' + ALT + '↓', 'move block(s)'], [M + '\\', 'show or hide the notes list'], ['Right-click a block', 'block menu']].map(r => [r[0], esc(r[1])])) +
-    '<h3>After the lecture</h3><p><b>Recall</b>, at the top, is a short sheet of the note in your own words. <b>After class</b>, on the left next to the outline, gathers what is left to sort out: where you were lost, what you asked, and the blocks you marked (' + M + SHIFT + 'K). Press <b>Got it</b> on one and say it in one line of your own; it goes to Recall. To keep what you add later apart from the lecture, turn on <b>⋯ › Show › Write new blocks as asides</b>; the same menu hides asides or shows only the results.</p>' +
-    '<h3>Handwritten notes</h3><p>The arrow next to <b>New note</b> makes a note of paper pages for a pen. A new page appears as you reach the bottom. <b>Convert to typed notes</b> makes a typed copy and leaves the handwriting untouched.</p>' +
-    '<h3>Readings</h3><p><b>Reading</b> keeps each course’s PDFs next to your notes. Select text to highlight it, comment on it, quote it into your notes or ask about it.</p>' +
-    '<details><summary>Typing math and text, in detail</summary>' +
-    '<h3>Editing</h3><p>Click any block and type right there — you always see the rendered version. Plain text — paragraphs with inline math, lists, $$ display math — is one block, so you can select and copy across paragraphs freely; <b>Enter</b> starts a new paragraph, ' + M + '↵ a new block, and headings, boxes, numbered equations, pictures and tables are their own blocks. Bold, italic, highlight, code: select words and type <b>*</b> <b>_</b> <b>=</b> <b>`</b>. <b>Ctrl/⌘ .</b> and <b>Ctrl/⌘ ,</b> turn superscript and subscript on and off. <b>Esc</b> leaves the block (it stays selected); <b>Enter</b> edits it again.</p>' +
-    '<h3>Math</h3><p><b>$</b> starts a formula and <b>$</b>, <b>Esc</b>, <b>Enter</b> or an arrow key ends it; <b>$$</b> makes a displayed one. (<b>mk</b> and <b>dm</b> then Tab do the same.) Write LaTeX, the short forms below, or both in one formula; the finished math shows above as you type. Click a formula, or arrow into it, to edit it.</p>' +
-    '<p>Your words stay words. Only notation such as <b>x_i</b>, <b>n >= 30</b> or <b>P(X > 3) = 1/2</b> becomes a formula by itself, and <b>Backspace</b> right after puts back what you typed. Phrases such as “sum from i=1 to n of x_i” are offered: <b>Tab</b> takes the offer, typing on ignores it. Switch both off at the bottom of the symbols palette (' + M + ';). Amounts like $5 stay as they are. Select words and type <b>$</b> to make them a formula.</p>' + T(ex.map(x => [x, inlineHtml('$' + C.FX + x + '$')])) +
-    '<h3>Start a block with…</h3>' + T([['def:  thm:  prop:  lem:  cor:', 'Definition / Theorem / … box'], ['pf:', 'Proof (title “of Theorem 3” links it)'], ['ex:  rmk:  intu:  motiv:  warn:  exercise:', 'Example, Remark, Intuition, Motivation, Watch out, Exercise (thm. def. pf. work with a full stop too; Backspace right after undoes it)'], ['fix:', 'Correction (something in lecture was wrong)'], ['ask:', 'Question for your teacher'], ['#  ##  ###', 'Headings'], ['$$ and a space', 'Numbered equation'], ['|', 'Table'], ['draw:', 'Drawing: pen, boxes, circles, arrows, text boxes (double-click to type in a shape; hold the pen still to snap a stroke to a shape)'], ['```python', 'Code'], ['---', 'Divider'], ['[todo] [check] [ask] [try] [star] [error]', 'add a mark'], ['/', 'menu of every block type']].map(r => [r[0], esc(r[1])])) +
-    '</details>' +
-    '<h3>Referring back</h3><p>Just write <b>“by Theorem 3”</b>, <b>“Def 2”</b>, <b>“eq (1)”</b> or <b>“§2”</b> — when you leave the block it becomes a live link that follows renumbering. Or type <b>@</b> and pick. Hover a link to see an arrow to it.</p>' +
-    '<h3>Inside text</h3>' + T([['*bold*  _italic_  __underline__', '<b>bold</b> <i>italic</i> <u>underline</u>'], ['==highlight==  =={g}green==', '<mark class="hl hl-yellow">highlight</mark> <mark class="hl hl-green">green</mark>'], ['??why??', '<span class="ask">why</span> question for teacher'], ['`code`', '<code>code</code>'], ['- item / 1. item', 'lists (Enter continues, Tab indents)']]);
-  $('helpClose').onclick = () => { $('help').hidden = true; };
-  if ($('helpStart')) $('helpStart').onclick = () => { const m = starterNote(); toggleHelp(false); if (m.trashed) restoreDoc(m.id); openDoc(m.id); };
+  const starter = () => { const m = starterNote(); toggleHelp(false); if (m.trashed) restoreDoc(m.id); openDoc(m.id); };
+  return window.NBHelp.mount($('help'), { close: () => toggleHelp(false), starter: starterNote() && starter, guide: true });
 }
 function starterNote() { return [...state.docs.values()].find(d => d.starter); }
-function toggleHelp(show) { const h = $('help'); if (show == null) show = h.hidden; if (show) renderHelp(); h.hidden = !show; }
+function toggleHelp(show) { const h = $('help'); if (show == null) show = h.hidden; const p = show && renderHelp(); h.hidden = !show; if (p && !matchMedia('(pointer:coarse)').matches) p.focus(); }
 // a click on “Keep writing”, or on the empty page under the last block, carries on writing there
 function writeAtEnd() { const z = state.order[state.order.length - 1], b = z && state.blocks.get(z); if (b && b.type === 'p' && !(b.text || '').trim()) startEdit(z); else insertAfter(z || null, 'p'); }
 // a click under the last block writes there

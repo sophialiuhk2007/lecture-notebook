@@ -93,7 +93,7 @@ T('a spine and its answers become the sheet', async g => {
 T('from the notes: block menu and addLine', async g => {
   await g.go('l1'); await g.evaluate(() => window.RecallView.addLine('l1', 't1', 'The maximum of $u$ is on the edge. ' + 'And more is true. '.repeat(30))); await wait(g); let s = await g.sheet(); assert.equal(s.cards.length, 1); assert.equal(s.cards[0].cue, 'Maximum principle'); assert(s.cards[0].sug && !s.cards[0].line && s.cards[0].sug.split(' ').length <= 62);
   await g.evaluate(() => { window.RecallView.addLine('l1', 't1', 'A second thing.', { mine: true }); return window.RecallView.addLine('l2', 'e2', 'Energy is half the square.'); }); await wait(g); s = await g.sheet(); assert.equal(s.cards.length, 2); assert.equal(s.cards[1].line, 'A second thing.'); assert.equal((await g.sheet('l2')).cards[0].cue, 'Energy');
-  await g.hover('#b-w1'); await g.click('#b-w1', { button: 'right' }); await g.click('.menu >> text=Add to Recall'); await wait(g); assert.equal((await g.sheet()).cards.length, 3);
+  await g.hover('#b-w1'); await g.click('#b-w1', { button: 'right' }); await g.click('.menu button:has-text("Recall")'); await wait(g); assert.equal((await g.sheet()).cards.length, 3);
 });
 T('duplicate and delete', async g => {
   await build(g); await g.hover('.docrow[data-doc="l1"]'); await g.click('[data-dm="l1"]'); await g.click('.menu >> text=Duplicate'); await wait(g, 900);
