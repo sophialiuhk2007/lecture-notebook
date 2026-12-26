@@ -386,11 +386,10 @@ canvas.inkview{display:block;border:1px solid var(--line-2);border-radius:6px;ma
 .dlabel-wrap.a .dlabel-ed{background:#fff}
 .dlabel-wrap .rt.empty::before{left:0;right:0;text-align:inherit;color:#8a95a1}
 .inkbar .btn.drop{display:inline-flex;align-items:center;gap:1px;padding:2px 4px}.inkbar .btn.drop .car{font-style:normal;font-size:9px;opacity:.7}
-.shpgrid{padding:8px 10px;max-width:min(360px,calc(100vw - 16px));max-height:min(70vh,520px);overflow:auto}
-.shpgrid .sgh{font:600 10.5px var(--f-ui);color:var(--muted);margin:6px 0 3px}
-.shpgrid .sgg{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
-.shpgrid .sgg button{border:1px solid transparent;background:none;border-radius:6px;padding:4px;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center}
-.shpgrid .sgg button:hover,.shpgrid .sgg button.on{background:color-mix(in srgb,var(--accent) 10%,transparent);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.shpgrid{padding:5px;display:grid;grid-template-columns:repeat(10,26px);max-width:calc(100vw - 16px)}
+.shpgrid button{width:26px;height:26px;border:1px solid transparent;background:none;border-radius:6px;padding:0;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center}
+@media (pointer:coarse){.shpgrid{grid-template-columns:repeat(10,32px)}.shpgrid button{width:32px;height:32px}}
+.shpgrid button:hover,.shpgrid button.on{background:color-mix(in srgb,var(--accent) 10%,transparent);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
 .inkph{position:absolute;left:0;right:0;top:40%;text-align:center;pointer-events:none}
 .inkfig{position:relative}
 :is(.inkbar,.inkpop,.scrrow) .ib{min-width:30px;height:30px;padding:3px 6px;font-size:14px;line-height:1;border-color:transparent;background:none;display:inline-flex;align-items:center;justify-content:center}:is(.inkbar,.inkpop,.scrrow) .ib[hidden]{display:none}

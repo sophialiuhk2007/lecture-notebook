@@ -211,6 +211,7 @@ const SHP = {
   eqtimes: ['Multiply', 'Equation', (x, y, w, h) => { const t = 0.14; const pts = [[0, t], [t, 0], [0.5, 0.5 - t], [1 - t, 0], [1, t], [0.5 + t, 0.5], [1, 1 - t], [1 - t, 1], [0.5, 0.5 + t], [t, 1], [0, 1 - t], [0.5 - t, 0.5]]; return { d: [P(pts.map(p => [x + p[0] * w, y + p[1] * h]))], notext: true }; }, [70, 70]],
   eqequal: ['Equal', 'Equation', (x, y, w, h) => ({ d: [P([[x, y + h * 0.25], [x + w, y + h * 0.25], [x + w, y + h * 0.42], [x, y + h * 0.42]]) + ' ' + P([[x, y + h * 0.58], [x + w, y + h * 0.58], [x + w, y + h * 0.75], [x, y + h * 0.75]])], notext: true }), [70, 70]]
 };
+const SHP_SAME = new Set(['process', 'decision', 'data', 'database', 'preparation', 'connector']);
 const SHP_CATS = ['Shapes', '3D', 'Flowchart', 'Block arrows', 'Callouts', 'Brackets', 'Equation'];
 function shpGeo(s) { const def = SHP[s.t]; if (!def) return null; let r = def[2](s.x, s.y, s.w, s.h); if (Array.isArray(r)) r = { d: r }; return r; }
 function shpIcon(kind, size) { const def = SHP[kind]; const n = size || 20; let r = def[2](2, 3, n - 4, n - 6); if (Array.isArray(r)) r = { d: r }; return '<svg viewBox="0 0 ' + n + ' ' + n + '" width="' + n + '" height="' + n + '" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">' + r.d.map(d => '<path d="' + d + '"/>').join('') + '</svg>'; }
@@ -243,8 +244,6 @@ function inkB(id) { return (Ink.ext && Ink.ext[id]) || state.blocks.get(id); }
 function rawPts(s) { if (s.p) return s.p; const a = s.z ? zdec(s.z) : [], q = s.q || 1; if (q !== 1) for (let i = 0; i < a.length; i++) if (i % 3 !== 2) a[i] /= q; return a; }
 function sPts(s) { return s.p || s._p || (s._p = rawPts(s)); }
 function setPts(s, a) { const q = s.q || 1; s.z = zenc(q === 1 ? a : a.map((v, i) => i % 3 === 2 ? v : v * q)); delete s.p; s._p = q === 1 ? a.map((v, i) => i % 3 === 2 ? v : Math.round(v)) : a.map((v, i) => i % 3 === 2 ? Math.round(v) : Math.round(v * q) / q); delete s._bb; }
-// light smoothing of a finished stroke: removes hand / digitiser jitter, keeps the ends
-function smoothPts(p) { const n = p.length / 3; if (n < 4) return p; let a = p.slice(); for (let pass = 0; pass < 2; pass++) { const b = a.slice(); for (let i = 1; i < n - 1; i++) for (let c = 0; c < 3; c++) b[i * 3 + c] = (a[(i - 1) * 3 + c] + 2 * a[i * 3 + c] + a[(i + 1) * 3 + c]) / 4; a = b; } return a; }
 const SZN = new WeakMap(), IXS = new WeakMap(); // IXS: array of strokes → its index (js/inkindex.js)
 const MANY = 3000; // from here on a page keeps only its strokes' text in memory, not their geometry
 const soon = (() => { const q = [], c = new MessageChannel(); c.port1.onmessage = () => { const f = q.shift(); if (f) f(); }; return f => { q.push(f); c.port2.postMessage(0); }; })();
@@ -851,8 +850,9 @@ const Ink = {
     closePops();
     const p = document.createElement('div'); p.className = 'pop shpgrid';
     const cell = (k, l, ic) => '<button data-shp="' + k + '" title="' + esc(l) + '" aria-label="' + esc(l) + '"' + (Ink.tool === k ? ' class="on"' : '') + '>' + ic + '</button>';
-    p.innerHTML = '<div class="sgh">Lines and tables</div><div class="sgg">' + Object.entries(LINE_TOOLS).map(([k, v]) => cell(k, v[0], Ink.lineIcon(k))).join('') + cell('tbl', 'Table: drag it out, then double-click a cell to type', Ink.IC.tbl) + '</div>' +
-      SHP_CATS.map(cat => '<div class="sgh">' + esc(cat) + '</div><div class="sgg">' + Object.entries(SHP).filter(([k, v]) => v[1] === cat).map(([k, v]) => cell(k, v[0], shpIcon(k, 22))).join('') + '</div>').join('');
+    // one block of pictures, no headings; the names show on hover. Flowchart shapes that look like one already here are left out (old drawings still have them)
+    p.innerHTML = Object.entries(LINE_TOOLS).map(([k, v]) => cell(k, v[0], Ink.lineIcon(k))).join('') + cell('tbl', 'Table', Ink.IC.tbl) +
+      SHP_CATS.map(cat => Object.entries(SHP).filter(([k, v]) => v[1] === cat && !SHP_SAME.has(k)).map(([k, v]) => cell(k, v[0], shpIcon(k, 18))).join('')).join('');
     document.body.appendChild(p); Ink.popAt(p, anchor);
     p.addEventListener('click', e => { const b = e.target.closest('[data-shp]'); if (!b) return; Ink.lastPut = b.dataset.shp; lsSet('nb.lastPut', Ink.lastPut); Ink.setTool(Ink.lastPut); p.remove(); });
   },
@@ -923,29 +923,21 @@ const Ink = {
       for (const ev of list) {
         const x = (ev.clientX - rc.left) / kk, y = (ev.clientY - rc.top) / kk, pr = Math.round((ev.pointerType === 'pen' && ev.pressure ? ev.pressure : 0.5) * 100); const n = p.length;
         const dd = Math.hypot(x - p[n - 3], y - p[n - 2]); if (dd < tol) continue; if (dd > 2.5) far = true;
-        p.push(x, y, Math.round(p[n - 1] * 0.6 + pr * 0.4));
+        const f = Math.min(1, 0.6 + dd * k / 10); p.push(p[n - 3] + (x - p[n - 3]) * f, p[n - 2] + (y - p[n - 2]) * f, Math.round(p[n - 1] * 0.6 + pr * 0.4)); // a slow hand's jitter goes now, as it is drawn: a stroke never changes when the pen lifts
         Ink.stroke(ctx, { t: s.t, c: s.c, w: s.w }, k, p.slice(-9), true);
       }
       return far;
     };
-    // the canvas stops half a sample behind the pen (curves run through midpoints): fill that gap exactly. While the pen moves fast and straight,
-    // the browser also says where it will be when this reaches the screen: up to 16 px of that are drawn too, on the tip only, never kept
-    const ahead = (e, p, n, k) => {
-      if (box._pres || n < 9 || !e.getPredictedEvents) return []; const v = [p[n - 3] - p[n - 6], p[n - 2] - p[n - 5]], u = [p[n - 6] - p[n - 9], p[n - 5] - p[n - 8]], along = (a, b) => (a[0] * b[0] + a[1] * b[1]) > 0.9 * Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1]);
-      const out = []; if (!along(v, u) || !act.rc) return out; const kk = act.rc.width / VW(I());
-      for (const f of e.getPredictedEvents()) { const x = (f.clientX - act.rc.left) / kk, y = (f.clientY - act.rc.top) / kk, d = [x - p[n - 3], y - p[n - 2]]; if (Math.hypot(d[0], d[1]) * k > 16 || !along(d, v)) break; out.push(x, y, p[n - 1]); }
-      return out;
-    };
-    const tipFill = (e, plain) => {
+    // the canvas stops half a sample behind the pen (curves run through midpoints): fill that gap exactly, no guessing ahead: ink on the page never moves
+    const tipFill = () => { // (from the middle of the last two points, where the curve ends, to the pen)
       const s = act.s; if (s.t !== 'pen') return; const k = box._k || 1; const p = s.p, n = p.length;
       if (n < 6) return; const lc = live(), x = lc._x, d = lc._d; liveClear();
-      const next = plain ? [] : ahead(e, p, n, k); clearTimeout(act.tip); if (next.length) act.tip = setTimeout(() => { if (act && act.s === s) tipFill(e, true); }, 24); // the pen stopped: take the guess back
-      const pts = p.slice(n - 6).concat(next); const cx = (pts[0] + pts[3]) / 2 * k, cy = (pts[1] + pts[4]) / 2 * k; const ox = Math.round(cx - TIP / 2), oy = Math.round(cy - TIP / 2);
+      const pts = [(p[n - 6] + p[n - 3]) / 2, (p[n - 5] + p[n - 2]) / 2, p[n - 1], p[n - 3], p[n - 2], p[n - 1]]; const cx = (pts[0] + pts[3]) / 2 * k, cy = (pts[1] + pts[4]) / 2 * k; const ox = Math.round(cx - TIP / 2), oy = Math.round(cy - TIP / 2);
       lc.style.transform = 'translate(' + ox + 'px,' + oy + 'px)'; x.setTransform(d, 0, 0, d, -ox * d, -oy * d); Ink.stroke(x, { t: 'pen', c: s.c, w: s.w }, k, pts, false); lc._r = 1;
     };
     const delegate = (e) => { const pres = box._pres, s = act.s; if (!pres || s.t !== 'pen') return; const k = box._k || 1, p = s.p; try { pres.updateInkTrailStartPoint(e, { color: s.c, diameter: Math.max(1, s.w * k * (0.45 + (p[p.length - 1] / 100) * 1.1)) }); } catch (er) {} };
     // Chrome: pen positions as soon as the tablet reports them (not batched per frame)
-    if ('onpointerrawupdate' in window) box.addEventListener('pointerrawupdate', e => { if (!act || act.k !== 'stroke' || act.snap || e.pointerId !== act.pid) return; act.raw = true; if (strokeMove(e)) act.far = true; tipFill(e); });
+    if ('onpointerrawupdate' in window) box.addEventListener('pointerrawupdate', e => { if (!act || act.k !== 'stroke' || act.snap || e.pointerId !== act.pid) return; act.raw = true; if (strokeMove(e)) act.far = true; tipFill(); });
     const P = (e) => { const r = box.getBoundingClientRect(); const k = r.width / VW(I()); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k, Math.round((e.pointerType === 'pen' && e.pressure ? e.pressure : 0.5) * 100)]; };
     const add = (s) => { I().shapes.push(s); return s; };
     const handleAt = (q) => { const k = box._k || 1; if (ctl.sel.size !== 1) return null; const it = [...ctl.sel][0]; const hs = Ink.handles(it, I()); for (let i = 0; i < hs.length; i++) if (Math.abs(hs[i][0] - q[0]) < 9 / k && Math.abs(hs[i][1] - q[1]) < 9 / k) return { it, i }; return null; };
@@ -1060,7 +1052,7 @@ const Ink = {
     box.addEventListener('pointermove', e => {
       if (!act || (act.pid != null && e.pointerId !== act.pid)) return;
       if (act.k === 'pan') { if (e.pointerType === 'touch') { const sc = box.closest('.scrpad') || (mode === 'page' && typeof inkScroller === 'function' ? inkScroller() : $('scroll')); sc.scrollBy(act.x - e.clientX, act.y - e.clientY); act.x = e.clientX; act.y = e.clientY; } return; }
-      if (act.k === 'stroke' && !act.snap) { const far = act.raw ? act.far : strokeMove(e); act.far = false; if (!act.raw) tipFill(e); delegate(e); if (far && act.s.t === 'pen' && snapOn()) armHold(); return; }
+      if (act.k === 'stroke' && !act.snap) { const far = act.raw ? act.far : strokeMove(e); act.far = false; if (!act.raw) tipFill(); delegate(e); if (far && act.s.t === 'pen' && snapOn()) armHold(); return; }
       const q = P(e); const ink = I(); const k = box._k || 1;
       if (act.k === 'erase') { // a fast swipe: every coalesced position, and the path between them in half-eraser steps, so no stroke is skipped
         const r = Ink.rub.r / k; const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null; let hit = false;
@@ -1108,7 +1100,7 @@ const Ink = {
         const area = Ink.scrub && a.s.t === 'pen' && Geo.scribble(a.s.p);
         if (area) { const x = Ink.ix(ink), sp = Ink.bboxOf({ p: a.s.p, w: 2 }), gone = x.query(sp.x, sp.y, sp.x + sp.w, sp.y + sp.h).filter(s => s.t === 'pen' && Geo.covers(area, sPts(s))); // crossed out: the writing goes, and the scribble with it
           if (gone.length) { x.removeAll(gone); const rm = gone.map(s => [x.place(s), s]); ctl.repaint(); ctl.save(); recordInk('erase', id, { rm }); toast('Erased', 'Undo', undoHere); return; } }
-        const s = a.s, seen = Ink.bboxOf({ p: s.p, w: s.w * 1.6 }); const p = smoothPts(s.p); delete s.p; setPts(s, p); const at = ink.strokes.length; Ink.ix(ink).push(s, seen); ctl.repaintPart(); ctl.save(); recordInk('draw', id, { add: [s], at });
+        const s = a.s, p = s.p, seen = Ink.bboxOf({ p, w: s.w * 1.6 }); delete s.p; setPts(s, p); const at = ink.strokes.length; Ink.ix(ink).push(s, seen); ctl.repaintPart(); ctl.save(); recordInk('draw', id, { add: [s], at });
         if (p.length <= 6) lastDot = { s, t: performance.now() };
         if (mode === 'page' && ctl.onStroke) ctl.onStroke(Ink.bboxOf(s, ink));
         return;
