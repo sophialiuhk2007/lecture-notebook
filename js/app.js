@@ -517,6 +517,7 @@ function openDoc(id) {
       for (const k of [...state.blocks.keys()]) if (!ids.has(k) && !(meta.hold && meta.hold.has(k)) && k !== state.editing && !Store.timers[id + '/' + k] && !(Store.chains[id + '/' + k] && state.blocks.get(k)._fresh)) { state.blocks.delete(k); changed = true; }
     }
     const first = !state.loadedDoc; state.loadedDoc = true;
+    if (first) for (const b of state.blocks.values()) { const l = (b.comments || []).filter(c => !c.region || c.text || c.ask || c.lost || (c.replies || []).length || (cmtDrafts['e:' + c.id] || '').trim() || (cmtDrafts[c.id] || '').trim()); if (l.length < (b.comments || []).length) { b.comments = l; Store.saveBlock(id, b, 0); } } // area comments left empty by older versions
     if (changed || first) { sortOrder(); if (first) { if (!Tidy.all()) renderAll(); Place.restore(id); } else Place.hold(renderAll); }
     if (first && !state.blocks.size && !meta.fromCache && !Object.keys(Store.pending).concat(Object.keys(Store.timers)).some(k => k.startsWith(id + '/'))) { if (isInkDoc(id)) addPage(null, true); else insertAfter(null, 'p'); } // (not while the note's own blocks are still being saved, e.g. just loaded from Drive)
     if (first) { const hash = location.hash.match(/^#b-(.+)$/); if (hash) jumpTo(hash[1], true); maybeDailyVersion(id); }
@@ -890,7 +891,7 @@ function inkCmtRoom(host, base, end) {
   if (Math.abs(need - cur) > 2) bl.style.paddingBottom = need ? need + 'px' : '';
 }
 function selectCmt(cid, fromCard) {
-  if (state.activeCmt === cid) return; state.activeCmt = cid || null; if (cid) { const h = Ask.find(cid); if (h) Ask.gist.opened(Ask.onBlock(h[0].id, cid)); } Ask.paintTab(); layoutCmts();
+  if (state.activeCmt === cid) return; if (state.editingCmt && state.editingCmt !== cid) inkDropEmptyCmt(); state.activeCmt = cid || null; if (cid) { const h = Ask.find(cid); if (h) Ask.gist.opened(Ask.onBlock(h[0].id, cid)); } Ask.paintTab(); layoutCmts();
   const sel = getSelection(); const selecting = sel && !sel.isCollapsed; // don't yank the page while you're selecting text in a comment
   if (cid && fromCard && !selecting) { const an = document.querySelector('.blk .cmta[data-cid="' + cid + '"]'); if (an) an.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 }
@@ -902,6 +903,7 @@ document.addEventListener('click', e => {
   const an = t.closest('.blk .cmta');
   if (an) { if (state.activeCmt !== an.dataset.cid && !(getSelection && !getSelection().isCollapsed)) { e.stopPropagation(); e.preventDefault(); selectCmt(an.dataset.cid); } return; }
   const card = t.closest('.cmt'); if (card) { selectCmt(card.dataset.cid, !t.closest('button,input,textarea,label,a')); return; }
+  if (performance.now() - state.cmtBorn < 300) return; // the click that ends dragging out a new comment's box
   if (state.activeCmt && !t.closest('.menu,.pop,.modal,.fmtbar,.toast,.arow,.keepbox')) selectCmt(null);
 }, true);
 function addComment(bid, quote, text, who, span) {
@@ -944,11 +946,11 @@ document.addEventListener('click', e => {
     return;
   }
   if (k === 'save' || k === 'saveask' || k === 'cancel' || k === 'edit') delete cmtDrafts['e:' + c.id];
-  // a comment with nothing in it (no words, no quote, no area, no replies) is dropped; anything else is kept
-  const empty = x => !x.text && !x.quote && !x.region && !x.ask && !x.lost && !(x.replies || []).length;
+  // a comment with nothing in it (no words, no quote, no replies) is dropped; anything else is kept
+  const empty = x => !x.text && !x.quote && !x.ask && !x.lost && !(x.replies || []).length;
   if (k === 'save' || k === 'saveask') { const ta = card.querySelector('textarea[data-ctext]'); c.text = ta ? markMath(ta.value.trim(), c.text) : c.text; state.editingCmt = null; freshCmts.delete(c.id); if (k === 'save' && empty(c)) b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); if (k === 'saveask') { Ask.askIn(T, ''); return; } }
   // Cancel only throws away a comment you just started (never an existing thread, even one with no words of its own)
-  if (k === 'cancel') { state.editingCmt = null; if (freshCmts.has(c.id) && !c.text && !c.lost && !(c.replies || []).length && !pendingReps[c.id]) { b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); } freshCmts.delete(c.id); }
+  if (k === 'cancel') { state.editingCmt = null; if ((freshCmts.has(c.id) || c.region) && !c.text && !c.ask && !c.lost && !(c.replies || []).length && !pendingReps[c.id]) { b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); } freshCmts.delete(c.id); }
   if (k === 'resolve') { const bid = b.id, cid = c.id, was = !!c.resolved; c.resolved = !was; Store.saveBlock(state.docId, b, 0);
     if (!was) toast(c.lost ? 'Done with that one' : 'Resolved', 'Undo', () => { const bb = state.blocks.get(bid); const cc = bb && (bb.comments || []).find(x => x.id === cid); if (!cc) return; cc.resolved = false; Store.saveBlock(state.docId, bb, 0); refreshCmtCards(bb); updCmtTog(); }); }
   if (k === 'del') { const bid = b.id, at = b.comments.indexOf(c); b.comments = b.comments.filter(x => x !== c); freshCmts.delete(c.id); if (state.editingCmt === c.id) state.editingCmt = null; Store.saveBlock(state.docId, b, 0);
@@ -1428,7 +1430,7 @@ const {
 
 // ---------------------------------------------------------------- drawing: js/drawing.js
 const {
-  INK_CHUNK, chunkSig, applyInkOp, inkEditing, repaintInk, markRegions, regionImages, SHP, shpGeo, INK_COLORS, HL_COLORS, sPts, setPts, BOXY, LINEY, lblHtml, hexRgb,
+  INK_CHUNK, chunkSig, applyInkOp, inkEditing, repaintInk, inkDropEmptyCmt, markRegions, regionImages, SHP, shpGeo, INK_COLORS, HL_COLORS, sPts, setPts, BOXY, LINEY, lblHtml, hexRgb,
   Ink, INK_CUR, cropInk, isInkDoc, addPage, renderPage, inkDocBar, convertInkDoc, PZ, Scratch
 } = window.NBDrawing({
   // small helpers
@@ -1448,7 +1450,7 @@ const {
   // courses, notes and outline
   renderSide,
   // comments and references
-  cmtDrafts, setCmtsHidden, layoutCmts, jumpTo, refreshCmtCards,
+  cmtDrafts, freshCmts, setCmtsHidden, layoutCmts, jumpTo, refreshCmtCards,
   // Claude
   parseJSONReply, normClaude, inkFromDiagram, normBlocks, insertBlocksAfter, inkMode, setInkMode, cvErr, prevBlocksText, inkTranscribeRules, inkFixCount, photoAI,
   getSample, aiModelPref, aiModelOpts, aiModelPicker, aiModelRead, get BLOCK_SCHEMA() { return BLOCK_SCHEMA; }, get DIAGRAM_SCHEMA() { return DIAGRAM_SCHEMA; },

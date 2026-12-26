@@ -25,7 +25,7 @@ const { RT } = NBH;
 const { renderBlock, NBSTATS, renderAll, stopEdit, newBlock, posAfter, clearSel, selIds, openDoc, renderSide, docLinkHtml } = NBH;
 // notes and blocks, made later, so read when needed: NBH.TZ
 // comments and references
-const { cmtDrafts, setCmtsHidden, layoutCmts, jumpTo, refreshCmtCards } = NBH;
+const { cmtDrafts, freshCmts, setCmtsHidden, layoutCmts, jumpTo, refreshCmtCards } = NBH;
 // comments and references, made later, so read when needed: NBH.Panel
 // Claude
 const { parseJSONReply, normClaude, inkFromDiagram, normBlocks, insertBlocksAfter, inkMode, setInkMode, cvErr, prevBlocksText, inkTranscribeRules, inkFixCount, photoAI,
@@ -46,12 +46,14 @@ function findStroke(arr, s) { let i = arr.indexOf(s); if (i < 0) i = arr.findInd
 function applyInkOp(e, dir) {
   const t0 = performance.now(); try { applyInkOp0(e, dir); } finally { if (typeof NBSTATS !== 'undefined') NBSTATS.op = performance.now() - t0; }
 }
+const goneShapes = (was, now) => was === now ? [] : was.filter(s => !now.some(t => t.id === s.id)).map(s => Ink.bboxOf(s, { shapes: was }));
 function applyInkOp0(e, dir) {
   const b = state.blocks.get(e.ink); if (!b || !b.ink) return; const S = Ink.data(b).strokes, x = Ink.ix(b.ink);
   const out = (s) => { if (x.remove(s) < 0) { const i = findStroke(S, s); if (i >= 0) x.remove(S[i]); } };
   if (e.add) { if (dir < 0) e.add.forEach(out); else { let at = Math.min(e.at, S.length); for (const s of e.add) x.insert(at++, s); } }
   if (e.rm) { if (dir < 0) x.insertAll(e.rm); else { const l = e.rm.map(r => r[1]); if (l.every(s => x.at(s) >= 0)) x.removeAll(l); else l.forEach(out); } }
-  if (e.sh) b.ink.shapes = JSON.parse(e.sh[dir < 0 ? 0 : 1]);
+  const was = b.ink.shapes; if (e.sh) b.ink.shapes = JSON.parse(e.sh[dir < 0 ? 0 : 1]);
+  if (e.cm) { backCmts(b, e.cm); e.cm = null; } else e.cm = dropCmts(b, (dir < 0 ? e.add || [] : (e.rm || []).map(r => r[1])).map(s => Ink.boxOfStroke(s)).concat(goneShapes(was, b.ink.shapes)));
   Store.saveBlock(state.docId, b, 600);
   const c = Ink.ctl[e.ink]; if (c && c.box && c.box.isConnected) { const all = e.sh || c.sel.size; c.sel.clear(); if (all) c.repaint(); else c.repaintPart(); Ink.syncBars(); } else { sortOrder(); renderAll(); }
 }
@@ -60,13 +62,21 @@ function repaintInk() { for (const c of Object.values(Ink.ctl)) { if (!document.
 
 // ---------------------------------------------------------------- comments on an area of a drawing / printout page
 function onInkRegion(bid, r, more) {
-  const b = state.blocks.get(bid); if (!b) return;
+  inkDropEmptyCmt(); const b = state.blocks.get(bid); if (!b) return;
   const c = { id: uid('c'), quote: '', region: r, text: '', who: 'me', created: now() };
   if (more && more.length) c.more = more.map(x => ({ b: x.b, region: x.region })); // the rest of the box, on the following page(s)
   b.comments = (b.comments || []).concat([c]); Store.saveBlock(state.docId, b, 0);
-  state.editingCmt = c.id; state.activeCmt = c.id;
+  if (freshCmts) freshCmts.add(c.id); state.editingCmt = c.id; state.activeCmt = c.id; state.cmtBorn = performance.now();
   refreshCmtCards(b);
 }
+// what an area comment was about is gone (boxes: the ink just taken away): the comment goes with it → [[place, comment]] for undo
+function dropCmts(b, boxes) {
+  const ink = b.ink; if (!(b.comments || []).some(c => c.region) || ink.img) return null; const x = Ink.ix(ink), mid = (r, q) => q.x + q.w / 2 >= r.x && q.x + q.w / 2 <= r.x + r.w && q.y + q.h / 2 >= r.y && q.y + q.h / 2 <= r.y + r.h;
+  const left = (k, r) => !!k && (k.img || (k.shapes || []).some(s => mid(r, Ink.bboxOf(s, k))) || Ink.ix(k).query(r.x, r.y, r.x + r.w, r.y + r.h).some(s => mid(r, s._ib)));
+  const out = []; b.comments.forEach((c, i) => { if (c.region && boxes.some(q => mid(c.region, q)) && !left(ink, c.region) && !(c.more || []).some(m => { const o = state.blocks.get(m.b); return left(o && o.ink, m.region); })) out.push([i, c]); });
+  if (!out.length) return null; const ids = new Set(out.map(o => o[1].id)); b.comments = b.comments.filter(c => !ids.has(c.id)); if (ids.has(state.editingCmt)) state.editingCmt = null; if (ids.has(state.activeCmt)) state.activeCmt = null; refreshCmtCards(b); return out;
+}
+function backCmts(b, l) { b.comments = (b.comments || []).slice(); for (const [i, c] of l) if (!b.comments.some(x => x.id === c.id)) b.comments.splice(Math.min(i, b.comments.length), 0, c); refreshCmtCards(b); }
 function markRegions(el, b) {
   if (!el || !b || !b.ink) return;
   const box = el.querySelector('.drawbox'); if (!box) return;
@@ -1092,6 +1102,7 @@ const Ink = {
         // the pieces left go last, so undo and redo find them; a stroke gone comes back at its old place
         const x = Ink.ix(ink), add = [...a.ch.add]; for (const s of add) { x.remove(s); x.push(s); }
         const rm = a.ch.rm.sort((p, q) => p._o - q._o).map(s => [x.place(s), s]), sh = a.sh ? shapesText(ink) : '', op = {}; if (rm.length) op.rm = rm; if (add.length) { op.add = add; op.at = 1e9; } if (sh !== a.sh) op.sh = [a.sh, sh];
+        if (!Ink.ext[id]) op.cm = dropCmts(B(), a.ch.rm.map(s => s._ib).concat(op.sh ? goneShapes(JSON.parse(op.sh[0]), ink.shapes) : []));
         if (rm.length || op.sh) { ctl.save(); recordInk('erase', id, op); }
         if (Ink.rub.back && a.ch.rm.length && Ink.tool === 'erase') Ink.setTool(Ink.lastInk || 'pen');
         if (a.sh) ctl.repaint(); else ctl.repaintPart(); return; }
@@ -1099,7 +1110,7 @@ const Ink = {
         if (a.snap) { const s = a.snap; if (LINEY.has(s.t)) { const hb1 = Ink.boxAt(ink, s.x1, s.y1, null, 12), hb2 = Ink.boxAt(ink, s.x2, s.y2, null, 12); if (hb1 && hb2 && hb1 !== hb2) { s.t = 'arrow'; Ink.bindEnd(s, 1, hb1, s.x1, s.y1); Ink.bindEnd(s, 2, hb2, s.x2, s.y2); } } const bf = a.before || begin(); add(s); ctl.temp = null; ctl.repaint(); ctl.save('draw shape', bf); toast('Snapped: ' + ({ rect: 'box', ellipse: 'ellipse', line: 'straight line', arrow: 'arrow', triangle: 'triangle', rtriangle: 'right triangle', diamond: 'diamond' }[s.t] || 'shape'), 'Undo', undoHere); return; }
         const area = Ink.scrub && a.s.t === 'pen' && Geo.scribble(a.s.p);
         if (area) { const x = Ink.ix(ink), sp = Ink.bboxOf({ p: a.s.p, w: 2 }), gone = x.query(sp.x, sp.y, sp.x + sp.w, sp.y + sp.h).filter(s => s.t === 'pen' && Geo.covers(area, sPts(s))); // crossed out: the writing goes, and the scribble with it
-          if (gone.length) { x.removeAll(gone); const rm = gone.map(s => [x.place(s), s]); ctl.repaint(); ctl.save(); recordInk('erase', id, { rm }); toast('Erased', 'Undo', undoHere); return; } }
+          if (gone.length) { x.removeAll(gone); const rm = gone.map(s => [x.place(s), s]); const cm = Ink.ext[id] ? null : dropCmts(B(), gone.map(s => s._ib)); ctl.repaint(); ctl.save(); recordInk('erase', id, { rm, cm }); toast('Erased', 'Undo', undoHere); return; } }
         const s = a.s, p = s.p, seen = Ink.bboxOf({ p, w: s.w * 1.6 }); delete s.p; setPts(s, p); const at = ink.strokes.length; Ink.ix(ink).push(s, seen); ctl.repaintPart(); ctl.save(); recordInk('draw', id, { add: [s], at });
         if (p.length <= 6) lastDot = { s, t: performance.now() };
         if (mode === 'page' && ctl.onStroke) ctl.onStroke(Ink.bboxOf(s, ink));
@@ -1184,10 +1195,10 @@ const Ink = {
     return ctl;
   },
   delSel(ctl) {
-    const b = inkB(ctl.id); if (!b) return; const ink = Ink.data(b); const before = snap([ctl.id]); const map = Ink.shapeMap(ink);
+    const b = inkB(ctl.id); if (!b) return; const ink = Ink.data(b); const before = snap([ctl.id]); const map = Ink.shapeMap(ink), places = [...ctl.sel].map(s => Ink.bboxOf(s, ink));
     ink.strokes = ink.strokes.filter(s => !ctl.sel.has(s)); const gone = new Set([...ctl.sel].filter(x => x.id).map(x => x.id));
     ink.shapes = ink.shapes.filter(s => !ctl.sel.has(s)); for (const s of ink.shapes) { if (gone.has(s.a1)) Ink.unbind(s, 1, map); if (gone.has(s.a2)) Ink.unbind(s, 2, map); }
-    ctl.sel.clear(); ctl.repaint(); ctl.save('delete', before); Ink.syncBars();
+    if (!Ink.ext[ctl.id]) dropCmts(b, places); ctl.sel.clear(); ctl.repaint(); ctl.save('delete', before); Ink.syncBars();
   },
   dupSel(ctl) {
     const b = inkB(ctl.id); if (!b) return; const ink = Ink.data(b); const before = snap([ctl.id]); const idmap = {}; const out = [];
@@ -1376,6 +1387,19 @@ function renderPage(el, b) {
     if (c && typeof INK_CUR !== 'undefined') requestAnimationFrame(() => { if (c.box.isConnected) INK_CUR.apply(c.box); });
   } else { const c = Ink.ctl[b.id]; if (c && c.box === slot.querySelector('.drawbox')) c.repaint(); else Ink.paint(slot.querySelector('.drawbox'), Ink.data(b)); const pn = slot.querySelector('.pgn'); if (pn) pn.textContent = i + 1; slot.querySelectorAll('.pgb').forEach(x => x.setAttribute('aria-label', (x.dataset.pg === 'del' ? 'Delete page ' : 'Add a page after page ') + (i + 1))); }
 }
+// the pictures of the ⋯ menu: what each thing does to the page
+const MPIC = (() => { const i = (d) => '<svg viewBox="0 0 40 28" width="40" height="28" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>', p = (x, c) => '<path' + (c ? ' class="' + c + '"' : '') + ' d="' + x + '"/>';
+  const page = (x) => '<rect x="' + x + '" y="3" width="17" height="22" rx="2"/>', to = p('M19 14h5M22 11.500l2.500 2.500-2.500 2.500', 'q'), scr = (x) => p('M' + x + ' 11c2-4 4-3 3 0s0 4 2 1 3-3 3 0', 'a'), pen = p('M23 19l1-4 9-9 3 3-9 9z', 'a'), pdf = page(6) + '<text x="14.500" y="16.500">PDF</text>';
+  const all = { lines: page(11.5) + p('M12 9h16M12 14h16M12 19h16', 'q'), grid: page(11.5) + p('M12 9h16M12 14h16M12 19h16M16 3.500v21M20 3.500v21M24 3.500v21', 'q'), plain: page(11.5),
+    pen: p('M3 22c3-5 5-5 5-1s3 2 5 0', 'a') + p('M12 17l1-4 7-7 3 3-7 7z') + p('M31 5v18M28 8l3-3 3 3M28 20l3 3 3-3', 'q'), neat: p('M4 15c-1-6 4-9 7-8s6 5 4 9-7 6-9 3', 'q') + to + '<circle cx="32" cy="14" r="6" class="a"/>',
+    convert: p('M3 17c2-7 5-7 4-1s2 3 4-1 4-3 4 1', 'q') + to + p('M27 8h10M32 8v12M30 20h4', 'a'), add: page(11.5) + p('M20 10v8M16 14h8', 'a'), clear: '<rect x="1.500" y="4" width="15" height="20" rx="2"/>' + scr(5) + to + '<rect x="27" y="4" width="12" height="20" rx="2"/>', delpg: page(11.5) + p('M16.500 10.500l7 7M23.500 10.500l-7 7', 'w'),
+    pdf: pdf + pen, export: pdf + p('M31 7v12M27 15l4 4 4-4M26 23h10', 'a'), typed: page(11.5) + p('M16 9h8M20 9v9', 'a'), cmts: p('M8 5h24v14H19l-5 5v-5H8z') + p('M13 10h14M13 14h9', 'q') }; for (const k in all) all[k] = i(all[k]); return all; })();
+// rub out everything on a page (a PDF page keeps the PDF)
+function clearPage(id) {
+  const b = state.blocks.get(id); if (!b || !b.ink) return; const ink = Ink.data(b), all = ink.strokes.slice(), c = Ink.ctl[id]; if (!all.length && !ink.shapes.length) { toast('This page is empty'); return; }
+  const op = {}, gone = all.map(s => Ink.boxOfStroke(s)).concat(ink.shapes.map(s => Ink.bboxOf(s, ink))); if (ink.shapes.length) op.sh = [JSON.stringify(Scratch.clean(ink.shapes)), '[]']; if (all.length) op.rm = all.map(s => [0, s]);
+  Ink.ix(ink).removeAll(all); ink.shapes = []; op.cm = dropCmts(b, gone); Store.saveBlock(state.docId, b, 600); recordInk('clear page', id, op); if (c) { c.sel.clear(); c.repaint(); Ink.syncBars(); } toast('Page cleared', 'Undo', undo);
+}
 function inkDocBar() {
   const bar = $('inkdocbar'); const m = state.docs.get(state.docId) || {};
   bar.hidden = !isInkDoc(); document.body.classList.toggle('inkdoc', isInkDoc());
@@ -1384,16 +1408,16 @@ function inkDocBar() {
   const z = Math.round((typeof PZ !== 'undefined' ? PZ.z : 1) * 100);
   const typed = m.typed && state.docs.get(m.typed) && !state.docs.get(m.typed).trashed;
   // one slim row: drawing tools + full page + "⋯" (everything you set once per page lives in the menu)
-  const pb = (k, ic, t, x) => '<button class="btn ib' + (x && x.on ? ' on' : '') + '" data-pa="' + k + '" title="' + t + '" aria-label="' + t.replace(/ \(.*$/, '') + '"' + (x && x.a || '') + '>' + ic + '</button>', I = NBH.Panel.IC;
+  const pb = (k, ic, t, x) => '<button class="btn ib' + (x && x.on ? ' on' : '') + '" data-pa="' + k + '" title="' + t + '" aria-label="' + t.replace(/ \(.*$/, '') + '"' + (x && x.a || '') + '>' + ic + '</button>', I = NBH.Panel.IC, tile = (k, l, t, c) => '<button class="imt' + (c ? ' ' + c : '') + '" data-pa="' + k + '" title="' + t + '">' + MPIC[k] + l + '</button>';
   bar.innerHTML = '<div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="page"><span class="fsonly">' + pb('undo', I.undo, 'Undo (⌘Z)') + pb('redo', I.redo, 'Redo (⇧⌘Z)') + '<span class="vsep"></span></span>' + Ink.toolsHtml() + '<span class="vsep"></span>' + Ink.toolBtn('cbox', 'Comment on an area: drag a box around it') +
     pb('full', I.big, PZ.full ? 'Leave full screen (Esc)' : 'Full screen (Esc to leave)', { on: PZ.full }) +
     '<span class="imwrap"><button class="btn ib" data-pa="more" title="Paper, pages, zoom and more" aria-label="Paper, pages, zoom and more" aria-haspopup="true">⋯</button><div class="inkmore" hidden>' +
-      '<div class="imrow"><span class="iml">Zoom</span><span class="zgrp"><button class="btn ib" data-pa="zo" title="Zoom out (⌘−, pinch, or ⌘/Ctrl + scroll)">−</button><button class="btn zl" data-pa="zfit" title="Reset zoom (⌘0)">' + z + '%</button><button class="btn ib" data-pa="zi" title="Zoom in (⌘+, pinch, or ⌘/Ctrl + scroll)">+</button></span></div>' +
-      '<div class="imrow"><span class="iml">Paper</span><select data-pa="bg" aria-label="Paper">' + [['lines', 'lined'], ['grid', 'grid'], ['plain', 'blank']].map(x => '<option value="' + x[0] + '"' + ((m.bg || 'lines') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div>' +
-      '<label class="imrow hint" title="A finger or palm never draws: one finger scrolls, two fingers zoom. Only the stylus (or mouse) writes."><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '> Stylus only (finger scrolls)</label>' +
-      '<label class="imrow hint" title="Hold the pen still at the end of a stroke to turn it into a straight line, box or circle"><input type="checkbox" data-ia="snap"' + (Ink.snapPages ? ' checked' : '') + '> Hold pen still to snap shapes</label>' +
-      '<button class="imi fsonly" data-pa="cmts">' + (document.body.classList.contains('nocmts') ? 'Show comments' : 'Hide comments') + '</button><button class="imi" data-pa="add">Add a page</button><button class="imi" data-pa="delpg" title="Delete this page or a range of pages (you can undo)">Delete pages…</button><button class="imi" data-pa="pdf" title="Insert a PDF as pages you can write on">Write on a PDF…</button><button class="imi" data-pa="export" title="Save the pages as a PDF (choose the page size) — e.g. to hand in homework">Save as PDF…</button>' +
-      (typed ? '<button class="imi" data-pa="typed">Open the typed version</button>' : '') + '<button class="imi go" data-pa="convert" title="Claude types up every page into a new, linked typed note. Your handwriting stays as it is.">Convert to typed notes</button>' +
+      '<div class="imz"><button class="btn ib" data-pa="zo" title="Zoom out (⌘−)" aria-label="Zoom out">−</button><button class="btn zl" data-pa="zfit" title="Back to 100% (⌘0)">' + z + '%</button><button class="btn ib" data-pa="zi" title="Zoom in (⌘+)" aria-label="Zoom in">+</button></div><div class="img">' +
+      [['lines', 'Lined'], ['grid', 'Grid'], ['plain', 'Blank']].map(([v, l]) => '<label class="imt" title="' + l + ' paper"><input type="radio" name="inkbg" data-pa="bg" value="' + v + '"' + ((m.bg || 'lines') === v ? ' checked' : '') + '>' + MPIC[v] + l + '</label>').join('') +
+      '<label class="imt" title="Only the pen writes; a finger scrolls"><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '>' + MPIC.pen + 'Pen only</label>' +
+      '<label class="imt" title="Draw a shape, hold still: it turns neat"><input type="checkbox" data-ia="snap"' + (Ink.snapPages ? ' checked' : '') + '>' + MPIC.neat + 'Neat shapes</label>' +
+      tile('convert', 'Type up', 'Claude types your pages into a new note') + tile('add', 'Add', 'Add a page') + tile('clear', 'Clear', 'Clear this page (you can undo)') + tile('delpg', 'Delete', 'Delete pages (you can undo)') + tile('pdf', 'Write on PDF', 'Put in a PDF to write on') + tile('export', 'Save PDF', 'Save the pages as a PDF') +
+      (typed ? tile('typed', 'Typed note', 'Open the typed version') : '') + tile('cmts', 'Comments', document.body.classList.contains('nocmts') ? 'Show comments' : 'Hide comments', 'fsonly') + '</div>' +
     '</div></span></div>';
   placeInkBar();
 }
@@ -1416,6 +1440,7 @@ $('inkdocbar').addEventListener('click', e => {
   if (pa && pa.dataset.pa === 'more') { const mm = $('inkdocbar').querySelector('.inkmore'); mm.hidden = !mm.hidden; if (!mm.hidden) { const r = pa.getBoundingClientRect(); const mw = Math.min(mm.offsetWidth || 264, window.innerWidth - 16); mm.style.right = 'auto'; mm.style.maxWidth = (window.innerWidth - 16) + 'px'; mm.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw)) + 'px'; mm.style.top = (r.bottom + 6) + 'px'; mm.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 14) + 'px'; mm.style.overflowY = 'auto'; } return; }
   if (pa && pa.dataset.pa !== 'zi' && pa.dataset.pa !== 'zo' && pa.dataset.pa !== 'zfit') { const mm = $('inkdocbar').querySelector('.inkmore'); if (mm && pa.closest('.inkmore')) mm.hidden = true; }
   if (pa && pa.dataset.pa === 'add') { addPage(); return; }
+  if (pa && pa.dataset.pa === 'clear') { const p = ordered().filter(x => x.type === 'page')[pageInView()]; if (p) clearPage(p.id); return; }
   if (pa && pa.dataset.pa === 'delpg') { deletePagesDialog(); return; }
   if (pa && pa.dataset.pa === 'pdf') { pickPrintout(); return; }
   if (pa && pa.dataset.pa === 'zi') { PZ.zoomAt(PZ.z * 1.2); return; }
@@ -1628,7 +1653,7 @@ if (typeof ResizeObserver !== 'undefined') { let w0 = 0, raf = 0; new ResizeObse
 // an area comment you can't see (full screen hides the comments): drop it if nothing was written in it
 function inkDropEmptyCmt() {
   const cid = state.editingCmt; if (!cid) return; for (const b of state.blocks.values()) { const c = (b.comments || []).find(x => x.id === cid);
-    if (!c) continue; const ta = document.querySelector('#cmtList .cmt[data-cid="' + cid + '"] textarea[data-ctext]'); const draft = (ta && ta.value) || (typeof cmtDrafts !== 'undefined' && cmtDrafts['e:' + cid]) || '';
+    if (!c) continue; const ta = [...document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-ctext]')].find(x => x.value); const draft = (ta && ta.value) || (typeof cmtDrafts !== 'undefined' && cmtDrafts['e:' + cid]) || '';
     if (c.region && !(c.text || '').trim() && !(c.replies || []).length && !String(draft).trim()) { b.comments = b.comments.filter(x => x !== c); state.editingCmt = null; if (state.activeCmt === cid) state.activeCmt = null; Store.saveBlock(state.docId, b, 0); if (typeof refreshCmtCards === 'function') refreshCmtCards(b); } return; }
 }
 // ---------------------------------------------------------------- scratch paper: draw / type beside the notes, kept per lecture, insert when useful
@@ -1829,7 +1854,7 @@ document.addEventListener('keydown', e => { // Ctrl/⌘ + − 0 while working on
 
 // what app.js may use of this file
 return {
-  INK_CHUNK, chunkSig, applyInkOp, inkEditing, repaintInk, markRegions, regionImages, SHP, shpGeo, INK_COLORS, HL_COLORS, sPts, setPts, BOXY, LINEY, lblHtml, hexRgb,
+  INK_CHUNK, chunkSig, applyInkOp, inkEditing, repaintInk, inkDropEmptyCmt, markRegions, regionImages, SHP, shpGeo, INK_COLORS, HL_COLORS, sPts, setPts, BOXY, LINEY, lblHtml, hexRgb,
   Ink, INK_CUR, cropInk, isInkDoc, addPage, renderPage, inkDocBar, convertInkDoc, PZ, Scratch
 };
 };

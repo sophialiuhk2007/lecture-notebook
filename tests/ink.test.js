@@ -96,6 +96,18 @@ T('the shapes menu fits in five rows, nothing to scroll', async g => {
   await g.click('.shpgrid [data-shp=cube]'); await g.draw([[200, 200], [320, 300]]); assert.equal((await g.ink()).h[0].t, 'cube');
 });
 
+T('the ⋯ menu: pictures in two rows; clear the page and undo', async g => {
+  await g.newPage_(); await g.draw([[100, 100], [300, 110]]); await g.draw([[100, 200], [300, 210]]); const more = () => g.click('#inkdocbar [data-pa=more]'); await more(); await g.shot('more'); const m = await g.evaluate(() => { const p = document.querySelector('.inkmore'), r = p.getBoundingClientRect(); return { h: r.height, over: p.scrollHeight - p.clientHeight, wide: [...p.querySelectorAll('.imt')].filter(x => x.offsetParent && x.scrollWidth > x.clientWidth).map(x => x.textContent) }; }); assert(m.h < 170 && m.over <= 0 && !m.wide.length, JSON.stringify(m));
+  await g.click('.inkmore [data-pa=clear]'); assert.equal((await g.ink()).s.length, 0); await g.locator('.toast button').last().click(); await g.wait(); assert.equal((await g.ink()).s.length, 2);
+  await more(); await g.click('.inkmore label:has([value=grid])'); await g.wait(); assert.equal(await g.evaluate(() => [...__nb.state.blocks.values()].find(x => x.ink).ink.bg), 'grid'); await more(); const on = () => g.evaluate(() => __nb.Ink.penOnly), p0 = await on(); await g.click('.inkmore label:has([data-ia=penonly])'); assert.equal(await on(), !p0);
+});
+T('an area comment goes when it is cancelled, left empty, or what it was about is erased', async g => {
+  await g.newPage_(); const n = () => g.evaluate(() => [([...__nb.state.blocks.values()].find(x => x.ink).comments || []).length, document.querySelectorAll('.drawbox .cbox').length]), box = () => g.locator('.cmt.sel textarea:visible').first(), area = async y => { await g.tool('cbox'); await g.draw([[80, y], [330, y + 70]]); await box().waitFor(); };
+  await g.draw([[100, 100], [300, 110]]); await g.draw([[100, 550], [300, 560]]); await area(70); assert.deepEqual(await n(), [1, 1]); await g.locator('.cmt.sel [data-c=cancel]:visible').first().click(); await g.wait(); assert.deepEqual(await n(), [0, 0], 'Cancel');
+  await area(70); await box().press('Escape'); await g.wait(); assert.deepEqual(await n(), [0, 0], 'Esc'); await area(70); await area(520); assert.deepEqual(await n(), [1, 1], 'left empty'); await box().fill('Why?'); await g.locator('.cmt.sel [data-c=save]:visible').first().click(); await g.wait(); assert.deepEqual(await n(), [1, 1]);
+  await g.tool('erase'); await g.draw([[200, 90], [200, 120]]); assert.deepEqual(await n(), [1, 1], 'another stroke'); await g.draw([[200, 540], [200, 570]]); assert.equal((await g.ink()).s.length, 0); assert.deepEqual(await n(), [0, 0], 'erased'); await g.keyboard.press('Control+z'); await g.wait(); assert.deepEqual(await n(), [1, 1], 'undo'); await g.keyboard.press('Control+Shift+z'); await g.wait(); assert.deepEqual(await n(), [0, 0], 'redo');
+});
+
 (async () => {
   const srv = process.env.NB_URL ? null : await serve(), url = process.env.NB_URL || 'http://localhost:' + srv.address().port + '/', b = await chromium.launch(); let bad = 0;
   for (const t of tests) { if (only && !t.name.includes(only)) continue;
