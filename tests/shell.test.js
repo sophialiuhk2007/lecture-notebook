@@ -82,6 +82,33 @@ T('menus stay in a small window, Esc closes one thing at a time', async g => {
   await g.atEnd(); await g.keyboard.type('/'); await g.wait(); await g.inside('.pop.ac'); const at = () => g.locator('.pop.ac .on').getAttribute('aria-label');
   assert.equal(await at(), 'Text'); await g.keys('ArrowDown'); assert.equal(await at(), 'Definition'); await g.keys('ArrowRight', 'ArrowDown'); assert.equal(await at(), 'Lemma'); await g.keys('ArrowLeft'); assert.equal(await at(), 'Proof'); await g.keys('ArrowUp', 'ArrowUp', 'ArrowUp'); assert.equal(await at(), 'Drawing / diagram', 'round to the last row'); await g.keys('Escape'); assert.equal(await g.locator('.pop').count(), 0); assert.equal(await g.locator('.blk.editing').count(), 1, 'still typing');
 });
+T('a submenu opens beside its row; the menu under it stays where it is', async g => {
+  await g.note('A', 'B', 'C', 'D', 'E', 'F'); const box = i => g.locator('.menu').nth(i).boundingBox(), row = t => g.locator('.menu').first().locator('button', { hasText: t });
+  for (const n of [0, 5]) { await g.locator('#blocks .blk').nth(n).click({ button: 'right' }); await g.wait(100); const m = await box(0);
+    for (const t of ['Copy', 'Turn into', 'Mark']) { const r = await row(t).boundingBox(); await row(t).click(); await g.wait(60); assert.equal(await g.locator('.menu').count(), 2, t); assert.deepEqual(await box(0), m, t + ' moved the menu'); const s = await box(1);
+      assert(s.x >= m.x + m.width - 3 || s.x + s.width <= m.x + 3, t + ' covers the menu'); assert(s.y <= r.y + 2 && s.y + s.height >= r.y + 10, t + ' is not beside its row'); await g.inside('.menu'); }
+    await g.keys('Escape'); assert.equal(await g.locator('.menu').count(), 1); assert.deepEqual(await box(0), m); await g.keys('Escape'); assert.equal(await g.locator('.menu').count(), 0); }
+  await g.locator('#blocks .blk').nth(1).click({ button: 'right' }); await g.wait(100); const m = await box(0); // resting the mouse on a row, and the keys
+  await row('Copy').hover(); await g.wait(300); assert(await g.locator('.menu button', { hasText: 'A link to this block' }).isVisible()); await row('Lost here').hover(); await g.wait(400); assert.equal(await g.locator('.menu').count(), 1); assert.deepEqual(await box(0), m);
+  await g.mouse.move(5, 5); await g.keys('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight'); assert.equal(await g.locator('.menu').count(), 2, 'the right arrow opens it'); await g.keys('ArrowDown', 'ArrowLeft'); assert.equal(await g.locator('.menu').count(), 1); assert.match(await g.innerText('.menu .on'), /^Mark/); await g.keys('Escape');
+});
+T('no room beside a menu: its submenu covers it, and going back shows it where it was', async g => {
+  await g.note('A', 'B'); await g.setViewportSize({ width: 390, height: 780 }); await g.wait(); await g.click('#barMore'); await g.wait(100); const m = await g.locator('.menu').boundingBox(); await g.menu('Export'); await g.inside('.menu'); const s = await g.locator('.menu').nth(1).boundingBox();
+  assert(Math.abs(s.y - m.y) < 1 && s.height >= m.height - 1 && s.width >= m.width - 1, JSON.stringify([m, s])); await g.click('.menu .mback'); assert.deepEqual(await g.locator('.menu').boundingBox(), m); await g.keys('Escape');
+});
+T('typing after / keeps the list on the side of the line it opened on', async g => {
+  await g.note(...'ABCDEFGHIJKLMNOPQRSTUV'); await g.atEnd(); await g.keyboard.type('/'); await g.wait(); const side = () => g.evaluate(() => { const a = document.querySelector('.pop.ac').getBoundingClientRect(), r = getSelection().getRangeAt(0).getBoundingClientRect(); return a.bottom <= r.top + 6 ? 'over' : 'under'; });
+  const was = await side(); for (const c of 'theo') { await g.keyboard.type(c); await g.wait(60); assert.equal(await side(), was, 'after ' + c); }
+});
+T('the top bar: undo, kind of block, bold, lists and insert without a selection menu; it folds away and stays folded', async g => {
+  await g.note('Alpha', 'Beta'); const tap = k => g.click(`#topf [data-t=${k}]`), box = () => g.locator('#topf').boundingBox(); await g.wait(); const a = await box(), paper = await g.locator('#paper').boundingBox();
+  await g.locator('#blocks .blk .view').nth(1).click(); await g.wait(); await g.keys('End'); await g.keyboard.type(' '); await tap('bold'); await g.keyboard.type('strong'); await g.wait(); assert.equal(await g.getAttribute('#topf [data-t=bold]', 'aria-pressed'), 'true'); await tap('bold'); await g.keys('Escape', 'Escape'); assert.equal(await g.innerText('#blocks .view b, #blocks .view strong'), 'strong');
+  await g.locator('#blocks .blk .view').nth(0).click(); await g.wait(); await tap('type'); await g.menu(/^Definition/); await g.keys('Escape', 'Escape'); await g.wait(); assert.match((await g.blocks())[0], /^box:Definition 1/); await g.locator('#blocks .blk .view').nth(0).click(); await g.wait(200); assert.equal((await g.innerText('#topf .ty')).trim(), 'Definition'); await g.keys('Escape', 'Escape');
+  await tap('undo'); await g.wait(); assert.equal((await g.blocks())[0], 'p:Alpha'); await tap('redo'); await g.wait(); assert.match((await g.blocks())[0], /^box:/);
+  await g.locator('#blocks .blk .view').nth(1).click(); await g.wait(); await tap('ul'); await g.keys('Escape', 'Escape'); assert(await g.locator('#blocks .blk >> nth=1 >> li').count()); await tap('insert'); await g.inside('.pop.ins'); await g.keys('Escape');
+  assert.deepEqual(await box(), a, 'the bar keeps its size'); await tap('fold'); await g.wait(); assert.equal(await g.locator('#topf button').count(), 1); assert.deepEqual((await g.locator('#paper').boundingBox()).y, paper.y, 'the page stays'); await g.reload(); await g.waitForSelector('#topf.shut'); await tap('fold'); assert(await g.locator('#topf [data-t=bold]').isVisible());
+  for (const w of [1360, 1000, 880, 390]) { await g.setViewportSize({ width: w, height: 800 }); await g.wait(); assert(await g.evaluate(() => { const b = document.querySelector('header.bar'); return b.scrollWidth <= b.clientWidth && b.offsetHeight < 50; }), 'the bar at ' + w); }
+});
 T('Settings: a dialog that opens, keeps the theme and closes', async g => {
   await g.click('#barMore'); await g.menu(/^Settings/); await g.inside('.wdlg'); await g.locator('.wdlg label, .wdlg button', { hasText: /^Dark$/ }).click(); assert.equal(await g.getAttribute('html', 'data-theme'), 'dark');
   await g.keys('Escape'); assert.equal(await g.locator('.wdlg').count(), 0); await g.reload(); await g.wait(1000); assert.equal(await g.getAttribute('html', 'data-theme'), 'dark');

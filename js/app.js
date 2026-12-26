@@ -1133,6 +1133,7 @@ function setSel(ids, anchor) { state.sel = new Set(ids); state.selAnchor = ancho
 function clearSel() { if (!state.sel.size) return; state.sel = new Set(); document.querySelectorAll('.blk.sel').forEach(el => el.classList.remove('sel')); renderSelbar(); }
 function selIds() { return state.order.filter(id => state.sel.has(id)); }
 function renderSelbar() {
+  TopBar.soon();
   const bar = $('selbar'); const n = state.sel.size;
   if (n < 2 || state.editing) { bar.hidden = true; document.body.classList.remove('hasSelbar'); return; } // one block: its own menu has everything
   bar.hidden = false; document.body.classList.add('hasSelbar');
@@ -2824,6 +2825,33 @@ $('fmtbar').addEventListener('click', e => {
   if (k === 'insert') { openInsertMenu(b, state.editing || state.order[state.order.length - 1]); return; }
   format(k); SelBub.soon(0);
 });
+// the top bar's own buttons: what you use most, without selecting or right-clicking first. The last one folds them away (remembered)
+const TopBar = {
+  t: 0, soon() { clearTimeout(this.t); this.t = setTimeout(() => this.paint(), 60); },
+  ids() { return state.editing ? [state.editing] : selIds(); },
+  paint() {
+    const el = $('topf'), off = lsGet('nb.topf') === '0'; el.hidden = isInkDoc() || !state.docId; el.classList.toggle('shut', off);
+    const svg = d => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + d + '</svg>', on = k => { try { return state.editing && document.queryCommandState(k) ? ' aria-pressed="true"' : ''; } catch (e) { return ''; } };
+    const B = (f, h, t, x) => '<button data-t="' + f + '" title="' + t + '" aria-label="' + t.replace(/ \(.*/, '') + '"' + (x || '') + '>' + h + '</button>', b = state.blocks.get(this.ids()[0]), T = b && TYPES.find(x => x[0] === (b.type === 'box' ? 'box:' + b.kind : b.type)), name = !T ? 'Text' : T[0] === 'box:ask' ? 'Question' : T[0] === 'ink' ? 'Drawing' : T[1];
+    const h = off ? B('fold', 'Aa', 'Show the formatting buttons', ' aria-expanded="false"') :
+      B('undo', svg('<path d="M5 4 2 7l3 3"/><path d="M2 7h7.5a3.5 3.5 0 0 1 0 7H7"/>'), 'Undo (' + KEY + 'Z)') + B('redo', svg('<path d="m11 4 3 3-3 3"/><path d="M14 7H6.5a3.5 3.5 0 0 0 0 7H9"/>'), 'Redo (' + KEY + SHIFT + 'Z)') + '<i></i>' +
+      B('type', '<span>' + esc(name) + '</span>' + svg('<path d="m5 6.5 3 3 3-3"/>'), 'Kind of block', ' class="ty" aria-haspopup="true"') + '<i></i>' +
+      B('bold', '<b>B</b>', 'Bold (' + KEY + 'B)', on('bold')) + B('italic', '<em>I</em>', 'Italic (' + KEY + 'I)', on('italic')) + B('underline', '<u>U</u>', 'Underline (' + KEY + 'U)', on('underline')) + B('hl', '<span class="hlsw" style="background:var(--hl-' + state.hlColor + ')">a</span>', 'Highlight (' + KEY + SHIFT + 'H)') + B('math', '<em class="fx">fx</em>', 'Formula (' + KEY + SHIFT + 'E)') + '<i></i>' +
+      B('ul', svg('<path d="M6 4h8M6 8h8M6 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/>'), 'Bulleted list (' + KEY + SHIFT + '8)', ' class="wide"') + B('task', svg('<path d="m2 4.5 1.3 1.3L5.500 3M2 11l1.300 1.300 2.200-2.800M8.500 4.500H14M8.500 11H14"/>'), 'Checklist (' + KEY + SHIFT + '9)', ' class="wide"') +
+      B('comment', svg('<path d="M2.5 3h11v8H8l-3 2.5V11H2.5z"/>'), 'Comment (' + KEY + SHIFT + 'M)', ' class="wide"') + B('insert', svg('<path d="M8 3v10M3 8h10"/>'), 'Insert a block', ' aria-haspopup="true"') + B('more', svg('<path d="M3.500 8h.01M8 8h.01M12.500 8h.01" stroke-width="2"/>'), 'More formatting', ' aria-haspopup="true"') + B('fold', svg('<path d="m10 4-4 4 4 4"/>'), 'Hide these buttons', ' class="fold" aria-expanded="true"');
+    if (el._h !== h) { const k = el.contains(document.activeElement) && document.activeElement.dataset.t; el.innerHTML = h; el._h = h; if (k) { const x = el.querySelector('[data-t="' + k + '"]'); if (x) x.focus(); } }
+  },
+  press(k, b) {
+    if (k === 'fold') { lsSet('nb.topf', lsGet('nb.topf') === '0' ? '1' : '0'); this.paint(); return; }
+    if (k === 'more') { openMenu(b, moreFormat()); return; }
+    if (k === 'insert') { openInsertMenu(b, this.ids().pop() || state.order[state.order.length - 1]); return; }
+    if (k === 'type') { const ids = this.ids(); if (!ids.length) { toast('Click into a block first'); return; } openMenu(b, turnItems(ids)); return; }
+    format(k); this.soon();
+  }
+};
+$('topf').addEventListener('mousedown', e => e.preventDefault()); // (the words you selected, or the caret, stay)
+$('topf').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) TopBar.press(b.dataset.t, b); });
+document.addEventListener('selectionchange', () => TopBar.soon());
 function moreFormat() {
   const f = (kind, html, key) => ({ html: html + (key ? '<small class="key">' + key + '</small>' : ''), fn: () => format(kind) });
   return [f('underline', 'Underline', KEY + 'U'), { html: 'Highlight colour', sub: hlItems }, { html: 'Text colour and size', sub: styleItems },
@@ -2842,10 +2870,11 @@ function popRect(anchor) {
   return $('barMore').getBoundingClientRect();
 }
 // below the anchor when it fits, else above, else on the roomier side with its own scrolling; never past an edge of the window
-function placePop(m, r) {
+function placePop(m, r, was) { // was: the side it was on just before ('over', 'under'), kept while it fits there
   m.style.maxHeight = ''; const vv = window.visualViewport, H = vv ? vv.offsetTop + vv.height : innerHeight, w = m.offsetWidth, h = m.offsetHeight, under = H - 8 - (r.bottom + 4), over = r.top - 4 - 8;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + w > innerWidth - 8 ? r.right - w : r.left)) + 'px';
-  if (h <= under || under >= over) { m.style.top = Math.max(8, r.bottom + 4) + 'px'; if (h > under) m.style.maxHeight = Math.max(140, under) + 'px'; }
+  const up = was === 'over' && h <= over ? true : was === 'under' && under >= 140 ? false : h > under && under < over; m.dataset.at = up ? 'over' : 'under';
+  if (!up) { m.style.top = Math.max(8, r.bottom + 4) + 'px'; if (h > under) m.style.maxHeight = Math.max(140, under) + 'px'; }
   else { m.style.top = Math.max(8, r.top - h - 4) + 'px'; if (h > over) m.style.maxHeight = Math.max(140, over) + 'px'; }
   const b = m.getBoundingClientRect(); if (b.bottom > H - 4) m.style.top = Math.max(8, H - 8 - b.height) + 'px';
 }
@@ -2863,38 +2892,57 @@ function arrowTo(btns, i, key) {
 }
 // items: { html, fn, key?, danger?, on? (a tick), sub? (() => items, opens in place) } | { cell, html, name, hint?, fn } | { head } | { sep } | { row: html, act: k => … } (buttons data-r that keep the menu open)
 let menuShut = null; // the button whose menu a press on it just closed: the click that follows doesn't open it again
+// a submenu opens beside its row and the menu under it stays where it is; with no room at either side (a phone) it covers that menu instead
 function openMenu(anchor, items) {
   if (menuShut && menuShut.a === anchor && Date.now() - menuShut.t < 500) { menuShut = null; return null; }
   closePops();
-  const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu'); if (anchor && anchor.closest && anchor.closest('#side')) m.dataset.side = '1';
-  document.body.appendChild(m); const rect = popRect(anchor), trail = []; let idx = -1, btns = [];
-  const draw = () => {
-    idx = -1;
-    m.innerHTML = (trail.length ? '<button role="menuitem" class="mback" data-back="1">' + esc(trail[trail.length - 1].name) + '</button>' : '') + cellRuns(items, (it, k) => it.cell ? cellHtml(it, k, 'role="menuitem"') : it.head ? '<div class="mh">' + esc(it.head) + '</div>' : it.sep ? '<hr>' : it.row ? '<div class="mrowx" data-k="' + k + '">' + it.row() + '</div>' :
-      '<button role="menuitem' + (it.on === undefined ? '' : 'checkbox" aria-checked="' + !!it.on) + '" data-k="' + k + '" class="' + (it.danger ? 'danger' : '') + (it.sub ? ' msub' : '') + (it.on ? ' ticked' : '') + '"' + (it.sub ? ' aria-haspopup="true"' : '') + '>' + it.html + '</button>');
-    { const IC = /^\s*((?:\p{Extended_Pictographic}|\p{So}|\p{Sm}|[@＋⧉•?])\uFE0F?)\s+/u, bs = [...m.querySelectorAll('button[data-k]:not(.cell)')], hit = bs.filter(b => b.firstChild && b.firstChild.nodeType === 3 && IC.test(b.firstChild.data));
+  const P = []; let act = 0, timer = 0; // the open menus, outermost first: { el, items, btns, idx, row }; act: the one the keys move in
+  const draw = p => {
+    p.idx = -1;
+    p.el.innerHTML = (p.name ? '<button role="menuitem" class="mback" data-back="1">' + esc(p.name) + '</button>' : '') + cellRuns(p.items, (it, k) => it.cell ? cellHtml(it, k, 'role="menuitem"') : it.head ? '<div class="mh">' + esc(it.head) + '</div>' : it.sep ? '<hr>' : it.row ? '<div class="mrowx" data-k="' + k + '">' + it.row() + '</div>' :
+      '<button role="menuitem' + (it.on === undefined ? '' : 'checkbox" aria-checked="' + !!it.on) + '" data-k="' + k + '" class="' + (it.danger ? 'danger' : '') + (it.sub ? ' msub' : '') + (it.on ? ' ticked' : '') + '"' + (it.sub ? ' aria-haspopup="true" aria-expanded="false"' : '') + '>' + it.html + '</button>');
+    { const IC = /^\s*((?:\p{Extended_Pictographic}|\p{So}|\p{Sm}|[@＋⧉•?])\uFE0F?)\s+/u, bs = [...p.el.querySelectorAll('button[data-k]:not(.cell)')], hit = bs.filter(b => b.firstChild && b.firstChild.nodeType === 3 && IC.test(b.firstChild.data));
       if (hit.length >= 2) bs.forEach(b => { const t = b.firstChild, g = t && t.nodeType === 3 && t.data.match(IC); if (!g && t && t.nodeType === 1) return; const i = document.createElement('i'); i.className = 'mic'; i.setAttribute('aria-hidden', 'true'); if (g) { i.textContent = g[1]; t.data = t.data.slice(g[0].length); } b.prepend(i); }); }
-    btns = [...m.querySelectorAll('button')]; m.scrollTop = 0; placePop(m, rect);
+    p.btns = [...p.el.querySelectorAll('button')];
   };
-  m.addEventListener('mousedown', e => e.preventDefault());
-  const shut = () => { m.remove(); document.removeEventListener('keydown', keys, true); document.removeEventListener('pointerdown', off, true); document.removeEventListener('mousedown', off, true); };
-  const into = k => { const it = items[k], name = new DOMParser().parseFromString(it.html.replace(/<small>[\s\S]*?<\/small>/g, ''), 'text/html').body.textContent.trim(); trail.push({ items, name }); items = it.sub(); draw(); };
-  const back = () => { const k = trail.pop(); items = k.items; draw(); };
-  const pick = (k) => { const it = items[k]; if (it.sub) { into(k); return; } shut(); it.fn(); };
-  m.addEventListener('click', e => { if (e.target.closest('[data-back]')) { back(); return; } const rb = e.target.closest('[data-r]'); if (rb) { const h = rb.closest('.mrowx'), it = items[+h.dataset.k]; it.act(rb.dataset.r); if (m.isConnected) { h.innerHTML = it.row(); btns = [...m.querySelectorAll('button')]; } return; } const b = e.target.closest('button[data-k]'); if (b) pick(+b.dataset.k); });
+  const add = (its, row, name) => {
+    const el = document.createElement('div'), p = { el, items: its, row, name: '' }, n = P.length; el.className = 'menu'; el.setAttribute('role', 'menu'); if (anchor && anchor.closest && anchor.closest('#side')) el.dataset.side = '1';
+    el.addEventListener('mousedown', e => e.preventDefault()); el.addEventListener('click', e => click(p, e)); el.addEventListener('pointerover', e => over(p, e));
+    document.body.appendChild(el); draw(p); P.push(p);
+    if (!row) { placePop(el, popRect(anchor)); return p; }
+    row.classList.add('open'); row.setAttribute('aria-expanded', 'true'); const up = P[n - 1].el.getBoundingClientRect(), r = row.getBoundingClientRect(), w = el.offsetWidth, right = innerWidth - 8 - up.right, left = up.left - 8, vv = window.visualViewport, H = (vv ? vv.offsetTop + vv.height : innerHeight) - 8;
+    let x, y; if (w <= right || w <= left) { x = w <= right ? up.right - 2 : up.left - w + 2; y = r.top - 5; }
+    else { p.name = name; draw(p); el.style.minWidth = up.width + 'px'; el.style.minHeight = up.height + 'px'; x = Math.min(up.left, innerWidth - 8 - el.offsetWidth); y = up.top; }
+    el.style.maxHeight = H - 8 + 'px'; el.style.left = Math.max(8, x) + 'px'; el.style.top = Math.max(8, Math.min(y, H - el.offsetHeight)) + 'px'; return p;
+  };
+  const cut = n => { clearTimeout(timer); while (P.length > n) { const p = P.pop(); p.el.remove(); if (p.row) { p.row.classList.remove('open'); p.row.setAttribute('aria-expanded', 'false'); } } act = Math.min(act, Math.max(0, P.length - 1)); };
+  const shut = () => { cut(0); document.removeEventListener('keydown', keys, true); document.removeEventListener('pointerdown', off, true); document.removeEventListener('mousedown', off, true); };
+  const into = (p, k) => { const n = P.indexOf(p) + 1, row = p.el.querySelector('button[data-k="' + k + '"]'); clearTimeout(timer); if (P[n] && P[n].row === row) return P[n]; cut(n);
+    return add(p.items[k].sub(), row, new DOMParser().parseFromString(p.items[k].html.replace(/<small[^>]*>[\s\S]*?<\/small>/g, ''), 'text/html').body.textContent.trim()); };
+  const on = (p, i) => { p.idx = i; p.btns.forEach((b, j) => b.classList.toggle('on', j === i)); if (p.btns[i]) p.btns[i].scrollIntoView({ block: 'nearest' }); };
+  const pick = (p, k) => { const it = p.items[k]; if (it.sub) { act = P.indexOf(into(p, k)); return; } shut(); it.fn(); };
+  const back = () => { const row = P[P.length - 1].row; cut(P.length - 1); act = P.length - 1; on(P[act], P[act].btns.indexOf(row)); };
+  const click = (p, e) => {
+    if (e.target.closest('[data-back]')) { back(); return; }
+    const rb = e.target.closest('[data-r]'); if (rb) { const h = rb.closest('.mrowx'), it = p.items[+h.dataset.k]; it.act(rb.dataset.r); if (p.el.isConnected) { h.innerHTML = it.row(); p.btns = [...p.el.querySelectorAll('button')]; } return; }
+    const b = e.target.closest('button[data-k]'); if (b) pick(p, +b.dataset.k);
+  };
+  // the mouse resting on a row opens its submenu, or shuts another row's; the wait lets the pointer cross other rows on its way there
+  const over = (p, e) => { if (e.pointerType !== 'mouse') return; const n = P.indexOf(p) + 1, b = e.target.closest('button'); if (!b || !n) return; clearTimeout(timer); act = n - 1; if (p.idx >= 0) on(p, -1);
+    if (P[n] && P[n].row === b) return; const sub = b.matches('.msub'); if (sub || P[n]) timer = setTimeout(() => { if (!p.el.isConnected) return; if (sub) into(p, +b.dataset.k); else cut(n); }, P[n] ? 260 : 130); };
   const keys = (e) => {
-    if (!m.isConnected) { shut(); return; }
-    const stop = () => { e.preventDefault(); e.stopPropagation(); };
-    const side = /^Arrow(Left|Right)$/.test(e.key) && btns[idx] && btns[idx].matches('.cell') ? arrowTo(btns, idx, e.key) : -1;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || side >= 0) { stop(); idx = side >= 0 ? side : idx < 0 && e.key === 'ArrowDown' && trail.length ? 1 : arrowTo(btns, idx, e.key); btns.forEach((b, i) => b.classList.toggle('on', i === idx)); if (btns[idx]) btns[idx].scrollIntoView({ block: 'nearest' }); }
-    else if ((e.key === 'Enter' || (e.key === 'ArrowRight' && btns[idx] && btns[idx].matches('.msub'))) && idx >= 0) { stop(); btns[idx].click(); }
-    else if (e.key === 'ArrowLeft' && trail.length) { stop(); back(); }
-    else if (e.key === 'Escape') { stop(); if (trail.length) back(); else shut(); } // (only the menu closes, not the block you're typing in)
+    if (!P.length || !P[0].el.isConnected) { shut(); return; }
+    const p = P[act], b = p.btns[p.idx], stop = () => { e.preventDefault(); e.stopPropagation(); };
+    const side = /^Arrow(Left|Right)$/.test(e.key) && b && b.matches('.cell') ? arrowTo(p.btns, p.idx, e.key) : -1;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || side >= 0) { stop(); if (P.length > act + 1) cut(act + 1); on(p, side >= 0 ? side : arrowTo(p.btns, p.idx, e.key)); }
+    else if (e.key === 'ArrowRight' && b && b.matches('.msub') || e.key === 'Enter' && b) { stop(); b.click(); if (P[act] && P[act] !== p) on(P[act], P[act].name ? 1 : 0); }
+    else if (e.key === 'ArrowLeft' && P.length > 1) { stop(); back(); }
+    else if (e.key === 'Escape') { stop(); if (P.length > 1) back(); else shut(); } // (only the menu closes, not the block you're typing in)
     else if (e.key === 'Tab') { stop(); shut(); }
-    else { const it = items.findIndex(x => x.key && x.key === e.key); if (it >= 0) { stop(); pick(it); } }
+    else { const it = p.items.findIndex(x => x.key && x.key === e.key); if (it >= 0) { stop(); pick(p, it); } }
   };
-  const off = (ev) => { if (!m.isConnected) { shut(); return; } if (!m.contains(ev.target)) { shut(); if (anchor && anchor.nodeType && anchor.contains(ev.target)) menuShut = { a: anchor, t: Date.now() }; } };
-  draw(); document.addEventListener('keydown', keys, true);
+  const off = (ev) => { if (!P.length || !P[0].el.isConnected) { shut(); return; } if (!P.some(p => p.el.contains(ev.target))) { shut(); if (anchor && anchor.nodeType && anchor.contains(ev.target)) menuShut = { a: anchor, t: Date.now() }; } };
+  const m = add(items).el; document.addEventListener('keydown', keys, true);
   setTimeout(() => { if (m.isConnected) { document.addEventListener('pointerdown', off, true); document.addEventListener('mousedown', off, true); } }, 0);
   return m;
 }
@@ -3025,6 +3073,7 @@ function autoComplete(f) {
   showAc(f, cands.map(x => ({ label: x.t.slice(0, 50) || '—', meta: x.lab, fn: () => { f.setSelectionRange(pos - m[2].length - 1, pos); typeText(f, '@[' + x.b.id + '] '); } })), 'ref');
 }
 function showAc(f, items, kind) {
+  const was = state.ac && state.ac.kind === kind && state.ac.el.isConnected ? state.ac.el.dataset.at : '';
   document.querySelectorAll('.pop.ac').forEach(p => p.remove());
   if (!items.length) return;
   const p = document.createElement('div'); p.className = 'pop ac';
@@ -3032,7 +3081,7 @@ function showAc(f, items, kind) {
   document.body.appendChild(p);
   // at the caret: a long block's own bottom can be far away. It follows the caret as the page scrolls under it, and closes once that is out of sight
   const place = () => { const r = f.getBoundingClientRect(), c = RT.is(f) && getSelection().rangeCount ? getSelection().getRangeAt(0).getClientRects()[0] : null, at = c ? { left: r.left, right: r.right, top: c.top, bottom: c.bottom } : r;
-    if (at.bottom < 44 || at.top > innerHeight) { p.remove(); state.ac = null; } else placePop(p, at); };
+    if (at.bottom < 44 || at.top > innerHeight) { p.remove(); state.ac = null; } else placePop(p, at, p.dataset.at || was); };
   p.addEventListener('mousedown', e => e.preventDefault());
   p.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; p.remove(); state.ac = null; items[+b.dataset.k].fn(); });
   state.ac = { el: p, items, idx: 0, kind, place }; place();
