@@ -1,14 +1,16 @@
 /* The note's title, the notes list, the outline and the top bar's copy of the title. */
 
-/* ---------- the page's title: a short name, the topics in a quiet line under it; the whole title comes back while it is edited ---------- */
+/* ---------- the page's title: a short name, the topics in a quiet line under it; both are typed in where they stand ---------- */
 .dtshow{cursor:text;margin:0 0 3px;font-family:var(--f-body);overflow-wrap:break-word}
 .dtshow[hidden]{display:none}
-.dtshow b{display:block;font-weight:700;font-size:26px;line-height:1.2;color:var(--ink);text-wrap:balance}
-.dtshow span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:1px;font-size:15.5px;line-height:1.4;color:var(--muted);text-wrap:pretty}
+.dtshow b{display:block;font-weight:700;font-size:26px;line-height:1.2;color:var(--ink)}
+.dtshow :is(b,span){outline:none;white-space:pre-wrap;text-wrap:wrap}.dtshow b:empty::before{content:"Title";color:var(--muted);opacity:.6}.dtshow b:empty,.dtshow span:empty{min-height:1.2em}
+.dtshow span.all{-webkit-line-clamp:none;position:relative;z-index:8;background:var(--paper);padding-bottom:6px}
+textarea.dtitle:not(.asleep){font-size:26px;font-weight:700;line-height:1.2;letter-spacing:0;margin-bottom:3px;text-wrap:wrap}
+.dtshow span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:1px;font-size:15.5px;line-height:1.4;color:var(--muted)}
 .dtshow span[hidden]{display:none}
 .paper{position:relative}
 textarea.dtitle.asleep{position:absolute;width:1px;height:1px;min-height:0;opacity:0;pointer-events:none;overflow:hidden;white-space:nowrap}
-textarea.dtitle.over{position:absolute;z-index:8;box-sizing:border-box;margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);font-size:22px;line-height:1.4;letter-spacing:-.005em}
 .dtop{display:block;height:1px;margin-bottom:-1px}
 body.inkfull .dtshow{display:none}
 
@@ -56,7 +58,7 @@ body.inkfull .dtshow{display:none}
   .fhead:is(:hover,:focus-within) .n,.shead:is(:hover,:focus-within) .n{display:inline;visibility:hidden}
   .docrow:is(:hover,:focus-within) .docitem span{visibility:hidden}
 }
-@media (max-width:640px){.sidenote{max-height:46%}.dtshow b{font-size:24px}.dtshow span{font-size:15px}}
+@media (max-width:640px){.sidenote{max-height:46%}.dtshow b,textarea.dtitle:not(.asleep){font-size:24px}.dtshow span{font-size:15px}}
 @media (pointer:coarse){.ol a{padding-block:8px}.docitem{padding-block:8px}}
 @media (prefers-reduced-motion:reduce){.bartitle{transition:none}}
 @media print{.dtshow{display:none!important}textarea.dtitle.asleep{position:static;width:100%;height:auto;min-height:1.2em;opacity:1;white-space:normal}}

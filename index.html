@@ -48,12 +48,12 @@
         <div class="newsplit"><button class="btn go" id="newNoteBtn">New note</button><button class="btn go" id="newMoreBtn" aria-haspopup="true" aria-label="More kinds of note" title="Handwritten note, course, import"><svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m1 1 4 4 4-4"/></svg></button></div>
       </div>
       <div class="sidebody" id="sideBody"></div>
-      <div class="sidenote" id="sideNote">
+      <div class="sidenote folded" id="sideNote">
         <div class="tabs" role="tablist" aria-label="In this note">
           <button role="tab" id="tOutline" aria-controls="noteBody" aria-selected="true">Outline</button>
           <button role="tab" id="tQs" aria-controls="noteBody" aria-selected="false">After class<span class="cnt" id="qCount" hidden>0</span></button>
           <span class="grow"></span>
-          <button class="fold" id="sideNoteFold" aria-expanded="true" aria-label="Fold the outline"><svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m1 1 4 4 4-4"/></svg></button>
+          <button class="fold" id="sideNoteFold" aria-expanded="false" aria-label="Unfold"><svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m1 1 4 4 4-4"/></svg></button>
         </div>
         <div class="sidebody" id="noteBody" role="tabpanel"></div>
       </div>
@@ -70,7 +70,7 @@
       </div>
       <div class="sheet" id="sheet">
         <div class="paper" id="paper">
-          <div class="dtshow" id="dtshow" aria-hidden="true" hidden><b></b><span></span></div>
+          <div class="dtshow" id="dtshow" hidden><b></b><span></span></div>
           <textarea class="dtitle" id="dtitle" rows="1" placeholder="Untitled note" aria-label="Title" spellcheck="false"></textarea>
           <i class="dtop" id="dtop" aria-hidden="true"></i>
           <div class="dmeta"><span id="dstat"></span><input id="dcourse" placeholder="Add a course" aria-label="Course" title="Course" list="courseList"><datalist id="courseList"></datalist><span id="dlink"></span><button class="lnk muted" id="xfAll" hidden>Show details</button><button class="lnk muted" id="showCmts" hidden></button></div>

@@ -69,9 +69,12 @@ T('arrow keys: the caret stays on screen and the page follows it a little at a t
   for (let i = 0; i < 60; i++) { await g.keyboard.press('ArrowDown'); await g.wait(25); const [t, ok] = await g.evaluate(() => { const S = document.querySelector('#scroll'), q = S.getBoundingClientRect(), r = getSelection().getRangeAt(0), c = r.getClientRects()[0] || r.startContainer.parentElement.getBoundingClientRect(); return [S.scrollTop, c.top >= q.top && c.bottom <= q.bottom + 1]; }); assert(ok, 'caret off screen after ' + (i + 1)); far = Math.max(far, Math.abs(t - y)); y = t; }
   assert(y > 300); assert(far < 90, 'a jump of ' + far);
 });
-T('a long title opens over the page', async g => {
-  await g.note([{ type: 'p', text: 'Some words.' }], 'Lecture 7 — Ducks in winter; how they sleep, what they eat, where they go when the pond is frozen; geese; swans'); const a = await g.look(), q = await g.locator('#dtshow span').boundingBox(); await g.mouse.click(q.x + 60, q.y + 10); await g.wait();
-  assert.equal(await g.evaluate(() => document.activeElement.id), 'dtitle'); assert.deepEqual(g.moved(a, await g.look()), []); assert(await g.evaluate(() => { const t = document.querySelector('#dtitle'), k = t.selectionStart; return k > 'Lecture 7 — '.length && k < 30; })); await g.keys('End'); await g.mouse.click(5, 700); await g.wait(); assert.deepEqual(g.moved(a, await g.look()), []); assert(await g.locator('#dtshow').isVisible());
+T('a long title is typed in where it stands: nothing moves, no other size, and the whole title is kept', async g => {
+  const TT = 'Lecture 7 — Ducks in winter; how they sleep, what they eat, where they go when the pond is frozen; geese; swans', title = () => g.evaluate(() => window.__nb.state.docs.get(window.__nb.state.docId).title), looks = () => g.evaluate(() => [...document.querySelectorAll('#dtshow>*')].map(x => { const r = x.getBoundingClientRect(), c = getComputedStyle(x); return [r.x, r.y, r.width, r.height, c.fontSize, c.color, c.fontWeight].join(); }).join('|'));
+  await g.note([{ type: 'p', text: 'Some words.' }], TT); const a = await g.look(), l = await looks(), q = await g.locator('#dtshow span').boundingBox(); await g.mouse.click(q.x + 60, q.y + 10); await g.wait();
+  assert.deepEqual(g.moved(a, await g.look()), []); assert.equal(await looks(), l); await g.keys('End'); await g.keys('Home'); await g.keyboard.type('Big '); await g.wait(); assert.equal(await title(), TT.replace('Ducks', 'Big Ducks'));
+  await g.click('#dtshow b'); await g.keys('End'); await g.keyboard.type('b'); await g.wait(); assert.equal(await title(), TT.replace('Ducks', 'Big Ducks').replace('Lecture 7', 'Lecture 7b')); await g.mouse.click(5, 700); await g.wait(); assert.deepEqual(g.moved(a, await g.look()), []); assert.equal(await g.innerText('#dtshow b'), 'Lecture 7b');
+  await g.focus('#dtitle'); assert.equal(await g.evaluate(() => document.activeElement.tagName), 'B', 'the keyboard lands on the name'); await g.keys('Enter'); await g.wait(); assert(await g.evaluate(() => !!document.activeElement.closest('#blocks')));
 });
 
 (async () => {

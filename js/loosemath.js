@@ -33,7 +33,7 @@ function reader(T) {
       if (x === '{') { const e = match(i); if (e < 0 || e > b) return null; const q = inside(i + 1, e); if (!q) return null; out += '{' + q.s + '}'; i = e; continue; }
       out += /^[A-Z]{2,3}$/.test(x) ? x.split('').join(' ') : x === '∣' ? '|' : x;
     }
-    flush(); return { s: out, math };
+    flush(); return { s: out.replace(/\s+"\s*$/, '"'), math };
   }
   function set(i, e) { const q = inside(i + 1, e); return q && q.math ? '\\{' + q.s.replace(/^(\s*\(?[A-Za-z][\w,\s]*\)?)\s*[|:]\s*/, '$1 \\mid ') + '\\}' : null; }
   // one piece: a letter, a number, |x|, (x, y), P( … ), with what hangs on it (x_n^2). → { s, i } or null

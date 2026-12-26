@@ -22,7 +22,7 @@ window.NBOrganize = function (H) {
 // ---------------------------------------------------------------- sidebar
 // notes by course on top (#sideBody); the open note's outline or its marks below (#noteBody)
 function setSide(t) { state.side = t; $('tOutline').setAttribute('aria-selected', t === 'outline'); $('tQs').setAttribute('aria-selected', t === 'qs'); foldNoteSide(false); renderNoteSide(); }
-function foldNoteSide(on) { $('sideNote').classList.toggle('folded', on); $('sideNoteFold').setAttribute('aria-expanded', !on); $('sideNoteFold').setAttribute('aria-label', on ? 'Unfold' : 'Fold'); lsSet('nb.sideNote', on ? '0' : '1'); }
+function foldNoteSide(on) { $('sideNote').classList.toggle('folded', on); $('sideNoteFold').setAttribute('aria-expanded', !on); $('sideNoteFold').setAttribute('aria-label', on ? 'Unfold' : 'Fold'); if (!on) olRoom(); } // (starts folded, in index.html; its height is measured while it shows)
 $('tOutline').onclick = () => setSide('outline'); $('tQs').onclick = () => setSide('qs');
 $('sideNoteFold').onclick = () => foldNoteSide(!$('sideNote').classList.contains('folded'));
 $('docSearch').addEventListener('input', () => renderSide());

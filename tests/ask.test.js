@@ -59,7 +59,7 @@ const errs = []; let G; // the page in use (SHOT=file.png saves it when a check 
   await answered(g, 3); assert.match(await g.evaluate(() => document.querySelector('.blk.editing').innerText.replace(/\s+/g, ' ')), /Apples oranges melons plums/); assert.equal(await calls(g), 3); ok('typing goes on while two answers are written');
 
   // ---- undoing the typing keeps the answers
-  await g.keyboard.press('Escape'); await g.waitForTimeout(300); await g.mouse.click(1200, 700); await g.click('[data-hist="undo"], #undoBtn').catch(() => g.keyboard.press('Control+z')); await g.waitForTimeout(300);
+  await g.keyboard.press('Escape'); await g.waitForTimeout(300); await g.mouse.click(1250, 200); await g.click('[data-hist="undo"], #undoBtn').catch(() => g.keyboard.press('Control+z')); await g.waitForTimeout(300);
   assert.ok(!/Apples/.test(await g.textContent('#blocks'))); assert.equal(await answers(g), 3); ok('undo takes back the typing, not the answers');
 
   // ---- follow-ups: one tap, typed, Still lost, Check me
@@ -100,8 +100,8 @@ const errs = []; let G; // the page in use (SHOT=file.png saves it when a check 
 
   // ---- comments without any AI
   G = g = await fresh(null, () => { localStorage.setItem('t.nokey', '1'); }); const P = '#cmtList .cmt:has-text("plain note")';
-  await pick(g, 'Cramér', 'random', 'vector'); await g.keyboard.press('Control+Shift+m').catch(() => {}); if (!await g.locator('.cmt.active').count()) await g.click('#fmtbar [data-f="comment"]'); await g.waitForSelector('.cmt.active textarea'); await g.keyboard.type('plain note with $x^2$'); await g.keyboard.press('Control+Enter'); await g.waitForSelector(P + ' .cb .katex'); assert.equal(await g.locator(P + '.ai-c').count(), 0);
-  await g.click(P + ' [data-creply]'); await g.keyboard.type('a reply'); await g.keyboard.press('Enter'); await g.waitForSelector(P + ' .rep:has-text("a reply")'); assert.equal(await calls(g), 0);
+  await pick(g, 'Cramér', 'random', 'vector'); await g.keyboard.press('Control+Shift+m').catch(() => {}); if (!await g.locator('.cmt.active').count()) await g.click('#fmtbar [data-f="comment"]'); await g.waitForSelector('.cmt.active textarea'); await g.keyboard.type('plain note with $x^2$'); await g.keyboard.press('Control+Enter'); await g.waitForSelector(P + ' .katex'); assert.equal(await g.locator(P + '.ai-c').count(), 0);
+  await g.click(P + ' [data-c="gfull"]'); await g.click(P + ' [data-creply]'); await g.keyboard.type('a reply'); await g.keyboard.press('Enter'); await g.waitForSelector(P + ' .rep:has-text("a reply")'); assert.equal(await calls(g), 0);
   await g.click(P + ' [data-c="tools"]'); await g.click(P + ' [data-c="redit"]'); await g.keyboard.press('Control+a'); await g.keyboard.type('changed reply'); await g.keyboard.press('Enter'); await g.waitForSelector(P + ' .rep:has-text("changed reply")');
   // the comment follows its words when the text before them changes, and when its block is joined to the one above
   await g.click('#blocks .blk:has-text("Select some text and press") .view', { position: { x: 5, y: 5 } }); await g.keyboard.press('Control+Home'); await g.keyboard.type('New words first. '); await g.keyboard.press('Escape'); await g.waitForTimeout(400); assert.equal((await g.evaluate(() => [...document.querySelectorAll('.blk .cmta')].map(x => x.textContent))).includes('comment'), true);

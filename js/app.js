@@ -717,24 +717,53 @@ function splitTitle(title) {
   const name = parts.shift(), at = parts.findIndex(x => T_DATE.test(x)), date = at < 0 ? '' : parts.splice(at, 1)[0];
   return { name, topic: parts.join(' · '), date, lead, tag };
 }
-// the page's own title while it isn't being edited: the name, and the topics in a quiet line under it
+// the page's own title: the name, and the topics in a quiet line under it. You type right in those two lines; nothing is swapped for a box, so nothing moves
+let titleEd = null; // the title being typed: { id, t: the whole title before, sp, name, rest, out: the whole title now }
 function titleShow() {
-  const t = $('dtitle'), box = $('dtshow');
-  if (document.activeElement === t) { // the whole title, in a card over the short one, which keeps its room: the page under it stays put
-    if (!box.hidden && !t.classList.contains('over')) { t.classList.remove('asleep'); t.classList.add('over'); box.style.visibility = 'hidden'; t.style.cssText += ';top:' + (box.offsetTop - 11) + 'px;left:' + (box.offsetLeft - 15) + 'px;width:' + (box.offsetWidth + 30) + 'px'; }
-    return; }
-  if (t.classList.contains('over')) { t.classList.remove('over'); t.style.top = t.style.left = t.style.width = box.style.visibility = ''; }
+  const t = $('dtitle'), box = $('dtshow'), on = box.contains(document.activeElement); if (document.activeElement === t) return;
+  if (on && titleEd && titleEd.id === state.docId && titleEd.out === t.value) return; // (your own typing)
+  if (on) { titleEd = null; document.activeElement.blur(); return; } // (another note, or renamed elsewhere)
   const sp = splitTitle(t.value);
-  box.hidden = !sp; t.classList.toggle('asleep', !!sp); if (!sp) return;
-  const m = state.docs.get(state.docId) || {}, d = new Date(m.created || NaN), n = (sp.date.match(/\d+/g) || []).map(Number); // the date is in the line below already, if it is the same day
-  const same = !isNaN(d) && n.includes(d.getDate()), sec = (m.section || '').toLowerCase();
-  const rest = [sp.lead && sp.lead.toLowerCase() !== sec ? sp.lead : '', same ? '' : sp.date, sp.topic, sp.tag].filter(Boolean).join(' · ');
-  box.title = t.value; box.querySelector('b').textContent = sp.name; const s = box.querySelector('span'); s.textContent = rest; s.hidden = !rest;
+  box.hidden = !sp; t.classList.toggle('asleep', !!sp); t.tabIndex = sp ? -1 : 0; if (!sp) return;
+  const b = box.querySelector('b'), s = box.querySelector('span'), rest = titleRest(sp);
+  box.title = t.value; if (b.textContent !== sp.name) b.textContent = sp.name; if (s.textContent !== rest) s.textContent = rest; s.hidden = !rest;
 }
-$('dtitle').addEventListener('focus', titleShow); $('dtitle').addEventListener('blur', titleShow);
-$('dtshow').addEventListener('click', e => { const g = getSelection(); if (g && !g.isCollapsed && $('dtshow').contains(g.anchorNode)) return; const t = $('dtitle'), cr = caretAt(e.clientX, e.clientY); let at = -1;
-  if (cr && cr.startContainer.nodeType === 3) { const x = cr.startContainer.data, o = cr.startOffset, a = x.lastIndexOf(' · ', o - 1) + 1 && x.lastIndexOf(' · ', o - 1) + 3, z = x.indexOf(' · ', a), k = t.value.indexOf(x.slice(a, z < 0 ? undefined : z)); if (k >= 0) at = k + o - a; } // the same place in the whole title
-  t.focus({ preventScroll: true }); t.selectionStart = t.selectionEnd = at < 0 ? t.value.length : at; });
+function titleHides(sp) { // what the lines below say already: the date, if it is the same day, and the section
+  const m = state.docs.get(state.docId) || {}, d = new Date(m.created || NaN), n = (sp.date.match(/\d+/g) || []).map(Number);
+  return { date: !isNaN(d) && n.includes(d.getDate()), lead: !!sp.lead && sp.lead.toLowerCase() === (m.section || '').toLowerCase() };
+}
+function titleRest(sp) { const h = titleHides(sp); return [h.lead ? '' : sp.lead, h.date ? '' : sp.date, sp.topic, sp.tag].filter(Boolean).join(' · '); }
+// the whole title again from its two lines; the parts that are not shown (the date) stay where they were
+function titleJoin(E, name, rest) {
+  const { t, sp } = E, h = titleHides(sp); if (name === E.name && rest === E.rest) return t;
+  const at = t.indexOf(E.name), k = E.rest ? t.indexOf(E.rest, at + E.name.length) : -1;
+  if (rest === E.rest || k >= 0) { const end = k < 0 ? t.length : k, mid = t.slice(at + E.name.length, end), tail = k < 0 ? '' : t.slice(k + E.rest.length); return (t.slice(0, at) + name + (rest ? mid + rest : mid.replace(/\s*[·—–]\s*$/, '')) + tail).replace(/^\s*[·—–]\s*/, '').trim(); }
+  let lead = h.lead ? sp.lead : '', tag = '', r = rest;
+  if (sp.lead && !h.lead && (r + ' · ').startsWith(sp.lead + ' · ')) { lead = sp.lead; r = r.slice(lead.length).replace(/^ · /, ''); }
+  if (sp.tag && (' · ' + r).endsWith(' · ' + sp.tag)) { tag = sp.tag; r = r.slice(0, -tag.length).replace(/ · $/, ''); }
+  return [lead, name + (h.date && sp.date ? ' — ' + sp.date : ''), r].filter(Boolean).join(' · ') + (tag ? ' (' + tag + ')' : '');
+}
+$('dtitle').addEventListener('focus', () => { if ($('dtitle').classList.contains('asleep')) $('dtshow').querySelector('b').focus({ preventScroll: true }); }); $('dtitle').addEventListener('blur', titleShow);
+{ const box = $('dtshow'), b = box.querySelector('b'), s = box.querySelector('span'), line = el => el.textContent.replace(/\s+/g, ' ').trim();
+  for (const el of [b, s]) {
+    try { el.contentEditable = 'plaintext-only'; } catch (e) { el.contentEditable = 'true'; } el.setAttribute('role', 'textbox'); el.setAttribute('spellcheck', 'false'); el.setAttribute('aria-label', el === b ? 'Title' : 'Topics');
+    el.addEventListener('focus', () => {
+      const t = $('dtitle').value, sp = splitTitle(t); if (!titleEd && sp) titleEd = { id: state.docId, t, sp, name: sp.name, rest: titleRest(sp), out: t }; box.removeAttribute('title');
+      if (el === s && s.scrollHeight > s.clientHeight + 2) { box.style.height = box.offsetHeight + 'px'; s.classList.add('all'); } }); // topics cut short are shown whole over the page, which stays where it is
+    el.addEventListener('blur', e => { if (el === s) { s.classList.remove('all'); box.style.height = ''; s.scrollTop = 0; } if (box.contains(e.relatedTarget)) return; titleEd = null; setTimeout(titleShow, 0); });
+    el.addEventListener('input', () => { const E = titleEd, t = $('dtitle'); if (!E || E.id !== state.docId) return; if (!el.textContent) el.textContent = ''; E.out = titleJoin(E, line(b), line(s)); t.value = E.out; t.dispatchEvent(new Event('input')); });
+    el.addEventListener('paste', e => { e.preventDefault(); e.stopPropagation(); document.execCommand('insertText', false, ((e.clipboardData && e.clipboardData.getData('text/plain')) || '').replace(/\s+/g, ' ')); });
+    for (const k of ['copy', 'cut', 'drop']) el.addEventListener(k, e => { e.stopPropagation(); if (k === 'drop') e.preventDefault(); });
+    el.addEventListener('keydown', e => { if (e.isComposing) return; const mod = e.metaKey || e.ctrlKey, g = getSelection();
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const f = state.order[0]; if (f) startEdit(f, { at: 'start' }); else insertAfter(null, 'p'); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); el.blur(); return; }
+      const down = el === b && !s.hidden && !mod && !e.shiftKey && (e.key === 'ArrowDown' || (e.key === 'ArrowRight' && g.isCollapsed && caretEnd(el, 1))), up = el === s && !mod && !e.shiftKey && (e.key === 'ArrowUp' || (e.key === 'ArrowLeft' && g.isCollapsed && caretEnd(el, 0)));
+      if ((down || up) && (/Left|Right/.test(e.key) || caretEdge(el, down))) { e.preventDefault(); const to = down ? s : b, r = document.createRange(); to.focus({ preventScroll: true }); r.selectNodeContents(to); r.collapse(down); g.removeAllRanges(); g.addRange(r); }
+      if (mod && /^[biu]$/i.test(e.key)) e.preventDefault(); if (!mod || /^[zyacvxbiu]$/i.test(e.key)) e.stopPropagation(); }); // (typing here is not a shortcut of the notes)
+  }
+  function caretEnd(el, end) { const g = getSelection(); if (!g.rangeCount) return false; const r = g.getRangeAt(0).cloneRange(), a = document.createRange(); a.selectNodeContents(el); if (end) a.setStart(r.endContainer, r.endOffset); else a.setEnd(r.startContainer, r.startOffset); return !a.toString(); }
+  function caretEdge(el, down) { const g = getSelection(), q = g.rangeCount && g.getRangeAt(0).getBoundingClientRect(), p = el.getBoundingClientRect(); return !q || !q.height || (down ? q.bottom > p.bottom - q.height * .7 : q.top < p.top + q.height * .7); }
+}
 // the top bar names the note only once the page's own title has scrolled away
 if (window.IntersectionObserver) new IntersectionObserver(es => { const e = es[es.length - 1]; $('barTitle').classList.toggle('away', !e.isIntersecting); }, { root: $('scroll') }).observe($('dtop'));
 // the open note's name in the top bar (the window's title too)
@@ -7956,7 +7985,7 @@ async function boot() {
   Store.watchDocs((list, meta) => {
     const cur = state.docs.get(state.docId);
     state.docs = new Map(list.filter(d => d && d.id && !PURGING.has(d.id)).map(d => [d.id, JSON.parse(JSON.stringify(d))]));
-    if (cur && state.docs.has(cur.id) && document.activeElement === $('dtitle')) state.docs.get(cur.id).title = cur.title;
+    if (cur && state.docs.has(cur.id) && (document.activeElement === $('dtitle') || titleEd)) state.docs.get(cur.id).title = cur.title;
     renderSide();
     if (first && !meta.fromCache) {
       first = false;

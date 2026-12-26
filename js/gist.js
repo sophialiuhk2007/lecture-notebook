@@ -56,7 +56,9 @@ window.NBGist = function (H) {
   }
   const openers = /^(?:(?:yes|no|right|correct|exactly|good (?:question|catch)|two good catches|your reasoning is right|you(?:'|’)re right|here is|here are|let me|summary)\b[^.!?:]{0,40}[.!?:]\s+)+/i;
   const long = c => !can(c) && count(talk(c).map(t => t.text).join(' ')) > 45; // the student's own long note, without an answer
+  const plain = c => !can(c) && !long(c) && !c.ask && !c.lost && !c.from && !H.waiting(c) && talk(c).length > 0; // a short note of their own: the same box, with all of its words
   function lead(c) {
+    if (plain(c)) return { q: '', a: cut(H.typed(talk(c)[0].text), 38) };
     if (long(c)) return { q: '', a: cut(H.typed(talk(c)[0].text), 38) };
     const t = talk(c), a = t.filter(x => !x.me).pop(), q = t.find(x => x.me); if (!a) return null;
     const body = a.text.replace(/^[-•]\s+/gm, '').replace(/(^|\s)[*_]+(?=\S)|(?<=\S)[*_]+(?=[\s.,:;]|$)/g, '$1').replace(/\s+/g, ' ').trim(), rest = body.replace(openers, '');
@@ -95,27 +97,27 @@ window.NBGist = function (H) {
   setInterval(() => { if (left.size || full.size) sweep(); }, 700);
 
   // ---- the card
-  const shows = c => !full.has(c.id) && (fresh(c) || ((can(c) || long(c)) && !H.waiting(c)));
+  const shows = c => !full.has(c.id) && (fresh(c) || ((can(c) || long(c)) && !H.waiting(c)) || plain(c));
   const uiKey = c => [full.has(c.id), making.has(c.id), !!edit[c.id], failed[c.id] && failed[c.id].msg].join();
   const btn = (k, label, title) => '<button class="lnk muted" data-c="' + k + '"' + (title ? ' title="' + title + '"' : '') + '>' + label + '</button>';
   function html(c) {
     const n = talk(c).filter(t => !t.me).length, E = edit[c.id];
     if (E) return '<div class="gist">' + E.map((x, i) => '<textarea data-gist="q" data-i="' + i + '" rows="2" aria-label="What was unclear">' + esc(x.q) + '</textarea><textarea data-gist="a" data-i="' + i + '" rows="3" aria-label="The short answer">' + esc(x.a) + '</textarea>').join('') + '<div class="cbtns"><button class="btn" data-c="gcancel">Cancel</button><button class="btn go" data-c="gsave">Save</button></div></div>';
-    const short = fresh(c), L = short ? c.gist.items : [lead(c)];
-    return '<div class="gist">' + L.map(x => (x.q ? '<div class="gq">' + H.inlineHtml(x.q) + '</div>' : '') + '<div class="ga">' + H.claudeHtml(x.a) + '</div>').join('') + '</div>'
-      + '<div class="cr gfoot">' + btn('gfull', n ? 'Conversation' + (n > 1 ? ' (' + n + ')' : '') : 'Full note', n ? 'Every question and answer, and a follow-up' : 'Everything you wrote here') + '<span class="grow"></span>' + (short ? btn('gedit', 'Edit', 'Put it in your own words') : making.has(c.id) ? '<span class="gbar">Shortening…</span>' : '')
+    const short = fresh(c), own = !short && plain(c), L = short ? c.gist.items : own ? talk(c).map(t => ({ q: '', a: H.typed(t.text) })) : [lead(c)];
+    return '<div class="gist">' + L.map(x => (x.q ? '<div class="gq">' + H.inlineHtml(x.q) + '</div>' : '') + '<div class="ga">' + (own ? H.textHtml : H.claudeHtml)(x.a) + '</div>').join('') + '</div>'
+      + '<div class="cr gfoot">' + (own ? btn('gfull', 'Reply', 'Add to it, or ask about it') : btn('gfull', n ? 'Conversation' + (n > 1 ? ' (' + n + ')' : '') : 'Full note', n ? 'Every question and answer, and a follow-up' : 'Everything you wrote here')) + '<span class="grow"></span>' + (own ? btn('edit', 'Edit') : short ? btn('gedit', 'Edit', 'Put it in your own words') : making.has(c.id) ? '<span class="gbar">Shortening…</span>' : '')
       + (c.resolved ? btn('resolve', 'Reopen') : '<button class="icb" data-c="resolve"' + H.says('Resolve') + '>' + H.icon('done') + '</button>') + '</div>';
   }
   // in the open conversation: back to the short version, or make it
   function bar(c) {
-    if (H.busy(c)) return ''; if (long(c)) return btn('gmake', 'Short version'); if (!can(c)) return '';
+    if (H.busy(c)) return ''; if (long(c) || plain(c)) return btn('gmake', 'Short version'); if (!can(c)) return '';
     if (making.has(c.id)) return '<span class="gbar">Condensing…</span>';
     const f = failed[c.id]; return (f ? '<span class="gbar rerr">' + esc(f.msg) + '</span>' : '') + btn('gmake', fresh(c) ? 'Short version' : 'Condense', 'What was unclear, and a very short answer. Words you highlight here count most');
   }
   function act(k, T, el, card) {
     const c = T.get(); if (!c) return false; const id = c.id;
-    if (k === 'gfull') { full.set(id, { T }); T.paint(); if (H.peekCmt) H.peekCmt(id); return true; }
-    if (k === 'gmake') { if (fresh(c) || long(c)) { full.delete(id); left.delete(id); T.paint(); } else { left.delete(id); make(T); } return true; }
+    if (k === 'gfull') { const own = plain(c); full.set(id, { T }); T.paint(); if (H.peekCmt) H.peekCmt(id); if (own) { const t = [...document.querySelectorAll('.cmt[data-cid="' + CSS.escape(id) + '"] [data-creply]')].find(x => x.offsetParent); if (t) t.focus({ preventScroll: true }); } return true; }
+    if (k === 'gmake') { if (fresh(c) || long(c) || plain(c)) { full.delete(id); left.delete(id); T.paint(); } else { left.delete(id); make(T); } return true; }
     if (k === 'gedit') { edit[id] = c.gist.items.map(x => ({ q: H.showMath(x.q), a: H.showMath(x.a) })); T.paint(); return true; }
     if (k === 'gcancel') { delete edit[id]; T.paint(); return true; }
     if (k === 'gsave') { const L = (edit[id] || []).map(x => ({ q: H.markMath(x.q.trim()), a: H.markMath(x.a.trim()) })).filter(x => x.q || x.a); delete edit[id]; T.edit(x => { if (L.length) x.gist = { items: L, h: sign(x), own: 1 }; else delete x.gist; }); T.paint(); return true; }
@@ -131,7 +133,7 @@ window.NBGist = function (H) {
     await Promise.all([next(), next(), next()]); toast(ok + ' comment' + (ok === 1 ? '' : 's') + ' condensed' + (none ? '. ' + none + ' had no answer to shorten' : '') + (bad ? '. ' + (bad + P.length) + ' did not work; try again later' : '') + '. The conversations are still there.');
   }
   const pair = x => (x.q ? '<span class="gq">' + H.inlineHtml(x.q) + '</span>' : '') + '<span class="ga">' + H.inlineHtml(x.a) + '</span>';
-  const peek = c => fresh(c) ? c.gist.items[0] : (can(c) || long(c)) && !H.waiting(c) ? lead(c) : null; // where the pointer rests on a mark
+  const peek = c => fresh(c) ? c.gist.items[0] : plain(c) || ((can(c) || long(c)) && !H.waiting(c)) ? lead(c) : null; // where the pointer rests on a mark
   const line = c => fresh(c) ? c.gist.items[0] : null; // for the preview at the margin mark and the list of threads
-  return { pair, prompt, parse, sign, fresh, shows, html, bar, act, uiKey, answered, all, pending, line, peek, long, opened, editing: id => !!edit[id] };
+  return { pair, prompt, parse, sign, fresh, shows, html, bar, act, uiKey, answered, all, pending, line, peek, long, plain, opened, editing: id => !!edit[id] };
 };

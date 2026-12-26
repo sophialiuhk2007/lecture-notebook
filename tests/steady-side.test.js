@@ -26,7 +26,7 @@ T('hovering a row or a course moves nothing in it', async g => {
   for (const s of ['.docrow[aria-current] .docitem', '.fhead[data-course="Birds"] b']) { await g.hover(s); await g.wait(); assert.equal(await at(), a, s); } assert(await g.locator('.fhead[data-course="Birds"] [data-fa=menu]').isVisible());
 });
 T('writing leaves the list and the outline alone; a slow press still counts', async g => {
-  await g.evaluate(() => { window.rows = [...document.querySelectorAll('.docrow,.ol a')]; }); await g.evaluate(() => { const n = document.querySelector('#noteBody'); n.scrollTop = 60; }); const y = await g.scr('#noteBody'); await g.write('Hello. '); await g.wait(1100);
+  await g.click('#sideNoteFold'); await g.evaluate(() => { window.rows = [...document.querySelectorAll('.docrow,.ol a')]; }); await g.evaluate(() => { const n = document.querySelector('#noteBody'); n.scrollTop = 60; }); const y = await g.scr('#noteBody'); await g.write('Hello. '); await g.wait(1100);
   assert(await g.evaluate(() => window.rows.length > 10 && window.rows.every(x => x.isConnected))); assert.equal(await g.scr('#noteBody'), y);
   await g.keyboard.type('More.'); const b = await g.locator('.docrow:not([aria-current]) .docitem').first().boundingBox(); await g.mouse.move(b.x + 20, b.y + 10); await g.mouse.down(); await g.wait(800); await g.mouse.up(); await g.wait(500); assert.equal(await g.inputValue('#dtitle'), 'Lecture 5 — Birds in winter');
 });
@@ -34,7 +34,7 @@ T('a menu of the list still works after a redraw behind it', async g => {
   await g.write('Hello.'); await g.hover('.docrow[aria-current] .docitem'); await g.click('.docrow[aria-current] .more'); await g.wait(900); await g.locator('.menu button', { hasText: 'Rename' }).click(); await g.wait(100); assert(await g.evaluate(() => document.activeElement.matches('#sideBody .inlinein')));
 });
 T('the outline keeps its height from section to section', async g => {
-  const tops = new Set(); await g.mouse.move(800, 400); for (let i = 0; i < 30; i++) { await g.mouse.wheel(0, 300); await g.wait(60); tops.add(await g.top('#sideNote')); } assert(await g.scr('#scroll') > 2000); assert.equal(tops.size, 1, [...tops].join());
+  assert(await g.locator('#noteBody').isHidden(), 'folded until it is opened'); await g.click('#sideNoteFold'); const tops = new Set(); await g.mouse.move(800, 400); for (let i = 0; i < 30; i++) { await g.mouse.wheel(0, 300); await g.wait(60); tops.add(await g.top('#sideNote')); } assert(await g.scr('#scroll') > 2000); assert.equal(tops.size, 1, [...tops].join());
 });
 T('a course folds under the pointer at the end of the list; a search starts at the top and gives the place back', async g => {
   await g.unfold(); await g.evaluate(() => { const h = document.querySelector('#sideBody'); h.scrollTop = 1e6; document.querySelector('.fhead[data-course="Brooks"]').scrollIntoView({ block: 'nearest' }); }); await g.wait(); const s = '.fhead[data-course="Brooks"]', y = await g.top(s); await g.click(s + ' b'); await g.wait(); assert(Math.abs(await g.top(s) - y) <= 1);

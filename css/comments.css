@@ -25,6 +25,7 @@ body.inkfull .cmts{position:relative;top:auto;bottom:auto;width:auto}
 #blocks>.blk:has(>.cmtinline>.cmt.sel),#blocks>.blk:has(>.cmk:is(:hover,:focus-visible)){content-visibility:visible!important}
 .cmtinline>.cmt,.cmtinline>.cmt.sel{margin:0!important;box-shadow:var(--shadow)!important}
 .cnav{float:right;display:flex;align-items:center;gap:0;height:20px;margin:-2px -5px 0 6px;font:12.5px var(--f-ui);color:var(--muted)}
+.cnav~.cthr{clear:right}
 .cnav button{border:0;background:none;color:inherit;border-radius:6px;min-width:22px;height:22px;font:13px/1 var(--f-ui);cursor:pointer}
 .cnav button:hover{background:var(--panel-2);color:var(--ink)}.cnav button:focus-visible{outline:2px solid var(--accent)}
 .cmt .cthr{font:14px/1.42 var(--f-body)}
