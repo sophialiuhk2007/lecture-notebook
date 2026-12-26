@@ -43,7 +43,25 @@
 .efs{display:inline-flex;align-items:center;gap:1px}.efs .efsv{font:500 12px var(--f-ui);min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
 /* next to what you selected in the PDF */
 .pdfbub{z-index:991;align-items:center;border-radius:9px}.pdfbub button{white-space:nowrap}.pdfbub>button{display:inline-flex;align-items:center;gap:6px;min-height:28px}.pdfbub svg{width:16px;height:16px}
-.pdfbub .pcol:hover,.pdfbub .pcol{background:var(--c)}.pdfbub .hdot{width:11px;height:11px;border-radius:50%;border:1px solid rgba(0,0,0,.14)}
+.pdfbub .pcol:hover,.pdfbub .pcol{background:var(--c)}.pdfbub .hdot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.14)}
+
+/* ---------- asking about a reading: one line under the pages, the conversation above it when it is open ---------- */
+.pdfbub .vsep{width:1px;align-self:stretch;margin:4px 2px;background:var(--line)}
+.rdock{flex:none;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line);background:var(--panel)}
+.rdock:not(.open) :is(.chead,.msgs){display:none}.rdock.open{height:min(var(--dkh,300px),70%)}
+.dkgrip{display:none}.dkgrip:has(+.rdock.open){display:block;flex:none;height:9px;margin:-4px 0 -5px;position:relative;z-index:60;cursor:ns-resize;touch-action:none}.dkgrip:hover{background:color-mix(in srgb,var(--accent) 30%,transparent)}
+.rdock.open .dkup{display:none}.rdock .chead{min-height:28px;padding:1px 6px;border-bottom:0}.rdock .msgs{padding:2px 10px 6px;min-height:0}
+.rdock .cin{border-top:0;padding:6px}
+.cbox{position:relative}.cbox .csend{right:5px;bottom:4px;width:24px;height:24px;border-radius:7px}.cbox .dkup{position:absolute;right:33px;bottom:4px}
+.rdock textarea,body.pdfpage #rpanel .cbox textarea{min-height:32px;padding:5px 62px 5px 9px}
+body.pdfpage #rpanel :is(.athr,.athgrip){display:none}
+.rdock:not(:focus-within) .cchips.auto,body.pdfpage #rpanel .chat:not(:focus-within) .cchips.auto{display:none}
+.cchips{align-items:center}.cchip img{height:26px;max-width:120px;object-fit:contain;background:#fff;border-radius:3px;margin:2px 4px 2px 0}.cchip:has(img){border-radius:7px;padding-left:4px}
+.cchips .cqm{border:0;background:none;color:var(--accent);font:12px var(--f-ui);padding:2px 5px;border-radius:6px;cursor:pointer}.cqm:hover{background:var(--panel-2)}
+.mq{display:flex;gap:6px;max-width:100%;border:0;background:none;padding:0 0 2px;margin:0;font:12px/1.4 var(--f-ui);color:var(--muted);text-align:left}.mq>span:last-child{flex:none}.mq .mqt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-family:var(--f-body);font-style:italic}
+button.mq{cursor:pointer}button.mq:hover{color:var(--accent)}
+.cite{border:0;border-radius:5px;background:var(--panel-2);color:var(--accent);font:11.5px/1.5 var(--f-ui);padding:0 4px;margin:0;cursor:pointer;white-space:nowrap;vertical-align:.08em}.cite:hover{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.epglow{position:absolute;z-index:2;pointer-events:none;border-radius:3px;background:color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:0 0 0 1.5px var(--accent)}
 
 /* ---------- comments on a reading ---------- */
 .annpop{position:fixed;z-index:990;width:min(380px,calc(100vw - 16px))}.annpop>.cmt{margin:0;box-shadow:var(--shadow)}

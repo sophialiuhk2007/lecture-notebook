@@ -15,12 +15,12 @@ const pdf = () => { const o = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/K
     const at = (x, y) => g.evaluate(([x, y]) => { const r = pdfAlone.Panel.epScreenRect(pdfAlone.Panel.reader, 0, { origin: { x, y }, size: { width: 1, height: 1 } }); return [r.left, r.top]; }, [x, y]);
     await g.goto('http://localhost:' + srv.address().port + '/tests/pdf-alone.html'); await g.waitForSelector('#addPdf'); assert.strictEqual(await g.evaluate(() => typeof window.NB), 'undefined', 'the notebook is not on this page');
     const [ch] = await Promise.all([g.waitForEvent('filechooser'), g.click('#addPdf')]); await ch.setFiles({ name: 'Slides.pdf', mimeType: 'application/pdf', buffer: pdf() }); await ready();
-    const a = await at(62, 96), b = await at(300, 96); await g.mouse.move(...a); await g.mouse.down(); await g.mouse.move((a[0] + b[0]) / 2, a[1], { steps: 4 }); await g.mouse.move(...b, { steps: 4 }); await g.mouse.up();
-    await g.click('.pdfbub [data-pb=ask]'); await g.click('.annpop [data-mode=explain]'); await g.waitForFunction(() => document.querySelector('.annpop .rep.claude .katex')); assert.match(g.asked, /Slutsky lets us/);
+    const drag = async () => { const a = await at(62, 96), b = await at(300, 96); await g.mouse.move(...a); await g.mouse.down(); await g.mouse.move((a[0] + b[0]) / 2, a[1], { steps: 4 }); await g.mouse.move(...b, { steps: 4 }); await g.mouse.up(); }; await drag();
+    await g.click('.pdfbub [data-pb=explain]'); await g.waitForFunction(() => document.querySelector('.rdock.open .msg.assistant .katex')); assert.match(g.asked, /Slutsky lets us/); await drag(); await g.click('.pdfbub [data-pb=hl]');
     if (process.env.SHOTS) await g.screenshot({ path: path.join(process.env.SHOTS, 'alone.png') });
     await g.waitForFunction(() => { const R = pdfAlone.Panel.reader; return !R.dirty && !R.saving && R.r.ann; }, null, { timeout: 15000 }); await g.reload(); await ready(); // (it opens the PDF you had open)
    
-    const p = await at(100, 96); await g.mouse.click(...p); await g.waitForSelector('.annpop .gist .ga .katex'); await g.click('.annpop [data-c="gfull"]'); await g.waitForSelector('.annpop .rep.claude .katex'); assert.deepStrictEqual(errs, []);
+    await g.click('.dkup'); await g.waitForSelector('.rdock.open .msg.assistant .katex'); const p = await at(100, 96); await g.mouse.click(...p); await g.waitForSelector('.pdfbub [data-pb=del]'); assert.deepStrictEqual(errs, []);
     console.log('ok   the PDF module without the notebook: add, mark, ask, and all of it is there after a reload');
   } catch (e) { bad = 1; console.log('FAIL ' + String(e.stack || e).split('\n').slice(0, 8).join('\n')); }
   await br.close(); srv.close(); process.exit(bad);
