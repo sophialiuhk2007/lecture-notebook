@@ -498,7 +498,7 @@ const RT = {
     if (dir > 0) { if (H.i >= H.st.length - 1) return false; H.i++; } else { if (H.st[H.i].v !== cur) { H.st.length = H.i + 1; H.st.push({ v: cur, c: RT.selOff(el)[0] }); H.i++; } if (H.i <= 0) return false; H.i--; }
     const s = H.st[H.i]; let p = 0, q = 0; while (p < cur.length && p < s.v.length && cur[p] === s.v[p]) p++; while (q < cur.length - p && q < s.v.length - p && cur[cur.length - 1 - q] === s.v[s.v.length - 1 - q]) q++;
     let c = s.v.length - q; while (c > 0 && /[*_=?`$]/.test(s.v[c - 1]) && /[*_=?`$]/.test(s.v[c] || '')) c--; // (never between two marks: "*|*")
-    RT.render(el, s.v, cur === s.v ? Math.min(s.c, s.v.length) : c); RT.fire(el, dir > 0 ? 'historyRedo' : 'historyUndo'); H.t = 0; return true; // the caret goes where the text changed
+    RT.render(el, s.v, cur === s.v ? Math.min(s.c, s.v.length) : c); s.v = RT.ser(el); RT.fire(el, dir > 0 ? 'historyRedo' : 'historyUndo'); H.t = 0; return true; // the caret goes where the text changed
   },
   hasMarkup(el) {
     const re = /(^|[\s(])\*[^*\s][^*]*\*|==[^=\s][^=]*==|\?\?[^?\s][^?]*\?\?|`[^`]+`|@\[[^\]]+\]|__[^_\s][^_]*__/;

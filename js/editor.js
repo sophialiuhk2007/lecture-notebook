@@ -637,8 +637,11 @@ document.addEventListener('keydown', e => {
 // ---------------------------------------------------------------- formatting + toolbar
 function format(kind) {
   const f = state.field && document.body.contains(state.field) ? state.field : null;
-  if (kind === 'undo') { if (f && document.activeElement === f) { if (RT.is(f)) RT.undo(f, -1); else document.execCommand('undo'); } else undo(); return; }
-  if (kind === 'redo') { if (f && document.activeElement === f) { if (RT.is(f)) RT.undo(f, 1); else document.execCommand('redo'); } else redo(); return; }
+  if (kind === 'undo' || kind === 'redo') { // like the keys: the block's own typing first, then the note's last step
+    const dir = kind === 'undo' ? -1 : 1; if (!f || document.activeElement !== f) { if (dir < 0) undo(); else redo(); return; }
+    if (RT.is(f)) { if (!RT.undo(f, dir) && state.editing) undoPast(dir); } else if (f.tagName === 'TEXTAREA' && state.editing && (dir > 0 ? f._top == null : !f._new)) undoPast(dir); else document.execCommand(kind);
+    return;
+  }
   if (kind === 'ul' || kind === 'ol' || kind === 'task') {
     if (f && RT.is(f)) { RT.list(f, kind); return; }
     const ids = selIds().filter(id => { const b = state.blocks.get(id); return b && (b.type === 'p' || b.type === 'box'); });

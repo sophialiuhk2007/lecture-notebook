@@ -269,6 +269,10 @@ T('Trash opens into view; a jump’s way back stays in its note', async g => {
 T('“@” offers a name before words inside a block', async g => {
   await g.note('def: Covariance matrix', 'Given the covariance, stop.', 'See '); await g.keys('Enter'); await g.keyboard.type('@cov'); await g.wait(300); assert.match(await g.locator('.pop.ac button').first().innerText(), /Definition 1/);
 });
+T('redo brings a whole bullet list back', async g => {
+  await g.click('#newNoteBtn'); await g.wait(400); await g.keyboard.type('Fruit'); for (const w of ['- apple', 'pear']) { await g.keys('Enter'); await g.keyboard.type(w); } const t = () => g.evaluate(() => NB.state.blocks.get(NB.state.order[0]).text), was = await t(); assert.match(was, /apple\n.*pear/);
+  for (let i = 0; i < 12; i++) await g.keys('Control+z'); assert(!/apple/.test(await t())); for (let i = 0; i < 12; i++) await g.keys('Control+Shift+z'); assert.equal(await t(), was);
+});
 T('a heading moves with its section, in one step', async g => {
   await g.note('# A', 'a', '## In A', 'x', '# B', 'b'); const o = async () => (await kinds(g)).map(x => x.split(':')[1]).join(), was = 'A,a,In A,x,B,b'; assert.equal(await o(), was);
   await g.locator('#blocks .blk').nth(4).click(); await g.keys('Alt+ArrowUp'); assert.equal(await o(), 'B,b,A,a,In A,x'); await g.keys('Escape', 'Escape', 'Control+z'); assert.equal(await o(), was);

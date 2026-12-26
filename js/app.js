@@ -1169,12 +1169,12 @@ const COARSE = matchMedia('(pointer:coarse)');
 const SelBub = {
   t: 0,
   soon(ms) { clearTimeout(this.t); this.t = setTimeout(() => this.check(), ms); },
-  paint(dock, eq) { // eq: in an Equation block only what works there
+  paint(dock, eq) { // eq: in an equation or code only what works there
     const el = $('fmtbar'); if (dock === undefined) dock = el.classList.contains('dock');
     const B = (f, h, t, x) => '<button data-f="' + f + '" title="' + t + '" aria-label="' + t.replace(/ \(.*/, '') + '"' + (x || '') + '>' + h + '</button>', on = k => { try { return state.editing && document.queryCommandState(k) ? ' aria-pressed="true"' : ''; } catch (e) { return ''; } };
     const svg = d => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">' + d + '</svg>';
     const UR = B('undo', svg('<path d="M5 4 2 7l3 3"/><path d="M2 7h7.5a3.5 3.5 0 0 1 0 7H7"/>'), 'Undo') + B('redo', svg('<path d="m11 4 3 3-3 3"/><path d="M14 7H6.5a3.5 3.5 0 0 0 0 7H9"/>'), 'Redo'), ins = B('insert', svg('<path d="M8 3v10M3 8h10"/>'), 'Insert a block') + B('block', '⋯', 'Block menu', ' class="phb"') + '<i></i>';
-    const h = eq ? ins + B('symbols', 'Symbols', 'Symbols', ' class="txt"') + '<i></i>' + UR : (dock ? ins : '') +
+    const h = eq ? ins + (eq === 'eq' ? B('symbols', 'Symbols', 'Symbols', ' class="txt"') + '<i></i>' : '') + UR : (dock ? ins : '') +
       B('bold', '<b>B</b>', 'Bold (' + KEY + 'B)', on('bold')) + B('italic', '<em>I</em>', 'Italic (' + KEY + 'I)', on('italic')) + B('hl', '<span class="hlsw" style="background:var(--hl-' + state.hlColor + ')">a</span>', 'Highlight (' + KEY + SHIFT + 'H)') + B('math', '<em class="fx">fx</em>', 'Formula (' + KEY + SHIFT + 'E)') +
       (dock ? B('ul', svg('<path d="M6 4h8M6 8h8M6 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/>'), 'Bulleted list') : '') + '<i></i>' +
       B('comment', svg('<path d="M2.5 3h11v8H8l-3 2.5V11H2.5z"/>'), 'Comment (' + KEY + SHIFT + 'M)') + B('ask', 'Ask', 'Ask about this (' + KEY + 'J)', ' class="txt"') +
@@ -1197,7 +1197,7 @@ const SelBub = {
     const el = $('fmtbar'), f = state.field && document.body.contains(state.field) ? state.field : null, typing = !!(state.editing && f && RT.is(f) && f.contains(document.activeElement));
     if (document.body.classList.contains('pdfpage') || document.querySelector('.modal')) return this.hide();
     const sel = window.getSelection(), some = !!(sel && !sel.isCollapsed && sel.rangeCount);
-    const eq = !!(state.editing && f && f.dataset.eq && f === document.activeElement);
+    const eq = state.editing && f && f === document.activeElement ? (f.dataset.eq ? 'eq' : f.classList.contains('ip-code') ? 'code' : '') : '';
     if (COARSE.matches && (typing || eq)) { // docked: always there while you type
       this.paint(true, eq); el.classList.add('dock'); el.hidden = false; document.body.classList.add('fmtdock');
       const vv = window.visualViewport; el.style.left = ''; el.style.top = ''; el.style.bottom = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px' : ''; return;

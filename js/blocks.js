@@ -543,6 +543,7 @@ document.addEventListener('drop', e => {
   const b = insertAfter(blk ? blk.dataset.id : state.order[state.order.length - 1], 'image', { img: { w: 75 } }, false); putImage(b.id, f);
 });
 function openCrop(id) {
+  if (state.editing) H.stopEdit(); // (the crop is one step)
   const b = state.blocks.get(id); if (!b || !b.img) return;
   const src = b.img.orig ? BLOB(b.img.orig) : (b.img.origData || b.img.data);
   const m = document.createElement('div'); m.className = 'modal';
@@ -560,15 +561,15 @@ function openCrop(id) {
     const x = e.target.closest('[data-x]'); if (!x) return;
     if (x.dataset.x === 'cancel') { m.remove(); return; }
     const before = snap([id]);
-    if (x.dataset.x === 'reset') { b.img = Object.assign({}, b.img, { asset: b.img.orig || b.img.asset, data: b.img.origData || b.img.data, crop: null, w: b.img.w0 || b.img.w }); Store.saveBlock(state.docId, b, 0); record('uncrop', before, [id]); m.remove(); $('b-' + id).querySelector('.slot').innerHTML = ''; renderAll(); return; }
+    if (x.dataset.x === 'reset') { b.img = Object.assign({}, b.img, { asset: b.img.orig || b.img.asset, data: b.img.origData || b.img.data, crop: null, w: Math.min(100, Math.round(b.img.w0 || b.img.w || 100)) }); Store.saveBlock(state.docId, b, 0); record('uncrop', before, [id]); m.remove(); $('b-' + id).querySelector('.slot').innerHTML = ''; renderAll(); return; }
     x.disabled = true; x.textContent = 'Cropping…';
     try {
       const k = img.naturalWidth / img.clientWidth; const cr = [rect.x * k, rect.y * k, rect.w * k, rect.h * k].map(Math.round);
       const cv = document.createElement('canvas'); cv.width = cr[2]; cv.height = cr[3]; cv.getContext('2d').drawImage(img, cr[0], cr[1], cr[2], cr[3], 0, 0, cr[2], cr[3]);
       const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
       const stored = await storeImage(blob);
-      const w0 = (b.img.crop && b.img.w0) || b.img.w || 100; // what is kept stays the size it was
-      b.img = Object.assign({}, b.img, { asset: stored.asset || null, data: stored.data || null, crop: cr, w0, w: Math.max(20, Math.round(w0 * cr[2] / img.naturalWidth)) });
+      const was = b.img.crop, w1 = b.img.w || 100, wide = (w, c) => Math.min(100, Math.max(20, Math.round(w * c[2] / img.naturalWidth))), w0 = !was ? w1 : b.img.w0 && wide(b.img.w0, was) === w1 ? b.img.w0 : w1 * img.naturalWidth / was[2]; // what is kept stays the size it was (w0: the whole picture at that size)
+      b.img = Object.assign({}, b.img, { asset: stored.asset || null, data: stored.data || null, crop: cr, w0, w: wide(w0, cr) });
       if (!b.img.orig && !b.img.origData) b.img.origData = src.startsWith('data:') ? src : null;
       Store.saveBlock(state.docId, b, 0); record('crop', before, [id]); m.remove(); $('b-' + id).querySelector('.slot').innerHTML = ''; renderAll();
     } catch (err) { x.disabled = false; x.textContent = 'Crop'; toast('Couldn’t crop this image'); }

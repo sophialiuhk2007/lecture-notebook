@@ -319,13 +319,14 @@ body.inkdoc .blk-page:has(.cbk)>.cmk{display:none} /* (the area has its own mark
 .codeed .ip-code{height:100%!important;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--code-ink)}
 .codeed .ip-code::placeholder{-webkit-text-fill-color:var(--muted)}
 .codeb .lang select{border:1px solid var(--line);border-radius:5px;background:var(--panel);font-size:11px;padding:1px 4px}
+@media (max-width:760px){.codeb .lang{position:static;justify-content:flex-end;padding:5px 40px 0 10px}.codeb .lang select{height:26px;flex:none;width:auto;max-width:130px}}
 .imgwrap{position:relative}
 .imgbar{position:absolute;bottom:calc(100% + 3px);right:0;z-index:4;display:flex;gap:4px;background:var(--panel);padding:3px;border-radius:8px;box-shadow:var(--shadow)}
 .imgbar .btn.on,.inkbar .btn.on{border-color:var(--accent);color:var(--accent)}
 .tgrid .tx{border:0!important}
 .tbar .ib{height:26px;min-width:28px;padding:0 5px}.tbar{position:absolute;left:0;top:calc(100% + 3px);z-index:4;display:flex;gap:4px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px;box-shadow:var(--shadow)}
 .tedit td:focus-within,.tedit th:focus-within{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 45%,transparent)}
-.tedit .rt.empty{min-width:3ch}.tedit .rt .rtp{margin:0}
+.tedit .rt.empty{min-width:3ch}.tedit:not(:has(tr:last-child .rt:not(.empty))) .rt{min-width:64px}.tedit:not(:has(tr:last-child .rt:not(.empty))) td{border-bottom:1px solid var(--line-2)!important}.tedit .rt .rtp{margin:0}
 /* asides */
 .blk.aside{border:0;background:var(--k-rmk-soft);border-radius:12px;padding:10px 16px;margin:6px -16px}
 .blk.aside.editing,.blk.aside.sel{background:var(--note-soft)!important}
