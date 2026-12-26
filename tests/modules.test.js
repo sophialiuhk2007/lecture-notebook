@@ -91,6 +91,11 @@ T('PDF: a heading is never the last thing on a page', async g => {
 });
 T('PDF dialog: two choices, the rest under Page', async g => {
   await g.note('x'); await more(g, /^Export/, /^PDF/); assert.equal(await g.locator('.pdfx select:visible, .pdfx input:visible').count(), 3); assert((await g.innerText('.pdfx')).split(/\s+/).length < 16); await g.click('.pxp summary'); assert.equal(await g.locator('.pdfx select:visible, .pdfx input:visible').count(), 7);
+  // "To hand in" is one switch: set in the menu, it is set in the dialog and stays set; a date in the title keeps its dashes in the file's name
+  const hand = () => g.$eval('.pdfx [data-p=handin]', x => x.checked), sw = () => g.getAttribute('.menu [data-r=hand]', 'aria-checked'); assert.equal(await hand(), false); await g.keys('Escape');
+  await g.evaluate(() => { NB.state.docs.get(NB.state.docId).title = 'Lecture 12 — Mon 9/29/25'; }); await more(g, /^Export/); await g.click('.menu [data-r=hand]'); await g.menu(/^PDF/); assert.equal(await hand(), true); assert(!await g.isChecked('.pdfx [data-p=asides]')); assert(await g.isDisabled('.pdfx [data-p=cmts]'));
+  assert.equal(await g.inputValue('.pdfx [data-p=name]'), 'Lecture 12 — Mon 9-29-25'); await g.file(() => g.click('.pdfx [data-p=go]')); await g.wait(300); await more(g, /^Export/); assert.equal(await sw(), 'true'); await g.menu(/^PDF/); await g.click('.pdfx [data-p=handin]'); assert(await g.isChecked('.pdfx [data-p=asides]'));
+  assert.match((await g.file(() => g.evaluate(() => { __nb.exportZip({}); }))).name, /^Lecture_12_Mon_9-29-25_latex\.zip$/);
   await g.keys('Escape'); await g.evaluate(() => { window.print = () => { window.printed = 1; }; NB.setNoteView('recall'); }); await g.wait(300); await more(g, /^Export/, /^PDF/); await g.wait(200); assert.equal(await g.evaluate(() => window.printed), 1, 'in Recall: its own sheet');
 });
 T('LaTeX: to hand in has nothing private; signs and quoted formulas are kept', async g => {
