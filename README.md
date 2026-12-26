@@ -86,8 +86,12 @@ Harvard's gateway works from code but doesn't send the CORS headers browsers req
 
 The relay only forwards chat and model-list requests to Harvard's two OpenAI products, and only for pages from the allowed sites.
 
+## The pen: tldraw
+
+With a [tldraw licence key](https://tldraw.dev/get-a-license/plans) as `tldrawKey` in `config.js`, drawing uses [tldraw](https://tldraw.dev); without one, or after a trial ends, the notebook's own pen takes over. Drawings are kept in the notebook's own form, so nothing is lost either way. The key can be read by anyone who opens the site. On `localhost`, `tldraw: true` is enough. The bundle in `vendor/tldraw/` is built from `tools/tldraw/`.
+
 ## Credits
 
-Built with [KaTeX](https://katex.org) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [EmbedPDF](https://www.embedpdf.com) / [PDFium](https://pdfium.googlesource.com/pdfium/) (MIT / BSD-3-Clause), [highlight.js](https://highlightjs.org) (BSD-3-Clause), [JSZip](https://stuk.github.io/jszip/) (MIT or GPLv3) and the [$1 recognizer](https://depts.washington.edu/acelab/proj/dollar/index.html) (New BSD) for hand-drawn shapes. KaTeX's math fonts are included under their own open-source license (see the KaTeX repository). Text fonts (IBM Plex, Source Serif) are loaded from Google Fonts under the SIL Open Font License.
+Built with [KaTeX](https://katex.org) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [EmbedPDF](https://www.embedpdf.com) / [PDFium](https://pdfium.googlesource.com/pdfium/) (MIT / BSD-3-Clause), [highlight.js](https://highlightjs.org) (BSD-3-Clause), [JSZip](https://stuk.github.io/jszip/) (MIT or GPLv3) and the [$1 recognizer](https://depts.washington.edu/acelab/proj/dollar/index.html) (New BSD) for hand-drawn shapes, and [perfect-freehand](https://github.com/steveruizok/perfect-freehand) (MIT) for pen lines. [tldraw](https://github.com/tldraw/tldraw) is under the [tldraw licence](vendor/tldraw/LICENSE.md). KaTeX's math fonts are included under their own open-source license (see the KaTeX repository). Text fonts (IBM Plex, Source Serif) are loaded from Google Fonts under the SIL Open Font License.
 
 The reader can open a PDF in PDF-OS by [@nebhron](https://x.com/nebhron) (made with Claude) when its files are in a `pdfos/` folder beside `index.html`. They are not part of this repository; see `js/pdf-tools.js`.

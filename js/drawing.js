@@ -4,7 +4,8 @@
      Ink      the engine: shows, edits and exports a drawing     Scratch  the scratch paper in the right panel     PZ  zoom of handwritten pages
      isInkDoc, addPage, renderPage, inkDocBar, convertInkDoc     handwritten notes     markRegions, regionImages  comments on an area
    Strokes are kept by js/saving.js. The geometry of rubbing out, crossing out and shapes is in js/inkshape.js, where the
-   strokes are in js/inkindex.js.
+   strokes are in js/inkindex.js, and how a pen line looks in js/inkline.js.
+   With a key, tldraw draws, selects and moves on the page (js/tlpage.js); the rest, and what is saved, stays here.
    Tests: tests/ink.test.js, tests/modules.test.js. */
 window.NBDrawing = function (NBH) {
 'use strict';
@@ -12,6 +13,7 @@ const $ = (id) => document.getElementById(id);
 // small helpers
 const { esc, now, uid, plainData, BLOB, clone, lsGet, lsSet } = NBH, Geo = window.NBInkShape;
 // the open note, undo
+const InkLine = window.NBInkLine, TL = window.NBTlPage, picSrc = id => /^data:image\//.test(id) ? id : BLOB(id); // (a small picture may be kept inside the note)
 const { state, snap: snap0, record, change, undo, redo } = NBH;
 // saving
 const { Store } = NBH;
@@ -32,7 +34,7 @@ const { parseJSONReply, normClaude, inkFromDiagram, normBlocks, insertBlocksAfte
   getSample, aiModelPref, aiModelOpts, aiModelPicker, aiModelRead } = NBH;
 // Claude, made later, so read when needed: NBH.BLOCK_SCHEMA, NBH.DIAGRAM_SCHEMA, NBH.INK_MODES, NBH.SAMPLE_STOP, NBH.cap1, NBH.INK_KINDS
 // PDFs and the right panel
-const { pickPrintout } = NBH;
+const { pickPrintout, normalizeImage, storeImage } = NBH;
 // export, made later, so read when needed: NBH.parseRange, NBH.exportInkPdf
 
 // an undo snapshot: the selected strokes may be changed right after it, so remember how they were (Ink.settle finds what changed)
@@ -272,8 +274,7 @@ const MANY = 3000; // from here on a page keeps only its strokes' text in memory
 const soon = (() => { const q = [], c = new MessageChannel(); c.port1.onmessage = () => { const f = q.shift(); if (f) f(); }; return f => { q.push(f); c.port2.postMessage(0); }; })();
 // the area shown can be larger than the drawing's own size (the scratch whiteboard fills the window): _vw/_vh, never saved
 const VW = (ink) => ink._vw || ink.w || 1000, VH = (ink) => ink._vh || ink.h || 420;
-const HAS_P2D = typeof Path2D === 'function';
-const BOXY = new Set(Object.keys(SHP).concat(['text', 'tbl']));
+const BOXY = new Set(Object.keys(SHP).concat(['text', 'tbl', 'img']));
 const LINEY = new Set(['line', 'arrow']);
 const LINE_TOOLS = { line: ['Line', 'line'], arrow: ['Arrow', 'arrow'], dbl: ['Double arrow', 'arrow'], curve: ['Curved arrow', 'arrow'], elbow: ['Elbow connector', 'arrow'] };
 const SHAPE_TOOLS = new Set(Object.keys(SHP).concat(Object.keys(LINE_TOOLS), ['tbl']));
@@ -285,20 +286,28 @@ function lblHtml(t) { let h = LBL_CACHE.get(t); if (h === undefined) { h = textH
 const hexRgb = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); const n = m ? parseInt(m[1], 16) : 0x1B2430; return [n >> 16, (n >> 8) & 255, n & 255]; };
 const tint = (c, a) => { const [r, g, b] = hexRgb(c); return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')'; };
 
-// iPad: Scribble (iPadOS turning handwriting into text) takes quick Apple Pencil strokes for itself, and the page never hears of them: known since
-// iPadOS 14 (developer.apple.com/forums/thread/662874 and 664108). As js-draw and signature_pad do, the pencil's touch is claimed for the drawing.
-// A stroke whose pointer events are lost all the same is drawn from its touch events. claim(target): the pencil inks there; quiet(target): leave it alone
-function pencilGuard(box, claim, quiet) {
-  let seen = false, from = null, on = false; // seen: this contact came as pointer events · from: where it began · on: it is being drawn from touch events
+// iPad: Safari holds back a quick Apple Pencil stroke, or never tells the page of it, while it waits to see if the last one was a tap, the start of
+// a double tap, or handwriting for Scribble (developer.apple.com/forums/thread/662874). A resting palm sets this off too. So every touch on the
+// drawing is claimed, as Excalidraw does, and a tap is passed on as a click. A stroke whose pointer events are lost all the same is drawn from its
+// touch events. claim(): the pencil inks with this tool; quiet(target): leave it alone. tally counts what came in and what was drawn (see #pencil)
+function pencilGuard(box, claim, quiet, tally) {
+  let seen = false, from = null, on = false, tap = null; // seen: this contact came as pointer events · from: where it began · on: it is being drawn from touch events
   const pen = e => [...e.changedTouches].find(t => t.touchType === 'stylus'), fire = (n, t) => box.dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, pointerId: 9901, pointerType: 'pen', isPrimary: true, button: n === 'pointermove' ? -1 : 0, buttons: n === 'pointerup' ? 0 : 1, pressure: t.force || 0.5, clientX: t.clientX, clientY: t.clientY }));
-  const start = t => { fire('pointerdown', t); on = true; };
+  const start = t => { fire('pointerdown', t); on = true; tally.saved++; }, hold = e => { if (e.cancelable) e.preventDefault(); };
   box.addEventListener('pointerdown', e => { if (e.pointerType === 'pen') seen = true; }, true);
-  box.addEventListener('pointercancel', e => { if (e.pointerType === 'pen') { seen = false; from = null; } }, true); // (taken away halfway: what follows is drawn too)
-  box.addEventListener('touchstart', e => { const t = pen(e); if (!t || quiet(e.target)) return; from = { clientX: t.clientX, clientY: t.clientY, force: t.force }; on = false; if (claim()) e.preventDefault(); }, { passive: false });
-  box.addEventListener('touchmove', e => { const t = pen(e); if (!t || quiet(e.target)) return; if (e.cancelable) e.preventDefault(); if (!claim()) return; if (!seen && !on) start(from || t); if (on) fire('pointermove', t); }, { passive: false });
-  const done = e => { const t = pen(e); if (!t) return; if (!seen && !on && from && !quiet(e.target) && claim()) start(from); if (on) fire('pointerup', t); seen = on = false; from = null; };
-  box.addEventListener('touchend', done); box.addEventListener('touchcancel', done);
+  box.addEventListener('pointercancel', e => { if (e.pointerType === 'pen') { seen = false; from = null; tally.cut++; } }, true); // (taken away halfway: what follows is drawn too)
+  box.addEventListener('touchstart', e => { if (quiet(e.target)) return; hold(e); const t = pen(e), a = e.changedTouches[0]; tap = e.touches.length > 1 ? null : { x: a.clientX, y: a.clientY, t: performance.now(), pen: !!t };
+    if (t) { tally.touch++; if (!e.cancelable) tally.loose++; from = { clientX: t.clientX, clientY: t.clientY, force: t.force }; on = false; } }, { passive: false });
+  box.addEventListener('touchmove', e => { if (quiet(e.target)) return; hold(e); const t = pen(e); if (!t || !claim()) return; if (!seen && !on) start(from || t); if (on) fire('pointermove', t); }, { passive: false });
+  const done = e => { if (!quiet(e.target)) { if (e.type === 'touchend') hold(e); const a = e.changedTouches[0];
+      if (tap && a && e.type === 'touchend' && !(tap.pen && claim()) && performance.now() - tap.t < 500 && Math.hypot(a.clientX - tap.x, a.clientY - tap.y) < 5) { const f = document.activeElement; if (f && f !== box && /^(TEXTAREA|INPUT)$/.test(f.tagName)) f.blur(); e.target.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, detail: 1, pointerType: tap.pen ? 'pen' : 'touch', clientX: a.clientX, clientY: a.clientY })); } }
+    tap = null; const t = pen(e); if (!t) return; if (!seen && !on && from && !quiet(e.target) && claim()) start(from); if (on) fire('pointerup', t); seen = on = false; from = null; };
+  box.addEventListener('touchend', done, { passive: false }); box.addEventListener('touchcancel', done);
 }
+// #pencil after the address: a small count, to see on an iPad where strokes go missing
+const penTally = { touch: 0, pen: 0, drawn: 0, saved: 0, cut: 0, loose: 0, rubbed: 0, undone: 0 };
+if (location.hash === '#pencil') { const el = document.createElement('div'); el.className = 'pentally'; document.addEventListener('DOMContentLoaded', () => document.body.append(el)); if (document.body) document.body.append(el);
+  setInterval(() => { const n = penTally; el.textContent = 'Pencil check 2 · touched ' + n.touch + ' · heard ' + n.pen + ' · drawn ' + n.drawn + ' · rescued ' + n.saved + ' · cut ' + n.cut + ' · unclaimed ' + n.loose + ' · scribbled out ' + n.rubbed + ' · undone ' + n.undone; }, 300); }
 const Ink = {
   ext: {},
   tool: lsGet('nb.inkTool') || 'pen', color: lsGet('nb.inkColor') || '#1B2430', size: +(lsGet('nb.inkSize') || 2.4), penOnly: lsGet('nb.penOnly') !== '0', penSeen: lsGet('nb.penSeen') === '1', penDown: false, penUpAt: -1e9, snapPages: lsGet('nb.inkSnap') === '1', lastInk: lsGet('nb.inkTool') === 'hl' ? 'hl' : 'pen', hlColor: lsGet('nb.hlColor') || HL_COLORS[0], clip: null, fill: lsGet('nb.inkFill') === '1',
@@ -314,7 +323,7 @@ const Ink = {
   setTool(t) { Ink.tool = t; if (t === 'pen' || t === 'hl') Ink.lastInk = t; lsSet('nb.inkTool', t); Ink.syncBars(); for (const c of Object.values(Ink.ctl)) if (c.box && document.body.contains(c.box)) c.box.dataset.tool = t; },
   sw(w) { w = w || Ink.size; return w < 1.5 ? 1.4 : w < 2 ? 2 : w < 3 ? 3 : 4.5; },
   // palm rejection (like OneNote / GoodNotes): while the pen is on the screen, hovering over it or just lifted, a touch is the hand resting on it — never ink, pan or zoom
-  palm(e) { if (!e || e.pointerType !== 'touch') return false; const dt = performance.now() - Ink.penUpAt; return (Ink.penDown && dt < 10000) || dt < 300; },
+  palm(e) { if (!e || e.pointerType !== 'touch') return false; const dt = performance.now() - Ink.penUpAt; return (Ink.penDown && dt < 10000) || dt < 500; },
   notePen() { if (!Ink.penSeen) { Ink.penSeen = true; lsSet('nb.penSeen', '1'); } },
   newShape(t, x, y) {
     let extra = null; if (LINE_TOOLS[t]) { extra = t === 'curve' ? { style: 'curve', bend: 0 } : t === 'elbow' ? { style: 'elbow' } : t === 'dbl' ? { both: 1 } : null; t = LINE_TOOLS[t][1]; }
@@ -409,10 +418,11 @@ const Ink = {
   hit(ink, x, y, tol, shapesOnly) {
     const map = Ink.shapeMap(ink); const sh = ink.shapes || [];
     for (let i = sh.length - 1; i >= 0; i--) if (LINEY.has(sh[i].t) && Ink.hitShape(sh[i], x, y, tol, map)) return { s: sh[i] };
-    for (let i = sh.length - 1; i >= 0; i--) if (BOXY.has(sh[i].t) && Ink.hitShape(sh[i], x, y, tol, map)) return { s: sh[i] };
+    for (let i = sh.length - 1; i >= 0; i--) if (BOXY.has(sh[i].t) && sh[i].t !== 'img' && Ink.hitShape(sh[i], x, y, tol, map)) return { s: sh[i] };
     if (shapesOnly) return null;
     const st = Ink.ix(ink).query(x - tol, y - tol, x + tol, y + tol);
     for (let i = st.length - 1; i >= 0; i--) if (Ink.hitStroke(st[i], x, y, tol)) return { st: st[i] };
+    for (let i = sh.length - 1; i >= 0; i--) if (sh[i].t === 'img' && Ink.hitShape(sh[i], x, y, 0, map)) return { s: sh[i] };
     return null;
   },
   // ---- painting
@@ -422,12 +432,16 @@ const Ink = {
     if (!id) return null; let e = Ink._img[id]; if (e) return e;
     e = Ink._img[id] = { img: new Image(), ok: false, p: null };
     e.p = new Promise(res => { e.img.onload = () => { e.ok = true; res(e); Ink.onImgLoaded(id); }; e.img.onerror = () => res(e); });
-    e.img.src = BLOB(id); return e;
+    e.img.src = picSrc(id); return e;
   },
   onImgLoaded(id) {
-    document.querySelectorAll('.blk').forEach(el => { const b = state.blocks.get(el.dataset.id); if (!b || !b.ink || b.ink.img !== id) return; const box = el.querySelector('.drawbox'); const c = Ink.ctl[b.id]; if (c && c.box === box) c.repaint(); else if (box) Ink.paint(box, Ink.data(b)); });
+    document.querySelectorAll('.blk').forEach(el => { const b = state.blocks.get(el.dataset.id); if (!b || !b.ink || (b.ink.img !== id && !(b.ink.shapes || []).some(s => s.img === id))) return; const box = el.querySelector('.drawbox'); const c = Ink.ctl[b.id]; if (c && c.box === box) c.repaint(); else if (box) Ink.paint(box, Ink.data(b)); });
   },
-  bg(ctx, ink, W, H, k, edit) {
+  // pictures lie on the paper, under the ink (tldraw shows them itself where it draws the page)
+  pics: ink => (ink.shapes || []).filter(s => s.t === 'img'),
+  picKey: ink => Ink.pics(ink).map(s => [s.img.length > 99 ? s.id : s.img, s.x, s.y, s.w, s.h, Ink.imgFor(s.img).ok ? '+' : '-'].join(',')).join(';'),
+  bg(ctx, ink, W, H, k, edit, bare) { Ink.paper(ctx, ink, W, H, k, edit); if (!bare) for (const s of Ink.pics(ink)) { const e = Ink.imgFor(s.img); if (e.ok) ctx.drawImage(e.img, s.x * k, s.y * k, s.w * k, s.h * k); } },
+  paper(ctx, ink, W, H, k, edit) {
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
     if (ink.img) { const e = Ink.imgFor(ink.img); if (e.ok) ctx.drawImage(e.img, 0, 0, W, Math.min(H, (ink.ih || ink.h || 1) * W / (ink.w || 1000))); return; } // extra space added below stays blank
     const bg = ink.bg || 'plain';
@@ -439,39 +453,17 @@ const Ink = {
     ctx.stroke();
     if (bg === 'lines' && ink.w === 850) { ctx.strokeStyle = 'rgba(179,38,30,.22)'; ctx.beginPath(); ctx.moveTo(Math.round(70 * k) + .5, 0); ctx.lineTo(Math.round(70 * k) + .5, H); ctx.stroke(); }
   },
-  stroke(ctx, s, k, pts, partial) {
-    const p = pts || (Ink.brief && !s._p ? rawPts(s) : sPts(s)); if (!p || p.length < 3) return;
+  stroke(ctx, s, k, pts) {
+    let p = pts || (Ink.brief && !s._p ? rawPts(s) : sPts(s)); if (!p || p.length < 3) return; if (s.tl && s.t === 'hl' && p.length > 6) p = InkLine.steady(p);
     ctx.save();
     if (s.t === 'hl') { ctx.globalAlpha = HL_COLORS.includes(s.c) ? 0.55 : 0.32; ctx.globalCompositeOperation = 'multiply'; }
     ctx.strokeStyle = s.c; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     if (p.length === 3) { ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(p[0] * k, p[1] * k, Math.max(0.6, s.w * k * (0.5 + p[2] / 100) / 2), 0, Math.PI * 2); ctx.fill(); ctx.restore(); return; }
     const n = p.length / 3; const X = (i) => p[i * 3] * k, Y = (i) => p[i * 3 + 1] * k; const MX = (i) => (p[i * 3] + p[i * 3 + 3]) / 2 * k, MY = (i) => (p[i * 3 + 1] + p[i * 3 + 4]) / 2 * k;
     if (s.t === 'hl') { ctx.lineWidth = s.w * k; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); if (n === 2) ctx.lineTo(X(1), Y(1)); else { ctx.lineTo(MX(0), MY(0)); for (let i = 1; i < n - 1; i++) ctx.quadraticCurveTo(X(i), Y(i), MX(i), MY(i)); ctx.lineTo(X(n - 1), Y(n - 1)); } ctx.stroke(); ctx.restore(); return; }
-    const W = (i) => Math.max(0.6, s.w * k * (0.45 + (p[i * 3 + 2] / 100) * 1.1));
-    if (!partial && !pts && HAS_P2D) { // whole stroke: geometry built once (in page units) and reused at every zoom
-      let runs = s._pp === p && s._pw === s.w ? s._path : null; if (!runs) { runs = Ink.runs(s, p); if (!Ink.brief) { s._path = runs; s._pp = p; s._pw = s.w; } }
-      ctx.scale(k, k); for (const r of runs) { ctx.lineWidth = Math.max(0.6 / k, r[0]); ctx.stroke(r[1]); } ctx.restore(); return;
-    }
-    if (!partial) { // whole stroke: one path per run of (nearly) equal width — a few draw calls instead of one per segment
-      const qw = (w) => Math.round(w * 4) / 4; let cw = qw(W(0)); ctx.lineWidth = cw; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(MX(0), MY(0));
-      for (let i = 1; i <= n - 2; i++) { const w = qw(W(i)); if (w !== cw) { ctx.stroke(); cw = w; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(MX(i - 1), MY(i - 1)); } ctx.quadraticCurveTo(X(i), Y(i), MX(i), MY(i)); }
-      const wl = qw(W(n - 1)); if (wl !== cw) { ctx.stroke(); ctx.lineWidth = wl; ctx.beginPath(); ctx.moveTo(MX(n - 2), MY(n - 2)); } ctx.lineTo(X(n - 1), Y(n - 1)); ctx.stroke(); ctx.restore(); return;
-    }
-    // live drawing passes only the newest 3 points: draw just the newest piece
-    const from = partial ? Math.max(1, n - 2) : 1, to = partial ? n - 2 : n - 2;
-    if (!partial || n === 2) { ctx.lineWidth = W(0); ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(MX(0), MY(0)); ctx.stroke(); }
-    for (let i = from; i <= to; i++) { ctx.lineWidth = W(i); ctx.beginPath(); ctx.moveTo(MX(i - 1), MY(i - 1)); ctx.quadraticCurveTo(X(i), Y(i), MX(i), MY(i)); ctx.stroke(); }
-    if (!partial && n >= 2) { ctx.lineWidth = W(n - 1); ctx.beginPath(); ctx.moveTo(MX(n - 2), MY(n - 2)); ctx.lineTo(X(n - 1), Y(n - 1)); ctx.stroke(); }
-    ctx.restore();
-  },
-  // a pen stroke as a few Path2D runs of (nearly) equal width, in page units
-  runs(s, p) {
-    const n = p.length / 3, out = []; const X = (i) => p[i * 3], Y = (i) => p[i * 3 + 1], MX = (i) => (p[i * 3] + p[i * 3 + 3]) / 2, MY = (i) => (p[i * 3 + 1] + p[i * 3 + 4]) / 2;
-    const W = (i) => Math.round(s.w * (0.45 + (p[i * 3 + 2] / 100) * 1.1) * 8) / 8;
-    let cw = W(0), path = new Path2D(); path.moveTo(X(0), Y(0)); path.lineTo(MX(0), MY(0));
-    for (let i = 1; i <= n - 2; i++) { const w = W(i); if (w !== cw) { out.push([cw, path]); cw = w; path = new Path2D(); path.moveTo(MX(i - 1), MY(i - 1)); } path.quadraticCurveTo(X(i), Y(i), MX(i), MY(i)); }
-    const wl = W(n - 1); if (wl !== cw) { out.push([cw, path]); cw = wl; path = new Path2D(); path.moveTo(MX(n - 2), MY(n - 2)); } path.lineTo(X(n - 1), Y(n - 1)); out.push([cw, path]);
-    return out;
+    ctx.fillStyle = s.c; let path = !pts && s._pp === p && s._pw === s.w ? s._path : null; // the shape is made once, in page units, and used at every zoom
+    if (!path) { path = InkLine.trace(InkLine.outline(p, s.w, s.tl), new Path2D()); if (!pts && !Ink.brief) { s._path = path; s._pp = p; s._pw = s.w; } }
+    ctx.scale(k, k); ctx.fill(path); if (s.w * k < 1) { ctx.lineWidth = 0.35 / k; ctx.stroke(path); } ctx.restore(); // (a small picture of the page: thin lines stay visible)
   },
   headPath(a, b, sw) { const ang = Math.atan2(b[1] - a[1], b[0] - a[0]); const L = 10 + sw * 2.4, W = 0.42; const p1 = [b[0] - L * Math.cos(ang - W), b[1] - L * Math.sin(ang - W)], p2 = [b[0] - L * Math.cos(ang + W), b[1] - L * Math.sin(ang + W)]; return [p1, b, p2]; },
   svgShape(s, map, o) {
@@ -489,6 +481,7 @@ const Ink = {
       }
       return g;
     }
+    if (s.t === 'img') return '<image href="' + esc(picSrc(s.img)) + '" x="' + f(s.x) + '" y="' + f(s.y) + '" width="' + f(s.w) + '" height="' + f(s.h) + '" preserveAspectRatio="none"/>';
     const geo = SHP[s.t] ? shpGeo(s) : null;
     if (geo) {
       const hole = s.t === 'frame' || s.t === 'donut';
@@ -509,16 +502,15 @@ const Ink = {
   },
   svgInner(ink, o) {
     const map = Ink.shapeMap(ink); let h = '';
-    for (const s of ink.shapes || []) h += Ink.svgShape(s, map, o);
-    const ctl = o && o.ctl;
+    const ctl = o && o.ctl, tl = !!(ctl && ctl.box.classList.contains('tl')); if (!tl) for (const s of ink.shapes || []) if (s.t !== 'img') h += Ink.svgShape(s, map, o); // (tldraw shows the things on the page and what is selected)
     if (ctl && ctl.temp) h += '<g opacity=".85">' + Ink.svgShape(ctl.temp, map, o) + '</g>';
     if (ctl) {
       const k = ctl.box._k || 1; const hs = 5 / k;
-      const gb = Ink.groupBox(ctl, ink);
-      if (gb) { h += '<rect x="' + gb.x + '" y="' + gb.y + '" width="' + gb.w + '" height="' + gb.h + '" fill="rgba(47,93,138,.04)" stroke="#2F5D8A" stroke-width="' + (1.2 / k) + '" stroke-dasharray="' + (5 / k) + ' ' + (3 / k) + '"/>'; for (const p of Ink.groupHandles(gb)) h += '<rect x="' + (p[0] - hs) + '" y="' + (p[1] - hs) + '" width="' + 2 * hs + '" height="' + 2 * hs + '" rx="' + (1.5 / k) + '" fill="#fff" stroke="#2F5D8A" stroke-width="' + (1.4 / k) + '"/>'; }
+      const gb = Ink.groupBox(ctl, ink), line1 = ctl.sel.size === 1 && LINEY.has([...ctl.sel][0].t);
+      if (gb && !tl) { h += '<rect x="' + gb.x + '" y="' + gb.y + '" width="' + gb.w + '" height="' + gb.h + '" fill="rgba(47,93,138,.04)" stroke="#2F5D8A" stroke-width="' + (1.2 / k) + '" stroke-dasharray="' + (5 / k) + ' ' + (3 / k) + '"/>'; for (const p of Ink.groupHandles(gb)) h += '<rect x="' + (p[0] - hs) + '" y="' + (p[1] - hs) + '" width="' + 2 * hs + '" height="' + 2 * hs + '" rx="' + (1.5 / k) + '" fill="#fff" stroke="#2F5D8A" stroke-width="' + (1.4 / k) + '"/>'; }
       if (ctl.lasso && ctl.lasso.length > 3) h += '<polyline points="' + ctl.lasso.map(v => v.toFixed(1)).join(' ') + '" fill="rgba(47,93,138,.06)" stroke="#2F5D8A" stroke-width="' + (1.3 / k) + '" stroke-dasharray="' + (4 / k) + ' ' + (3 / k) + '"/>';
-      if (!gb) for (const it of ctl.sel) { const b = Ink.bboxOf(it, ink); h += '<rect x="' + (b.x - 4 / k) + '" y="' + (b.y - 4 / k) + '" width="' + (b.w + 8 / k) + '" height="' + (b.h + 8 / k) + '" fill="none" stroke="#2F5D8A" stroke-width="' + (1.2 / k) + '" stroke-dasharray="' + (4 / k) + ' ' + (3 / k) + '"/>'; }
-      if (ctl.sel.size === 1) { const one = [...ctl.sel][0]; Ink.handles(one, ink).forEach((p, i) => { h += LINEY.has(one.t) && i === 2 ? '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + hs * 1.1 + '" fill="#2F5D8A" stroke="#fff" stroke-width="' + (1.4 / k) + '"><title>Drag to curve the line</title></circle>' : '<rect x="' + (p[0] - hs) + '" y="' + (p[1] - hs) + '" width="' + 2 * hs + '" height="' + 2 * hs + '" rx="' + (1.5 / k) + '" fill="#fff" stroke="#2F5D8A" stroke-width="' + (1.4 / k) + '"/>'; }); }
+      if (!gb && !tl) for (const it of ctl.sel) { const b = Ink.bboxOf(it, ink); h += '<rect x="' + (b.x - 4 / k) + '" y="' + (b.y - 4 / k) + '" width="' + (b.w + 8 / k) + '" height="' + (b.h + 8 / k) + '" fill="none" stroke="#2F5D8A" stroke-width="' + (1.2 / k) + '" stroke-dasharray="' + (4 / k) + ' ' + (3 / k) + '"/>'; }
+      if (ctl.sel.size === 1 && (!tl || line1)) { const one = [...ctl.sel][0]; Ink.handles(one, ink).forEach((p, i) => { h += LINEY.has(one.t) && i === 2 ? '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + hs * 1.1 + '" fill="#2F5D8A" stroke="#fff" stroke-width="' + (1.4 / k) + '"><title>Drag to curve the line</title></circle>' : '<rect x="' + (p[0] - hs) + '" y="' + (p[1] - hs) + '" width="' + 2 * hs + '" height="' + 2 * hs + '" rx="' + (1.5 / k) + '" fill="#fff" stroke="#2F5D8A" stroke-width="' + (1.4 / k) + '"/>'; }); }
       { const cs = Ink.cellSel(ctl); if (cs) { const a = Ink.cellRect(cs.s, cs.r0, cs.c0), z = Ink.cellRect(cs.s, cs.r1, cs.c1), an = Ink.cellRect(cs.s, cs.a[0], cs.a[1]);
         h += '<rect class="tcsel" x="' + a.x + '" y="' + a.y + '" width="' + (z.x + z.w - a.x) + '" height="' + (z.y + z.h - a.y) + '" fill="rgba(47,93,138,.14)" stroke="#2F5D8A" stroke-width="' + (2 / k) + '" pointer-events="none"/>';
         h += '<rect x="' + (an.x + 1.5 / k) + '" y="' + (an.y + 1.5 / k) + '" width="' + (an.w - 3 / k) + '" height="' + (an.h - 3 / k) + '" fill="none" stroke="#2F5D8A" stroke-width="' + (1.2 / k) + '" pointer-events="none"/>'; } }
@@ -556,6 +548,20 @@ const Ink = {
     for (const c of out) { if (c.id) { if (BOXY.has(c.t)) { c.x += dx; c.y += dy; } else { c.x1 += dx; c.y1 += dy; c.x2 += dx; c.y2 += dy; } ink.shapes.push(c); } else { setPts(c, sPts(c).map((v, i) => i % 3 === 2 ? v : i % 3 === 0 ? v + dx : v + dy)); ink.strokes.push(c); } }
     if (!['select', 'lasso'].includes(Ink.tool)) Ink.setTool('lasso');
     ctl.sel = new Set(out); Ink.active = ctl; ctl.repaint(); ctl.save('paste', before); Ink.syncBars();
+  },
+  // ---- pictures: picked, pasted or dropped; each is stored once, and the drawing keeps its name and place
+  pickPic(ctl) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true; i.onchange = () => Ink.addPics(ctl, [...i.files]); i.click(); },
+  async addPics(ctl, files, at) {
+    const id = ctl.id, made = []; let failed = 0;
+    for (const file of files.filter(f => f && /^image\//.test(f.type))) try {
+      const blob = await normalizeImage(file); let st; try { st = await storeImage(blob); } catch (e) { if (blob.size > 350000) throw e; st = await storeImage(blob, true); }
+      const img = st.asset || st.data, e = Ink.imgFor(img); await e.p; if (!e.ok) throw new Error('not a picture'); made.push({ img, w: e.img.naturalWidth || 300, h: e.img.naturalHeight || 200 });
+    } catch (e) { failed++; }
+    if (failed) toast('Couldn’t add ' + (failed > 1 ? failed + ' pictures' : 'the picture')); const b = inkB(id); if (!b || !made.length) return;
+    const ink = Ink.data(b), W = ink.w || 1000, H = ink.h || 420, box = ctl.box, k = box._k || 1, r = box.getBoundingClientRect(), before = snap([id]);
+    const c = at || [(Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2 - r.left, (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2 - r.top].map(v => v / k); // (the middle of what is in view)
+    const out = made.map((m, i) => { const z = Math.min(1, W * 0.5 / m.w, H * 0.6 / m.h), w = m.w * z, h = m.h * z, put = (v, s, max) => Math.round(Math.max(0, Math.min(max - s, v - s / 2 + i * 24))); return { id: uid('s'), t: 'img', img: m.img, x: put(c[0], w, W), y: put(c[1], h, H), w: Math.round(w), h: Math.round(h) }; });
+    ink.shapes.push(...out); Ink.setTool('select'); ctl.sel = new Set(out); Ink.active = ctl; ctl.repaint(); ctl.save('add picture', before); Ink.syncBars();
   },
   handles(it, ink) {
     if (!it.t || it.t === 'pen' || it.t === 'hl') return [];
@@ -661,14 +667,15 @@ const Ink = {
     const k = cssW / W0, cssH = H0 * k; let dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     box.style.height = cssH + 'px'; box._k = k;
     const cv = box.querySelector('canvas');
-    if (cv && (box._vis === false || (box._vis === undefined && inkFarOff(box)))) { Ink.cancelJob(box); Ink.keepPic(box); cv._key = ''; Object.assign(cv.style, { left: '0px', top: '0px', width: cssW + 'px', height: cssH + 'px' }); if (cv.width > 1) { cv.width = 1; cv.height = 1; } if (box._cache) box._cache.cv.width = 0; box._cache = null; box._reg = null; box._stale = true; }
+    if (cv && (box._vis === false || (box._vis === undefined && inkFarOff(box)))) { if (box._tl) box._tl.close(); Ink.cancelJob(box); Ink.keepPic(box); cv._key = ''; Object.assign(cv.style, { left: '0px', top: '0px', width: cssW + 'px', height: cssH + 'px' }); if (cv.width > 1) { cv.width = 1; cv.height = 1; } if (box._cache) box._cache.cv.width = 0; box._cache = null; box._reg = null; box._stale = true; }
+    else if (cv && o.ctl && Ink.tlPaint(box, ink, o.ctl, cv, cssW, cssH, k, dpr)) { if (o.part) return; }
     else if (cv) {
       // a big board (zoomed scratch paper, zoomed page) only draws the part you can see plus a margin, so redraws and zoom stay fast
       const reg = Ink.region(box, cssW, cssH); const { ox, oy, rw, rh } = reg;
       if (rw * dpr > 3000) dpr = Math.max(1, 3000 / rw); if (rw * rh * dpr * dpr > 4.5e6) dpr = Math.max(rw * rh > 4.5e6 ? 0.7 : 1, Math.sqrt(4.5e6 / (rw * rh)));
       const pw = Math.round(rw * dpr), ph = Math.round(rh * dpr);
       const x = Ink.ix(ink), hide = o.hide && o.hide.size ? o.hide : null, sel = o.ctl ? o.ctl.sel : null; Ink.settle(x); if (o.ctl && !sel.size) x.loose = null;
-      const base = [pw, ph, k.toFixed(5), ink.bg || 'plain', !!o.ctl, ox, oy, cssH.toFixed(1), ink.img ? ink.img + (Ink.imgFor(ink.img).ok ? '+' : '-') : ''].join('/');
+      const base = [pw, ph, k.toFixed(5), ink.bg || 'plain', !!o.ctl, ox, oy, cssH.toFixed(1), ink.img ? ink.img + (Ink.imgFor(ink.img).ok ? '+' : '-') : '', Ink.picKey(ink)].join('/');
       let cache = box._cache, rs = null, job = box._job;
       if (cache && cache.x === x && cache.base === base) rs = Ink.catchUp(cache, ink, x, hide);
       if (!rs) {
@@ -702,18 +709,37 @@ const Ink = {
     if (svg) {
       svg.setAttribute('viewBox', '0 0 ' + W0 + ' ' + H0);
       svg.innerHTML = Ink.svgInner(ink, o);
-      for (const d of svg.querySelectorAll('.dl-t[data-sid]')) { const s = (ink.shapes || []).find(x => x.id === d.dataset.sid); if (s) s._h = d.offsetHeight + 4; }
-      // a label longer than its box: shrink the text until it fits (down to 60%)
-      for (const d of svg.querySelectorAll('.dl-b')) { const H = parseFloat(d.style.height), W = parseFloat(d.style.width); let fs = parseFloat(d.style.fontSize); if (!H || !fs) continue; const f0 = fs;
-        d.style.height = 'auto'; let ch = d.offsetHeight; if (!ch) { d.style.height = H + 'px'; continue; }
-        while ((ch > H + 1 || d.scrollWidth > W + 1) && fs > f0 * 0.6) { fs *= 0.92; d.style.fontSize = fs + 'px'; ch = d.offsetHeight; }
-        d.style.height = H + 'px'; }
+      Ink.fitLabels(svg, ink);
     }
   },
+  // text boxes: how tall the text came out; labels longer than their box get smaller. true: a height changed
+  fitLabels(root, ink) {
+    let grew = false; for (const d of root.querySelectorAll('.dl-t[data-sid]')) { const s = (ink.shapes || []).find(x => x.id === d.dataset.sid); if (s && s._h !== d.offsetHeight + 4) { s._h = d.offsetHeight + 4; grew = true; } }
+    // a label longer than its box: shrink the text until it fits (down to 60%)
+    for (const d of root.querySelectorAll('.dl-b')) { const H = parseFloat(d.style.height), W = parseFloat(d.style.width); let fs = parseFloat(d.style.fontSize); if (!H || !fs) continue; const f0 = fs;
+      d.style.height = 'auto'; let ch = d.offsetHeight; if (!ch) { d.style.height = H + 'px'; continue; }
+      while ((ch > H + 1 || d.scrollWidth > W + 1) && fs > f0 * 0.6) { fs *= 0.92; d.style.fontSize = fs + 'px'; ch = d.offsetHeight; }
+      d.style.height = H + 'px'; }
+    return grew;
+  },
+  // ---- the page in tldraw's hands (js/tlpage.js): the canvas shows only the paper, tldraw everything on it. false: not (yet), draw it here
+  tlPaint(box, ink, ctl, cv, cssW, cssH, k, dpr) {
+    const many = ink.strokes.length > TL.most; if (!ctl.tlOn || !TL.usable() || many) { if (box._tl) { box._tl.close(); cv._key = ''; } box.classList.remove('tl'); return false; }
+    const t = box._tl || TL.attach(box, ctl.tlOn); if (!t.ok) { box.classList.remove('tl'); return false; }
+    Ink.settle(Ink.ix(ink)); if (!ctl.sel.size) Ink.ix(ink).loose = null;
+    const reg = Ink.region(box, cssW, cssH), { ox, oy, rw, rh } = reg; if (rw * dpr > 3000) dpr = Math.max(1, 3000 / rw); if (rw * rh * dpr * dpr > 4.5e6) dpr = Math.max(0.7, Math.sqrt(4.5e6 / (rw * rh)));
+    const c = { ox, oy, pw: Math.round(rw * dpr), ph: Math.round(rh * dpr), cssW, cssH, base: ['paper', rw, rh, ox, oy, dpr, k.toFixed(5), ink.bg || 'plain', cssH.toFixed(1), ink.img ? ink.img + (Ink.imgFor(ink.img).ok ? '+' : '-') : ''].join('/') };
+    if (cv._key !== c.base) { Ink.cancelJob(box); if (box._cache) { box._cache.cv.width = 0; box._cache = null; } Ink.fitCanvas(box, cv, c, reg); const x = Ink.ctx(cv); x.setTransform(dpr, 0, 0, dpr, -ox * dpr, -oy * dpr); Ink.bg(x, ink, cssW, cssH, k, true, true); }
+    box.classList.add('tl'); box.classList.toggle('tlmul', !!ink.img && ink.strokes.some(s => s.t === 'hl')); t.sync(ink, k, ctl.sel); t.api.tool(ctl.tlTool());
+    if (ink.shapes.some(s => s.txt || s.cells)) { cancelAnimationFrame(t.fit); t.fit = requestAnimationFrame(() => { t.fit = requestAnimationFrame(() => { if (Ink.fitLabels(t.el, ink) && box._tl === t) t.sync(ink, k, ctl.sel); }); }); }
+    return true;
+  },
+  // a line as points, to press on it
+  linePoints(s, map) { const p = Ink._lp || (Ink._lp = document.createElementNS('http://www.w3.org/2000/svg', 'path')); p.setAttribute('d', Ink.lineGeo(s, map).d); const L = p.getTotalLength(), n = s.style ? 24 : 1; return Array.from({ length: n + 1 }, (_, i) => { const q = p.getPointAtLength(L * i / n); return [q.x, q.y]; }); },
   async png(ink, scale, opts) {
     opts = opts || {};
     const W0 = ink.w || 1000, H0 = ink.h || 420; const k = scale || 1.6;
-    if (ink.img) await Ink.imgFor(ink.img).p;
+    if (ink.img) await Ink.imgFor(ink.img).p; for (const s of Ink.pics(ink)) await Ink.imgFor(s.img).p;
     const cv = document.createElement('canvas'); cv.width = W0 * k; cv.height = H0 * k;
     const ctx = cv.getContext('2d'); Ink.bg(ctx, Object.assign({}, ink, { bg: opts.keepBg ? ink.bg : 'plain' }), cv.width, cv.height, k, false);
     Ink.brief = (ink.strokes || []).length > MANY; for (const s of ink.strokes || []) Ink.stroke(ctx, s, k); Ink.brief = false;
@@ -811,7 +837,7 @@ const Ink = {
   },
   eraseShapes(ink, q, r) {
     const before = ink.shapes.length, map = Ink.shapeMap(ink);
-    ink.shapes = ink.shapes.filter(s => !(s.t !== 'text' || !s.txt ? Ink.hitShapeEdge(s, q[0], q[1], r, map) : Ink.hitShape(s, q[0], q[1], 0, map)));
+    ink.shapes = ink.shapes.filter(s => s.t === 'img' || !(s.t !== 'text' || !s.txt ? Ink.hitShapeEdge(s, q[0], q[1], r, map) : Ink.hitShape(s, q[0], q[1], 0, map)));
     const gone = new Set(Object.keys(map).filter(id => !ink.shapes.find(s => s.id === id)));
     if (gone.size) for (const s of ink.shapes) { if (gone.has(s.a1)) Ink.unbind(s, 1, map); if (gone.has(s.a2)) Ink.unbind(s, 2, map); }
     return before !== ink.shapes.length;
@@ -831,7 +857,7 @@ const Ink = {
   // the same row everywhere (handwriting pages, scratch paper, drawings in a note): what you write with, what you put in, how it looks
   IC: (() => { const i = d => '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; return {
     select: i('<path d="M5 3.5 15.5 10l-4.6 1.2L8.6 16z"/>'), lasso: i('<path d="M10 3c5 0 8 2.5 7 6-1 3.5-6 4-9.5 3C4 11 2 9 3 6.5 4 4 7 3 10 3Z" stroke-dasharray="2.6 2.400"/><path d="M7 12c-1 2 0 4 2 5"/>'), pen: i('<path d="m13 3.5 3.5 3.5L7.5 16H4v-3.5z"/><path d="m11 5.5 3.5 3.5"/>'),
-    hl: i('<path d="M6 12 12 3.5l4 3L10 15z" fill="var(--ihl,#FFE45C)"/><path d="M6 12 4.5 16.5 10 15"/>'), erase: i('<path d="m11.5 4 4.5 4.5-7 7H6.5l-3-3z"/><path d="m7.5 8 4.5 4.5M9 15.5h7"/>'), text: i('<path d="M4.5 5V4h11v1M10 4v12M8 16h4"/>'), tbl: i('<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 8h14M3 12h14M8 4v12"/>'), scrub: i('<path d="M3 13 6 6l2.5 8L11 6l2.5 8L17 6"/>'), rubwhole: i('<path d="M3 13c3-8 5-8 7-3s4 4 7-3" stroke-dasharray="1.5 2.6"/>'), rubpart: i('<path d="M3 13c1.3-3.5 2.5-5.5 3.7-5.8M13.3 11.8c1.3-.6 2.5-2.3 3.7-4.8"/><circle cx="10" cy="10" r="2.6" stroke-width="1"/>'), rubhl: i('<path d="M3.5 10h13" stroke="var(--ihl,#FFE45C)" stroke-width="7" stroke-dasharray="4 3"/><path d="M4 12.5 6.5 7 9 12.5M5 11h3M12 7v5.5h3"/>'), cbox: i('<path d="M4 4.5h12v9H9.5L6 16.5v-3H4z"/>') }; })(),
+    hl: i('<path d="M6 12 12 3.5l4 3L10 15z" fill="var(--ihl,#FFE45C)"/><path d="M6 12 4.5 16.5 10 15"/>'), erase: i('<path d="m11.5 4 4.5 4.5-7 7H6.5l-3-3z"/><path d="m7.5 8 4.5 4.5M9 15.5h7"/>'), text: i('<path d="M4.5 5V4h11v1M10 4v12M8 16h4"/>'), tbl: i('<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 8h14M3 12h14M8 4v12"/>'), pic: i('<rect x="3" y="4" width="14" height="12" rx="1.5"/><circle cx="7" cy="8" r="1.3"/><path d="m4 15 4.5-4.5 2.5 2.5 2-2 3.5 3.5"/>'), scrub: i('<path d="M3 13 6 6l2.5 8L11 6l2.5 8L17 6"/>'), rubwhole: i('<path d="M3 13c3-8 5-8 7-3s4 4 7-3" stroke-dasharray="1.5 2.6"/>'), rubpart: i('<path d="M3 13c1.3-3.5 2.5-5.5 3.7-5.8M13.3 11.8c1.3-.6 2.5-2.3 3.7-4.8"/><circle cx="10" cy="10" r="2.6" stroke-width="1"/>'), rubhl: i('<path d="M3.5 10h13" stroke="var(--ihl,#FFE45C)" stroke-width="7" stroke-dasharray="4 3"/><path d="M4 12.5 6.5 7 9 12.5M5 11h3M12 7v5.5h3"/>'), cbox: i('<path d="M4 4.5h12v9H9.5L6 16.5v-3H4z"/>') }; })(),
   toolBtn(id, title) { return '<button class="btn ib' + (Ink.tool === id ? ' on' : '') + '" data-it="' + id + '" title="' + esc(title) + '" aria-label="' + esc(title.split(' (')[0]) + '">' + Ink.IC[id] + '</button>'; },
   putIcon() { const t = Ink.tool, last = Ink.lastPut; return { on: isPutTool(t), html: (isPutTool(t) ? putIcon(t) : putIcon(last)) + '<i class="car">▾</i>' }; },
   dotHtml() { const hl = Ink.tool === 'hl', d = 5 + INK_SIZES.indexOf(Ink.width()) * 4; if (Ink.tool === 'erase') return '<i class="inkdot rub" style="width:' + (Ink.rub.r + 3) + 'px;height:' + (Ink.rub.r + 3) + 'px"></i><i class="car">▾</i>'; return '<i class="inkdot" style="width:' + d + 'px;height:' + d + 'px;background:' + (hl ? Ink.hlColor : Ink.color) + '"></i><i class="car">▾</i>'; },
@@ -843,6 +869,7 @@ const Ink = {
     return tb('pen', 'Pen (P) · hold still at the end of a stroke to snap it to a line, arrow, box, circle, triangle or diamond') + tb('hl', 'Highlighter (H)') + tb('erase', 'Eraser (E) · tap again for its size and what it rubs out') + tb('lasso', 'Lasso (S) · circle ink to move, resize or recolour it') + tb('select', 'Select and move shapes (V)') +
       '<span class="vsep"></span>' + Ink.swHtml(1) + '<button class="btn ib drop" data-ia="look" title="Change the tool in use" aria-label="Change the tool in use" aria-haspopup="true">' + Ink.dotHtml() + '</button>' +
       '<span class="vsep"></span>' + tb('text', 'Text box (T) · or double-click anywhere') + '<button class="btn ib drop' + (put.on ? ' on' : '') + '" data-ia="shapes" title="Shapes, lines and tables" aria-label="Shapes, lines and tables" aria-haspopup="true">' + put.html + '</button>' +
+      '<button class="btn ib" data-ia="pic" title="Add a picture · or paste or drop one" aria-label="Add a picture">' + Ink.IC.pic + '</button>' +
       '<button class="btn ib inkpaste" data-ia="paste" title="Paste what you copied (⌘V)"' + (Ink.clip ? '' : ' hidden') + '>Paste</button>' +
       (INK_TOUCH ? '<button class="btn ib fingr' + (Ink.penOnly ? '' : ' on') + '" data-ia="finger" aria-pressed="' + !Ink.penOnly + '" title="Draw with finger: when off, a finger scrolls and only the stylus (or mouse) draws" aria-label="Draw with finger">✋</button>' : '');
   },
@@ -875,7 +902,7 @@ const Ink = {
     const items = [...ctl.sel]; if (!items.length || ctl.label) { fl.hidden = true; return; }
     const k = ctl.box._k || 1; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const it of items) { const b = Ink.bboxOf(it, ink); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
-    const hasLine = items.some(x => x.id && LINEY.has(x.t)), hasShape = items.some(x => x.id), hasTbl = items.length === 1 && items[0].t === 'tbl';
+    const hasLine = items.some(x => x.id && LINEY.has(x.t)), hasShape = items.some(x => x.id && x.t !== 'img'), hasTbl = items.length === 1 && items[0].t === 'tbl';
     const key = hasLine + '|' + hasShape + '|' + hasTbl;
     if (fl.dataset.key !== key) { fl.dataset.key = key; fl.innerHTML = (Ink.ext[ctl.id] ? '' : '<button data-ia="asksel" title="Ask or comment about this" aria-label="Ask or comment about this">' + Ink.IC.cbox + '</button>') + (hasLine ? '<button data-ia="style" title="Straight → curved → elbow">∿</button><button data-ia="head" title="Arrowheads: none → one end → both">→⇆</button><button data-ia="dash" title="Dashed">┄</button>' : '') + (hasShape ? '<button data-ia="fsm" title="Smaller text">A−</button><button data-ia="fsp" title="Larger text">A+</button><button data-ia="fill" title="Fill on / off">Fill</button>' : '') + (hasTbl ? '<button data-ia="trow+" title="Add a row">+Row</button><button data-ia="tcol+" title="Add a column">+Col</button><button data-ia="trow-" title="Remove the last row">−Row</button><button data-ia="tcol-" title="Remove the last column">−Col</button><button data-ia="thead" title="Header row on / off">Head</button>' : '') + '<button data-ia="copy" title="Copy (⌘C) — paste on any page with ⌘V or Paste">Copy</button><button data-ia="cut" title="Cut (⌘X)">Cut</button><button data-ia="dup" title="Duplicate (⌘D)">⧉</button><button data-ia="front" title="Bring to front">⤒</button><button data-ia="del" title="Delete (Del)">🗑</button>'; }
     fl.hidden = false;
@@ -940,42 +967,32 @@ const Ink = {
     let act = null, lastTap = { t: 0, x: -99, y: -99 }, lastDot = null;
     // a thin overlay canvas shows the tip of the stroke right under the pen, using the browser's predicted pen positions
     box.addEventListener('pointerdown', () => { Ink.flushScale(ctl); Ink.holdJob(box); }, true);
-    pencilGuard(box, () => !['select', 'lasso', 'cbox', 'text'].includes(Ink.tool), t => !!t.closest('.dlabel-wrap,.inkfloat,.cbk'));
+    pencilGuard(box, () => !['select', 'lasso', 'cbox', 'text'].includes(Ink.tool), t => !!t.closest('.dlabel-wrap,.inkfloat,.cbk'), penTally);
     // two fingers = pinch / scroll, never ink: a second finger cancels whatever the first one started (and its half-drawn line)
     const fingers = new Set();
     box.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || Ink.palm(e)) return; fingers.add(e.pointerId); if (fingers.size >= 2) { box._pinch = true; if (act) ctl.cancel(); } }, true);
     const lift = e => { if (e.pointerType !== 'touch') return; fingers.delete(e.pointerId); if (!fingers.size) box._pinch = false; };
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => box.addEventListener(t, lift, true));
-    // a tiny canvas that follows the pen tip (a full-page overlay would cost a whole-page repaint every frame)
-    const TIP = 96;
-    const live = () => { let c = box._live; if (!c || !c.isConnected) { c = box._live = document.createElement('canvas'); c.className = 'livecv'; c._x = c.getContext('2d'); box.appendChild(c); }
-      const d = Math.min(window.devicePixelRatio || 1, 2.5); const W = Math.round(TIP * d); if (c.width !== W) { c.width = W; c.height = W; c.style.width = TIP + 'px'; c.style.height = TIP + 'px'; } c._d = d; return c; };
-    const liveClear = () => { const c = box._live; if (c && c._r) { c._x.setTransform(1, 0, 0, 1, 0, 0); c._x.clearRect(0, 0, c.width, c.height); c._r = null; } };
+    // the stroke being drawn has its own canvas on top (one for all pages), drawn whole each time: always one smooth line, up to the pen
+    const live = () => {
+      const c = Ink.liveCv || (Ink.liveCv = document.createElement('canvas')), cv = box.querySelector('canvas:not(.livecv)'), r = box._reg || { ox: 0, oy: 0, rw: box.clientWidth }; c.className = 'livecv'; if (c.parentNode !== box) box.appendChild(c);
+      const d = Math.min(cv.width / r.rw, 2.5), W = Math.round(r.rw * d), H = Math.round((r.rh || box.clientHeight) * d); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } else if (c._r) liveClear();
+      Object.assign(c.style, { left: r.ox + 'px', top: r.oy + 'px', width: r.rw + 'px', height: H / d + 'px', mixBlendMode: act.s.t === 'hl' ? 'multiply' : '' }); c._d = d; c._o = r; c._r = null; return c; };
+    const liveClear = () => { const c = Ink.liveCv, r = c && c._r; if (!r) return; const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(...r); c._r = null; };
+    const liveDraw = () => {
+      const s = act.s, k = box._k || 1, c = act.cv || (act.cv = live()), x = c.getContext('2d'), d = c._d, p = act.in.line(), m = s.w * k * 1.2 + 3; liveClear();
+      const b = act.bb || (act.bb = [1e9, 1e9, -1e9, -1e9, 0]), put = i => { const X = p[i] * k, Y = p[i + 1] * k; if (X < b[0]) b[0] = X; if (Y < b[1]) b[1] = Y; if (X > b[2]) b[2] = X; if (Y > b[3]) b[3] = Y; }; for (; b[4] < act.in.p.length; b[4] += 3) put(b[4]); put(p.length - 3);
+      x.setTransform(d, 0, 0, d, -c._o.ox * d, -c._o.oy * d); Ink.stroke(x, s, k, p); c._r = [(b[0] - m - c._o.ox) * d, (b[1] - m - c._o.oy) * d, (b[2] - b[0] + 2 * m) * d, (b[3] - b[1] + 2 * m) * d];
+    };
     // Chrome/Edge (Windows): the system draws the last bit of ink to the pen tip itself, ahead of the page
     const presenter = () => { if (box._presAsk) return box._pres; box._presAsk = true; try { if (navigator.ink && navigator.ink.requestPresenter) navigator.ink.requestPresenter({ presentationArea: box.querySelector('canvas') }).then(pr => { box._pres = pr; }, () => {}); } catch (er) {} return null; };
-    // add the new pen positions to the stroke and draw them straight onto the page
+    // add the new pen positions to the stroke; true: the pen moved on, it is not being held still
     const strokeMove = (e) => {
-      const s = act.s, k = box._k || 1; const rc = act.rc || (act.rc = box.getBoundingClientRect()), kk = rc.width / VW(I());
-      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null; const list = evs && evs.length ? evs : [e];
-      const ctx = act.ctx || (act.ctx = Ink.ctx(box.querySelector('canvas'))); let far = false; const p = s.p; const tol = 0.9 / Math.max(0.5, Math.min(2, k));
-      for (const ev of list) {
-        const x = (ev.clientX - rc.left) / kk, y = (ev.clientY - rc.top) / kk, pr = Math.round((ev.pointerType === 'pen' && ev.pressure ? ev.pressure : 0.5) * 100); const n = p.length;
-        const dd = Math.hypot(x - p[n - 3], y - p[n - 2]); if (dd < tol) continue; if (dd > 2.5) far = true;
-        const f = Math.min(1, 0.6 + dd * k / 10); p.push(p[n - 3] + (x - p[n - 3]) * f, p[n - 2] + (y - p[n - 2]) * f, Math.round(p[n - 1] * 0.6 + pr * 0.4)); // a slow hand's jitter goes now, as it is drawn: a stroke never changes when the pen lifts
-        Ink.stroke(ctx, { t: s.t, c: s.c, w: s.w }, k, p.slice(-9), true);
-      }
-      return far;
+      const rc = act.rc || (act.rc = box.getBoundingClientRect()), kk = rc.width / VW(I()), evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null, q = act.in, was = q.pen;
+      for (const ev of evs && evs.length ? evs : [e]) q.add((ev.clientX - rc.left) / kk, (ev.clientY - rc.top) / kk, ev.pressure ? ev.pressure * 100 : q.pr, ev.timeStamp);
+      return Math.hypot(q.pen[0] - was[0], q.pen[1] - was[1]) > 2.5;
     };
-    // the canvas stops half a sample behind the pen (curves run through midpoints): fill that gap exactly, no guessing ahead: ink on the page never moves
-    const tipFill = () => { // (from the middle of the last two points, where the curve ends, to the pen)
-      const s = act.s; if (s.t !== 'pen') return; const k = box._k || 1; const p = s.p, n = p.length;
-      if (n < 6) return; const lc = live(), x = lc._x, d = lc._d; liveClear();
-      const pts = [(p[n - 6] + p[n - 3]) / 2, (p[n - 5] + p[n - 2]) / 2, p[n - 1], p[n - 3], p[n - 2], p[n - 1]]; const cx = (pts[0] + pts[3]) / 2 * k, cy = (pts[1] + pts[4]) / 2 * k; const ox = Math.round(cx - TIP / 2), oy = Math.round(cy - TIP / 2);
-      lc.style.transform = 'translate(' + ox + 'px,' + oy + 'px)'; x.setTransform(d, 0, 0, d, -ox * d, -oy * d); Ink.stroke(x, { t: 'pen', c: s.c, w: s.w }, k, pts, false); lc._r = 1;
-    };
-    const delegate = (e) => { const pres = box._pres, s = act.s; if (!pres || s.t !== 'pen') return; const k = box._k || 1, p = s.p; try { pres.updateInkTrailStartPoint(e, { color: s.c, diameter: Math.max(1, s.w * k * (0.45 + (p[p.length - 1] / 100) * 1.1)) }); } catch (er) {} };
-    // Chrome: pen positions as soon as the tablet reports them (not batched per frame)
-    if ('onpointerrawupdate' in window) box.addEventListener('pointerrawupdate', e => { if (!act || act.k !== 'stroke' || act.snap || e.pointerId !== act.pid) return; act.raw = true; if (strokeMove(e)) act.far = true; tipFill(); });
+    const delegate = (e) => { const pres = box._pres, s = act.s; if (!pres || s.t !== 'pen') return; try { pres.updateInkTrailStartPoint(e, { color: s.c, diameter: Math.max(1, s.w * (box._k || 1) * (0.38 + act.in.pr / 100 * 1.24)) }); } catch (er) {} };
     const P = (e) => { const r = box.getBoundingClientRect(); const k = r.width / VW(I()); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k, Math.round((e.pointerType === 'pen' && e.pressure ? e.pressure : 0.5) * 100)]; };
     const add = (s) => { I().shapes.push(s); return s; };
     const handleAt = (q) => { const k = box._k || 1; if (ctl.sel.size !== 1) return null; const it = [...ctl.sel][0]; const hs = Ink.handles(it, I()); for (let i = 0; i < hs.length; i++) if (Math.abs(hs[i][0] - q[0]) < 9 / k && Math.abs(hs[i][1] - q[1]) < 9 / k) return { it, i }; return null; };
@@ -989,7 +1006,7 @@ const Ink = {
       const a = g.map((v, i) => i % 3 === 0 ? Math.round((ox + (v - ox) * sx) * 10) / 10 : i % 3 === 1 ? Math.round((oy + (v - oy) * sy) * 10) / 10 : v); if (final) setPts(it, a); else { if (it.p) it.p = a; else it._p = a; delete it._bb; }
     };
     const inBox = (q, g, pad) => g && q[0] >= g.x - pad && q[0] <= g.x + g.w + pad && q[1] >= g.y - pad && q[1] <= g.y + g.h + pad;
-    ctl.cancel = () => { if (!act) return; if (act.k === 'stroke') { act = null; state.inkActive = false; liveClear(); ctl.temp = null; ctl.repaint(); } else end(null); };
+    ctl.cancel = () => { if (!act) return; if (act.k === 'tl') { const a = act; act = null; state.inkActive = false; clearTimeout(a.hold); const t = tl(); if (t) { t.stop(); t.press('pointerup', a.e); ctl.repaint(); } return; } if (act.k === 'stroke') { act = null; state.inkActive = false; liveClear(); ctl.temp = null; ctl.repaint(); } else end(null); };
     // an area always lies around what its comment is about. begin: the room there is on each side of it; fit: the same room around where it is now
     const areas = () => { const b = B(), ink = b && b.ink; return !ink || ink.img || Ink.ext[id] ? [] : (b.comments || []).filter(c => c.region && !(c.more || []).length).map(c => { const of = aboutOf(c, ink), q = boxOfAll(of, ink), r = c.region; return { cid: c.id, of, pad: [q[0] - r.x, q[1] - r.y, r.x + r.w - q[2], r.y + r.h - q[3]].map(v => Math.max(4, v)) }; }).filter(a => a.of.length); };
     const fit = (items, done) => { const b = B(), on = new Set(items); for (const a of ctl.areas || []) { if (!a.of.some(s => on.has(s))) continue; const c = (b.comments || []).find(x => x.id === a.cid); if (!c) continue;
@@ -998,6 +1015,7 @@ const Ink = {
     const begin = () => { const m = snap([id]); ctl.areas = areas(); return m; }, shapesText = (ink) => JSON.stringify(Scratch.clean(ink.shapes)), rubbed = (ink) => { if (ink.shapes.length || act.sh) ctl.repaintSoon(); else ctl.repaintPart(); };
     // typing in a shape happens right inside it (like Google Drawings): no box, same font, centred where the text will sit
     const editLabel = (s, before, initial) => {
+      if (s.t === 'img') return;
       if (ctl.label) commitLabel();
       ctl.sel = new Set([s]); s._editing = true; ctl.repaint(); Ink.syncBars();
       const k = box._k || 1; const map = Ink.shapeMap(I());
@@ -1025,7 +1043,7 @@ const Ink = {
       ctl.repaint(); ctl.save('text in drawing', Lb.before);
     };
     ctl.commitLabel = commitLabel; ctl.editLabel = editLabel;
-    const armHold = () => { clearTimeout(act.hold); act.hold = setTimeout(() => { if (!act || act.k !== 'stroke' || act.snap) return; const r = Ink.recognize(act.s.p); if (!r) return; act.snap = Object.assign(Ink.newShape(r.t, 0, 0), r, { c: act.s.c, sw: Math.max(2, act.s.w) }); ctl.temp = act.snap; ctl.repaint(); }, 800); };
+    const armHold = () => { clearTimeout(act.hold); act.hold = setTimeout(() => { if (!act || act.k !== 'stroke' || act.snap) return; const r = Ink.recognize(act.in.raw); if (!r) return; act.snap = Object.assign(Ink.newShape(r.t, 0, 0), r, { c: act.s.c, sw: Math.max(2, act.s.w) }); ctl.temp = act.snap; liveClear(); ctl.repaint(); }, 800); };
     const undoHere = () => { if (Ink.ext[id]) Scratch.undo(-1); else undo(); };
     const snapOn = () => mode !== 'page' || Ink.snapPages;
     box.addEventListener('pointerdown', e => {
@@ -1033,10 +1051,10 @@ const Ink = {
       if (box._pinch && e.pointerType === 'touch') return;
       if (e.target.closest('.dlabel-wrap,.inkfloat')) return;
       if (ctl.label) commitLabel();
-      if (e.pointerType === 'pen') { Ink.notePen(); if (act && act.pt === 'touch') ctl.cancel(); else if (act && act.k === 'stroke') end(null); } // (a stroke whose end never came is kept) the pen takes over from a hand that landed first
+      if (e.pointerType === 'pen') { Ink.notePen(); if (act && act.pt === 'touch') ctl.cancel(); else if (act && (act.k === 'stroke' || act.k === 'tl')) end(null); } // (a stroke whose end never came is kept) the pen takes over from a hand that landed first
       if (Ink.penOnly && e.pointerType === 'touch') { act = { k: 'pan', x: e.clientX, y: e.clientY }; return; } // stylus only: a finger scrolls, never draws
       if (e.button === 2 && e.pointerType === 'touch') return;
-      e.preventDefault(); box.focus({ preventScroll: true });
+      e.preventDefault(); if (document.activeElement !== box) box.focus({ preventScroll: true }); if (e.pointerType === 'pen') { penTally.pen++; const g = getSelection(); if (g && !g.isCollapsed) g.removeAllRanges(); }
       try { box.setPointerCapture(e.pointerId); } catch (er) {}
       Ink.active = ctl; state.inkActive = true;
       const q = P(e), ink = I(), k = box._k || 1;
@@ -1064,9 +1082,12 @@ const Ink = {
       if (dbl && !['pen', 'hl', 'erase'].includes(tool)) { act = null; state.inkActive = false; const h = Ink.hit(ink, q[0], q[1], 6 / k, true); if (h) editLabel(Ink.aimCell(h.s, q)); else { const before = begin(); const s = add(txtShape(q[0] - 6, q[1] - 16)); editLabel(s, before); } return; }
       if (tool === 'cbox') { act = { k: 'cbox', x0: q[0], y0: q[1] }; ctl.marquee = [q[0], q[1], q[0], q[1]]; ctl.repaint(); return; }
       if (tool === 'erase') { act = { k: 'erase', sh: ink.shapes.length ? shapesText(ink) : '', ch: { rm: [], add: new Set() }, last: q }; if (Ink.tool !== 'erase') { box.style.cursor = INK_CUR.css('erase', k, true); box._curKey = ''; } if (Ink.erase(ink, q, Ink.rub.r / k, act.ch, Ink.rub.m)) rubbed(ink); return; }
-      if (tool === 'pen' || tool === 'hl') { if (tool === 'pen' && e.pointerType === 'pen') presenter(); act = { k: 'stroke', pid: e.pointerId, before: null, s: { t: tool, c: tool === 'hl' ? Ink.hlColor : Ink.color, w: tool === 'hl' ? HL_W[Ink.hlSize] || 18 : Ink.size, q: 4, p: [q[0], q[1], q[2]] } }; if (tool === 'pen' && snapOn()) armHold(); return; }
+      if (tl() && (tool === 'pen' || tool === 'hl')) { if (ctl.sel.size) { ctl.sel.clear(); ctl.repaint(); Ink.syncBars(); } pass(e, q); if (tool === 'pen' && snapOn()) holdTl(); return; }
+      if (tool === 'pen' || tool === 'hl') { if (tool === 'pen' && e.pointerType === 'pen') presenter(); act = { k: 'stroke', pid: e.pointerId, before: null, s: { t: tool, c: tool === 'hl' ? Ink.hlColor : Ink.color, w: tool === 'hl' ? HL_W[Ink.hlSize] || 18 : Ink.size, q: 4 } }; act.in = new InkLine.Smooth(q[0], q[1], q[2], e.timeStamp, box._k || 1, e.pointerType === 'pen' && e.pressure > 0); act.s.p = act.in.p; liveDraw(); if (tool === 'pen' && snapOn()) armHold(); return; }
       if (tool === 'text') { const before = begin(); const s = add(txtShape(q[0], q[1] - 16)); Ink.setTool('select'); act = null; state.inkActive = false; editLabel(s, before); return; }
       if (SHAPE_TOOLS.has(tool)) { const s = Ink.newShape(tool, q[0], q[1]); if (LINEY.has(s.t)) { const hb = Ink.boxAt(ink, q[0], q[1], null, 12); if (hb) Ink.bindEnd(s, 1, hb, q[0], q[1]); } act = { k: 'shape', before: begin(), s, x0: q[0], y0: q[1], pt: e.pointerType }; ctl.temp = s; ctl.repaint(); return; }
+      if (tl() && (tool === 'select' || (ctl.sel.size && !barrel && nearSel(q, k)))) { // tldraw selects, moves and resizes; the ends of a line and the cells of a table are pulled and picked here
+        const one = ctl.sel.size === 1 ? [...ctl.sel][0] : null; if (!(one && ((LINEY.has(one.t) && handleAt(q)) || (one.t === 'tbl' && Ink.inTblInside(one, q, k))))) { pass(e, q); return; } }
       // select / lasso: corner of a group box → scale; inside the selection → move it
       const gb = Ink.groupBox(ctl, ink);
       if (gb) { const ci = Ink.groupHandles(gb).findIndex(p => Math.abs(p[0] - q[0]) < 10 / k && Math.abs(p[1] - q[1]) < 10 / k);
@@ -1095,8 +1116,10 @@ const Ink = {
     box.addEventListener('pointermove', e => {
       if (!act || (act.pid != null && e.pointerId !== act.pid)) return;
       if (act.k === 'pan') { if (e.pointerType === 'touch') { const sc = box.closest('.scrpad') || $('scroll'); sc.scrollBy(act.x - e.clientX, act.y - e.clientY); act.x = e.clientX; act.y = e.clientY; } return; }
-      if (act.k === 'stroke' && !act.snap) { const far = act.raw ? act.far : strokeMove(e); act.far = false; if (!act.raw) tipFill(); delegate(e); if (far && act.s.t === 'pen' && snapOn()) armHold(); return; }
+      if ((act.k === 'stroke' || act.k === 'tl') && e.pointerType === 'pen' && !e.buttons && !e.pressure) { end(null); return; } // (lifted, and the page was not told)
+      if (act.k === 'stroke' && !act.snap) { const far = strokeMove(e); liveDraw(); delegate(e); if (far && act.s.t === 'pen' && snapOn()) armHold(); return; }
       const q = P(e); const ink = I(); const k = box._k || 1;
+      if (act.k === 'tl') { act.e = e; if (e.getCoalescedEvents && !e.getCoalescedEvents().length) e.getCoalescedEvents = () => [e]; /* (a move made from a Pencil's touch has none, and tldraw would skip it) */ if (act.hold && Math.hypot(q[0] - act.at[0], q[1] - act.at[1]) > 2.5) { act.at = q; holdTl(); } return; }
       if (act.k === 'erase') { // a fast swipe: every coalesced position, and the path between them in half-eraser steps, so no stroke is skipped
         const r = Ink.rub.r / k; const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null; let hit = false;
         for (const ev of (evs && evs.length ? evs : [e])) { const q2 = ev === e ? q : P(ev); const l = act.last || q2; const n = Math.max(1, Math.min(200, Math.ceil(Math.hypot(q2[0] - l[0], q2[1] - l[1]) / (r / 2))));
@@ -1115,7 +1138,7 @@ const Ink = {
         const it = act.it, g = act.g;
         if (BOXY.has(it.t)) {
           if (it.t === 'text') { it.w = Math.max(60, q[0] - g.x); }
-          else { const opp = [[g.x + g.w, g.y + g.h], [g.x, g.y + g.h], [g.x, g.y], [g.x + g.w, g.y]][act.i]; it.x = Math.min(opp[0], q[0]); it.y = Math.min(opp[1], q[1]); it.w = Math.max(8, Math.abs(q[0] - opp[0])); it.h = Math.max(8, Math.abs(q[1] - opp[1])); }
+          else { const opp = [[g.x + g.w, g.y + g.h], [g.x, g.y + g.h], [g.x, g.y], [g.x + g.w, g.y]][act.i]; it.x = Math.min(opp[0], q[0]); it.y = Math.min(opp[1], q[1]); it.w = Math.max(8, Math.abs(q[0] - opp[0])); it.h = Math.max(8, Math.abs(q[1] - opp[1])); if (it.t === 'img') { it.h = it.w * g.h / g.w; if (opp[1] > g.y) it.y = opp[1] - it.h; } }
         } else if (act.i === 2) { if (it.style !== 'elbow') { if (act.b0 == null) act.b0 = it.bend || 0; it.style = 'curve'; const g2 = Ink.lineGeo(Object.assign({}, it, { bend: 0 }), Ink.shapeMap(ink)); const pj = (pt) => (pt[0] - g2.m[0]) * g2.n[0] + (pt[1] - g2.m[1]) * g2.n[1]; it.bend = act.b0 + pj(q) - pj(act.q0 || q); if (Math.abs(it.bend) < 4) { delete it.style; delete it.bend; } } }
         else { if (act.i === 0) { it.x1 = q[0]; it.y1 = q[1]; } else { it.x2 = q[0]; it.y2 = q[1]; } }
         fit([it]); ctl.repaintSoon(); return;
@@ -1124,9 +1147,42 @@ const Ink = {
       if (act.k === 'lasso') { const L = ctl.lasso; if (Math.hypot(q[0] - L[L.length - 2], q[1] - L[L.length - 1]) > 2 / k) { L.push(q[0], q[1]); ctl.repaintSoon(); } }
       if (act.k === 'scale') { const { opp, cor } = act; let sx = (q[0] - opp[0]) / ((cor[0] - opp[0]) || 1), sy = (q[1] - opp[1]) / ((cor[1] - opp[1]) || 1); if (!e.shiftKey) { const s0 = Math.max(0.05, (sx + sy) / 2); sx = sy = s0; } sx = Math.max(0.05, sx); sy = Math.max(0.05, sy); act.sx = sx; act.sy = sy; act.items.forEach((it, i) => { scaleTo(it, act.g[i], opp[0], opp[1], sx, sy, false); if (it.id && act.fs[i] != null) it.fs = Math.max(8, Math.min(80, act.fs[i] * Math.sqrt(sx * sy))); else if (it.id && it.txt && sx === sy) it.fs = Math.max(8, Math.min(80, (it.t === 'tbl' ? 20 : 22) * sx)); }); ctl.repaintSoon(); }
     });
+    // crossed out: the writing goes, and the scribble with it
+    const scrubbed = (ink, raw) => {
+      const area = Ink.scrub && Geo.scribble(raw); if (!area) return false; const x = Ink.ix(ink), sp = Ink.bboxOf({ p: raw, w: 2 }), gone = x.query(sp.x, sp.y, sp.x + sp.w, sp.y + sp.h).filter(s => s.t === 'pen' && Geo.covers(area, sPts(s))); if (!gone.length) return false;
+      x.removeAll(gone); const rm = gone.map(s => [x.place(s), s]), cm = Ink.ext[id] ? null : dropCmts(B(), gone.map(s => s._ib)); ctl.repaint(); ctl.save(); recordInk('erase', id, { rm, cm }); toast('Erased', 'Undo', undoHere); penTally.rubbed++; return true; };
+    // a new stroke joins the page; show() puts it on the screen
+    const keep = (s, p, pen, show) => {
+      const ink = I(), seen = Ink.bboxOf({ p, w: s.w * 1.6 }); delete s.p; setPts(s, p); const at = ink.strokes.length; Ink.ix(ink).push(s, seen); show(); ctl.save(); recordInk('draw', id, { add: [s], at }); if (pen) penTally.drawn++;
+      if (seen.w < 4 + s.w * 1.6 && seen.h < 4 + s.w * 1.6) lastDot = { s, t: performance.now() }; if (mode === 'page' && ctl.onStroke) ctl.onStroke(Ink.bboxOf(s, ink)); };
+    const liveKeep = (a) => { const ink = I(); if (a.s.t === 'pen' && scrubbed(ink, a.in.raw)) { liveClear(); return; } keep(a.s, a.s.p, a.pt === 'pen', () => { Ink.paint(box, ink, { ctl, hide: ctl.hide, part: true }); liveClear(); }); };
+    // ---- tldraw: what it asks of this page, and what the hand did in it
+    const tl = () => box._tl && box._tl.ok ? box._tl.api : null;
+    ctl.tlTool = () => ctl.sel.size || !['pen', 'hl'].includes(Ink.tool) ? 'select' : Ink.tool === 'hl' ? 'highlight' : 'draw';
+    ctl.tlOn = { pts: sPts, look: (s, map) => Ink.svgShape(s, map), linePoints: Ink.linePoints, isLine: s => LINEY.has(s.t), solid: s => !!(s.fill || s.txt || s.t === 'tbl' || s.t === 'img' || s.t === 'text'), boxOf: s => BOXY.has(s.t) ? Ink.boxOf(s) : { x: 0, y: 0, w: 1, h: 1 },
+      pen: () => Ink.tool === 'hl' ? { c: Ink.hlColor, w: HL_W[Ink.hlSize] || 18 } : { c: Ink.color, w: Ink.size },
+      ready(t) { const b = B(); if (!b) return; t.sync(Ink.data(b), box._k || 1, ctl.sel); const go = () => { if (box._tl !== t) return; if (act) { setTimeout(go, 100); return; } t.ok = true; ctl.repaint(); }; setTimeout(go, 60); }, // (shown once it has drawn the page, never in the middle of a stroke)
+      select(items) { ctl.sel = new Set(items); if (!ctl.cs || !ctl.sel.has(ctl.cs.s)) ctl.cs = null; ctl.repaintSoon(); Ink.syncBars(); },
+      change(ch) {
+        const ink = I(), t = box._tl;
+        for (const a of ch.added) { const s = { t: a.hl ? 'hl' : 'pen', c: a.c, w: a.w, q: 8, tl: a.pen ? 1 : 2 }; if (!a.hl && scrubbed(ink, a.p)) { t.api.drop(a.id); continue; } keep(s, a.p, a.pen, () => t.adopt(a.id, s)); }
+        const moved = ch.changed.map(c => [t.item(c.id), c]).filter(m => m[0]); if (!moved.length) return; const before = begin(), map = Ink.shapeMap(ink), on = new Set(moved.map(m => m[0].id)), x = Ink.ix(ink);
+        for (const [it, c] of moved) {
+          if (!c.box) { setPts(it, c.p); delete it._path; x.moved(it); continue; }
+          if (c.line) { if (!c.x && !c.y) continue; if (it.a1 && !on.has(it.a1)) Ink.unbind(it, 1, map); if (it.a2 && !on.has(it.a2)) Ink.unbind(it, 2, map); it.x1 += c.x; it.y1 += c.y; it.x2 += c.x; it.y2 += c.y; continue; }
+          const w = Math.round(c.w * 10) / 10; if (it.t === 'text') { if (Math.abs(w - it.w) > 0.5) { it.w = w; delete it.h; delete it._h; } } else { it.w = w; it.h = Math.round(c.h * 10) / 10; } it.x = Math.round(c.x * 10) / 10; it.y = Math.round(c.y * 10) / 10; }
+        fit(moved.map(m => m[0]), true); ctl.repaint(); ctl.save('move', before); layoutCmts();
+      } };
+    const pass = (e, q) => { const t = tl(); act = { k: 'tl', pid: e.pointerId, pt: e.pointerType, e, at: q }; if (t.editor.getCurrentToolId() !== ctl.tlTool()) t.tool(ctl.tlTool()); t.press('pointerdown', e); try { box.setPointerCapture(e.pointerId); } catch (er) {} };
+    // held still at the end of a stroke: it becomes the shape it looks like
+    const holdTl = () => { clearTimeout(act.hold); act.hold = setTimeout(() => { const t = tl(), a = act; if (!t || !a || a.k !== 'tl') return; const p = t.drawing(), r = p && Ink.recognize(p); if (!r) return; t.stop(); t.press('pointerup', a.e);
+      act = { k: 'stroke', pid: a.pid, pt: a.pt, s: { t: 'pen', c: Ink.color, w: Ink.size }, in: { line: () => p, raw: p }, snap: Object.assign(Ink.newShape(r.t, 0, 0), r, { c: Ink.color, sw: Math.max(2, Ink.size) }) }; ctl.temp = act.snap; ctl.repaint(); }, 800); };
+    const nearSel = (q, k) => { let g = null; for (const it of ctl.sel) { const b = Ink.bboxOf(it, I()); g = g ? [Math.min(g[0], b.x), Math.min(g[1], b.y), Math.max(g[2], b.x + b.w), Math.max(g[3], b.y + b.h)] : [b.x, b.y, b.x + b.w, b.y + b.h]; } const d = 14 / k; return !!g && q[0] > g[0] - d && q[1] > g[1] - d && q[0] < g[2] + d && q[1] < g[3] + d; };
+    ctl.repaintSoon(); // (now tldraw can take the page)
     const end = (e) => {
       if (e && act && act.pid != null && e.pointerId !== act.pid) return;
-      const a = act; act = null; state.inkActive = false; liveClear(); if (!a) return;
+      if (e && e.type === 'pointerup' && act && act.k === 'stroke' && !act.snap && act.pt === 'pen') strokeMove(e); // (up to where the pen left the page: a quick stroke has few points)
+      const a = act; act = null; state.inkActive = false; if (!a) return; if (a.k === 'tl') { clearTimeout(a.hold); const t = tl(); if (t) t.press('pointerup', e || a.e); return; } if (a.k === 'stroke') a.s.p = a.in.line();
       if (a.k === 'erase' && Ink.tool !== 'erase') { box._curKey = ''; INK_CUR.apply(box); }
       if (a.k === 'pan') return;
       clearTimeout(a.hold);
@@ -1141,13 +1197,8 @@ const Ink = {
         if (Ink.rub.back && a.ch.rm.length && Ink.tool === 'erase') Ink.setTool(Ink.lastInk || 'pen');
         if (a.sh) ctl.repaint(); else ctl.repaintPart(); return; }
       if (a.k === 'stroke') {
-        if (a.snap) { const s = a.snap; if (LINEY.has(s.t)) { const hb1 = Ink.boxAt(ink, s.x1, s.y1, null, 12), hb2 = Ink.boxAt(ink, s.x2, s.y2, null, 12); if (hb1 && hb2 && hb1 !== hb2) { s.t = 'arrow'; Ink.bindEnd(s, 1, hb1, s.x1, s.y1); Ink.bindEnd(s, 2, hb2, s.x2, s.y2); } } const bf = a.before || begin(); add(s); ctl.temp = null; ctl.repaint(); ctl.save('draw shape', bf); toast('Snapped: ' + ({ rect: 'box', ellipse: 'ellipse', line: 'straight line', arrow: 'arrow', triangle: 'triangle', rtriangle: 'right triangle', diamond: 'diamond' }[s.t] || 'shape'), 'Undo', undoHere); return; }
-        const area = Ink.scrub && a.s.t === 'pen' && Geo.scribble(a.s.p);
-        if (area) { const x = Ink.ix(ink), sp = Ink.bboxOf({ p: a.s.p, w: 2 }), gone = x.query(sp.x, sp.y, sp.x + sp.w, sp.y + sp.h).filter(s => s.t === 'pen' && Geo.covers(area, sPts(s))); // crossed out: the writing goes, and the scribble with it
-          if (gone.length) { x.removeAll(gone); const rm = gone.map(s => [x.place(s), s]); const cm = Ink.ext[id] ? null : dropCmts(B(), gone.map(s => s._ib)); ctl.repaint(); ctl.save(); recordInk('erase', id, { rm, cm }); toast('Erased', 'Undo', undoHere); return; } }
-        const s = a.s, p = s.p, seen = Ink.bboxOf({ p, w: s.w * 1.6 }); delete s.p; setPts(s, p); const at = ink.strokes.length; Ink.ix(ink).push(s, seen); ctl.repaintPart(); ctl.save(); recordInk('draw', id, { add: [s], at });
-        if (p.length <= 6) lastDot = { s, t: performance.now() };
-        if (mode === 'page' && ctl.onStroke) ctl.onStroke(Ink.bboxOf(s, ink));
+        if (a.snap) { liveClear(); const s = a.snap; if (LINEY.has(s.t)) { const hb1 = Ink.boxAt(ink, s.x1, s.y1, null, 12), hb2 = Ink.boxAt(ink, s.x2, s.y2, null, 12); if (hb1 && hb2 && hb1 !== hb2) { s.t = 'arrow'; Ink.bindEnd(s, 1, hb1, s.x1, s.y1); Ink.bindEnd(s, 2, hb2, s.x2, s.y2); } } const bf = a.before || begin(); add(s); ctl.temp = null; ctl.repaint(); ctl.save('draw shape', bf); toast('Snapped: ' + ({ rect: 'box', ellipse: 'ellipse', line: 'straight line', arrow: 'arrow', triangle: 'triangle', rtriangle: 'right triangle', diamond: 'diamond' }[s.t] || 'shape'), 'Undo', undoHere); return; }
+        liveKeep(a);
         return;
       }
       if (a.k === 'shape') {
@@ -1188,6 +1239,9 @@ const Ink = {
     };
     box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
     box.addEventListener('lostpointercapture', e => { if (act && act.k !== 'pan' && (act.pid == null || e.pointerId === act.pid)) end(null); });
+    const picsIn = d => d ? [...d.files || []].filter(f => /^image\//.test(f.type)) : [];
+    box.addEventListener('paste', e => { if (e.target !== box || Ink.cellSel(ctl)) return; const l = picsIn(e.clipboardData); if (!l.length && !Ink.clip) return; e.preventDefault(); e.stopPropagation(); if (l.length) Ink.addPics(ctl, l); else Ink.paste(ctl); });
+    box.addEventListener('drop', e => { const l = picsIn(e.dataTransfer); if (!l.length) return; e.preventDefault(); e.stopPropagation(); Ink.addPics(ctl, l, P(e)); });
     box.addEventListener('paste', e => { const cs = Ink.cellSel(ctl); if (!cs || e.target !== box) return; const t = (e.clipboardData && e.clipboardData.getData('text/plain')) || Ink.cellClip || ''; if (!t) return;
       e.preventDefault(); e.stopPropagation(); const rows = t.replace(/\r/g, '').replace(/\n$/, '').split('\n').map(r => r.split('\t')); const T = cs.s; const before = begin(); const one = rows.length === 1 && rows[0].length === 1;
       if (one) { for (let i = cs.r0; i <= cs.r1; i++) for (let j = cs.c0; j <= cs.c1; j++) T.cells[i][j] = rows[0][0].trim(); } // one value into every selected cell
@@ -1216,14 +1270,14 @@ const Ink = {
       if (mod && k === 'a') { stop(); ctl.sel = new Set([...ink.shapes, ...ink.strokes]); ctl.repaint(); Ink.syncBars(); return; }
       if (mod && k === 'd' && ctl.sel.size) { stop(); Ink.dupSel(ctl); return; }
       if (mod && (k === 'c' || k === 'x') && ctl.sel.size) { stop(); Ink.copySel(ctl, k === 'x'); return; }
-      if (mod && k === 'v' && Ink.clip) { stop(); Ink.paste(ctl); return; }
+      if (mod && k === 'v') { if (Ink.clip && !Ink.clip.old) { stop(); Ink.paste(ctl); } return; } // (else the paste event below: there may be a picture)
       const scr = typeof Scratch !== 'undefined' && Scratch.b && Scratch.b.id === id; // the scratch paper has its own undo history
       if (mod && k === 'z') { stop(); if (scr) Scratch.undo(e.shiftKey ? 1 : -1); else if (e.shiftKey) redo(); else undo(); return; }
       if (mod && k === 'y') { stop(); if (scr) Scratch.undo(1); else redo(); return; }
       if (e.key === 'Enter' && ctl.sel.size === 1) { const it = [...ctl.sel][0]; if (it.id) { stop(); editLabel(it); } return; }
       if (e.key.startsWith('Arrow') && ctl.sel.size) { stop(); const d = e.shiftKey ? 10 : 2; const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0; const before = begin(); for (const it of ctl.sel) moveTo(it, geom(it), dx, dy, true); fit([...ctl.sel], true); ctl.repaint(); ctl.save('nudge', before); layoutCmts(); return; }
       if (ctl.label && !mod && e.key.length === 1) { stop(); ctl.label.ed.focus(); RT.insert(ctl.label.ed, e.key); return; }
-      if (!mod && !e.altKey && e.key.length === 1 && ctl.sel.size === 1) { const it = [...ctl.sel][0]; if (it.id && !(shpGeo(it) || {}).notext) { stop(); editLabel(it, null, e.key); return; } }
+      if (!mod && !e.altKey && e.key.length === 1 && ctl.sel.size === 1) { const it = [...ctl.sel][0]; if (it.id && it.t !== 'img' && !(shpGeo(it) || {}).notext) { stop(); editLabel(it, null, e.key); return; } }
       if (!mod && !e.altKey && INK_KEYS[k]) { stop(); Ink.setTool(INK_KEYS[k]); return; }
     });
     return ctl;
@@ -1260,6 +1314,7 @@ const Ink = {
       if (k === 'finger') { Ink.penOnly = !Ink.penOnly; lsSet('nb.penOnly', Ink.penOnly ? '1' : '0'); Ink.syncBars(); toast(Ink.penOnly ? 'A finger scrolls — draw with the stylus' : 'Your finger draws now'); return; }
       if (k === 'snap') { Ink.snapPages = a.checked; lsSet('nb.inkSnap', a.checked ? '1' : '0'); return; }
       if (k === 'shapes') { Ink.shapePicker(a); return; }
+      if (k === 'pic') { const tc = Ink.active && document.body.contains(Ink.active.box) ? Ink.active : ctl; if (tc) Ink.pickPic(tc); return; }
       if (k === 'look') { if (Ink.tool === 'erase' && !withSel) Ink.rubPop(a); else Ink.lookPop(a, bar, ctlFor); return; }
       if (k === 'scrub') { Ink.scrub = !Ink.scrub; lsSet('nb.scrub', Ink.scrub ? '1' : '0'); Ink.syncBars(); return; }
       if (k === 'setup' && ctl) { openMenu(a, Ink.setupItems(Ink.data(inkB(ctl.id)), v => { change('background', [ctl.id], () => { Ink.data(inkB(ctl.id)).bg = v; }); lsSet('nb.inkbg', v); ctl.repaint(); ctl.save(); })); return; }
@@ -1349,6 +1404,7 @@ document.addEventListener('click', e => { if (e.target.closest && e.target.close
 let inkSc = 0; document.addEventListener('scroll', () => { if (!inkSc) inkSc = requestAnimationFrame(() => { inkSc = 0; Ink.onScroll(); }); }, { capture: true, passive: true });
 // drawings are drawn for the width they have: again when it changes (the window, or a panel opening beside the notes)
 let inkRz, inkW = 0; const inkFit = () => { clearTimeout(inkRz); inkRz = setTimeout(() => document.querySelectorAll('.drawbox[data-ink]').forEach(box => { const id = box.dataset.ink; const b = inkB(id); if (!b) return; const c = Ink.ctl[id]; if (c && c.box === box) c.repaint(); else Ink.paint(box, b.ink || {}); }), 150); }; window.addEventListener('resize', inkFit);
+window.addEventListener('blur', () => { if (Ink.clip) Ink.clip.old = true; }); // (something newer may be copied in another window: the paste event is asked first)
 if (window.ResizeObserver) new ResizeObserver(() => { const w = $('blocks').clientWidth; if (w && w !== inkW) { inkW = w; inkFit(); } }).observe($('blocks'));
 function cropInk(ink, bb) {
   const W = ink.w || 1000, H = ink.h || 420; const x0 = bb[0] * W, y0 = bb[1] * H, x1 = bb[2] * W, y1 = bb[3] * H; const pad = 12;
@@ -1644,7 +1700,7 @@ $('scroll').addEventListener('gesturechange', e => { if (!isInkDoc()) return; e.
     on.set(e.pointerId, [e.clientX, e.clientY]); if (on.size > 2 || Ink.palm(e) || !e.target.closest('.drawbox.edit') || performance.now() - t0 > 200) ok = false; if (on.size === 2 && ok) ok = 2; }, true);
   window.addEventListener('pointermove', e => { const p = ok && on.get(e.pointerId); if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) > 12) ok = false; }, true);
   window.addEventListener('pointercancel', e => { on.delete(e.pointerId); ok = false; }, true);
-  window.addEventListener('pointerup', e => { if (!on.delete(e.pointerId) || on.size) return; const go = ok === 2 && performance.now() - t0 < 350; ok = false; if (!go) return;
+  window.addEventListener('pointerup', e => { if (!on.delete(e.pointerId) || on.size) return; const go = ok === 2 && performance.now() - t0 < 350; ok = false; if (!go) return; penTally.undone++;
     const scr = !!e.target.closest('.scrpad'), n = state.undo.length; setTimeout(() => { if (scr) Scratch.undo(-1); else undo(); if (scr || state.undo.length < n) toast('Undone', 'Redo', () => { if (scr) Scratch.undo(1); else redo(); }); }, 0); }, true); }
 // two-finger pinch on a tablet
 const pzT = new Map(); let pzPinch = null;

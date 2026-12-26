@@ -477,7 +477,7 @@ const Drive = {
       // images (each uploaded once)
       const imgs = {};
       for (const b of blocks) {
-        const ids = [b.img && b.img.asset, b.img && b.img.orig, b.ink && b.ink.img].filter(Boolean); if (!ids.length) continue;
+        const ids = [b.img && b.img.asset, b.img && b.img.orig, b.ink && b.ink.img, ...((b.ink && b.ink.shapes) || []).map(s => s.img)].filter(id => id && !/^data:/.test(id)); if (!ids.length) continue;
         for (const id of ids) {
           if (this.cfg.images[id]) { imgs[id] = this.cfg.images[id]; continue; }
           try { const blob = await (await fetch(BLOB(id))).blob(); if (!blob.size) continue; const fid = this.idOf(await this.upload(id + (blob.type === 'image/jpeg' ? '.jpg' : '.png'), await this.ensureImgFolder(), blob, blob.type || 'image/png', 'image' + (blob.type === 'image/jpeg' ? '.jpg' : '.png'))); if (fid) { this.cfg.images[id] = imgs[id] = fid; this.saveCfg(); } } catch (e) { if (e && /^(needs_reauth|server_not_connected|server_not_found|selection_required|not_in_manifest|not_granted|blocked_by_policy|approval_required|consent_required|rate_limited|server_unavailable)$/.test(e.code || '')) throw e; } // one picture that won't upload never blocks the note
@@ -626,12 +626,12 @@ const Drive = {
   localFor(f) { for (const [id, x] of Object.entries(this.cfg.files)) if (x.fileId === f.id && state.docs.has(id) && !state.docs.get(id).trashed) return id; const mm = String(f.title || '').match(/\[([\w-]{6})\]\.notebook\.json$/); if (mm) for (const id of state.docs.keys()) if (id.slice(-6) === mm[1] && !state.docs.get(id).trashed) return id; return null; },
   async fixImages(blocks, images) {
     for (const b of blocks) {
-      if (!b.img) continue;
-      for (const key of ['asset', 'orig']) {
-        const id = b.img[key]; if (!id) continue;
+      const at = b.img ? [[b.img, 'asset'], [b.img, 'orig']] : b.ink ? [b.ink, ...(b.ink.shapes || [])].map(o => [o, 'img']) : [];
+      for (const [o, key] of at) {
+        const id = o[key]; if (!id || /^data:/.test(id)) continue;
         let ok = false; try { const r = await fetch(BLOB(id), { method: 'HEAD' }); ok = r.ok; } catch (e) {}
         if (ok || !images || !images[id] || !Store.assets) continue;
-        try { const r = await this.call('download_file_content', { fileId: images[id] }); const bin = atob(r.content); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); const up = await Store.assets.upload(new Blob([bytes], { type: r.mimeType || 'image/png' }), { type: r.mimeType || 'image/png' }); b.img[key] = up.id; this.cfg.images[up.id] = images[id]; } catch (e) {}
+        try { const r = await this.call('download_file_content', { fileId: images[id] }); const bin = atob(r.content); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); const up = await Store.assets.upload(new Blob([bytes], { type: r.mimeType || 'image/png' }), { type: r.mimeType || 'image/png' }); o[key] = up.id; this.cfg.images[up.id] = images[id]; } catch (e) {}
       }
     }
   },
