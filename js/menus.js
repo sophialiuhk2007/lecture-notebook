@@ -138,7 +138,7 @@ function typeList(q) {
 // all of them at a glance: words for text, a coloured dot for each kind of box, pictures for the rest. `on(type)` is what a press does
 const PICS = (d => ({ ink: d('<path d="m11.5 3 3.5 3.5L7 14.5H3.5V11z"/>'), table: d('<rect x="2.500" y="3.500" width="13" height="11" rx="1.500"/><path d="M2.500 7.500h13M7.500 3.500v11"/>'), image: d('<rect x="2.500" y="3.500" width="13" height="11" rx="1.500"/><circle cx="6.500" cy="7" r="1.200"/><path d="m3 13 4-3.500 2.500 2 2.500-2.500 3.500 3.500"/>'),
   code: d('<path d="m6 5.500-3.500 3.500L6 12.500M12 5.500 15.500 9 12 12.500"/>'), divider: d('<path d="M2.500 9h13"/>'), pdf: d('<path d="M4 2.500h7l3.500 3.500v9.500H4z"/><path d="M11 2.500V6h3.500M6.500 9.500h5M6.500 12h3"/>'), demo: d('<path d="M2.500 5.500h7M13 5.500h2.500M2.500 12.500h2.500M8.500 12.500h7"/><circle cx="11" cy="5.500" r="1.800"/><circle cx="6.500" cy="12.500" r="1.800"/>'),
-  copy: d('<rect x="6.500" y="6.500" width="9" height="9" rx="1.500"/><path d="M4 11.500h-.500a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1V4"/>'), up: d('<path d="M9 15V3.500M4.500 8 9 3.500 13.500 8"/>'), down: d('<path d="M9 3v11.500M4.500 10 9 14.500l4.500-4.500"/>'), del: d('<path d="M3.500 5h11M7 5V3.500h4V5M5 5l.7 9.500h6.600L13 5"/>') }))(p => '<svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>');
+  photo: d('<path d="M2.500 6h3L7 4h4l1.500 2h3v8.500h-13z"/><circle cx="9" cy="10" r="2.500"/>'), copy: d('<rect x="6.500" y="6.500" width="9" height="9" rx="1.500"/><path d="M4 11.500h-.500a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1V4"/>'), up: d('<path d="M9 15V3.500M4.500 8 9 3.500 13.500 8"/>'), down: d('<path d="M9 3v11.500M4.500 10 9 14.500l4.500-4.500"/>'), del: d('<path d="M3.500 5h11M7 5V3.500h4V5M5 5l.7 9.500h6.600L13 5"/>') }))(p => '<svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>');
 const DOT = { def: 'def', thm: 'thm', prop: 'thm', lem: 'thm', cor: 'thm', claim: 'thm', proof: 'thm', ex: 'ex', pencil: 'ex', prob: 'ex', sol: 'ex', warn: 'warn', fix: 'warn' };
 function typeCells(on, skip) {
   const info = t => TYPES.find(x => x[0] === t), has = t => !(skip || []).includes(t), cell = (c, t, html, name) => ({ cell: c, t, html, name: name || info(t)[1], hint: /^(p|ink|table|image)$/.test(t) ? '' : info(t)[2], fn: () => on(t) });
@@ -157,7 +157,8 @@ function openInsertMenu(anchor, afterId) {
   closePops(); const rect = popRect(anchor), p = document.createElement('div'); p.className = 'pop ins'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Insert');
   p.innerHTML = '<div class="inshead"><input type="search" placeholder="Search" aria-label="Search kinds of block"><small aria-hidden="true"></small></div><div class="inslist" role="listbox"></div>'; document.body.appendChild(p);
   const inp = p.querySelector('input'), host = p.querySelector('.inslist'), tip = p.querySelector('.inshead small'); let list = [], idx = 0;
-  const more = [['PDF pages', PICS.pdf, () => { if (state.editing) stopEdit(); pickPrintout(afterId); }], ['LaTeX', '<b>TeX</b>', () => { if (state.editing) stopEdit(); NBH.importTex(afterId); }], ['Interactive demo', PICS.demo, () => askWidget(afterId)]];
+  const more = [['PDF pages', PICS.pdf, () => { if (state.editing) stopEdit(); pickPrintout(afterId); }], ['LaTeX', '<b>TeX</b>', () => { if (state.editing) stopEdit(); NBH.importTex(afterId); }], ['Interactive demo', PICS.demo, () => askWidget(afterId)], ['Whiteboard photo', PICS.photo, () => photoAside({ ids: [afterId], quote: '' })]];
+  const fl = state.editing && state.field, at = fl && { field: fl.dataset.field || fl.dataset.cell, caret: fl.selectionStart }, back = () => { if (state.editing) startEdit(state.editing, at || {}); }; // the caret where it was
   const shut = () => { p.remove(); document.removeEventListener('pointerdown', off, true); };
   const draw = () => {
     const q = inp.value.trim().toLowerCase(); idx = 0;
@@ -170,13 +171,13 @@ function openInsertMenu(anchor, afterId) {
   const show = () => { host.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === idx)); say(idx); };
   host.addEventListener('mouseover', e => { const b = e.target.closest('[data-k]'); say(b ? +b.dataset.k : idx); }); host.addEventListener('mouseleave', () => say(idx));
   const pick = k => { const it = list[k]; if (!it) return; shut(); it.fn(); };
-  const off = ev => { if (!p.isConnected) { shut(); return; } if (!p.contains(ev.target)) { shut(); if (anchor && anchor.nodeType && anchor.contains(ev.target)) menuShut = { a: anchor, t: Date.now() }; } };
+  const off = ev => { if (!p.isConnected) { shut(); return; } if (!p.contains(ev.target)) { shut(); if (anchor && anchor.nodeType && anchor.contains(ev.target)) { menuShut = { a: anchor, t: Date.now() }; back(); } } };
   inp.addEventListener('input', draw);
   inp.addEventListener('keydown', e => {
     e.stopPropagation();
     if (/^Arrow/.test(e.key)) { if (/Left|Right/.test(e.key) && inp.value) return; e.preventDefault(); const bs = host.querySelectorAll('button'), to = arrowTo(bs, idx, e.key); if (to < 0) return; idx = to; show(); bs[idx].scrollIntoView({ block: 'nearest' }); }
     else if (e.key === 'Enter') { e.preventDefault(); pick(idx); }
-    else if (e.key === 'Escape') { e.preventDefault(); shut(); if (state.editing) startEdit(state.editing); }
+    else if (e.key === 'Escape') { e.preventDefault(); shut(); back(); }
   });
   host.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) pick(+b.dataset.k); });
   p.addEventListener('mousedown', e => { if (e.target !== inp) e.preventDefault(); });
@@ -197,7 +198,7 @@ function openBlockMenu(id, anchor) {
     tile('ask', 'Ask', KEY + 'J', { fn: askHere }), tile('lost', 'Lost here', '', { fn: () => NBH.Ask.lostHere() }), tile('note', 'Comment', KEY + SHIFT + 'M', { fn: () => addComment(id, '', '', 'me') }),
     tile('mark', 'Mark', KEY + SHIFT + 'K', { sub: () => markItems(ids) }), tile('turn', 'Turn into', '', { sub: () => turnItems(ids) }), tile('spark', 'Claude', 'Explain, tidy, draw', { sub: () => claudeItems(id, ids) })].concat(window.RecallView && window.RecallView.addBlocks ? [tile('cards', 'Recall', 'Add to Recall', { fn: () => window.RecallView.addBlocks(ids) })] : [], [
     tile('dup', 'Copy', '', { sub: () => [{ html: ids.length > 1 ? 'Blocks' : 'Block', fn: () => copyBlocks(ids) }, { html: 'LaTeX', fn: () => NBH.copyText(ids.map(x => NBH.blockLatex(state.blocks.get(x), {})).join('\n\n'), 'LaTeX copied') }].concat(ids.length > 1 ? [] : [{ html: 'A link to this block', fn: () => NBH.copyText('@[' + id + ']', 'Link copied. Paste it in another block.') }]) }),
-    tile('aside', 'Set aside', '', { sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Make it an aside', fn: () => makeAside(ids) }, Extras.menuItem(ids), { html: 'Whiteboard photo as an aside', fn: () => photoAside({ ids, quote: '' }) }] }),
+    tile('aside', 'Set aside', '', { sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Make it an aside', fn: () => makeAside(ids) }, Extras.menuItem(ids)] }),
     { cell: 'i', html: PICS.copy, name: 'Duplicate', hint: KEY + 'D', fn: () => duplicateBlocks(ids) }, { cell: 'i', html: PICS.up, name: 'Move up', hint: ALT + '↑', fn: () => moveBlocks(ids, -1) }, { cell: 'i', html: PICS.down, name: 'Move down', hint: ALT + '↓', fn: () => moveBlocks(ids, 1) },
     { cell: 'i', html: PICS.del, name: 'Delete', hint: '⌫', danger: 1, fn: () => deleteBlocks(ids) }]));
 }

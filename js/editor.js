@@ -61,13 +61,13 @@ function editorHtml(b) {
       const rows = rowsOf(b); const nc = Math.max(...rows.map(r => r.length));
       let h = '<div class="ed ip tedit"><div class="tbl"><table>';
       rows.forEach((r, i) => { h += '<tr>' + Array.from({ length: nc }, (_, j) => '<' + (i === 0 ? 'th' : 'td') + '><div class="rt ip-cell" contenteditable="true" role="textbox" spellcheck="true" data-single="1" data-cell="' + i + ',' + j + '" data-ph="' + (i === 0 ? 'Header' : '') + '" aria-label="Row ' + (i + 1) + ' column ' + (j + 1) + '">' + RT.html(r[j]) + '</div></' + (i === 0 ? 'th' : 'td') + '>').join('') + '</tr>'; });
-      return h + '</table></div><div class="tbar"><button class="btn" data-tb="addrow">+ Row</button><button class="btn" data-tb="addcol">+ Column</button><button class="btn" data-tb="delrow" title="Delete the row you’re in">− Row</button><button class="btn" data-tb="delcol" title="Delete the column you’re in">− Column</button></div></div>';
+      return h + '</table></div><div class="tbar">' + [['addrow', 'Add a row', 'M2 2.500h12v6H2zM8 11v4M6 13h4'], ['addcol', 'Add a column', 'M2.500 2v12h6V2zM11 8h4M13 6v4'], ['delrow', 'Delete this row', 'M2 2.500h12v6H2zM6 13h4'], ['delcol', 'Delete this column', 'M2.500 2v12h6V2zM11 8h4']].map(x => '<button class="ib" data-tb="' + x[0] + '" title="' + x[1] + '" aria-label="' + x[1] + '"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="' + x[2] + '"/></svg></button>').join('') + '</div></div>';
     }
     case 'image': {
       const img = b.img || {}; const has = img.asset || img.data;
       // laid out exactly like the rendered figure (image, then a centred "Figure n. caption" line); the caption is edited in place
       return '<div class="ed ip"><figure class="edfig"><div class="imgwrap">' + (has ? '<img src="' + esc(imgSrc(img)) + '" alt="" style="width:' + (img.w || 100) + '%">' : '<div class="imgph">' + (img.uploading ? 'Uploading…' : 'No image yet') + '</div>') +
-        '<div class="imgbar"><button class="btn" data-img="pick">' + (has ? 'Replace' : 'Choose image') + '</button>' + (has ? '<button class="btn" data-img="crop">Crop</button>' + [35, 50, 75, 100].map(w => '<button class="btn' + ((img.w || 100) === w ? ' on' : '') + '" data-img="w" data-w="' + w + '">' + w + '%</button>').join('') + '<button class="btn" data-img="ocr" title="Claude types out what’s written">Transcribe</button><button class="btn" data-img="diagram" title="Claude redraws it as an editable diagram">Diagram</button>' : '') + '</div></div>' +
+        '<div class="imgbar" style="right:' + (has ? (100 - (img.w || 100)) / 2 : 0) + '%"><button class="btn" data-img="pick">' + (has ? 'Replace' : 'Choose image') + '</button>' + (has ? '<button class="btn" data-img="crop">Crop</button>' + '<button class="btn" data-img="size" aria-haspopup="true" title="Size">' + (img.w || 100) + '%</button>' : '') + '</div></div>' +
         '<figcaption><b>' + esc(n.label || 'Figure') + '.</b> <span class="rt ip-cap" contenteditable="true" spellcheck="true" data-field="cap" data-single="1" data-ph="Caption (math works)">' + RT.html(img.cap || '') + '</span></figcaption></figure></div>';
     }
     case 'ink': return H.Ink.editorHtml(b);
@@ -325,6 +325,7 @@ blocksEl.addEventListener('keydown', e => {
   const blk = f.closest('.blk'); const id = blk.dataset.id; const b = state.blocks.get(id);
   const mod = MOD(e);
   if (mod && e.key === 'Enter') { e.preventDefault(); insertAfter(id, 'p'); return; }
+  if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') { e.preventDefault(); stopEdit(); duplicateBlocks([id]); return; }
   if (e.key === 'Escape') { e.preventDefault(); if (document.querySelector('.pop.ac,.pop.pal,.pop.ins,.menu')) { closePops(); return; } stopEdit(true); return; } // a menu open: Esc closes it first
   if (mod && !e.shiftKey && !e.altKey && ['b', 'i', 'u'].includes(e.key.toLowerCase())) { e.preventDefault(); format({ b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()]); return; }
   if (mod && e.shiftKey && (e.code === 'Digit8' || e.code === 'Digit7' || e.code === 'Digit9')) { e.preventDefault(); format(e.code === 'Digit8' ? 'ul' : e.code === 'Digit7' ? 'ol' : 'task'); return; } // like Google Docs
@@ -824,11 +825,11 @@ $('fmtbar').addEventListener('click', e => {
   format(k); SelBub.soon(0);
 });
 function moreFormat() {
-  const f = (kind, html, key) => ({ html: html + (key ? '<small class="key">' + key + '</small>' : ''), fn: () => format(kind) });
-  return [f('underline', 'Underline', H.KEY + 'U'), { html: 'Highlight colour', sub: hlItems }, { html: 'Text colour and size', sub: styleItems },
+  const f = (kind, html, key) => ({ html: html + (key ? '<small class="key">' + key + '</small>' : ''), fn: () => format(kind) }), bar = k => { const x = document.querySelector('#topf [data-t=' + k + ']'); return !(x && x.offsetParent); }; // (only what the bar does not show)
+  return [bar('underline') && f('underline', 'Underline', H.KEY + 'U'), { html: 'Highlight colour', sub: hlItems }, { html: 'Text colour and size', sub: styleItems },
     f('sup', 'Superscript', H.KEY + '.'), f('sub', 'Subscript', H.KEY + ','), f('code', 'Code', '`code`'), { sep: 1 },
-    f('ul', 'Bulleted list', H.KEY + H.SHIFT + '8'), f('ol', 'Numbered list', H.KEY + H.SHIFT + '7'), f('task', 'Checklist', H.KEY + H.SHIFT + '9'), { sep: 1 },
-    { html: 'Symbols<small class="key">' + H.KEY + ';</small>', fn: openPalette }, f('ref', 'Link to a result', '@'), { html: 'Mark<small class="key">' + H.KEY + H.SHIFT + 'K</small>', sub: () => markItems() }];
+    bar('ul') && f('ul', 'Bulleted list', H.KEY + H.SHIFT + '8'), f('ol', 'Numbered list', H.KEY + H.SHIFT + '7'), bar('task') && f('task', 'Checklist', H.KEY + H.SHIFT + '9'), { sep: 1 },
+    { html: 'Symbols<small class="key">' + H.KEY + ';</small>', fn: openPalette }, f('ref', 'Link to a result', '@'), { html: 'Mark<small class="key">' + H.KEY + H.SHIFT + 'K</small>', sub: () => markItems() }].filter(Boolean);
 }
 
 // what app.js may use of this file
