@@ -166,6 +166,7 @@ T('After class: a question for the teacher is named once; a handwritten note sho
 T('touch: from Recall to a handwritten note no button leaves the screen', async g => {
   await g.tap('#sideBtn'); await g.wait(400); await g.tap('#newMoreBtn'); await g.menu('Handwritten'); await g.wait(500); const ink = await g.evaluate(() => __nb.state.docId); await g.tap('#sideBtn'); await g.wait(400); await g.tap('#newNoteBtn'); await g.wait(500); await g.keyboard.type('x'); await g.keys('Escape', 'Escape'); await g.tap('[data-nv=recall]'); await g.wait();
   await g.tap('#sideBtn'); await g.wait(400); await g.tap('[data-open="' + ink + '"]'); await g.wait(600); await g.inside('header.bar button'); await g.inside('#inkdocbar .inkbar>button'); const p = await g.$$eval('.pgb', L => L.slice(0, 2).map(x => x.getBoundingClientRect())); assert(p[1].left - p[0].right >= 15 && p[0].height >= 36, JSON.stringify(p));
+  await g.tap('#sideBtn'); await g.wait(400); await g.tap('#newMoreBtn'); await g.menu(/LaTeX/); await g.wait(); await g.inside('.modal .mbox');
 }, { phone: 1 });
 T('touch: one formatting bar at a time, the course in the size of the date', async g => {
   await g.setViewportSize({ width: 1080, height: 810 }); await g.course('Stat 210'); await g.keyboard.type('Hello'); await g.wait(400); const top = () => g.$eval('#topf', e => getComputedStyle(e).visibility); assert(await g.locator('#fmtbar').isVisible()); assert.equal(await top(), 'hidden');
