@@ -26,7 +26,7 @@ const { markItems, Extras } = NBH;
 // comments and references
 const { setCmtsHidden, cmtCount, addComment, selQuoteFor, COARSE, SelBub } = NBH;
 // the text editor
-const { refreshPreview, startEdit, stopEdit, typeText, format } = NBH;
+const { refreshPreview, startEdit, stopEdit, ownLine, typeText, format } = NBH;
 // Claude
 const { photoAI, photoAside, chosenModelLabel, openModelChoice, isProofBlock, cleanUp, summarizeDoc, writeSection, makeOutline, askWidget, askVisual } = NBH;
 // Claude, made later, so read when needed: NBH.Ask
@@ -259,10 +259,10 @@ function noteToolItems() {
 }
 function slashMenu(b, f) {
   if (b.type !== 'p') return;
-  const m = f.value.match(/^\/(\w*)$/);
+  const v = f.value, c = f.selectionStart, ls = v.lastIndexOf('\n', c - 1) + 1, m = v.slice(ls, v.indexOf('\n', c) < 0 ? v.length : v.indexOf('\n', c)).match(/^\/(\w*)$/); // (on any line of the block)
   if (!m) { if (state.ac && state.ac.kind === 'slash') closePops(true); return; }
   const q = m[1];
-  const go = t => { b.text = ''; f.value = ''; if (t === 'p') { refreshPreview(b); return; } convertBlocks([b.id], t); };
+  const go = t => { if (f.value.trim() !== '/' + q) { ownLine(b.id, f, t); return; } b.text = ''; f.value = ''; if (t === 'p') { refreshPreview(b); return; } convertBlocks([b.id], t); };
   showAc(f, q ? typeList(q).map(t => ({ label: t[1], meta: t[0] === 'p' ? '' : t[2], fn: () => go(t[0]) })) : typeCells(go), 'slash');
 }
 function autoComplete(f) {

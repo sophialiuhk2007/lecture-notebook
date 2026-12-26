@@ -148,8 +148,9 @@ function shortToTex(src) {
   const seqParen = () => { const a = s[p] === '(' || s[p] === '[' ? bracket() : null; return a ? a.t : ''; };
   // ( … ) or [ … ], closed by either kind (half-open intervals)
   function bracket() {
-    const o = s[p++]; const inner = seq('BR'); let c = ''; if (p < n) c = s[p++]; else fail('a ' + o + ' is not closed');
+    const p0 = p, o = s[p++]; const inner = seq('BR'); let c = ''; if (p < n) c = s[p++]; else fail('a ' + o + ' is not closed');
     let x = inner; { const top = bars(x); if (top.length === 1 && top[0] > 0 && x.slice(top[0] + 1).trim() && x.slice(0, top[0]).trim()) x = x.slice(0, top[0]).trimEnd() + ' \\mid ' + x.slice(top[0] + 1).trimStart(); } // P(A | B)
+    if (o === '(' && c === ')' && /\bchoose\b/.test(s.slice(p0, p)) && !/[A-Za-z)]/.test(s[p0 - 1] || '') && /^\\binom\{/.test(x) && braceEnd(x, braceEnd(x, 6) + 1) === x.length - 1) return { t: x, k: 'atom', inner: null, paren: 1 }; // (n choose k): the binomial has its own brackets
     const big = !script && c && /\\(d?frac|sum|int|prod|big(?:cup|cap)|begin)/.test(x) && !/\\\\|&/.test(x.replace(/\\begin\{(\w+\*?)\}[\s\S]*?\\end\{\1\}/g, ''));
     return { t: big ? '\\left' + o + x + '\\right' + c : o + x + c, k: 'atom', inner: c === ')' && o === '(' ? x : null, paren: 1 };
   }

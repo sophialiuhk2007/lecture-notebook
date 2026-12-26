@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 // small helpers
 const { esc, now, STY_HEX, clone, isMac, MOD, lsSet, frozen, freezeMath } = H;
 // the open note, undo
-const { KINDS, PREFIX, PREFIX_DOT, state, snapBlock, snap, record, change, undo, redo } = H;
+const { KINDS, PREFIX, PREFIX_DOT, state, snapBlock, snap, record, change, oneStep, undo, redo } = H;
 // saving
 const { Store } = H;
 // messages, menus and dialogs
@@ -78,7 +78,7 @@ function editorHtml(b) {
 }
 function autoSize(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
 function wireEditor(el, b) {
-  el.querySelectorAll('textarea').forEach(autoSize);
+  el.querySelectorAll('textarea').forEach(f => { autoSize(f); f._v0 = f.value; });
   el.querySelectorAll('.rt').forEach(d => RT.attach(d));
   { const f = el.querySelector('[data-eq]'); if (f) f._was = { v: f.value, text: b.text || '' }; }
   if (b.type === 'ink') H.Ink.wire(el, b.id, 'block');
@@ -151,10 +151,10 @@ function focusField(id, opts) {
   if (opts.anchored) { const st1 = scr.scrollTop; requestAnimationFrame(() => { if (Math.abs(scr.scrollTop - st1) > 2 && state.editing === id) scr.scrollTop = st1; }); }
 }
 // the page scrolls for the caret only when the caret is off screen, and then just far enough; from further off, it comes in near the top
-function showCaret(f) {
+function showCaret(f, room) { // room: this much free below it, when the page has to move at all or a new line was begun
   if (!f || !f.isConnected) return; const sc = $('scroll'), s = sc.getBoundingClientRect(), vv = window.visualViewport, fb = $('findbar');
-  const top = s.top + (fb && !fb.hidden ? fb.offsetHeight : 0) + 16, bot = Math.min(s.bottom, vv ? vv.offsetTop + vv.height : s.bottom) - 24; let q = RT.is(f) && caretRect();
-  if (!q) { q = f.getBoundingClientRect(); const card = f.closest('.eqsrc'); if (card) q = card.getBoundingClientRect();
+  const top = s.top + (fb && !fb.hidden ? fb.offsetHeight : 0) + 16, bot = Math.min(s.bottom, vv ? vv.offsetTop + vv.height : s.bottom) - (room || 24); let q = RT.is(f) && caretRect();
+  if (!q) { q = f.getBoundingClientRect(); const card = f.closest('.eqcard'); if (card) q = card.getBoundingClientRect();
     else if (f.classList.contains('ip-code')) { const c = getComputedStyle(f), lh = parseFloat(c.lineHeight) || 23, y = q.top + parseFloat(c.paddingTop) + lh * (f.value.slice(0, f.selectionEnd).split('\n').length - 1); q = { top: y, bottom: y + lh }; } }
   const d = q.bottom > bot ? Math.min(q.bottom - bot, q.top - top) : q.top < top ? q.top - top : 0; if (Math.abs(d) < 1) return;
   sc.scrollTop += Math.abs(d) > s.height / 2 ? q.top - s.top - 140 : d;
@@ -166,7 +166,9 @@ function stopEdit(keepSel) {
   state.editing = null; state.field = null; state.lastAuto = null; closePops();
   const b = state.blocks.get(id);
   if (b) {
-    if (b.type === 'box' && !b.text && b.kind !== 'proof' && /[^.]\.\s*$/.test(b.title || '')) { b.text = b.title.trim(); b.title = ''; } // a whole sentence written after "def:" is the statement, not a name
+    const tl = b.type === 'box' && !b.text && b.kind !== 'proof' && String(b.title || '').match(/^((?:\$[^$]*\$|[^$.]|\.(?!\s))+)\.\s+(\S[\s\S]*)$/); // "thm: Eve. Var(Y) = …": the name, then the statement
+    if (tl && !/^[a-z]/.test(tl[2]) && !/(?:^|[\s.])(?:[A-Z]|St|vs|Dr|Mr|Prof|cf|e\.g|i\.e|resp|no|al)$/.test(tl[1])) { const nm = tl[1].trim(), ok = nm.length < 60 && nm.split(/\s+/).length < 8 && !/[=<>]|\b(?:is|are|be|has|have|let|if|then|suppose|for|assume)\b/i.test(nm); b.text = ok ? tl[2].trim() : b.title.trim(); b.title = ok ? nm : ''; }
+    else if (b.type === 'box' && !b.text && b.kind !== 'proof' && /[^.]\.\s*$/.test(b.title || '')) { b.text = b.title.trim(); b.title = ''; } // a whole sentence written after "def:" is the statement, not a name
     tidyBlank(b);
     if (b.text && /\b(theorem|thm|definition|defn|def|proposition|prop|lemma|lem|corollary|cor|example|ex|exercise|conjecture|conj|claim|problem|prob|figure|fig|eq|eqn|equation)\.?\s?\(?\d/i.test(b.text)) b.text = autoLink(b.text, id);
     if (b.title && /\d/.test(b.title)) b.title = autoLink(b.title.replace(/^\s*of\s+/i, 'of '), id);
@@ -232,17 +234,38 @@ blocksEl.addEventListener('input', e => {
   else if (f.dataset.eq) { RT.eqInput(f, e); b[field] = f.value === f._was.v ? f._was.text : eqStore(f.value); }
   else b[field] = f.value;
   b.updated = now();
-  if (f.tagName === 'TEXTAREA') autoSize(f);
+  if (f.tagName === 'TEXTAREA') { autoSize(f); f._new = !(e.inputType === 'historyUndo' && f.value === f._v0); }
   state.lastAuto = null;
   if (field === 'text' && maybeShortcut(b, f)) return;
   if (field === 'kind') { blk.querySelector('.slot').innerHTML = ''; renderBlock(b); focusField(b.id, {}); }
   else refreshPreview(b);
+  if (field === 'text' && f === document.activeElement) showCaret(f, /Break|Replacement/.test(e.inputType) ? 80 : 0);
   Store.saveBlock(state.docId, b, 700);
   if (field === 'text' || field === 'title' || field === 'cap') { autoComplete(f); if (field === 'text') slashMenu(b, f); }
   clearTimeout(state.numT); state.numT = setTimeout(() => { computeNums(); renderSide(); H.updateDocStat(); layoutCmts(); }, 600);
 });
+// a shortcut begun on a later line of a text block ("# ", "def: ", "---"): what that line becomes, or null. Full words ("Definition: ", "Note: ") start sentences there
+const LATER = /^(?:defn?|thm|prop|lem|cor|conj|ex|eg|pf|rmk|intu|motiv|mot|warn|prob|soln?|ask|tldr)$/i;
+function laterShortcut(l) {
+  let m; if ((m = l.match(/^(#{1,3})\s$/))) return 'h' + m[1].length; if (/^eq:\s$/i.test(l)) return 'math'; if (/^---$/.test(l)) return 'divider'; if (/^\|\s$/.test(l)) return 'table'; if (/^draw:\s$/i.test(l)) return 'ink';
+  if ((m = l.match(/^```([\w+#.-]*)\s$/))) return 'code:' + codeLang(m[1]);
+  return (m = l.match(/^([A-Za-z]+)([:.])\s$/)) && LATER.test(m[1]) && (m[2] === ':' || PREFIX_DOT.has(m[1].toLowerCase())) ? 'box:' + PREFIX[m[1].toLowerCase()] : null;
+}
+// the line the caret is on becomes a block of its own, of this type; the lines before and after it stay text. One undo step
+function ownLine(id, f, type) {
+  const b = state.blocks.get(id), v = f.value, c = f.selectionStart, ls = v.lastIndexOf('\n', c - 1) + 1, le = v.indexOf('\n', c), line = v.slice(ls, c), before = v.slice(0, ls).replace(/\s+$/, ''), after = le < 0 ? '' : v.slice(le).replace(/^\s*\n/, '').replace(/\s+$/, '');
+  b.text = v; record('edit', state.editBefore || snap([id]), [id]); closePops(); state.editing = null; state.field = null; state.editBefore = null;
+  const nid = oneStep('turn into', () => {
+    change('turn into', [id], () => { b.text = before && autoLink(before, id); b.updated = now(); Store.saveBlock(state.docId, b, 0); }); const el = $('b-' + id), sl = el && el.querySelector('.slot'); if (sl) { sl.dataset.sig = ''; sl.style.minHeight = sl.style.paddingTop = sl.style.paddingBottom = sl.style.marginBottom = ''; }
+    if (after) insertAfter(id, 'p', { text: after }, false); const n = before ? insertAfter(id, 'p', {}, false).id : id, [t, lang] = type.split(':');
+    if (t === 'code') state.blocks.get(n).lang = lang; startEdit(n); if (t !== 'p') convertBlocks([n], t === 'code' ? t : type); if (t === 'divider') insertAfter(n, 'p'); return n;
+  });
+  if (type.startsWith('box:')) state.lastAuto = { id: nid, text: line, split: 1 }; return true;
+}
 function maybeShortcut(b, f) {
-  if (b.type !== 'p' || f.selectionStart !== f.value.length) return false;
+  if (b.type !== 'p') return false;
+  if (RT.is(f)) { const v = f.value, c = f.selectionStart, ls = v.lastIndexOf('\n', c - 1) + 1, t = ls && c - ls < 20 && /^(\n|$)/.test(v.slice(c)) && !RT.curSrc() && laterShortcut(v.slice(ls, c)); if (t) return ownLine(b.id, f, t); }
+  if (f.selectionStart !== f.value.length) return false;
   const v = f.value; let m;
   if ((m = v.match(/^(#{1,3})\s$/))) { b.text = ''; convertBlocks([b.id], 'h' + m[1].length); return true; }
   if (/^eq:\s$/i.test(v)) { b.text = ''; convertBlocks([b.id], 'math'); return true; }
@@ -258,6 +281,7 @@ function maybeShortcut(b, f) {
 function revertAuto(id) {
   const a = state.lastAuto; if (!a || a.id !== id || state.editing !== id) return false;
   const b = state.blocks.get(id); if (!b || b.type !== 'box' || (b.text || '').trim() || (b.title || '').trim()) { state.lastAuto = null; return false; }
+  if (a.split) { state.lastAuto = null; undoPast(-1); return true; }
   state.lastAuto = null; const top = state.undo[state.undo.length - 1];
   const prev = top && top.label === 'turn into' && top.before && top.before[id] && Object.keys(top.before).length === 1 ? top.before[id] : null;
   if (prev) state.undo.pop();
@@ -268,6 +292,17 @@ function revertAuto(id) {
   if (prev) state.editBefore = { [id]: snapBlock(prev) };
   return true;
 }
+// ⌘Z (⇧⌘Z) past the block's own typing: the note's last step, and the caret where that changed something. With no step left nothing happens, and a note keeps its first line
+function undoPast(dir) {
+  const id = state.editing, i = state.order.indexOf(id), J = b => JSON.stringify(b, (k, v) => k === 'updated' ? undefined : v), dirty = state.editBefore && J(state.editBefore[id]) !== J(state.blocks.get(id));
+  const L = dir < 0 ? state.undo : state.redo, e = L[L.length - 1], first = e && dir < 0 && e.before && state.order.every(x => x in e.before && !e.before[x]);
+  if (dir > 0 ? dirty || !e || e.doc !== state.docId : !dirty && (!e || e.doc !== state.docId || first)) return;
+  const was = new Map([...state.blocks].map(([k, b]) => [k, J(b)])), old = new Map([...state.blocks].map(([k, b]) => [k, b.text || ''])); if (dir < 0) undo(); else redo();
+  const ok = x => { const b = state.blocks.get(x); return b && /^(p|h[123]|box|math|code|table)$/.test(b.type); }, ch = state.order.filter(x => ok(x) && was.get(x) !== J(state.blocks.get(x))), to = ch.includes(id) ? id : ch[0] || (ok(id) ? id : state.order[Math.max(0, i - 1)]); if (!ok(to)) return;
+  const t = state.blocks.get(to).text || '', o = old.get(to) || ''; let q = 0; while (q < t.length && q < o.length && t[t.length - 1 - q] === o[o.length - 1 - q]) q++; startEdit(to, ch.includes(to) && t !== o ? { caret: t.length - q } : {});
+}
+// out of an equation: to the text under it, or a new line there
+function eqOut(id) { const n = Extras.step(id, 1), b = n && state.blocks.get(n); if (b && b.type === 'p') startEdit(n, { at: 'start' }); else insertAfter(id, 'p'); }
 blocksEl.addEventListener('keydown', e => {
   const cell = e.target.closest('[data-cell]');
   if (cell && e.key === 'Enter') {
@@ -283,6 +318,10 @@ blocksEl.addEventListener('keydown', e => {
   const f = e.target.closest('[data-field],[data-cell]'); if (!f) return;
   if (f.dataset.eq && RT.eqKey(f, e)) { e.preventDefault(); return; } // equation: suggestions, Tab to the next place, Backspace after a quick form
   if (popKey(e)) return;
+  if (f.dataset.eq && !MOD(e) && !e.altKey && !e.shiftKey && !e.isComposing) { const v = f.value, c = f.selectionStart, last = !v.slice(c).trim() && v.slice(0, c), eid = f.closest('.blk').dataset.id; // Tab after the last place, ↓ at the end and Enter on an empty last row leave the equation
+    if (e.key === 'Tab' || (e.key === 'ArrowDown' && last !== false)) { e.preventDefault(); eqOut(eid); return; }
+    if (e.key === 'Enter' && last && last.trim() && /\n[ \t]*$/.test(last) && (last.match(/\\begin\{/g) || []).length <= (last.match(/\\end\{/g) || []).length) { e.preventDefault(); f.setRangeText('', last.trimEnd().length, v.length, 'end'); f.dispatchEvent(new Event('input', { bubbles: true })); eqOut(eid); return; } }
+  if (f.tagName === 'TEXTAREA' && MOD(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !f._new) { e.preventDefault(); undoPast(-1); return; }
   const blk = f.closest('.blk'); const id = blk.dataset.id; const b = state.blocks.get(id);
   const mod = MOD(e);
   if (mod && e.key === 'Enter') { e.preventDefault(); insertAfter(id, 'p'); return; }
@@ -298,19 +337,19 @@ blocksEl.addEventListener('keydown', e => {
   if (isTA(f) && b.type === 'code' && mod && !e.altKey && (e.key === '/' || e.code === 'Slash')) { e.preventDefault(); codeCommentTA(f); return; }
   if (isTA(f) && b.type === 'code' && e.key === 'Tab') { e.preventDefault(); codeIndent(f, e.shiftKey); return; }
   if (isTA(f) && b.type === 'code' && !mod && !e.altKey && !e.isComposing && codeKey(f, e)) { e.preventDefault(); return; }
-  if (isTA(f) && e.key === 'Tab') { // Tab / Shift+Tab on a list line: one level in / out
-    const s = f.value.lastIndexOf('\n', f.selectionStart - 1) + 1; const rest = f.value.slice(s);
-    if (/^[ \u00a0\t]*([-•◦▪☐☑+]|\d+[.)])\s/.test(rest)) { e.preventDefault(); const c0 = f.selectionStart;
-      if (!e.shiftKey) { f.setSelectionRange(s, s); typeText(f, '  '); f.setSelectionRange(c0 + 2, c0 + 2); }
-      else { const ind = rest.match(/^[ \u00a0]*/)[0].length; const k = Math.min(2, ind); if (k) { f.setRangeText('', s, s + k); f.setSelectionRange(Math.max(s, c0 - k), Math.max(s, c0 - k)); f.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' })); } }
-      return; }
+  if (RT.is(f) && e.key === 'Tab' && !mod && !e.altKey) { // Tab / Shift+Tab on a list line: one level in / out; in other words the caret stays where it is
+    const v = f.value, c = f.selectionStart, ls = v.lastIndexOf('\n', c - 1) + 1, m = v.slice(ls).match(/^([ \u00a0\t]*)(?:[-•◦▪☐☑+]|\d+[.)])\s/);
+    if (m && !cell) { e.preventDefault(); RT.level(f, { v, c, ls, ind: m[1].length, len: m[0].length }, e.shiftKey ? -1 : 1); return; }
+    if (!cell && (f.dataset.field === 'cap' || (f.dataset.field === 'text' && !(e.shiftKey && b.type === 'box')))) { e.preventDefault(); return; }
   }
   // ```python + Enter: a code block in that language (the space version is in maybeShortcut)
-  if (e.key === 'Enter' && !e.shiftKey && !mod && b && b.type === 'p' && f.dataset.field === 'text') { const m = String(f.value || '').replace(/[\u200b\uFEFF]/g, '').match(/^\s*```([\w+#.-]*)\s*$/); if (m) { e.preventDefault(); b.text = ''; b.lang = codeLang(m[1]); convertBlocks([b.id], 'code'); return; } }
-  if (isTA(f) && e.key === 'Enter' && !e.shiftKey && !mod) {
-    const s = f.value.lastIndexOf('\n', f.selectionStart - 1) + 1; const line = f.value.slice(s, f.selectionStart);
+  if (e.key === 'Enter' && !e.shiftKey && !mod && b && b.type === 'p' && f.dataset.field === 'text') { const m = String(f.value || '').replace(/[\u200b\uFEFF]/g, '').match(/^\s*```([\w+#.-]*)\s*$/); if (m) { e.preventDefault(); b.text = ''; b.lang = codeLang(m[1]); convertBlocks([b.id], 'code'); return; }
+    const v = f.value, c = f.selectionStart, l = /^(\n|$)/.test(v.slice(c)) && v.slice(v.lastIndexOf('\n', c - 1) + 1, c).match(/^```([\w+#.-]+)$/); if (l) { e.preventDefault(); ownLine(b.id, f, 'code:' + codeLang(l[1])); return; } }
+  if (RT.is(f) && e.key === 'Enter' && !e.shiftKey && !mod) {
+    const v = f.value, c = f.selectionStart, s = v.lastIndexOf('\n', c - 1) + 1; const line = v.slice(s, c);
     const lm = line.match(/^([ \u00a0\t]*)([-•◦▪☐☑+]|(\d+)([.)]))\s(.*)$/);
-    if (lm) { e.preventDefault(); if (!lm[5].trim()) { f.setSelectionRange(s, f.selectionStart); typeText(f, ''); } else typeText(f, '\n' + lm[1] + (lm[3] ? (+lm[3] + 1) + lm[4] : lm[2] === '☑' ? '☐' : lm[2]) + ' '); return; }
+    if (lm) { e.preventDefault(); if (!lm[5].trim() && !v.slice(c).split('\n')[0].trim()) RT.level(f, { v, c, ls: s, ind: lm[1].length, len: lm[0].length, drop: 1 }, -1); // on an empty one: a level out, then out of the list
+      else { const t = '\n' + lm[1] + (lm[3] ? (+lm[3] + 1) + lm[4] : lm[2] === '☑' ? '☐' : lm[2]) + ' '; RT.put(f, v.slice(0, c) + t + v.slice(f.selectionEnd), c + t.length); } return; }
   }
   const atStart = f.selectionStart === 0 && f.selectionEnd === 0, atEnd = f.selectionStart === (f.value || '').length;
   if (e.key === 'Backspace' && !mod && !e.altKey && state.lastAuto && !(f.value || '').length && revertAuto(id)) { e.preventDefault(); return; }
@@ -321,7 +360,7 @@ blocksEl.addEventListener('keydown', e => {
   if (RT.is(f) && f.dataset.field === 'text' && !mod && !e.altKey && !cell) {
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) { const dir = e.key === 'ArrowUp' ? -1 : 1; const edge = caretEdge(f, dir); if (edge) { const nid = Extras.step(id, dir); if (nid) { e.preventDefault(); gotoBlock(nid, dir, edge.x); } return; } }
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.shiftKey) { const dir = e.key === 'ArrowUp' ? -1 : 1; const edge = caretEdge(f, dir, true); if (edge && state.order[state.order.indexOf(id) + dir]) { e.preventDefault(); selectAcross(f, dir); } return; }
-    if (e.key === 'ArrowLeft' && atStart && !e.shiftKey) { const nid = Extras.step(id, -1); if (nid) { e.preventDefault(); startEdit(nid); } return; }
+    if (e.key === 'ArrowLeft' && (atStart || (RT.atMark(f) || {}).ls === 0) && !e.shiftKey) { const nid = Extras.step(id, -1); if (nid) { e.preventDefault(); startEdit(nid); } return; }
     if (e.key === 'ArrowRight' && atEnd && !e.shiftKey) { const nid = Extras.step(id, 1); if (nid) { e.preventDefault(); startEdit(nid, { at: 'start' }); } return; }
     if (e.key === 'Backspace' && atStart && (f.value || '').length && !e.shiftKey) { if (mergeBlocks(id, -1)) e.preventDefault(); return; }
     if (e.key === 'Delete' && atEnd && !e.shiftKey) { if (mergeBlocks(id, 1)) e.preventDefault(); return; }
@@ -536,6 +575,7 @@ document.addEventListener('keydown', e => {
   if (e.key === '?' && !mod && !e.altKey) { e.preventDefault(); toggleHelp(); return; }
   if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
   if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) { e.preventDefault(); redo(); return; }
+  if (mod && e.shiftKey && k === 'm') { e.preventDefault(); format('comment'); return; }
   if (mod && k === ';') { e.preventDefault(); openPalette(); return; }
   if (mod && k === 'a') { e.preventDefault(); setSel(state.order.slice(), state.order[0]); return; }
   // Ctrl/⌘+V with nothing being edited: browsers send no paste event there, so a hidden paste target takes it (blocks copied in another tab /
@@ -793,6 +833,6 @@ function moreFormat() {
 
 // what app.js may use of this file
 return {
-  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, typeText, format, codeMarks, markCode, moreFormat
+  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, undoPast, ownLine, typeText, format, codeMarks, markCode, moreFormat
 };
 };

@@ -245,7 +245,7 @@ function textHtml(src) { return C.noteToHtml(src || '', km, ctxHtml); }
 function claudeHtml(src) { C.setRealTex(true); try { return textHtml(src); } finally { C.setRealTex(false); } } // Claude's own words: its LaTeX is shown as written
 function inlineHtml(src) { return textHtml(src).replace(/^<p>([\s\S]*)<\/p>$/, '$1'); }
 // ---------------------------------------------------------------- math: js/math.js
-const { eqView, eqEditor, eqRefresh, mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette, caretAt } = window.NBMath({ state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks: (...a) => clipBlocks(...a), closePops: (...a) => closePops(...a), computeNums, convertBlocks: (...a) => convertBlocks(...a), dropBlock: (...a) => dropBlock(...a), insertAfter: (...a) => insertAfter(...a), insertBlocksAfter, oneStep, pasteBlocks: (...a) => pasteBlocks(...a), placePop: (...a) => placePop(...a), popRect: (...a) => popRect(...a), putImage: (...a) => putImage(...a), redo, revertAuto: (...a) => revertAuto(...a), selIds: (...a) => selIds(...a), selSource, setSel: (...a) => setSel(...a), stopEdit: (...a) => stopEdit(...a), toast, typeText: (...a) => typeText(...a), undo });
+const { eqView, eqEditor, eqRefresh, mathBlockTex, eqRows, textToEq, eqToText, eqSrcOf, eqStore, texParts, texPieces, partialTex, autoLink, RT, autoMathOn, bareTex, formulaSrc, showMath, markMath, CLIP_SRC, richSelText, viewSelCopy, kmacPlain, openPalette, caretAt } = window.NBMath({ state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks: (...a) => clipBlocks(...a), closePops: (...a) => closePops(...a), computeNums, convertBlocks: (...a) => convertBlocks(...a), dropBlock: (...a) => dropBlock(...a), insertAfter: (...a) => insertAfter(...a), insertBlocksAfter, oneStep, pasteBlocks: (...a) => pasteBlocks(...a), placePop: (...a) => placePop(...a), popRect: (...a) => popRect(...a), putImage: (...a) => putImage(...a), revertAuto: (...a) => revertAuto(...a), selIds: (...a) => selIds(...a), selSource, setSel: (...a) => setSel(...a), startEdit: (...a) => startEdit(...a), stopEdit: (...a) => stopEdit(...a), toast, typeText: (...a) => typeText(...a), undoPast: (...a) => undoPast(...a), ownLine: (...a) => ownLine(...a) });
 
 // ---------------------------------------------------------------- rendering
 function boxHead(b) {
@@ -1337,12 +1337,12 @@ blocksEl.addEventListener('click', e => {
 });
 // ---------------------------------------------------------------- editor: js/editor.js
 const {
-  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, typeText, format, codeMarks, markCode, moreFormat
+  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, undoPast, ownLine, typeText, format, codeMarks, markCode, moreFormat
 } = window.NBEditor({
   // small helpers
   esc, now, STY_HEX, clone, isMac, MOD, lsSet, frozen, freezeMath,
   // the open note, undo
-  KINDS, PREFIX, PREFIX_DOT, state, snapBlock, snap, record, change, undo, redo,
+  KINDS, PREFIX, PREFIX_DOT, state, snapBlock, snap, record, change, oneStep, undo, redo,
   // saving
   Store,
   // messages, menus and dialogs
@@ -1416,7 +1416,7 @@ const {
   // comments and references
   setCmtsHidden, cmtCount, addComment, selQuoteFor, COARSE, SelBub,
   // the text editor
-  refreshPreview, startEdit, stopEdit, typeText, format,
+  refreshPreview, startEdit, stopEdit, ownLine, typeText, format,
   // Claude
   photoAI, photoAside, chosenModelLabel, openModelChoice, isProofBlock, cleanUp, summarizeDoc, writeSection, makeOutline, askWidget, askVisual,
   get Ask() { return Ask; },

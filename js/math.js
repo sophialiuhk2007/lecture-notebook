@@ -5,7 +5,7 @@
 window.NBMath = function (H) {
 'use strict';
 const C = window.AnnCore, F = window.Formula, K = window.MathKeys, $ = id => document.getElementById(id);
-const { state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks, closePops, computeNums, convertBlocks, dropBlock, insertAfter, insertBlocksAfter, oneStep, pasteBlocks, placePop, popRect, putImage, redo, revertAuto, selIds, selSource, setSel, stopEdit, toast, typeText, undo } = H;
+const { state, esc, lsGet, lsSet, MOD, KMAC, km, tidyTex, clipBlocks, closePops, computeNums, convertBlocks, dropBlock, insertAfter, insertBlocksAfter, oneStep, pasteBlocks, placePop, popRect, putImage, revertAuto, selIds, selSource, setSel, startEdit, stopEdit, toast, typeText, undoPast, ownLine } = H;
 
 // an equation block's rows, one per line (a LaTeX environment may run over several lines), and how one row reads
 function eqRows(src) {
@@ -216,7 +216,7 @@ function markSel() {
   document.querySelectorAll('.katex.msel').forEach(k => { if (!on.has(k)) k.classList.remove('msel'); }); on.forEach(k => k.classList.add('msel'));
 }
 document.addEventListener('selectionchange', () => {
-  markSel();
+  markSel(); { const f = document.activeElement; if (RT.is(f)) RT.offMark(f); }
   const cur = RT.curSrc();
   document.querySelectorAll('.rt .msrc').forEach(sp => { if (sp !== cur) RT.closeSrc(sp, null); });
   if (cur) RT.srcPrev(); else RT.srcPrev(true);
@@ -626,7 +626,8 @@ const RT = {
       if (typed === '$' && /^\d[\d.,]*\s?[-–\/]$/.test(RT.srcText(sp).trim())) { RT.literal(sp, '$' + RT.srcText(sp).trim() + '$'); RT.dollar(d); return; } // "$5-$10"
       RT.closeSrc(sp, 'after', true); d._swallow = disp; return;
     }
-    if (typed === '$$' && data === ' ' && !RT.srcText(sp).trim()) { const b = state.editing && state.blocks.get(state.editing); RT.inn(sp).textContent = '\uFEFF'; RT.srcCaret(sp, 0); if (b && b.type === 'p' && d.dataset.field === 'text' && !d.querySelector('.matom') && !RT.srcText(d).trim()) { b.text = ''; RT.srcPrev(true); convertBlocks([b.id], 'math'); } return; } // "$$ " in an empty block: a numbered equation
+    if (typed === '$$' && data === ' ' && !RT.srcText(sp).trim()) { const b = state.editing && state.blocks.get(state.editing); RT.inn(sp).textContent = '\uFEFF'; RT.srcCaret(sp, 0); if (b && b.type === 'p' && d.dataset.field === 'text') { if (!d.querySelector('.matom') && !RT.srcText(d).trim()) { b.text = ''; RT.srcPrev(true); convertBlocks([b.id], 'math'); }
+        else { let x = sp.nextSibling; while (x && x.nodeType === 3 && !x.data.replace(/[\u200b\uFEFF]/g, '')) x = x.nextSibling; if ((!x || /^(BR|DIV)$/.test(x.nodeName)) && /(^|\n)$/.test(RT.ser(d, { node: sp.parentNode, offset: [...sp.parentNode.childNodes].indexOf(sp) }))) { const r = document.createRange(); r.setStartBefore(sp); sp.remove(); s.removeAllRanges(); s.addRange(r); RT.srcPrev(true); ownLine(b.id, d, 'math'); } } } return; } // "$$ " in an empty block: a numbered equation
     if (typed != null && data) { const t = RT.srcText(sp); if (RT.notMath(typed, t)) return RT.literal(sp, typed + RT.inn(sp).textContent.replace(/[\u200b\uFEFF]/g, '')); }
     sp._undo = null; if (data && n.nodeType === 3) RT.quick(sp, data);
     const t = RT.inn(sp).textContent, H = sp._hist; if (H[sp._hi].t !== t) { H.length = ++sp._hi + 0; H.push({ t, o: RT.srcText(sp, null, { node: getSelection().focusNode, offset: getSelection().focusOffset }).length }); }
@@ -812,6 +813,28 @@ const RT = {
     const caret = Math.max(ls, Math.min(nv.length, b + (nv.length - v.length)));
     RT.render(el, nv, caret); RT.fire(el, 'insertReplacementText'); RT.push(el);
   },
+  // the list line the caret is on, when it stands right after the bullet or number (or in front of it)
+  atMark(el) {
+    const s = getSelection(), n = s.rangeCount && s.isCollapsed && s.focusNode, e = n && (n.nodeType === 1 ? n : n.parentElement); if (!e || !el.contains(e) || !e.closest('.rtl')) return null;
+    const v = RT.ser(el), c = RT.selOff(el)[0], ls = v.lastIndexOf('\n', c - 1) + 1, m = v.slice(ls).match(/^([ \u00a0]*)(?:[-•◦▪☐☑+]|\d+[.)])\s/); return m && c <= ls + m[0].length ? { v, c, ls, ind: m[1].length, len: m[0].length } : null;
+  },
+  // the caret never stands inside a bullet or number: on to the words after it
+  offMark(el, ext) {
+    const s = getSelection(), n = s.focusNode, e = n && (n.nodeType === 1 ? n : n.parentElement), row = e && e.closest('.rtl'), t = row && el.contains(row) && (row.querySelector('.rtm') || {}).firstChild; if (!t || t.nodeType !== 3 || (!ext && !s.isCollapsed)) return;
+    const k = (t.data.match(/^(?:[-•◦▪☐☑+]|\d+[.)])\s/) || [''])[0].length, r = document.createRange(); r.setStart(t, k); if (k && r.comparePoint(n, s.focusOffset) < 0) { if (ext) s.extend(t, k); else s.collapse(t, k); }
+  },
+  // numbered lines count on from the one above, as the finished list does → { v, c }: the text, and where the caret at c is now
+  renum(v, c) {
+    let n = [], at = 0, k = c; if (!/^[ \u00a0]*\d+[.)]\s/m.test(v)) return { v, c };
+    return { v: v.split('\n').map(l => { const s0 = at; at += l.length + 1; const m = l.match(/^([ \u00a0]*)(\d*)([-•◦▪☐☑+.)])\s/); if (!m || !m[2] !== !/[.)]/.test(m[3])) { n = []; return l; } const lv = m[1].length >> 1; n.length = lv + 1; if (!m[2]) { n[lv] = m[3] === '+' ? (n[lv] || 0) + 1 : null; return l; }
+      const x = n[lv] = n[lv] ? n[lv] + 1 : +m[2], d = String(x).length - m[2].length; if (String(x) === m[2]) return l; if (s0 + m[1].length + m[2].length <= c) k += d; return m[1] + x + l.slice(m[1].length + m[2].length); }).join('\n'), c: k };
+  },
+  put(el, v, c) { const r = RT.renum(v, c); RT.push(el); RT.render(el, r.v, r.c); RT.fire(el, 'insertReplacementText'); RT.push(el); },
+  // a list line one level in (dir > 0) or out; from the outermost level the bullet goes
+  level(el, q, dir) {
+    const c = q.c, rest = q.v.slice(q.ls + q.ind), k = dir > 0 ? 2 : -Math.min(2, q.ind); if (!k && q.drop) return RT.put(el, q.v.slice(0, q.ls) + rest.slice(q.len - q.ind), Math.max(q.ls, c - q.len)); if (!k) return;
+    const line = dir > 0 ? rest.replace(/^\d+/, '1') : rest; RT.put(el, q.v.slice(0, q.ls) + ' '.repeat(q.ind + k) + line, Math.max(q.ls + q.len + k, c + k) + line.length - rest.length);
+  },
   // "- " or "* " typed at the start of a line becomes a bullet
   bulletAuto(el) {
     const [a] = RT.selOff(el); const v = RT.ser(el); const ls = v.lastIndexOf('\n', a - 1) + 1; const pre = v.slice(ls, a);
@@ -869,7 +892,9 @@ const RT = {
         else if (/[*=?`\]]/.test(data) && RT.hasMarkup(d)) { RT.push(d); RT.render(d, RT.ser(d), RT.selOff(d)[0]); }
         else if (data === ' ' && (RT.bulletAuto(d) || RT.trigger(d, 1) || RT.auto(d))) {}
         if (!RT.curSrc()) { d._tv = RT.ser(d); d._tc = RT.selOff(d)[0]; }
-      }
+      } else if (/^delete/.test(t)) { let v = RT.ser(d); const p = d._h.st[d._h.i].v, n = x => x.split('\n').length;
+        if (n(v) > n(p)) for (const x of d.querySelectorAll('br+.matom,br+.refc')) { const z = document.createTextNode(ZW), r = document.createRange(); x.previousSibling.replaceWith(z); r.setStart(z, 1); getSelection().removeAllRanges(); getSelection().addRange(r); v = RT.ser(d); if (n(v) <= n(p)) break; } // (Chrome puts a line break where the words before a formula were, and the caret outside)
+        if (n(p) !== n(v)) { const r = RT.renum(v, RT.selOff(d)[0]); if (r.v !== v) RT.render(d, r.v, r.c); } }
       if (!RT.curSrc()) RT.hist(d, t, data); RT.srcPrev(); RT.tip(data && !RT.curSrc() ? d : null);
     });
     d.addEventListener('keydown', e => {
@@ -881,10 +906,12 @@ const RT = {
       if (k === 'Escape' && RT._tip && RT._tip.d === d) { const t = RT._tip; RT.reject(t.line.slice(Math.max(0, t.h.from - 12), t.h.from), t.line.slice(t.h.from, t.h.to)); RT.tip(null); eat(); return; }
       if (k === 'Enter' && !mod && !e.isComposing) { RT.auto(d); RT.tip(null); }
       if (k === 'Backspace' && !mod && !e.altKey && !e.shiftKey && RT.unconv(d)) { eat(); return; }
+      if (k === 'Home' && !mod && !e.altKey && !/Mac/.test(navigator.platform)) { const s = getSelection(), n = s.focusNode, x = n && (n.nodeType === 1 ? n : n.parentElement); if (x && x.closest('.rtl')) { s.modify(e.shiftKey ? 'extend' : 'move', 'backward', 'lineboundary'); RT.offMark(d, e.shiftKey); eat(); return; } }
+      if ((k === 'Backspace' || k === 'ArrowLeft') && !mod && !e.altKey && !e.shiftKey) { const q = RT.atMark(d); if (q && k === 'Backspace') { RT.level(d, Object.assign(q, { drop: 1 }), -1); eat(); return; } if (q && q.ls) { RT.setSel(d, q.ls - 1); eat(); return; } }
       if (mod && !e.altKey && (k.toLowerCase() === 'z' || k.toLowerCase() === 'y')) { e.preventDefault(); e.stopPropagation(); const dir = k.toLowerCase() === 'y' || e.shiftKey ? 1 : -1;
         if (dir < 0 && RT.unconv(d)) return; const blk = d.closest('#blocks .blk'); if (dir < 0 && blk && state.lastAuto && revertAuto(blk.dataset.id)) return;
         // past the start (end) of this block's own typing history: carry on with the notes' undo (redo), as one stack
-        if (!RT.undo(d, dir) && blk && state.editing === blk.dataset.id) { stopEdit(); if (dir < 0) undo(); else redo(); }
+        if (!RT.undo(d, dir) && blk && state.editing === blk.dataset.id) undoPast(dir);
         return; }
       if (mod && e.shiftKey && k.toLowerCase() === 'e') { e.preventDefault(); e.stopPropagation(); RT.format(d, 'math'); return; }
       if (mod && !e.shiftKey && !e.altKey && (k === '.' || k === ',')) { e.preventDefault(); e.stopPropagation(); RT.format(d, k === '.' ? 'sup' : 'sub'); return; } // ⌘. superscript, ⌘, subscript (Google Docs)
@@ -905,6 +932,7 @@ const RT = {
       if (e.shiftKey || mod || e.altKey) return;
       if (k === 'Backspace' || k === 'ArrowLeft') { const a = RT.near(d, -1); if (a) { e.preventDefault(); e.stopPropagation(); RT.openAtom(a, { at: 'end' }); return; } }
       if (k === 'Delete' || k === 'ArrowRight') { const a = RT.near(d, 1); if (a) { e.preventDefault(); e.stopPropagation(); RT.openAtom(a, { at: 'start' }); return; } }
+      if (k === 'Backspace') { const s = getSelection(), n = s.focusNode, p = n.nodeType === 3 && !n.nextSibling && !n.data.replace(/\uFEFF/g, '') && n.previousSibling; if (s.isCollapsed && p && p.nodeType === 1 && p.classList.contains('rtl')) { const v = RT.ser(d, { node: n, offset: 0 }).replace(/\n$/, '').length; RT.push(d); RT.render(d, RT.ser(d), v); RT.fire(d); eat(); return; } } // (the empty line after a list)
       if (k === 'Backspace') { const s = getSelection(); if (s.isCollapsed && s.focusNode.nodeType === 3 && s.focusOffset > 0 && s.focusNode.data[s.focusOffset - 1] === ZW) { const n = s.focusNode; let o = s.focusOffset; while (o > 0 && n.data[o - 1] === ZW) { n.data = n.data.slice(0, o - 1) + n.data.slice(o); o--; } const r = document.createRange(); r.setStart(n, o); r.collapse(true); s.removeAllRanges(); s.addRange(r); } }
     });
     // a drag that starts in the words and ends inside a formula: the browser stops the selection at the formula's edge; carry it on to
@@ -1105,6 +1133,12 @@ function pasteIntoSrc(sp, cd) {
   const c = document.createRange(); c.setStartAfter(tn); c.collapse(true); s.removeAllRanges(); s.addRange(c); RT.inn(sp).normalize();
   if (el) { RT.fire(el, 'insertFromPaste'); RT.push(el); } RT.srcPrev();
 }
+// …and into an equation block: the formulas without their dollar signs, one row for each; words between them become "words"
+function clipToEq(cd) {
+  const mk = RT.clipMarkup(cd), html = cd.getData('text/html') || ''; let s = mk != null ? mk : cd.getData('text/plain') || ''; if (mk == null && /katex|<math[\s>]|annotation/i.test(html)) s = htmlToTexText(html) || s;
+  s = pasteDelims(s.replace(/\r/g, '')).trim(); if (!/\$/.test(s.replace(/\\\$/g, ''))) return s; const L = s.split('\n').filter(l => l.trim()).map(l => l.match(/^\s*(\$\$?)([^$]+)\1\s*[.,]?\s*$/));
+  return L.every(Boolean) ? L.map(m => formulaSrc(m[2], C.wordsToTex(m[2]))).join('\n') : bareTex(textToEq(s));
+}
 document.addEventListener('paste', e => {
   const t = e.target, cd = e.clipboardData; if (!cd || !t || !t.closest) return;
   if ([...cd.items].some(i => i.type.startsWith('image/'))) return;
@@ -1112,6 +1146,7 @@ document.addEventListener('paste', e => {
   const field = t.closest('textarea,input'); const rt = !field && t.closest('.rt');
   if (!field && !rt) return;
   if (field && field.closest('.codeb')) return; // code is pasted exactly as copied
+  if (field && field.dataset.eq) { const v = clipToEq(cd); if (v) { e.preventDefault(); e.stopPropagation(); field._busy = true; typeText(field, v); field._busy = false; } return; }
   if (field && RT.clipMarkup(cd) != null) return; // these notes pasted into a comment / the Ask box: their clean plain text, without button labels
   if (rt && (RT.clipMarkup(cd) != null || RT.isBlockClip(cd))) { // copied from these notes: the editor pastes it with its formatting
     const mk = RT.clipMarkup(cd); if (mk != null && /^```/m.test(mk) && pasteFenced(rt, mk)) { e.preventDefault(); e.stopPropagation(); }
@@ -1127,7 +1162,7 @@ document.addEventListener('paste', e => {
     if (rt && html && /<(b|strong|em|i|li)[\s>]/i.test(html) && !/<pre|<code|white-space:\s*pre/i.test(html)) { const h = htmlToTexText(html); const L = x => x.replace(/[^\p{L}]/gu, ''); if (h && h !== pt && L(h) && L(h) === L(pt)) pt = h; } // same words, with their formatting
     noAutoLink(rt, pt);
     if (rt && /^(```|#{1,3}[ \t]+\S)/m.test(pt) && pasteFenced(rt, pt)) { e.preventDefault(); e.stopPropagation(); return; }
-    const v = pasteDelims(pt);
+    const v = rt && !RT.curSrc() && rawTex(pt) || pasteDelims(pt);
     if (v === (cd.getData('text/plain') || '')) return; e.preventDefault(); e.stopPropagation();
     if (rt) RT.insert(rt, v); else { field.setRangeText(v, field.selectionStart, field.selectionEnd, 'end'); field.dispatchEvent(new Event('input', { bubbles: true })); } return;
   }
@@ -1147,14 +1182,21 @@ document.addEventListener('paste', e => {
     // a picture pasted into the Ask box, a comment / reply, the readings panel or a PDF card is not meant for the notes
     if (e.target.closest && e.target.closest('textarea,input,#rpanel,.cmt,.annpop')) { if (!(e.clipboardData.getData('text/plain') || '').trim()) { e.preventDefault(); toast('Images can’t be pasted here — paste them into the notes'); } return; }
     e.preventDefault();
-    const after = state.editing || selIds().pop() || state.order[state.order.length - 1];
-    const b = insertAfter(after, 'image', { img: { w: 75 } }, false); putImage(b.id, items[0].getAsFile()); return;
+    const ed = state.editing, after = ed || selIds().pop() || state.order[state.order.length - 1], file = items[0].getAsFile(); if (ed) stopEdit();
+    const eb = ed && state.blocks.get(ed), nx = ed && state.blocks.get(state.order[state.order.indexOf(ed) + 1]); let to = nx && nx.type === 'p' && !(nx.text || '').trim() ? nx.id : null;
+    const b = oneStep('paste', () => { const b = insertAfter(after, 'image', { img: { w: 75 } }, false); if (eb && eb.type === 'p' && !(eb.text || '').trim()) dropBlock(ed); if (ed && !to) to = insertAfter(b.id, 'p', {}, false).id; return b; });
+    if (to) startEdit(to); putImage(b.id, file); return; // typing goes on under the picture
   }
   const inField = e.target.closest && e.target.closest('textarea,input');
   if (window.__pastePend) { clearTimeout(window.__pastePend); window.__pastePend = 0; }
   if (e.target.id === 'pasteCatcher') { setTimeout(() => e.target.blur(), 0); const cbs = clipBlocks(e.clipboardData); e.preventDefault(); if (cbs) pasteBlocks(selIds().pop(), cbs); return; }
   if (!inField && !(e.target.closest && e.target.closest('.rt'))) { const cbs = clipBlocks(e.clipboardData); const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (cbs || (state.clip && !t)) { e.preventDefault(); pasteBlocks(selIds().pop(), cbs || state.clip.blocks); } }
 });
+// one line of LaTeX without its dollars ("\hat\theta = \frac{1}{n}"): a formula, as long as it reads as one and holds no sentence
+function rawTex(t) {
+  t = t.trim(); if (/[\n$`]|https?:/.test(t) || !/\\[A-Za-z]{2,}/.test(t) || /\\[\[(]/.test(t)) return ''; const words = t.replace(/\\(?:text\w*|mbox|operatorname\*?|mathrm|begin|end)\{[^{}]*\}/g, ' ').replace(/\\[A-Za-z]+/g, ' ').match(/[A-Za-z]{2,}/g) || [];
+  return words.every(w => F.known(w) || /^[A-Z]{2}$/.test(w)) && !readFormula(t).err && mmlOf(t) ? '$' + t + '$' : '';
+}
 // pasted text: \( … \) → $…$; \[ … \], $$ … $$ and \begin{align} … \end{align} on their own lines → displayed $ … $; in a sentence → inline
 function pasteDelims(pt) {
   const own = (s, off, x) => /(^|\n)[ \t]*$/.test(s.slice(0, off)) && /^[ \t]*(\n|$)/.test(s.slice(off + x.length)), one = a => a.trim().replace(/\s*\n\s*/g, ' '), put = (a, disp) => disp ? '$ ' + one(a) + ' $' : '$' + one(a) + '$';
@@ -1257,7 +1299,7 @@ function openPalette() {
     typeText(fld, t.replace('‸', '')); const o = before.length + (c >= 0 ? c : t.length); fld.setSelectionRange(o, o);
   };
   p.innerHTML = '<input class="psearch" type="search" placeholder="Search" aria-label="Search symbols by name" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="ptabs" role="tablist">' + tabs.map(t => '<button role="tab" data-t="' + t + '" title="' + t + '" aria-label="' + t + '">' + (PAL[t] ? draw(PAL[t][0]) : t === FAST ? '⚡\uFE0E' : '★') + '</button>').join('') + '</div><div class="grid" role="listbox" aria-label="Symbols"></div><div class="palsay"></div>';
-  document.body.appendChild(p); paint(); placePop(p, popRect(null));
+  document.body.appendChild(p); paint(); placePop(p, popRect(state.field && state.field.isConnected && state.field.dataset.eq ? state.field.closest('.eqcard') : null));
   const key = e => {
     if (!p.isConnected) return document.removeEventListener('keydown', key, true); const inp = p.contains(e.target) && e.target !== srch(), k = e.key; if (e.isComposing) return;
     if (k === 'Escape') { if (q) find(''); else p.remove(); } else if (inp && e.target.tagName === 'INPUT') return;
