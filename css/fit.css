@@ -25,10 +25,11 @@
 #jump button{display:flex;align-items:center;justify-content:flex-end;gap:10px;height:13px;padding:0 8px 0 10px;border:0;background:none;cursor:pointer;color:var(--muted);font:13px var(--f-ui);text-align:left}
 #jump i{flex:none;width:14px;height:2px;border-radius:2px;background:var(--muted);opacity:.45}#jump .h2 i{width:10px}#jump .h3 i{width:6px}
 #jump [aria-current] i{background:var(--accent);opacity:1;height:3px}
-#jump span{display:none;flex:1;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#jump button>span{display:none;flex:1;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#jump .katex{font-size:1.05em}
+#jump b{display:none;flex:none;min-width:var(--w);font-weight:400;font-variant-numeric:tabular-nums;color:var(--accent)}#jump b:empty{min-width:0;margin-right:-10px}
 #jump:is(:hover,.open,:has(:focus-visible)){background:var(--panel);border-color:var(--line);box-shadow:var(--shadow)}
-#jump:is(:hover,.open,:has(:focus-visible)) button{height:clamp(18px,3.4vh,26px)}#jump:is(:hover,.open,:has(:focus-visible)) span{display:block}
-#jump:is(:hover,.open) .h2 span,#jump:has(:focus-visible) .h2 span{padding-left:10px}#jump:is(:hover,.open) .h3 span,#jump:has(:focus-visible) .h3 span{padding-left:20px}
+#jump:is(:hover,.open,:has(:focus-visible)) button{height:clamp(18px,3.4vh,26px)}#jump:is(:hover,.open,:has(:focus-visible)) button>:is(b,span){display:block}
+#jump:is(:hover,.open,:has(:focus-visible)) .h2{padding-left:20px}#jump:is(:hover,.open,:has(:focus-visible)) .h3{padding-left:30px}
 #jump button:hover,#jump [aria-current]{color:var(--ink)}#jump button:hover{background:var(--panel-2)}
 @media (hover:none){#jump:not(.open) button{padding:0 3px 0 6px}#jump:not(.open) i{width:8px}#jump.open button{height:min(34px,(100dvh - 90px)/var(--n))!important}}
 @media print{#jump{display:none}}
