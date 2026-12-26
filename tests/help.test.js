@@ -21,7 +21,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await p.fill('#help .hq', 'zzzz'); assert(await p.isVisible('#help .hnone')); await p.keyboard.press('Escape'); assert.equal(await p.inputValue('#help .hq'), ''); assert(await p.isVisible('#help')); await p.keyboard.press('Escape'); assert(!await p.isVisible('#help'));
   });
   await T('the math on a card is what the notebook makes of the typing under it', desk, async p => {
-    const L = await p.evaluate(() => NBHelp.TOPICS.find(x => x.id === 'math').rows.filter(c => c.m && !c.quick && !/^;|^pmat|…/.test(c.w)).map(c => [c.w, c.m])); assert(L.length > 7);
+    const L = await p.evaluate(() => NBHelp.TOPICS.find(x => x.id === 'math').rows.filter(c => c.m && !c.quick && !/^;|␣|…/.test(c.w)).map(c => [c.w, c.m])); assert(L.length > 7);
     const html = t => p.evaluate(t => katex.renderToString(t, { displayMode: true, output: 'mathml' }).replace(/<annotation[\s\S]*?<\/annotation>|<mspace[^>]*>(<\/mspace>)?|\s+/g, ''), t);
     for (const [w, m] of L) { const r = F.toTex(w); assert(!r.err, w + ': ' + r.err); assert.equal(await html(r.tex), await html(m.replace(/\\ /g, '')), w); }
     const quick = fs.readFileSync(path.join(ROOT, 'js/math.js'), 'utf8').match(/const QUICK = [\s\S]*?\]\];/)[0]; for (const w of await p.evaluate(() => NBHelp.TOPICS.find(x => x.id === 'math').rows.filter(c => c.quick).flatMap(c => c.w.split(', ')))) assert(quick.includes("['" + w + "'") || !F.toTex(w).err && /\(/.test(w), w + ' is not a shortcut'); // (typing.test.js types those)

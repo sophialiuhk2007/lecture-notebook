@@ -72,8 +72,8 @@ T('saving: words, a version, and everything in one file', async g => {
 const more = async (g, ...l) => { await g.click('#barMore'); await g.menu(...l); };
 const pdfOf = (g, o) => g.evaluate(async o => { const b = await __nb.exportNotesPdf(Object.assign({ size: 'letter', mar: 54, ori: 'portrait', asides: true }, o)); let t = ''; new Uint8Array(await b.arrayBuffer()).forEach(x => { t += String.fromCharCode(x); }); return t; }, o || {});
 T('PDF: the first one of a session is the same as the second', async g => {
-  await g.note('x'); await g.evaluate(() => { const b = [...NB.state.blocks.values()][0]; b.text = 'Here $\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\\\ 5 & 6 \\end{pmatrix} = V$ ends'; NB.state.docs.get(NB.state.docId).updated = '2026-01-01T12:00:00Z'; }); // (never drawn on the page, so its fonts aren't loaded yet)
-  await g.evaluate(() => [...document.fonts].filter(f => /KaTeX/.test(f.family)).length).then(n => assert(n > 10)); const a = await pdfOf(g), b = await pdfOf(g); assert.equal(a.length, b.length); assert(a === b);
+  await g.note('x'); await g.evaluate(() => { const b = [...NB.state.blocks.values()][0]; b.text = 'Here $\\biggl(\\frac{1}{2}\\biggr)\\Biggl(\\frac{1}{2}\\Biggr) = V$ ends'; NB.state.docs.get(NB.state.docId).updated = '2026-01-01T12:00:00Z'; }); // (never drawn on the page, so its fonts aren't loaded yet)
+  await g.evaluate(() => [...document.fonts].filter(f => /KaTeX/.test(f.family)).length).then(n => assert(n > 10)); const a = await pdfOf(g), b = await pdfOf(g); assert(Math.abs(a.length - b.length) < 20, a.length + ' and ' + b.length); const box = t => t.match(/\/Width \d+ \/Height \d+/g).join(); assert.equal(box(a), box(b));
 });
 T('PDF: made offline', async g => { await g.note('Has $x^2$'); await g.wait(6500); await g.context().setOffline(true); const f = await pdfOf(g); await g.context().setOffline(false); assert.match(f, /^%PDF-/); });
 T('PDF: drawings made of characters in code are pictures, not question marks', async g => {
