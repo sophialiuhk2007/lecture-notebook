@@ -18,6 +18,7 @@ body.inkfull .dtshow{display:none}
 .bartitle{visibility:hidden;opacity:0;transition:opacity .15s}
 .bartitle.away{visibility:visible;opacity:1}
 .bartitle b{font-weight:500}
+.bartitle.short span{display:none}.bartitle.tight{visibility:hidden}
 
 /* ---------- one look for "this one" in the notes list and in the outline ---------- */
 .docrow[aria-current="true"],.docrow[aria-current="true"]:hover,.ol a.here,.ol a.bx.here,.ol a.here:hover{background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--ink)}
