@@ -146,12 +146,11 @@ body.recallmode .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz
 .cell i{flex:none;width:7px;height:7px;border-radius:2px;background:var(--c)}.inslist{overflow:auto;min-height:0;overscroll-behavior:contain}.inslist .hint{padding:6px 10px}
 .pal{display:flex;flex-direction:column;overflow:auto}.pal>*{flex:none}
 
-/* the zoom level, in the corner of the page */
-#tzoom{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:40;display:flex;align-items:center;padding:2px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);color:var(--muted);transition:color .15s}
-#tzoom:is(:hover,.hot,:focus-within){color:var(--ink)}#tzoom button{display:grid;place-items:center;min-width:22px;height:22px;padding:0 3px;border:0;border-radius:6px;background:none;color:inherit;font:12.5px/1 var(--f-ui);cursor:pointer}#tzoom button:hover{background:var(--panel-2)}#tzoom button:disabled{opacity:.35;cursor:default}
-#tzoom .zl{min-width:42px;font-variant-numeric:tabular-nums}#tzoom.fit [data-z=fit]{color:var(--accent)}
+/* the zoom, in the corner of the page */
+#tzoom{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:40;display:flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);color:var(--ink);font:12.5px/1 var(--f-ui);font-variant-numeric:tabular-nums;cursor:pointer}
+#tzoom:hover{background:var(--panel-2)}#tzoom small{color:var(--muted);font-size:12px}#tzoom i{width:5px;height:5px;margin:-3px 0 0 2px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 body:is(.inkdoc,.recallmode,.inkfull,.scrfull,.pdfpage) #tzoom{display:none}
-@media (max-width:700px){#tzoom button:is([data-z="-"],[data-z="+"]){display:none}#tzoom.fit:not(.hot){display:none}#tzoom button{height:32px;min-width:34px}} /* a phone: pinch; the level shows while you do, and the way back to Fit after */
+@media (pointer:coarse){#tzoom{height:34px}}
 @media print{#tzoom{display:none}}
 
 /* tiles: a small picture of what you get */
@@ -216,8 +215,9 @@ body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset
   body.hascmts .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz,1)))}body.hascmts.tzfix:not(.pz) .sheet{grid-template-columns:calc(var(--pw) * var(--tz))}
   body.hascmts .cmts{display:none}.cmtinline{display:block}
 }
+@media (min-width:561px){body:not(.inkdoc) .sheet{padding-inline:24px}} /* (clear of the heading lines at the right edge) */
 @media (max-width:900px){
-  .paper{padding:12px 28px 36px 38px}
+  .paper{padding:12px 56px 36px 38px}
   .blk .gut{left:-32px}.blk .gut [data-g="add"]{display:none}.blk.editing:has(.rt.empty) .gut [data-g="add"]{display:grid}.blk.editing:has(.rt.empty) .gut [data-g="handle"]{display:none}
 }
 @media (max-width:760px){.savest:not(.warn){display:none}.bartitle{max-width:none;flex:0 1 auto}}

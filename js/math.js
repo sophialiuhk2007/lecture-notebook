@@ -43,6 +43,13 @@ function eqEditor(b, label) {
   return '<div class="ed ip ip-math"><div class="view">' + eqBox(b, label, true) + '</div><div class="eqcard"><textarea data-field="text" data-eq="1" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Equation" placeholder="x bar = 1/n sum from i=1 to n of x_i" class="ip-text ip-mono">' + esc(eqSrcOf(b.text)) + '</textarea><div class="pverr eqerr" role="status"></div></div></div>';
 }
 // while you type, the last good drawing stays until there is a new one, and a complaint waits until you pause
+// the box with the source: under the start of the formula, or of its second line when it goes over the end of one, and never past the edge of the page
+function underFormula(lv, card) {
+  card.style.marginLeft = ''; const L = [...lv.querySelectorAll('.base')].map(x => x.getBoundingClientRect()), c = card.getBoundingClientRect(), page = card.closest('#scroll,.rbody,.scroll'); if (!L.length || !c.width) return;
+  const low = Math.max(...L.map(r => r.bottom)), over = L.some(r => r.bottom < low - r.height * .8), edge = page ? page.getBoundingClientRect() : { left: 0, right: innerWidth };
+  const x = over ? Math.min(...L.filter(r => r.bottom > low - r.height * .8).map(r => r.left)) : c.left, to = Math.max(edge.left + 8, Math.min(x, edge.right - c.width - 24));
+  if (Math.abs(to - c.left) > 1) card.style.marginLeft = (to - c.left) / (c.width / card.offsetWidth) + 'px'; // (the page may be zoomed)
+}
 function paintLive(el, tex, disp) { const h = tex ? km(tex, disp) : ''; if (h.includes(' fbad') && el.querySelector('.katex:not(.fbad)')) return; if (el._h !== h) { el.innerHTML = h; el._h = h; } }
 function quietErr(el, msg, show) { clearTimeout(el._et); if (!msg) { show(''); return; } el._et = setTimeout(() => show(msg), 600); }
 function eqRefresh(el, b) {
@@ -567,11 +574,11 @@ const RT = {
   // ---- a formula open for editing: its source in the line, the finished math above it. typed = what opened it (null for an existing formula)
   // live: a formula that is already on the page (or a displayed one) keeps its place in the text and is redrawn there; its source is in a small card under it
   srcEl(text, disp, live) { const sp = document.createElement('span'); sp.className = 'msrc' + (disp ? ' disp' : '') + (live ? ' float' : '');
-    if (live) sp.innerHTML = '<span class="mlive" contenteditable="false"></span><span class="mcard"></span>'; RT.inn(sp).textContent = '\u200b' + text; sp._hist = [{ t: '\u200b' + text, o: text.length }]; sp._hi = 0; return sp; }, // (the zero-width space keeps the caret inside at the very start)
+    if (live) sp.innerHTML = '<span class="mlive" contenteditable="false"></span><span class="mcard"></span>'; RT.inn(sp).textContent = '\uFEFF' + text; sp._hist = [{ t: '\uFEFF' + text, o: text.length }]; sp._hi = 0; return sp; }, // (the zero-width character keeps the caret inside at the very start; this one lets no line break after it, which left the first line of a long formula empty)
   inn(sp) { return sp.classList && sp.classList.contains('float') ? sp.lastChild : sp; },
-  float(sp, h) { const t = RT.srcText(sp), o = sp.contains(getSelection().focusNode) ? RT.srcText(sp, null, { node: getSelection().focusNode, offset: getSelection().focusOffset }).length : t.length; sp.classList.add('float'); sp.innerHTML = '<span class="mlive" contenteditable="false"></span><span class="mcard"></span>'; RT.inn(sp).textContent = '\u200b' + t; RT.srcCaret(sp, o); },
+  float(sp, h) { const t = RT.srcText(sp), o = sp.contains(getSelection().focusNode) ? RT.srcText(sp, null, { node: getSelection().focusNode, offset: getSelection().focusOffset }).length : t.length; sp.classList.add('float'); sp.innerHTML = '<span class="mlive" contenteditable="false"></span><span class="mcard"></span>'; RT.inn(sp).textContent = '\uFEFF' + t; RT.srcCaret(sp, o); },
   srcText(sp, a, b) { const r = document.createRange(), q = RT.inn(sp); r.selectNodeContents(q); if (a && q.contains(a.node)) r.setStart(a.node, a.offset); if (b && q.contains(b.node)) r.setEnd(b.node, b.offset); return r.toString().replace(/[\u200b\uFEFF\uE001]/g, '').replace(/\u00a0/g, ' '); },
-  srcCaret(sp, pos) { const q = RT.inn(sp); q.normalize(); const t = q.firstChild || q.appendChild(document.createTextNode('\u200b')); const r = document.createRange(); r.setStart(t, Math.min(pos + 1, t.data.length)); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); },
+  srcCaret(sp, pos) { const q = RT.inn(sp); q.normalize(); const t = q.firstChild || q.appendChild(document.createTextNode('\uFEFF')); const r = document.createRange(); r.setStart(t, Math.min(pos + 1, t.data.length)); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); },
   openNew(d, typed, disp, text) {
     let s = getSelection(); if (!s.rangeCount || !d.contains(s.anchorNode)) { RT.setSel(d, RT.ser(d).length); s = getSelection(); } if (document.activeElement !== d) d.focus({ preventScroll: true });
     RT.push(d); const r = getSelection().getRangeAt(0); r.deleteContents(); const at = (text || '').indexOf('\u2038'); const sp = RT.srcEl((text || '').replace('\u2038', ''), disp, disp); sp.dataset.typed = typed || ''; const z = document.createTextNode(ZW); r.insertNode(z); r.insertNode(sp); RT.dropEmpty(sp, z);
@@ -614,7 +621,7 @@ const RT = {
       if (typed === '$' && /^\d[\d.,]*\s?[-–\/]$/.test(RT.srcText(sp).trim())) { RT.literal(sp, '$' + RT.srcText(sp).trim() + '$'); RT.dollar(d); return; } // "$5-$10"
       RT.closeSrc(sp, 'after', true); d._swallow = disp; return;
     }
-    if (typed === '$$' && data === ' ' && !RT.srcText(sp).trim()) { const b = state.editing && state.blocks.get(state.editing); RT.inn(sp).textContent = '\u200b'; RT.srcCaret(sp, 0); if (b && b.type === 'p' && d.dataset.field === 'text' && !d.querySelector('.matom') && !RT.srcText(d).trim()) { b.text = ''; RT.srcPrev(true); convertBlocks([b.id], 'math'); } return; } // "$$ " in an empty block: a numbered equation
+    if (typed === '$$' && data === ' ' && !RT.srcText(sp).trim()) { const b = state.editing && state.blocks.get(state.editing); RT.inn(sp).textContent = '\uFEFF'; RT.srcCaret(sp, 0); if (b && b.type === 'p' && d.dataset.field === 'text' && !d.querySelector('.matom') && !RT.srcText(d).trim()) { b.text = ''; RT.srcPrev(true); convertBlocks([b.id], 'math'); } return; } // "$$ " in an empty block: a numbered equation
     if (typed != null && data) { const t = RT.srcText(sp); if (RT.notMath(typed, t)) return RT.literal(sp, typed + RT.inn(sp).textContent.replace(/[\u200b\uFEFF]/g, '')); }
     sp._undo = null; if (data && n.nodeType === 3) RT.quick(sp, data);
     const t = RT.inn(sp).textContent, H = sp._hist; if (H[sp._hi].t !== t) { H.length = ++sp._hi + 0; H.push({ t, o: RT.srcText(sp, null, { node: getSelection().focusNode, offset: getSelection().focusOffset }).length }); }
@@ -633,7 +640,7 @@ const RT = {
   edit(x, r) { // r = { del, ins, cut, at }; Backspace right after gives back what was typed
     const v = RT.view(x), a = v.o - r.del, now = v.text.slice(0, a) + r.ins + v.text.slice(v.o + (r.cut || 0)), c = a + r.at;
     if (x.tagName === 'TEXTAREA') { x._busy = true; x.setSelectionRange(a, v.o + (r.cut || 0)); if (!document.execCommand(r.ins ? 'insertText' : 'delete', false, r.ins)) { x.setRangeText(r.ins); x.dispatchEvent(new InputEvent('input', { bubbles: true })); } x._busy = false; x.setSelectionRange(c, c); }
-    else { RT.inn(x).textContent = '\u200b' + now; RT.srcCaret(x, c); }
+    else { RT.inn(x).textContent = '\uFEFF' + now; RT.srcCaret(x, c); }
     return { old: v.text, o: v.o, now, c };
   },
   quick(x, data) {
@@ -684,7 +691,7 @@ const RT = {
   srcPrev(hide) {
     let pv = $('msrcPrev'); const off = () => { if (pv) pv.hidden = true; }, sp = hide ? null : RT.curSrc(); if (!sp) return off();
     const t = RT.srcText(sp).trim(), disp = sp.classList.contains('disp'), r = t ? readFormula(t) : { tex: '', err: '' };
-    if (sp.classList.contains('float')) { off(); const lv = sp.firstChild, cd = RT.inn(sp); if (lv._t !== t) { lv._t = t; if (t !== (sp.dataset.orig || '').trim()) paintLive(lv, r.tex, disp); else lv.innerHTML = km(sp.dataset.tex, disp), lv._h = null; quietErr(cd, r.err && sayErr(r.err), m => { if (m) cd.dataset.err = m; else delete cd.dataset.err; }); }
+    if (sp.classList.contains('float')) { off(); const lv = sp.firstChild, cd = RT.inn(sp); if (lv._t !== t) { lv._t = t; if (t !== (sp.dataset.orig || '').trim()) paintLive(lv, r.tex, disp); else lv.innerHTML = km(sp.dataset.tex, disp), lv._h = null; quietErr(cd, r.err && sayErr(r.err), m => { if (m) cd.dataset.err = m; else delete cd.dataset.err; }); if (!disp) underFormula(lv, cd); }
       const b = lv.getBoundingClientRect(), w = cd.offsetWidth, host = sp.closest('.rt').getBoundingClientRect(); if (!disp) cd.style.left = Math.round(Math.min(0, Math.max(host.left - b.left, Math.min(host.right, innerWidth - 12) - b.left - w))) + 'px'; return; } // (the card stays inside the column)
     if (!t || (sp.dataset.typed === '$' && /^\d[\d.,]*$/.test(t))) return off();
     if (!pv) { pv = document.createElement('div'); pv.id = 'msrcPrev'; pv.className = 'msrcprev'; pv.innerHTML = '<div></div><div class="pverr"></div>'; document.body.appendChild(pv); }

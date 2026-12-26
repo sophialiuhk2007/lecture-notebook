@@ -1,5 +1,6 @@
+/* (the margin at the right is always wide enough for the marks: they start past the edge of a box and never lie on it) */
 /* Comments: one small mark in the margin per commented block; a click opens that thread alone, beside the text or under the block (js/app.js: paintCmtMarks, layoutCmts). */
-.cmk{position:absolute;right:-52px;top:2px;z-index:4;display:inline-flex;align-items:center;gap:2px;height:22px;min-width:24px;padding:0 3px;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer;opacity:.75;transition:opacity .12s,background .12s,color .12s}
+.cmk{position:absolute;left:calc(100% + 19px);top:2px;z-index:4;display:inline-flex;align-items:center;gap:2px;height:22px;min-width:24px;padding:0 3px;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer;opacity:.75;transition:opacity .12s,background .12s,color .12s}
 .cmk::before{content:"";position:absolute;inset:-5px -6px}
 .cmk svg{width:16px;height:16px;flex:none}.cmk b{font:500 11.5px var(--f-ui);font-variant-numeric:tabular-nums}
 .cmk:is(:hover,:focus-visible,[aria-expanded="true"]){opacity:1;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--paper))}
@@ -68,8 +69,8 @@ mark.hl.hl-blue,mark.hl.hl-b,mark.chl.hl-blue{background:color-mix(in srgb,var(-
 .backl{position:absolute;left:0;top:calc(100% - 10px);z-index:5;margin:0;padding:4px 10px;border-radius:8px;background:var(--panel);box-shadow:var(--shadow);max-width:100%;visibility:hidden;opacity:0;transition:opacity .12s .25s,visibility 0s .37s}
 .blk:is(.sel,:focus-within,:has(>:is(.gut,.tools):hover))>.slot>.backl,.backl:hover{visibility:visible;opacity:1;transition-delay:.5s,.5s}
 
-@media (max-width:900px){.cmk,.has-marks>.tools{right:-24px}.cmtinline{right:2px;width:min(350px,100%)}}
-@media (max-width:560px){.cmk{right:-17px;min-width:18px;padding:0 1px}.cmk::before{inset:-8px 0 -8px -10px}.cmk svg{width:14px;height:14px}.cmk b{position:absolute;right:0;top:15px;font-size:10px;line-height:1}.has-marks>.tools{right:-18px}.cmtinline>.cmt,.cmtinline>.cmt.sel{padding:6px 11px}}
+@media (max-width:900px){.cmtinline{right:2px;width:min(350px,100%)}}
+@media (max-width:560px){.paper:has(.cmk){padding-right:46px}.cmk{left:calc(100% + 15px);min-width:18px;padding:0 1px}.cmk::before{inset:-8px 0 -8px -10px}.cmk svg{width:14px;height:14px}.cmk b{position:absolute;right:0;top:15px;font-size:10px;line-height:1}.has-marks>.tools{right:-18px}.cmtinline>.cmt,.cmtinline>.cmt.sel{padding:6px 11px}}
 @media (hover:none){.cmk{opacity:1}.cnav button{min-width:36px;height:36px}}
 @media (prefers-reduced-motion:reduce){.cmk,.backl{transition:none!important}.cmk.busy svg{animation:none}}
 @media print{.cmk,.backl,.cmts,.cmtinline{display:none!important}}
