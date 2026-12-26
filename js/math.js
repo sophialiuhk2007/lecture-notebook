@@ -1187,34 +1187,36 @@ function pasteBlocksInto(d, bs) {
 
 // ---------------------------------------------------------------- symbol palette
 // what goes in is what you would type inside a formula, so the palette also teaches the short forms. ‸ = where the caret goes in a template
-// the symbols palette. One tab for each kind; six to a row, and each row is one family. [ how it is drawn, what goes in (‸ = the caret), what it is called ]
+// the symbols palette. One tab for each kind; six to a row, and each row is one family. [ how it is drawn, what goes in (‸ = the caret), what it is called, the quickest way to type it when that is not how it is drawn ]
 // Keep a tab to three rows: everything else is a word away in the search (js/mathwords.js has the names)
+// the quickest way to type a Greek letter: ;a for α
+const key = (name) => { const k = Object.keys(K.GREEK).find(x => K.NAMES[name] === K.GREEK[x]); return k ? ';' + k : name; };
 const PAL = {
   Statistics: ['bar(x)', [
-    ['bar(x)', 'bar(‸)', 'mean'], ['hat(theta)', 'hat(‸)', 'hat, estimate'], ['mu', 'mu', 'mu'], ['sigma^2', 'sigma^2', 'variance'], ['s^2', 's^2', 'sample variance'], ['binom(n, k)', 'binom(‸, )', 'choose'],
-    ['EE', 'E[‸]', 'expected value'], ['Var', 'Var(‸)', 'variance of'], ['Cov', 'Cov(‸, )', 'covariance'], ['Corr', 'Corr(‸, )', 'correlation'], ['P', 'P(‸)', 'probability'], ['A | B', 'P(‸ | )', 'given'],
+    ['bar(x)', 'bar(‸)', 'mean', 'xbar'], ['hat(theta)', 'hat(‸)', 'hat, estimate', ';qhat'], ['mu', 'mu', 'mu', ';m'], ['sigma^2', 'sigma^2', 'variance', ';s^2'], ['s^2', 's^2', 'sample variance'], ['binom(n, k)', 'binom(‸, )', 'choose', 'binom(n,k)'],
+    ['EE', 'E[‸]', 'expected value', 'E[X]'], ['Var', 'Var(‸)', 'variance of', 'Var(X)'], ['Cov', 'Cov(‸, )', 'covariance', 'Cov(X,Y)'], ['Corr', 'Corr(‸, )', 'correlation', 'Corr(X,Y)'], ['P', 'P(‸)', 'probability', 'P(A)'], ['A | B', 'P(‸ | )', 'given', 'P(A|B)'],
     ['~', '~ ', 'distributed as'], ['iid', 'iid ', 'iid'], ['indep', 'indep ', 'independent'], ['->^d', '->^d ', 'converges in distribution'], ['->^P', '->^P ', 'converges in probability'], ['->^as', '->^as ', 'converges almost surely']]],
   Distributions: ['cal(N)', [
-    ['N', 'N(‸, )', 'normal'], ['Unif', 'Unif(‸, )', 'uniform'], ['Expo', 'Expo(‸)', 'exponential'], ['"Gamma"', '"Gamma"(‸, )', 'gamma'], ['Beta', 'Beta(‸, )', 'beta'], ['chi^2_k', 'chi^2_(‸)', 'chi squared'],
-    ['Bern', 'Bern(‸)', 'bernoulli'], ['Bin', 'Bin(‸, )', 'binomial'], ['Geom', 'Geom(‸)', 'geometric'], ['Pois', 'Pois(‸)', 'poisson'], ['t_n', 't_(‸)', 't distribution'], ['z_alpha', 'z_(‸)', 'z value'],
-    ['f_X', 'f_X(‸)', 'density'], ['F_X', 'F_X(‸)', 'distribution function'], ['Phi', 'Phi(‸)', 'normal distribution function'], ['I_A', 'I(‸)', 'indicator']]],
+    ['N', 'N(‸, )', 'normal', 'N(0,1)'], ['Unif', 'Unif(‸, )', 'uniform'], ['Expo', 'Expo(‸)', 'exponential'], ['"Gamma"', '"Gamma"(‸, )', 'gamma'], ['Beta', 'Beta(‸, )', 'beta'], ['chi^2_k', 'chi^2_(‸)', 'chi squared', ';c^2_k'],
+    ['Bern', 'Bern(‸)', 'bernoulli'], ['Bin', 'Bin(‸, )', 'binomial'], ['Geom', 'Geom(‸)', 'geometric'], ['Pois', 'Pois(‸)', 'poisson'], ['t_n', 't_(‸)', 't distribution'], ['z_alpha', 'z_(‸)', 'z value', 'z_;a'],
+    ['f_X', 'f_X(‸)', 'density'], ['F_X', 'F_X(‸)', 'distribution function'], ['Phi', 'Phi(‸)', 'normal distribution function', ';F'], ['I_A', 'I(‸)', 'indicator']]],
   Relations: ['<=', [
     ['<=', '<= ', 'less than or equal'], ['>=', '>= ', 'greater than or equal'], ['!=', '!= ', 'not equal'], ['~~', '~~ ', 'approximately'], ['equiv', 'equiv ', 'equivalent'], ['prop', 'prop ', 'proportional to'],
     ['->', '-> ', 'goes to'], ['=>', '=> ', 'implies'], ['<=>', '<=> ', 'if and only if'], ['|->', '|-> ', 'maps to'], ['<<', '<< ', 'much less than'], [':=', ':= ', 'defined as']]],
   Operations: ['sum', [
-    ['sum', 'sum_(‸)^() ', 'sum'], ['prod', 'prod_(‸)^() ', 'product'], ['a/b', '(‸)/()', 'fraction'], ['x^a', '^(‸)', 'power'], ['x_i', '_(‸)', 'index'], ['sqrt(x)', 'sqrt(‸)', 'square root'],
-    ['abs(x)', 'abs(‸)', 'absolute value'], ['norm(x)', 'norm(‸)', 'norm'], ['floor(x)', 'floor(‸)', 'floor'], ['+-', '+- ', 'plus or minus'], ['times', 'times ', 'times'], ['dot', 'dot ', 'dot'],
+    ['sum', 'sum_(‸)^() ', 'sum'], ['prod', 'prod_(‸)^() ', 'product'], ['a/b', '(‸)/()', 'fraction', 'a/b'], ['x^a', '^(‸)', 'power'], ['x_i', '_(‸)', 'index'], ['sqrt(x)', 'sqrt(‸)', 'square root', 'sqrt x'],
+    ['abs(x)', 'abs(‸)', 'absolute value', '|x|'], ['norm(x)', 'norm(‸)', 'norm', 'norm x'], ['floor(x)', 'floor(‸)', 'floor'], ['+-', '+- ', 'plus or minus'], ['times', 'times ', 'times'], ['dot', 'dot ', 'dot'],
     ['max', 'max_(‸) ', 'maximum'], ['min', 'min_(‸) ', 'minimum'], ['argmax', 'argmax_(‸) ', 'argmax'], ['argmin', 'argmin_(‸) ', 'argmin'], ['log', 'log(‸)', 'log'], ['exp', 'exp(‸)', 'exponential']]],
   Calculus: ['int', [
-    ['int_a^b', 'int_(‸)^() ', 'integral'], ['lim', 'lim_(‸ -> oo) ', 'limit'], ['oo', 'oo', 'infinity'], ['dy/dx', '(d‸)/(dx)', 'derivative'], ['(partial f)/(partial x)', '(partial ‸)/(partial )', 'partial derivative'], ['nabla', 'nabla ', 'gradient']]],
+    ['int_a^b', 'int_(‸)^() ', 'integral'], ['lim', 'lim_(‸ -> oo) ', 'limit'], ['oo', 'oo', 'infinity'], ['dy/dx', '(d‸)/(dx)', 'derivative'], ['(partial f)/(partial x)', '(partial ‸)/(partial )', 'partial derivative', 'partial f/partial x'], ['nabla', 'nabla ', 'gradient', 'grad']]],
   Sets: ['in', [
     ['in', 'in ', 'in'], ['notin', 'notin ', 'not in'], ['subseteq', 'subseteq ', 'subset'], ['union', 'union ', 'union'], ['inter', 'inter ', 'intersection'], ['setminus', 'setminus ', 'without'],
     ['forall', 'forall ', 'for all'], ['exists', 'exists ', 'there exists'], ['emptyset', 'emptyset', 'empty set'], ['A^c', '^c', 'complement'], ['bigunion', 'bigunion_(‸)^() ', 'union of many'], ['biginter', 'biginter_(‸)^() ', 'intersection of many'],
-    ['RR', 'RR', 'real numbers'], ['NN', 'NN', 'natural numbers'], ['ZZ', 'ZZ', 'integers'], ['QQ', 'QQ', 'rationals'], ['cal(F)', 'cal(‸)', 'script letter'], ['Omega', 'Omega', 'sample space']]],
+    ['RR', 'RR', 'real numbers'], ['NN', 'NN', 'natural numbers'], ['ZZ', 'ZZ', 'integers'], ['QQ', 'QQ', 'rationals'], ['cal(F)', 'cal(‸)', 'script letter', 'cal F'], ['Omega', 'Omega', 'sample space', ';O']]],
   Matrices: ['[[a, b], [c, d]]', [
-    ['[[a, b], [c, d]]', '[[‸, ], [, ]]', 'matrix'], ['[[a], [b]]', '[[‸], []]', 'column'], ['A^T', '^T', 'transpose'], ['A^(-1)', '^(-1)', 'inverse'], ['vec(v)', 'vec(‸)', 'vector'], ['perp', 'perp ', 'perpendicular'],
+    ['[[a, b], [c, d]]', '[[‸, ], [, ]]', 'matrix', 'mat22␣'], ['[[a], [b]]', '[[‸], []]', 'column', 'mat21␣'], ['A^T', '^T', 'transpose'], ['A^(-1)', '^(-1)', 'inverse', 'A^-1'], ['vec(v)', 'vec(‸)', 'vector', 'vec v'], ['perp', 'perp ', 'perpendicular'],
     ['det', 'det(‸)', 'determinant'], ['tr', 'tr(‸)', 'trace'], ['rank', 'rank(‸)', 'rank'], ['\\langle x, y \\rangle', '\\langle ‸, \\rangle', 'inner product'], ['otimes', 'otimes ', 'tensor product'], ['I_n', 'I_n', 'identity']]],
-  Greek: ['alpha', 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Sigma Phi Psi Omega'.split(' ').map(g => [g, g, g])]
+  Greek: ['alpha', 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Sigma Phi Psi Omega'.split(' ').map(g => [g, g, g, key(g)])]
 };
 // the caret stays in the note while the palette is open: letters go to the search, arrows choose, Enter puts the symbol in, Esc closes
 function openPalette() {
@@ -1226,13 +1228,14 @@ function openPalette() {
   const found = () => { const lq = q.toLowerCase(), out = [], seen = new Set(), put = it => { const k = it[1].replace(/[\s\u2038]/g, ''); if (!seen.has(k)) { seen.add(k); out.push(it); } }, all = Object.values(PAL).flatMap(t => t[1]);
     all.forEach(it => { if (it[2] === lq) put(it); }); window.MathWords.find(q).forEach(r => { const it = all.find(x => x[1].trim() === r.ins.trim()); put([it ? it[0] : r.ins.replace(K.CARET, 'x').replace(/\(\)/g, '(y)'), r.ins, r.says.find(x => x.startsWith(lq)) || r.name]); });
     all.forEach(it => { if (it[2].split(' ').some(w => w.startsWith(lq)) || it[0].toLowerCase().startsWith(lq)) put(it); }); return out.slice(0, 6); };
-  const yours = () => { const m = mine(); return '<div class="mykeys">' + Object.keys(m).sort().map(k => '<div class="row"><b>' + esc(k) + '</b><span>' + draw(m[k]) + '</span><button type="button" class="ib" data-rmkey="' + esc(k) + '" aria-label="Remove ' + esc(k) + '">✕</button></div>').join('') + '<form><input name="k" placeholder="xn" aria-label="Short name" maxlength="12" autocapitalize="off" autocomplete="off"><input name="v" placeholder="\\bar{X}_n" aria-label="Formula" autocapitalize="off" autocomplete="off"><button class="btn go">Add</button></form><label title="x_i or n >= 30 turns into math by itself, and phrases are offered with Tab"><input type="checkbox" data-automath' + (autoMathOn() ? ' checked' : '') + '>Auto-math</label></div>'; };
-  const say = (k) => { const it = items[k], el = $p('.palsay'); el.textContent = q ? '' : it ? it[2] : cur; el.hidden = !!q; };
+  const yours = () => { const m = mine(); return '<div class="mykeys">' + Object.keys(m).sort().map(k => '<div class="row"><b>' + esc(k) + '</b><span>' + draw(m[k]) + '</span><button type="button" class="ib" data-rmkey="' + esc(k) + '" aria-label="Remove ' + esc(k) + '">✕</button></div>').join('') + '<form><input name="k" placeholder="xn" aria-label="Short name" maxlength="12" autocapitalize="off" autocomplete="off"><input name="v" placeholder="\\bar{X}_n" aria-label="Formula" autocapitalize="off" autocomplete="off"><button class="btn go">Add</button></form><label title="In a sentence, x_i or n >= 30 becomes math when you type the space after it. Backspace undoes it."><input type="checkbox" data-automath' + (autoMathOn() ? ' checked' : '') + '><span>Turn <code>x_i</code> into ' + draw('x_i') + ' as I type</span></label></div>'; };
+  const typed = (it) => it[3] || it[0]; // (shown at the bottom for the symbol pointed at, and tested: tests/typing.test.js types every one)
+  const say = (k) => { const it = items[k], el = $p('.palsay'); el.innerHTML = q ? '' : it ? esc(it[2]) + ' <kbd>' + esc(typed(it)) + '</kbd>' : cur; el.hidden = !!q; };
   const pick = (k) => { at = k; p.querySelectorAll('[data-k]').forEach((b, i) => { b.setAttribute('aria-selected', i === k); if (i === k) b.scrollIntoView({ block: 'nearest' }); }); say(k); };
   const paint = () => {
     const g = $p('.grid'), own = !q && cur === YOURS; items = own ? [] : q ? found() : PAL[cur][1]; at = -1; g.className = 'grid' + (q ? ' hits' : own ? ' own' : cur === 'Greek' ? ' small' : '');
-    g.innerHTML = own ? yours() : items.map((it, k) => '<button data-k="' + k + '" role="option" aria-label="' + esc(it[2]) + '"><span class="g">' + draw(it[0]) + '</span>' + (q ? '<span class="w">' + esc(it[2]) + '</span>' : '') + '</button>').join('') || '<span class="none">–</span>';
-    if (!q) g.querySelectorAll('.g').forEach(x => { const b = x.parentElement.getBoundingClientRect(), r = x.getBoundingClientRect(), f = Math.min(1, (b.width - 6) / r.width, (b.height - 4) / r.height); if (f < 1) x.style.transform = 'scale(' + f.toFixed(2) + ')'; });
+    g.innerHTML = own ? yours() : items.map((it, k) => '<button data-k="' + k + '" data-type="' + esc(typed(it)) + '" role="option" aria-label="' + esc(it[2]) + '"><span class="g">' + draw(it[0]) + '</span>' + (q ? '<span class="w">' + esc(it[2]) + '</span><kbd>' + esc(typed(it)) + '</kbd>' : '') + '</button>').join('') || '<span class="none">–</span>';
+    if (!q) g.querySelectorAll('.g').forEach(x => { const b = x.parentElement.getBoundingClientRect(), r = x.getBoundingClientRect(), f = Math.min(1, (b.width - 6) / r.width, (b.height - 4) / r.height); if (f < 1) x.style.fontSize = (14.5 * f).toFixed(1) + 'px'; });
     p.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-selected', !q && x.dataset.t === cur)); pick(q && items.length ? 0 : -1);
   };
   const find = (v) => { q = v.trim(); if (srch().value !== v) srch().value = v; paint(); };
@@ -1258,6 +1261,7 @@ function openPalette() {
   };
   document.addEventListener('keydown', key, true);
   srch().addEventListener('input', () => find(srch().value));
+  p.addEventListener('pointermove', e => { const b = q && e.target.closest('[data-k]'); if (b && +b.dataset.k !== at) pick(+b.dataset.k); });
   p.addEventListener('pointerover', e => { const b = e.target.closest('[data-k]'), t = e.target.closest('[data-t]'); if (t && !q) $p('.palsay').textContent = t.dataset.t; else if (!q) say(b ? +b.dataset.k : at); });
   p.addEventListener('mousedown', e => { if (!e.target.closest('.mykeys input') && !(e.target === srch() && (!state.field || matchMedia('(pointer:coarse)').matches))) e.preventDefault(); }); // (the caret stays where it is; on a touch screen the search needs the focus for its keyboard)
   p.addEventListener('submit', e => { e.preventDefault(); const k = e.target.k.value.trim().replace(/^;/, ''), v = bareTex(e.target.v.value).replace(/^\$+|\$+$/g, '').trim(); if (!/^[A-Za-z][A-Za-z0-9]*$/.test(k)) { toast('A short name is letters and digits, such as xn'); return; } if (!v) return; lsSet('nb.mathkeys', JSON.stringify(Object.assign({}, mine(), { [k]: v }))); paint(); $p('.mykeys input').focus(); });
