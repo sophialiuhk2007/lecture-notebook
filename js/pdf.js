@@ -184,14 +184,14 @@ const Ann = {
   dismissPop() { const p = document.querySelector('.annpop.pcpop'); const b = p && this.data && this.data.box.find(x => x.id === p.dataset.abox); this.closePop(); if (b && b.kind === 'new' && !b.text && !(b.replies || []).length && !pendingReps[b.id] && !(cmtDrafts['e:' + b.id] || '').trim() && !(cmtDrafts[b.id] || '').trim()) { if (state.editingCmt === b.id) state.editingCmt = null; this.remove('box:' + b.id); } },
   showPop(id, edit) {
     this.closePop(); const b = this.data && this.data.box.find(x => x.id === id); const R = Panel.reader; if (!b || !R) return; this.norm(b); this._peek = b.resolved ? b.id : null;
-    if ((b.kind === 'new' && edit !== 'q') || edit === 'ask' || edit === 'note') { state.editingCmt = b.id; state.editingRep = null; }
+    if (b.kind === 'new' || edit === 'ask' || edit === 'note') { state.editingCmt = b.id; state.editingRep = null; }
     this.renderCmts();
     let card;
     if (this.cmtsShown() && Panel.page) { this.pgAct = id; this.pgShow(b); this.layoutPg(); card = Panel.rq('.rcmts .pcmt[data-cid="' + id + '"]'); if (card) { card.classList.add('hot'); setTimeout(() => card.classList.remove('hot'), 1200); }
-      const t1 = card && card.querySelector(edit === 'q' ? 'textarea[data-creply]' : 'textarea[data-ctext]'); if (t1) { t1.focus({ preventScroll: true }); t1.setSelectionRange(t1.value.length, t1.value.length); } return; }
+      const t1 = card && card.querySelector('textarea[data-ctext]'); if (t1) { t1.focus({ preventScroll: true }); t1.setSelectionRange(t1.value.length, t1.value.length); } return; }
     if (this.cmtsShown()) { card = Panel.rq('.rcmts .pcmt[data-cid="' + id + '"]'); if (card) { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); card.classList.add('hot'); setTimeout(() => card.classList.remove('hot'), 1200); } }
     else { const pop = document.createElement('div'); pop.className = 'annpop pcpop'; pop.dataset.abox = id; pop.innerHTML = this.pcCard(b); document.body.appendChild(pop); fitCmtUI(pop); paintCmtHl(pop); this.place(pop); card = pop.querySelector('.pcmt'); }
-    const t0 = card && card.querySelector(edit === 'q' ? 'textarea[data-creply]' : 'textarea[data-ctext]'); if (t0) { t0.focus(); t0.setSelectionRange(t0.value.length, t0.value.length); }
+    const t0 = card && card.querySelector('textarea[data-ctext]'); if (t0) { t0.focus(); t0.setSelectionRange(t0.value.length, t0.value.length); }
   },
   // the buttons of a PDF comment card (the same ones as on a note's comment)
   cardAction(k, card, act) {
@@ -234,12 +234,6 @@ const Ann = {
     pop.style.top = Math.max(8, Math.max(lb.top + 8, Math.min(lb.bottom - h - 8, top))) + 'px';
   },
   follow() { const p = document.querySelector('.annpop.pcpop'); if (p) this.place(p); },
-  // Ask about some words or a part of the page: the question and its answer stay beside them, in a card like a comment's
-  askSel(R, s) {
-    const ids = Panel.highlightSel(R, s), f = s.f[0]; if (!ids.length || !this.data) return; const W = (Panel.epPageSize(R, f.pageIndex) || { width: 612 }).width, r = f.rect;
-    const b = { id: uid('b'), p: f.pageIndex + 1, r: [r.origin.x / W, r.origin.y / W, r.size.width / W, r.size.height / W].map(v => +v.toFixed(5)), kind: 'new', sel: true, quote: s.t.slice(0, 4000), t: now(), created: now(), aid: ids[0].id };
-    if (ids.length > 1) b.also = ids.slice(1); this.data.box.push(b); this.save(); this.showPop(b.id, 'q');
-  },
   // a comment on a highlight you made before
   onMark(R, o) {
     const W = (Panel.epPageSize(R, o.pageIndex) || { width: 612 }).width, r = o.rect;
@@ -446,8 +440,11 @@ function takeMarks(t) {
   const marks = []; t = String(t || '').replace(/\[\[\s*highlight\s+p(?:age)?\.?\s*(\d+)\s*\|([^|\]]*)(?:\|([^\]]*))?\]\]/gi, (m, p, w, n) => { marks.push({ p: +p, q: w.trim().replace(/^["“”'‘’]+|["“”'‘’]+$/g, ''), note: (n || '').trim() }); return ''; });
   return { text: t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(), marks };
 }
-function stripHlTags(t) { return takeMarks(String(t || '').replace(/\[\[[^\]]*\]?$/, '').replace(/\[$/, '')).text; } // (while it streams: a half-written one too)
-const MARK_RULE = (t) => '\n\nYou can also highlight passages in the reading they have open ("' + t + '"); each highlight appears on the PDF in green with your short note beside it. When pointing at the exact place helps (they ask where something is said or shown, what a phrase refers to, or your answer rests on a particular sentence), end your answer with one line per passage, at most 4:\n[[highlight p.N | words copied exactly from page N, 4 to 15 of them | a note of at most 12 words]]\nCopy the words character for character from the page text you were given (no "…", no paraphrase, no LaTeX, no line-break hyphens). Never mention these lines or that you highlighted anything; write nothing after them. If no highlight would help, add none.';
+// Claude's page links: [[p.3 | exact words]] after a sentence reads "(p. 3)" everywhere; in the chat it is a link to those words
+function takeCites(t) { const cites = []; t = String(t || '').replace(/\s*\[\[\s*p(?:age|\.)?\s*(\d+)\s*(?:\|([^\]]*))?\]\]/gi, (m, p, q) => { cites.push({ p: +p, q: (q || '').trim().replace(/^["“”'‘’]+|["“”'‘’]+$/g, '').slice(0, 200) }); return ' (p. ' + (+p) + ')'; }); return { text: t, cites }; }
+const CITE_RULE = t => '\n\nWhen a sentence of your answer rests on a place in "' + t + '", put this right after it: [[p.N | words]]. N is the PDF page number given here, and words are 3 to 10 words in a row copied exactly from that page, without formulas. It is shown as a small link to that place. Use at most 4. Never mention these links. For any other reading, name it and its page in words instead.';
+function stripHlTags(t) { t = takeCites(t).text; return takeMarks(String(t || '').replace(/\[\[[^\]]*\]?$/, '').replace(/\[$/, '')).text; } // (while it streams: a half-written one too)
+const MARK_RULE = (t) => '\n\nYou can highlight passages in the reading they have open ("' + t + '"); each highlight appears on the PDF in green with your short note beside it. If they ask you to highlight, mark or underline, end your answer with one line per passage, at most 4:\n[[highlight p.N | words copied exactly from page N, 4 to 15 of them | a note of at most 12 words]]\nCopy the words character for character from the page text you were given (no "…", no paraphrase, no LaTeX, no line-break hyphens). Never mention these lines or that you highlighted anything; write nothing after them.';
 const Panel = {
   tab: null, course: null, readings: [], reader: null, chat: [], unsubR: null,
   cview: 'chat', ctx: {}, noRead: false, histQ: '', // the chat's view (chat / hist / prefs); what goes with the next message
@@ -532,7 +529,7 @@ const Panel = {
     }
     if (this.tab === 'note') return SideNote.render(host);
     if (this.tab === 'read') {
-      if (this.reader && !this.page) return this.renderReader();
+      if (this.reader && !this.page) return this.renderReader(keep);
       host.innerHTML = this.listHtml();
       return;
     }
@@ -549,7 +546,10 @@ const Panel = {
     const msgs = this.chat || []; const meta = msgs._c; const rid = this.reader && this.reader.r && this.reader.r.id; const busy = msgs.some(x => x.live);
     let lastA = -1; msgs.forEach((x, k) => { if (x.role === 'assistant') lastA = k; });
     const boxLink = (x) => x.box && x.rid === rid ? '<button class="lnk boxlink" data-gobox="' + esc(x.box) + '">↗ show the box on the page</button>' : '';
-    const userHtml = x => (/\$/.test(x.text) ? '<div class="view">' + textHtml(x.text) + '</div>' : esc(x.text).replace(/\n/g, '<br>')) + (x.ctx ? '<div class="mctx">' + x.ctx.map(esc).join(' · ') + '</div>' : '') + boxLink(x);
+    const atHtml = (x, k) => { const a = x.at; if (!a) return ''; const here = x.rid === rid, w = (a.q ? '<span class="mqt">“' + esc(a.q.slice(0, 160)) + '”</span> ' : a.r ? '<span class="mqt">Area</span> ' : '') + '<span>' + (here || !x.rt ? '' : esc(x.rt) + ', ') + 'p. ' + a.p + '</span>'; return here ? '<button class="mq" data-cx="goat" data-k="' + k + '" title="Show it on the page">' + w + '</button>' : '<div class="mq">' + w + '</div>'; };
+    const pages = this.reader && this.reader.pdf ? this.reader.pdf.numPages : 0;
+    const linked = (h, x) => { if (!x.rid || x.rid !== rid || !pages) return h; const left = (x.cites || []).slice(); return h.replace(/(<[^>]*>)|\((?:p\.|page)\s?(\d+)\)/g, (m, tag, p) => { if (tag || +p < 1 || +p > pages) return m; const i = left.findIndex(c => c.p === +p), c = i < 0 ? null : left.splice(i, 1)[0]; return '<button class="cite" data-cx="cite" data-cp="' + (+p) + '"' + (c && c.q ? ' data-cw="' + esc(c.q) + '"' : '') + ' title="' + esc(c && c.q ? '“' + c.q + '”' : 'Go to page ' + (+p)) + '">p. ' + (+p) + '</button>'; }); };
+    const userHtml = (x, k) => atHtml(x, k) + (/\$/.test(x.text) ? '<div class="view">' + textHtml(x.text) + '</div>' : esc(x.text).replace(/\n/g, '<br>')) + (x.ctx ? '<div class="mctx">' + x.ctx.map(esc).join(' · ') + '</div>' : '') + boxLink(x);
     const marksHtml = (x, k) => { const miss = x.markMiss ? (x.marks && x.marks.length ? ' · ' + x.markMiss + ' not found' : 'Couldn’t find ' + (x.markMiss > 1 ? 'the passages' : 'the passage') + ' to highlight in the reading.') : '';
       if (!x.marks || !x.marks.length) return miss ? '<div class="mmarks">' + miss + '</div>' : '';
       const here = x.rid === rid && Ann.rid === rid;
@@ -562,11 +562,11 @@ const Panel = {
       '<button class="icb" data-cm="copy" data-k="' + k + '"' + Ask.says('Copy the answer') + '>' + Ask.icon('copy') + '</button>' +
       (k === lastA && !busy ? '<button class="icb" data-cm="retry" data-k="' + k + '"' + Ask.says('Ask the same question again') + '>' + Ask.icon('retry') + '</button>' : '') + '</div>');
     const head = '<div class="chead">' + (msgs.length && meta ? '<button class="ctitle" data-cx="rename" title="Rename this chat">' + inlineHtml(Chats.title(meta)) + '</button>' : '') +
-      '<span class="grow"></span><button class="ib" data-cx="new" title="New chat" aria-label="New chat">＋</button><button class="ib" data-cx="hist" title="History" aria-label="History">🕘</button><button class="ib" data-cx="prefs" title="Chat settings" aria-label="Chat settings">⚙</button></div>';
+      '<span class="grow"></span><button class="ib" data-cx="new" title="New chat" aria-label="New chat">＋</button><button class="ib" data-cx="hist" title="History" aria-label="History">' + Ask.icon('hist') + '</button><button class="ib" data-cx="prefs" title="Chat settings" aria-label="Chat settings">⚙</button>' + (host.id === 'rbody' ? '' : '<button class="ib" data-cx="dock" title="Hide the chat (Esc)" aria-label="Hide the chat">⌄</button>') + '</div>';
     const enter = ChatPrefs.get('enter');
-    const tab = host.id === 'rbody', put = keep && m0 && host.contains(m0) && !host.querySelector('.cren') ? h => patchHtml(host, h) : h => { host.innerHTML = h; }; keepFocus(() => { put('<div class="chat">' + (tab ? '<div class="athr" hidden></div><div class="athgrip" role="separator" aria-orientation="horizontal" aria-label="Resize the list of threads" title="Drag to resize, double-click to reset" tabindex="0"></div>' : '') + head + '<div class="msgs" id="msgs">' + (msgs.length ? msgs.map((x, k) => '<div class="msg ' + x.role + (x.err ? ' err' : '') + '" data-mk="' + k + '">' + (x.role === 'user' ? userHtml(x) : '<div class="view">' + (x.err ? esc(x.text) : Ask.answerHtml(Object.assign({}, x, { id: 'm' + x.t, text: x.live ? stripHlTags(x.text) : normClaude(x.text) }), x.live)) + '</div>' + ansRow(x, k)) + '</div>').join('') :
-      '<div class="achips">' + [['What is the main idea here?', 'idea', 'Main idea'], ['What should I review first?', 'retry', 'Review'], ['Quiz me on this note', 'quiz', 'Quiz me']].map(q => '<button data-q="' + esc(q[0]) + '" title="' + esc(q[0]) + '">' + Ask.icon(q[1]) + q[2] + '</button>').join('') + '</div>') + '</div>' +
-      '<div class="cin"><div class="cchips">' + this.chipsHtml() + '</div><textarea id="chatIn" rows="2" placeholder="' + (this.chk ? 'Say it in your own words…' : 'Ask about this note…') + '" aria-label="Ask about this note" title="Name the slides, the book or a page (e.g. “p. 114”) to have Claude read more of them"></textarea>' + (busy ? '<button class="csend" id="chatStop"' + Ask.says('Stop the answer') + '>' + Ask.icon('stop') + '</button>' : '<button class="csend" id="chatSend"' + Ask.says((this.chk ? 'Check' : 'Ask') + (enter ? ' (Enter)' : isMac ? ' (⌘ Enter)' : ' (Ctrl Enter)')) + '>' + Ask.icon('send') + '</button>') + '</div></div>'); if (tab) Ask.paintTab(true); });
+    const tab = host.id === 'rbody', dock = host.classList.contains('rdock'), onPdf = dock || this.page, put = keep && m0 && host.contains(m0) && !host.querySelector('.cren') ? h => patchHtml(host, h) : h => { host.innerHTML = h; }; keepFocus(() => { put('<div class="chat">' + (tab ? '<div class="athr" hidden></div><div class="athgrip" role="separator" aria-orientation="horizontal" aria-label="Resize the list of threads" title="Drag to resize, double-click to reset" tabindex="0"></div>' : '') + head + '<div class="msgs" id="msgs">' + (msgs.length ? msgs.map((x, k) => '<div class="msg ' + x.role + (x.err ? ' err' : '') + '" data-mk="' + k + '">' + (x.role === 'user' ? userHtml(x, k) : '<div class="view">' + (x.err ? esc(x.text) : linked(Ask.answerHtml(Object.assign({}, x, { id: 'm' + x.t, text: x.live ? stripHlTags(x.text) : normClaude(x.text) }), x.live), x)) + '</div>' + ansRow(x, k)) + '</div>').join('') :
+      '<div class="achips">' + (onPdf ? [['What is the main idea of this page?', 'idea', 'Main idea'], ['Which terms on this page do I need to know? One line each.', 'line', 'Key terms'], ['Quiz me on this page', 'quiz', 'Quiz me']] : [['What is the main idea here?', 'idea', 'Main idea'], ['What should I review first?', 'retry', 'Review'], ['Quiz me on this note', 'quiz', 'Quiz me']]).map(q => '<button data-q="' + esc(q[0]) + '" title="' + esc(q[0]) + '">' + Ask.icon(q[1]) + q[2] + '</button>').join('') + '</div>') + '</div>' +
+      '<div class="cin"><div class="cchips' + this.chipsAuto() + '">' + this.chipsHtml() + '</div><div class="cbox"><textarea id="chatIn" rows="' + (onPdf ? 1 : 2) + '" placeholder="' + (this.chk ? 'Say it in your own words…' : onPdf ? 'Ask about this PDF…' : 'Ask about this note…') + '" aria-label="' + (onPdf ? 'Ask about this PDF' : 'Ask about this note') + '" title="Name the slides, the book or a page (e.g. “p. 114”) to have Claude read more of them"></textarea>' + (busy ? '<button class="csend" id="chatStop"' + Ask.says('Stop the answer') + '>' + Ask.icon('stop') + '</button>' : '<button class="csend" id="chatSend"' + Ask.says((this.chk ? 'Check' : 'Ask') + (enter ? ' (Enter)' : isMac ? ' (⌘ Enter)' : ' (Ctrl Enter)')) + '>' + Ask.icon('send') + '</button>') + (dock && msgs.length ? '<button class="icb dkup" data-cx="dock" title="Show the chat" aria-label="Show the chat">⌃</button>' : '') + '</div></div></div>'); if (tab) Ask.paintTab(true); });
     const cc = host.querySelector('.cchips'); if (cc) cc.hidden = !cc.innerHTML;
     const ti = $('chatIn'); if (ti && ti === ti0) ti.style.height = dr.h; else if (ti) { ti.value = this.draft || ''; if (dr && dr.h) ti.style.height = dr.h; if (dr && dr.f) { ti.focus({ preventScroll: true }); try { ti.setSelectionRange(dr.a, dr.b); } catch (e) {} } }
     const ms = $('msgs'); ms.scrollTop = st0 != null ? st0 : ms.scrollHeight; // a finished answer stays where you are reading
@@ -576,25 +576,31 @@ const Panel = {
   chipsHtml() {
     const R = this.reader, rid = R && R.r ? R.r.id : null, out = [];
     const chip = (k, label, tip) => '<span class="cchip" title="' + esc(tip || label) + '"><span>' + esc(label) + '</span><button data-cx="unchip" data-ch="' + k + '" aria-label="Leave out ' + esc(label) + '" title="Leave it out of the next message">×</button></span>';
-    if (R && R.title && ChatPrefs.get('follow') && !this.noRead) out.push(chip('read', '📄 ' + R.title, 'Claude sees the page you have open and can highlight passages in it'));
-    const s = this.ctx.sel; if (s && s.rid === rid && ChatPrefs.get('sel')) out.push(chip('sel', (s.hl ? '❝ Highlight · p. ' : '❝ Text Selection · p. ') + s.p, '“' + s.t.slice(0, 300) + (s.t.length > 300 ? '…' : '') + '”'));
-    const a = this.ctx.area; if (a && a.rid === rid && ChatPrefs.get('area')) out.push(chip('area', '▭ Selected Area · p. ' + a.p, 'A picture of the area you boxed goes with your next message'));
+    if (R && R.title && ChatPrefs.get('follow') && !this.noRead && !this.page && this.tab !== 'read') out.push(chip('read', '📄 ' + R.title, 'Claude sees the page you have open and can highlight passages in it'));
+    const s = this.ctx.sel; if (s && s.rid === rid && ChatPrefs.get('sel')) out.push(chip('sel', '“' + s.t.slice(0, 80) + '” p. ' + s.p, '“' + s.t.slice(0, 300) + (s.t.length > 300 ? '…' : '') + '”'));
+    const a = this.ctx.area; if (a && a.rid === rid && ChatPrefs.get('area')) out.push(chip('area', 'Area, p. ' + a.p, 'A picture of the area goes with your next message').replace('<span>', (a.url ? '<img alt="" src="' + a.url + '">' : '') + '<span>'));
+    if (out.length && ((s && s.rid === rid) || (a && a.rid === rid))) for (const m of ['example', 'why']) out.push('<button class="cqm" data-cx="qm" data-mode="' + m + '">' + Ask.MODES[m].label + '</button>');
     return out.join('');
   },
-  paintChips() { document.querySelectorAll('.cchips').forEach(el => { el.innerHTML = this.chipsHtml(); el.hidden = !el.innerHTML; }); },
+  // words you only selected or highlighted show as a chip once you are in the Ask box, so the page doesn't move at every selection
+  chipsAuto() { const c = this.ctx; return (c.sel && c.sel.ask) || c.area ? '' : ' auto'; },
+  paintChips() { document.querySelectorAll('.cchips').forEach(el => { el.className = 'cchips' + this.chipsAuto(); el.innerHTML = this.chipsHtml(); el.hidden = !el.innerHTML; }); },
   // text you select in the reading goes with the next message
   async noteSel(R) {
     if (this.reader !== R || !ChatPrefs.get('sel')) return;
     let tool = null; try { const t = R.reg.getPlugin('annotation').provides().getActiveTool(); tool = t ? t.id : null; } catch (e) {} if (tool || R.boxOn) return; // (Highlight / Underline made a mark of it)
     const s = await this.epSelection(R); if (!s || s.t.length < 2 || this.reader !== R) return;
-    this.ctx.sel = { t: s.t.slice(0, 4000), p: s.p, p2: s.p2, rid: R.r.id }; this.paintChips();
+    if (this.ctx.sel && this.ctx.sel.ask && this.ctx.sel.t === s.t.slice(0, 4000)) return; this.ctx.sel = this.selCtx(R, s); this.paintChips();
   },
   // a highlight / underline you make goes with the next message too, quoted (the reader keeps the words it covers in custom.text)
   noteMark(R, o) {
     const t = o && o.custom && typeof o.custom.text === 'string' ? o.custom.text.replace(/\s+/g, ' ').trim() : '';
     if (!t || t.length < 2 || this.reader !== R || !ChatPrefs.get('sel')) return;
-    this.ctx.sel = { t: t.slice(0, 4000), p: (o.pageIndex | 0) + 1, rid: R.r.id, hl: true }; this.paintChips();
+    this.ctx.sel = this.markCtx(R, o, t); this.paintChips();
   },
+  // a passage as it goes with a question: its words, its page and where its lines are (page, x, y, width, height)
+  selCtx(R, s) { const f = []; for (const g of s.f) for (const r of g.segmentRects && g.segmentRects.length ? g.segmentRects : [g.rect]) if (f.length < 40) f.push([g.pageIndex, r.origin.x, r.origin.y, r.size.width, r.size.height].map(v => +v.toFixed(1))); return { t: s.t.slice(0, 4000), p: s.p, p2: s.p2 || 0, f, rid: R.r.id }; },
+  markCtx(R, o, t) { return Object.assign(this.selCtx(R, { t, p: (o.pageIndex | 0) + 1, f: [o] }), { hl: true }); },
   renderHist(host) {
     const f0 = host.querySelector('.hsearch'); const foc = !!(f0 && document.activeElement === f0);
     host.innerHTML = '<div class="chat"><div class="chead"><button class="ib" data-cx="back" title="Back to the chat (Esc)" aria-label="Back to the chat">‹</button><b class="ctitle">History</b></div><div class="hwrap"><input class="hsearch" type="search" placeholder="Search chats" aria-label="Search chats" spellcheck="false" value="' + esc(this.histQ || '') + '"><div class="hlist"><p class="hint">Loading…</p></div></div></div>';
@@ -641,6 +647,10 @@ const Panel = {
     if (k === 'hist' || k === 'prefs') { this.cview = k; this.render(); if (k === 'hist') { const s = document.querySelector('.hsearch'); if (s && !matchMedia('(hover:none)').matches) s.focus(); } return; }
     if (k === 'back') { this.cview = 'chat'; this.render(); return; }
     if (k === 'unchip') { const ch = el.dataset.ch; if (ch === 'read') this.noRead = true; else this.ctx[ch] = null; this.paintChips(); return; }
+    if (k === 'dock') { this.dock(!this.dk); return; }
+    if (k === 'qm') { this.send(Ask.MODES[el.dataset.mode].label, { mode: el.dataset.mode }); return; }
+    if (k === 'cite') { this.showAt({ p: +el.dataset.cp, q: el.dataset.cw || '' }); return; }
+    if (k === 'goat') { const x = this.chat && this.chat[+el.dataset.k]; if (x && x.at) this.showAt(x.at); return; }
     if (k === 'gomark') { Ann.goBox(el.dataset.bid); return; }
     const c = k === 'rename' ? this.chat && this.chat._c : Chats.all && Chats.all.get(el.dataset.hk); if (!c) return;
     if (k === 'open') { if (this.chat !== c.msgs && busy()) { toast('Claude is still answering'); return; } this.chat = c.msgs; this.chatDoc = state.docId; this.cview = 'chat'; this.render(); return; }
@@ -667,25 +677,25 @@ const Panel = {
     if (this.chat && this.chat.some(x => x.live)) { toast('Claude is still answering'); return; }
     // what goes with this message (the chips above the Ask box): the reading you have open, text you selected in it, an area you boxed
     const R0 = this.reader, rid0 = R0 && R0.r ? R0.r.id : null, noCtx = !!(opts && opts.noCtx);
-    const useRead = !!(R0 && !noCtx && ChatPrefs.get('follow') && !this.noRead);
+    const useRead = !!(R0 && ChatPrefs.get('follow') && !this.noRead);
     const selC = !noCtx && ChatPrefs.get('sel') && this.ctx.sel && this.ctx.sel.rid === rid0 ? this.ctx.sel : null;
     const areaC = !noCtx && ChatPrefs.get('area') && this.ctx.area && this.ctx.area.rid === rid0 ? this.ctx.area : null;
     const sample = await getSample(); if (!sample) { toast('Asking Claude isn’t available in this view.'); return; }
-    this.chk = false; if (!noCtx) { this.ctx.sel = this.ctx.area = null; this.noRead = false; }
+    this.chk = false; if (!noCtx) { this.ctx.sel = this.ctx.area = null; this.noRead = false; this.paintChips(); }
     // everything below belongs to the note you asked from, even if you switch notes before the answer is done
     const docId = state.docId; if (!this.chat || this.chatDoc !== docId) this.chat = null; await this.loadChat(); if (state.docId !== docId || this.chatDoc !== docId) return; // (the saved conversation is loaded first, so saving can't overwrite it)
     const chat = this.chat; const meta = chat._c; this.liveChat = this.liveChat || {}; this.liveChat[docId] = chat;
     if ((this.draft || '').trim() === q) { this.draft = ''; const ti = $('chatIn'); if (ti) { ti.value = ''; ti.style.height = ''; } }
     const focusB = (opts && opts.bid) || state.editing || selIds()[0] || null;
     const um = { role: 'user', text: q, t: now() }; const ans = { role: 'assistant', text: '', t: now(), live: 1 }; if (mode) um.mode = ans.mode = mode; const long = !mode && Ask.wantsMore(q); if (long) ans.long = 1; if (focusB) ans.bid = focusB;
-    const tags = []; if (useRead) tags.push('📄 ' + R0.title + ', p. ' + R0.page); if (selC) tags.push((selC.hl ? '❝ highlight, p. ' : '❝ selected text, p. ') + selC.p); if (areaC) tags.push('▭ boxed area, p. ' + areaC.p); if (tags.length) um.ctx = tags;
-    if (areaC && Ann.data && Ann.rid === rid0 && Ann.data.box.some(b => b.id === areaC.bid)) { um.box = areaC.bid; um.rid = rid0; } // (↗ show the box: unless you deleted it)
+    if (useRead || selC || areaC) { um.rid = ans.rid = rid0; um.rt = R0.title; if (selC) um.at = { p: selC.p, q: selC.t, f: selC.f }; else if (areaC) um.at = { p: areaC.p, r: areaC.r, f: areaC.f }; else if (!noCtx) um.at = { p: R0.page }; }
     let full = q; if (selC) full += '\n\n(They ' + (selC.hl ? 'highlighted' : 'selected') + ' this text in "' + R0.title + '", ' + (selC.p2 ? 'pp. ' + selC.p + '–' + selC.p2 : 'p. ' + selC.p) + ':)\n"' + selC.t + '"'; if (areaC) full += '\n\n(The picture attached is the area they boxed on p. ' + areaC.p + ' of "' + R0.title + '".)';
     if (full !== q) um.full = full;
     if (meta && !chat.some(x => x.role === 'user') && useRead) meta.reading = R0.title; // (for the chat's name)
     chat.push(um, ans); this.saveChatFor(docId, chat);
     const here = () => this.chat === chat && state.docId === docId;
     const bubble = () => here() ? document.querySelector('#msgs .msg[data-mk="' + chat.indexOf(ans) + '"] .view') : null;
+    if (R0 && !this.page && this.tab === 'read') { this.dock(true); if (selC || areaC) setTimeout(() => { if (this.reader === R0) this.showAt(um.at, true); }, 120); }
     if (ChatPrefs.get('scroll')) { this.render(); if (here()) this.pinQ(chat.indexOf(um)); } else this.render(true);
     const ac = new AbortController(); (this.aborts = this.aborts || new WeakMap()).set(chat, ac);
     let lt = 0, tm = 0; const paint = () => { tm = 0; lt = performance.now(); const v = bubble(); if (v && ans.live) patchHtml(v, Ask.answerHtml(Object.assign({}, ans, { id: 'm' + ans.t, text: stripHlTags(ans.text) }), true)); };
@@ -693,17 +703,18 @@ const Panel = {
     const nearB = focusB || (ordered().find(b => { const el = $('b-' + b.id); return el && el.getBoundingClientRect().bottom > 90; }) || {}).id; // nothing selected: the part of the note on screen
     let page = '';
     try { // the reading page you have open (wherever the reader is showing)
-      const R = this.reader; if (useRead && R === R0 && R.pdf && R.page) { const t = await Promise.race([this.pageText(R.page - 1), new Promise(r => setTimeout(() => r(null), 3000))]); if (t && t.raw && t.raw.trim()) page = '\n\nThey have this reading open: "' + R.title + '", page ' + R.page + ':\n' + t.raw.slice(0, 3500); }
+      const R = this.reader; if (useRead && R === R0 && R.pdf && R.page) { const at = selC || areaC, p = (at && at.p) || R.page; page = '\n\nThey have this reading open: "' + R.title + '" (' + R.pdf.numPages + ' pages), at page ' + p + '.';
+        const t = await Promise.race([Ann.docText(R, p, at ? 40000 : 16000), new Promise(r => setTimeout(() => r(null), 4000))]); if (t && t.text) page += ' Its text' + (t.partial ? ', the pages nearest page ' + p : '') + ':\n<document>\n' + t.text + '</document>'; }
     } catch (e) {}
     // the course readings are always there for Claude (Nov 10: "why doesn't Ask Claude have access to my readings"): the pages that match the
     // question (and the last few questions — "read the slides" refers back), more of them when you name the book / slides / a page
     { const prevQ = chat.filter(x => x.role === 'user' && x !== um).slice(-3).map(x => x.text).join(' ');
       let shown = false; const t0 = setTimeout(() => { shown = true; ans.note = 'Looking in the readings…'; paint(); }, 400);
-      try { page += await Books.prompt(q, (fb ? blockPlain(fb) : '') + ' ' + prevQ, { full: Books.wants(q) }); } catch (e) {}
+      if (!(selC || areaC) || Books.wants(q)) try { page += await Books.prompt(q, (fb ? blockPlain(fb) : '') + ' ' + prevQ, { full: Books.wants(q) }); } catch (e) {}
       clearTimeout(t0); delete ans.note; if (shown) paint(); }
-    let imgs = null; if (areaC) { try { const bl = await Ann.crop(areaC.p, areaC.r); if (bl) imgs = [bl]; } catch (e) {} } // the area you boxed, as a picture
-    const canMark = !!(useRead && R0.ep && R0.reg && Ann.data && Ann.rid === rid0);
-    const sys = Ask.STYLE + '\n\nTheir notes:\n' + ctxClean(docContextNear(nearB, 12000)) + (fb ? '\nThey asked from this block: ' + blockPlain(fb).slice(0, 1200) : '') + page + (canMark ? MARK_RULE(R0.title) : '');
+    let imgs = null; if (areaC || selC) { try { const bl = await Ann.crop((areaC || selC).p, areaC ? areaC.r : this.around(R0, selC)); if (bl) imgs = [bl]; } catch (e) {} } // the area or the passage as a picture too: formulas don't come through as text
+    const canMark = !!(/\b(highlight|mark|underline)/i.test(q) && useRead && R0.ep && R0.reg && Ann.data && Ann.rid === rid0);
+    const sys = Ask.STYLE + '\n\nTheir notes:\n' + ctxClean(docContextNear(nearB, 12000)) + (fb ? '\nThey asked from this block: ' + blockPlain(fb).slice(0, 1200) : '') + page + (useRead ? CITE_RULE(R0.title) : '') + (canMark ? MARK_RULE(R0.title) : '');
     // history: earlier questions and answers, without failed answers (and the question that failed) or anything still streaming
     const hist = []; chat.forEach((x, k) => { if (x === um || x === ans || x.live || x.err) return; const nx = chat[k + 1]; if (x.role === 'user' && nx && nx.role === 'assistant' && nx.err) return; hist.push({ role: x.role, content: x.full || x.text }); });
     const input = []; for (const x of hist.slice(-10).concat([{ role: 'user', content: Ask.request(mode, full, long) }])) { const l = input[input.length - 1]; if (l && l.role === x.role) l.content += '\n\n' + x.content; else input.push(Object.assign({}, x)); }
@@ -719,12 +730,31 @@ const Panel = {
     clearTimeout(tm);
     // Claude's highlights: taken out of the answer and put on the reading (still open on the same reading)
     if (!err) { const pic = Ask.takeSvg(ans.text); if (pic.svg) ans.svg = pic.svg; if (pic.svg || pic.bad) ans.text = pic.text || (pic.svg ? 'Here is the picture.' : 'The picture did not come out. Ask for it again.');
+      const ct = takeCites(ans.text); ans.text = ct.text.trim(); if (ct.cites.length) ans.cites = ct.cites;
       const tk = takeMarks(ans.text); ans.text = tk.text || (tk.marks.length ? 'Highlighted in the reading.' : ans.text);
-      if (tk.marks.length && canMark && !ans.stopped) { const r = await this.applyMarks(R0, tk.marks); if (r.out.length) { ans.marks = r.out; ans.rid = rid0; } if (r.miss) ans.markMiss = r.miss; } }
+      if (tk.marks.length && canMark && !ans.stopped) { const r = await this.applyMarks(R0, tk.marks); if (r.out.length) ans.marks = r.out; if (r.miss) ans.markMiss = r.miss; } }
     delete ans.live; if (err) ans.err = 1; if (this.aborts.get(chat) === ac) this.aborts.delete(chat);
     if (this.liveChat[docId] === chat) delete this.liveChat[docId];
     this.saveChatFor(docId, chat); if (here()) this.render(true);
     if (!err && !ans.stopped) this.nameChat(meta, q, ans.text);
+  },
+  // ---- the chat under the pages of a reading beside the notes: one line to ask in, and the conversation above it when it is open
+  dk: false,
+  dock(on) { this.dk = !!on; const d = $('rbody').querySelector('.rdock'); if (!d) return; d.classList.toggle('open', this.dk); if (this.dk) { const m = $('msgs'); if (m) m.scrollTop = m.scrollHeight; } else if (this.cview !== 'chat') { this.cview = 'chat'; this.render(); } },
+  // the lines of a passage with some room around them, as a box on its page (fractions of the page's width)
+  around(R, s) { const W = (this.epPageSize(R, s.p - 1) || { width: 612 }).width, H = (this.epPageSize(R, s.p - 1) || { height: 792 }).height, f = s.f.filter(x => x[0] === s.p - 1), x0 = Math.max(0, Math.min(...f.map(x => x[1])) - 12), y0 = Math.max(0, Math.min(...f.map(x => x[2])) - 12), x1 = Math.min(W, Math.max(...f.map(x => x[1] + x[3])) + 12), y1 = Math.min(H, Math.max(...f.map(x => x[2] + x[4])) + 12); return [x0 / W, y0 / W, (x1 - x0) / W, (y1 - y0) / W]; },
+  // go to a passage and light it up for a moment, without marking the PDF. a: { p, f: its lines } or { p, q: its words }; quiet: only bring it into view
+  async showAt(a, quiet) {
+    if (!this.page && this.tab !== 'read') this.open('read'); const R = this.reader; if (!R || !R.reg) return; let f = a.f;
+    if (!f && a.q) { const h = await this.epFind(R, a.p - 1, a.q); if (this.reader !== R) return; if (h) f = h.rects.map(r => [h.pageIndex, r.origin.x, r.origin.y, r.size.width, r.size.height]); }
+    if (!f || !f.length) { if (R.page !== a.p) this.goPage(a.p); return; }
+    const [i, x, y, w, h] = f[0], L = $('epLayer').getBoundingClientRect(), u = this.epScreenRect(R, i, { origin: { x, y }, size: { width: w, height: h } });
+    if (!u || u.top < L.top + 8 || u.bottom > L.bottom - 24) { R.asked = i + 1; try { this.epScroll(R).scrollToPage({ pageNumber: i + 1, pageCoordinates: { x, y }, alignX: 50, alignY: 30, behavior: 'instant' }); } catch (e) {} }
+    if (quiet) return; clearTimeout(R.glowT); R.glow = f; this.drawGlow(R); setTimeout(() => this.drawGlow(R), 150); R.glowT = setTimeout(() => { R.glow = null; this.drawGlow(R); }, 2500);
+  },
+  drawGlow(R) {
+    const L = $('epLayer'); L.querySelectorAll('.epglow').forEach(x => x.remove()); if (this.reader !== R || !R.glow) return; const b = L.getBoundingClientRect();
+    for (const [i, x, y, w, h] of R.glow) { const u = this.epScreenRect(R, i, { origin: { x, y }, size: { width: w, height: h } }); if (!u) continue; const d = document.createElement('div'); d.className = 'epglow'; Object.assign(d.style, { left: u.left - b.left - 2 + 'px', top: u.top - b.top - 1 + 'px', width: u.width + 4 + 'px', height: u.height + 2 + 'px' }); L.append(d); }
   },
   // highlights Claude asked for, on the open reading: green, with Claude's note in the comment column (Undo under the answer removes them)
   async applyMarks(R, list) {
@@ -876,7 +906,7 @@ const Panel = {
       if (!buf || !buf.byteLength) { this.epMissing(R); return; }
       R.bytes = buf.byteLength; await this.mountEP(R, buf); if (this.reader !== R || !R.docId) return;
       this.pgHook(R); const n = this.epDoc(R).pageCount; R.pdf = { numPages: n };
-      if (r.pages !== n) { r.pages = n; this.saveReadings(); } this.rdBar(); if (R.page > n) R.page = n;
+      if (r.pages !== n) { r.pages = n; this.saveReadings(); } this.rdBar(); if (this.tab) this.render(true); /* (page links in the chat work from here) */ if (R.page > n) R.page = n;
       const t = await this.pageText(R.page - 1); if (this.reader === R) R.scan = !t.raw.trim(); // (a scanned page or a picture: no words to select)
     } catch (e) { console.error('reader', e); this.epSay(R, e && /password/i.test(String(e.message || e.reason && e.reason.message || '')) ? 'This PDF is locked. Add an unlocked copy.' : 'This PDF couldn’t be opened.'); }
   },
@@ -928,7 +958,7 @@ const Panel = {
   // what follows the viewer: the page number, the comment cards, the little bar over a selection
   pgHook(R) {
     const on = (f) => { if (typeof f === 'function') (R.off = R.off || []).push(f); };
-    const moved = () => { if (this.reader !== R) return; cancelAnimationFrame(this._pgRaf); this._pgRaf = requestAnimationFrame(() => { if (this.reader !== R) return; if (this.page) Ann.layoutPg(); else Ann.follow(); PdfBub.follow(R); });
+    const moved = () => { if (this.reader !== R) return; cancelAnimationFrame(this._pgRaf); this._pgRaf = requestAnimationFrame(() => { if (this.reader !== R) return; if (this.page) Ann.layoutPg(); else Ann.follow(); PdfBub.follow(R); if (R.glow) this.drawGlow(R); });
       if (!R.pgOk) return; clearTimeout(R.vt); R.vt = setTimeout(() => { try { const m = this.epScroll(R).getMetrics().pageVisibilityMetrics.find(x => x.pageNumber === R.page); if (m) { R.y = Math.round(m.original.pageY); this.setView(R, { y: R.y }); } } catch (e) {} }, 350); };
     const paged = () => { let p = 0; try { p = this.curPage(R); } catch (e) {} if (!p || this.reader !== R || !R.pgOk || p === R.page) return; R.page = p; lsSet('nb.rp.' + R.r.id, p); this.rdBar(); };
     const S0 = R.reg.getPlugin('scroll').provides(), S = this.epScroll(R), Z = this.epZ(R);
@@ -970,17 +1000,17 @@ const Panel = {
       b('highlight', I.highlight, 'Highlight', ' aria-pressed="false"') + b('ink', I.ink, 'Pen', ' aria-pressed="false"') + b('area', I.area, 'Select part of the page (or drag from an empty spot)', ' aria-pressed="false"') + '<span class="vsep"></span>' +
       b('more', '⋯', 'More', ' aria-haspopup="true"') + (this.page ? b('side', I.side, 'Put it beside my notes') : b('big', I.big, 'Open in the main area')) + (this.page ? b('close', '✕', 'Close the reading') : '') + '</div>';
   },
-  renderReader() {
+  renderReader(keep) {
     const R = this.reader; if (!R) return; const host = this.page ? $('pgread') : $('rbody');
     if (!host.querySelector('.reader')) {
       host.innerHTML = this.page ? '<div class="reader ep pg"><div class="pgcol">' + this.barHtml() + '<div class="rview ep"></div></div><aside class="rcmts" aria-label="Comments"></aside></div>'
-        : '<div class="reader ep">' + this.barHtml() + '<div class="rvrow"><div class="rview ep"></div><div class="rcmts" hidden></div></div></div>';
+        : '<div class="reader ep">' + this.barHtml() + '<div class="rvrow"><div class="rview ep"></div><div class="rcmts" hidden></div></div><div class="dkgrip" title="Drag to resize"></div><div class="rdock' + (this.dk ? ' open' : '') + '"></div></div>';
       host.querySelector('.rdbar').addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); }); // (keeps the text you selected in the PDF)
       const inp = host.querySelector('.rpg'); inp.addEventListener('focus', () => inp.select()); inp.addEventListener('change', () => { const n = parseInt(inp.value); if (n) this.goPage(n); this.rdBar(); });
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); e.stopPropagation(); });
       const rd = host.querySelector('.reader'); rd.addEventListener('pointerenter', () => { this._overReader = true; }); rd.addEventListener('pointerleave', () => { this._overReader = false; });
     }
-    host.querySelector('.rname').textContent = R.title; this.rdBar(); Ann.renderCmts(); this.syncEp();
+    host.querySelector('.rname').textContent = R.title; this.rdBar(); Ann.renderCmts(); const dk = host.querySelector('.rdock'); if (dk) this.renderChat(dk, keep); this.syncEp();
   },
   toolId(R) { R = R || this.reader; if (!R || !R.reg) return null; if (R.boxOn) return 'area'; if (R.erOn) return 'erase'; try { return (R.reg.getPlugin('annotation').provides().getActiveTool() || {}).id || null; } catch (e) { return null; } },
   // the toolbar and the strip under it (colours of the tool in use) say what is so
@@ -1001,7 +1031,7 @@ const Panel = {
   rdMenu(btn) {
     const R = this.reader; if (!R) return; const cm = this.page ? lsGet('nb.pcmts') !== '0' : lsGet('nb.pcmtsP') === '1'; const nc = Ann.data ? Ann.data.box.filter(b => b.kind !== 'new' && !b.resolved).length : 0, ic = k => '<span class="mic">' + this.IC[k] + '</span>';
     openMenu(btn, [
-      { html: ic('cmt') + 'Ask about this page', fn: () => this.ask({ page: R.page }) }, { sep: true },
+      ...(this.page ? [{ html: ic('cmt') + 'Ask', fn: () => this.ask({}) }, { sep: true }] : []),
       { html: ic('under') + 'Underline', fn: () => this.epTool('underline') }, { html: ic('marker') + 'Marker', fn: () => this.epTool('inkHighlighter') }, { html: ic('text') + 'Text on the page', fn: () => this.epTool('freeText') }, { sep: true },
       { html: ic('cmt') + 'Comments' + (nc ? '<small>' + nc + '</small>' : ''), on: cm, fn: () => Ann.toggleCmts(!cm) },
       { html: ic('pnum') + 'Page numbers in my notes', on: !!this.followOn(), fn: () => { lsSet('nb.follow', this.followOn() ? '0' : '1'); pageMarks(); } }, { sep: true },
@@ -1135,10 +1165,10 @@ const Panel = {
   // ---- part of a page you dragged out: ask about it, put it in the notes as a picture, or comment on it
   areaMade(R, i, rc) { if (rc.size.width < 14 || rc.size.height < 10) { R.live.hidden = true; return; } try { this.epAnn(R).deselectAnnotation(); } catch (e) {} const sz = this.epPageSize(R, i) || { width: 612 }, W = sz.width;
     PdfBub.area(R, { i, rc, p: i + 1, r: [rc.origin.x / W, rc.origin.y / W, rc.size.width / W, rc.size.height / W].map(v => +v.toFixed(5)) }); },
-  boxMade(R, a, how) {
+  boxMade(R, a) {
     const aid = crypto.randomUUID(); const b = { id: uid('b'), p: a.p, r: a.r, kind: 'new', t: now(), aid };
     try { this.epAnn(R).createAnnotation(a.i, { type: R.EP.PdfAnnotationSubtype.SQUARE, id: aid, pageIndex: a.i, rect: a.rc, strokeColor: '#7c3aed', color: 'transparent', opacity: 1, strokeWidth: 1.5, contents: '', flags: ['print'], created: new Date() }); } catch (e) { console.warn('box', e); }
-    Ann.data.box.push(b); Ann.save(); Ann.showPop(b.id, how);
+    Ann.data.box.push(b); Ann.save(); Ann.showPop(b.id);
   },
   // a mark was clicked: its comment if it has one, otherwise the little bar (colour, quote, comment, delete)
   markSelected(R) {
@@ -1350,11 +1380,14 @@ const Panel = {
   async areaToNotes(R, a) {
     try { const blob = await this.epCrop(a.p, a.r); const img = await storeImage(blob); this.toNotes(R, 'image', { img: Object.assign({ w: Math.max(35, Math.min(100, Math.round(a.r[2] * 100))), cap: plainSrc(this.src(R, a.p)) }, img) }, a.p); } catch (e) { console.warn(e); toast('Couldn’t copy that part of the page.'); }
   },
-  // Ask about some words, a part of a page, or the page: it goes with your next message in the Ask tab
+  // Ask about some words (sel), a part of a page (area) or just the page. The chat is under the pages, or in the panel beside a reading that
+  // fills the main area. mode: asked at once
   ask(o) {
-    const R = this.reader; if (!R) return; const a = o.area;
-    if (a) this.ctx.area = { p: a.p, r: a.r, rid: R.r.id }; else if (o.quote) this.ctx.sel = { t: o.quote.slice(0, 4000), p: o.page, p2: o.p2 || 0, rid: R.r.id };
-    this.cview = 'chat'; this.open('chat'); const t = $('chatIn'); if (t) { if (!a && !o.quote && !t.value) t.value = 'Explain the key idea on this page.'; t.focus(); }
+    const R = this.reader; if (!R) return; const a = o.area; if (a || o.sel) this.ctx.sel = this.ctx.area = null; this.noRead = false;
+    if (o.sel) this.ctx.sel = Object.assign(o.sel, { ask: 1 });
+    if (a) { const c = this.ctx.area = { p: a.p, r: a.r, f: [[a.i, a.rc.origin.x, a.rc.origin.y, a.rc.size.width, a.rc.size.height].map(v => +v.toFixed(1))], rid: R.r.id }; this.epCrop(a.p, a.r).then(b => { c.url = URL.createObjectURL(b); if (this.ctx.area === c) this.paintChips(); }, () => {}); }
+    const was = this.cview; this.cview = 'chat'; if (this.page ? this.tab !== 'chat' : this.tab !== 'read') this.open(this.page ? 'chat' : 'read'); else if (was !== 'chat') this.render(); else this.paintChips();
+    if (o.mode) { this.send(Ask.MODES[o.mode].label, { mode: o.mode }); return; } const t = $('chatIn'); if (t) { if (o.text) { t.value = this.draft = o.text; } t.focus({ preventScroll: true }); }
   },
   followOn() { return lsGet('nb.follow') !== '0'; },
   // the page you're looking at while you write (only while the reading is on screen beside the note)
@@ -1453,7 +1486,7 @@ const rpClick = e => {
     const go = () => { const id = find(); if (id) { if (id !== s.b) { s.b = id; P.saveChat(); } jumpTo(id); } else toast('That part of your notes is no longer there'); };
     if (s.doc && s.doc !== state.docId) { if (!state.docs.has(s.doc)) { toast('That note is no longer there'); return; } openDoc(s.doc); setTimeout(go, 500); } else go(); return; }
   if (cm && cm.dataset.cm === 'unmark') { const x = P.chat[+cm.dataset.k]; if (!x || !x.marks || Ann.rid !== x.rid) return; for (const m of x.marks) Ann.remove('box:' + m.bid, true); delete x.marks; delete x.markMiss; P.saveChat(); P.render(true); toast('Highlights removed'); return; }
-  if (cm && cm.dataset.cm === 'retry') { const k = +cm.dataset.k, x = P.chat[k], qm = P.chat[k - 1]; if (!x || !qm || qm.role !== 'user' || P.chat.some(y => y.live)) return; P.chat.splice(k - 1, 2); P.saveChat(); P.render(true); P.send(qm.text, { bid: x.bid, mode: qm.mode || '' }); return; }
+  if (cm && cm.dataset.cm === 'retry') { const k = +cm.dataset.k, x = P.chat[k], qm = P.chat[k - 1]; if (!x || !qm || qm.role !== 'user' || P.chat.some(y => y.live)) return; P.chat.splice(k - 1, 2); P.saveChat(); P.render(true); if (qm.at && qm.rid && P.reader && P.reader.r.id === qm.rid) { const a = qm.at; if (a.q) P.ctx.sel = { t: a.q, p: a.p, p2: 0, f: a.f, rid: qm.rid, ask: 1 }; else if (a.r) P.ctx.area = { p: a.p, r: a.r, f: a.f, rid: qm.rid }; } P.send(qm.text, { bid: x.bid, mode: qm.mode || '' }); return; }
   if (cm && (cm.dataset.cm === 'ins' || cm.dataset.cm === 'aside')) { const x = P.chat[+cm.dataset.k]; if (!x) return; // after the block you asked from (or are on now), as text + equation blocks
     const after = [x.bid, state.editing, selIds().pop()].find(i => i && state.blocks.has(i)) || state.order[state.order.length - 1]; if (state.editing) stopEdit();
     const made = insertBlocksAfter(after, chatBlocks(x.text, cm.dataset.cm === 'aside' ? { aside: { t: now(), by: 'claude' } } : null), 'insert Claude’s answer'); if (made[0]) { x.saved = { doc: state.docId, b: made[0] }; P.saveChat(); P.render(true); toast('Saved to your note', 'Undo', undo); } return; }
@@ -1518,18 +1551,18 @@ const PdfBub = {
   async sel(R) {
     if (Panel.reader !== R || !Ann.data || Panel.toolId(R)) return; // (the Highlight / Underline tool made a mark of it)
     const s = await Panel.epSelection(R); if (!s || Panel.reader !== R) return;
-    this.open('sel', '<button data-pb="hl"><i class="hdot" style="background:' + Panel.EPC.hl[Panel.epColor('hl')] + '"></i>Highlight</button><button data-pb="quote">Quote in notes</button><button data-pb="ask">Ask</button>', () => this.un(R, s.f.map(f => [f.pageIndex, f.rect])), k => {
-      if (k === 'hl') Panel.highlightSel(R, s); else if (k === 'ask') Ann.askSel(R, s); else { const id = Panel.quote(R, s.t, s.p, s.p2); if (id) Panel.highlightSel(R, s, { note: { d: state.docId, b: id } }); else Panel.clearSelText(R); } });
+    this.open('sel', '<button data-pb="hl"' + Ask.says('Highlight') + '><i class="hdot" style="background:' + Panel.EPC.hl[Panel.epColor('hl')] + '"></i></button><button data-pb="quote"' + Ask.says('Quote in notes') + '>' + Panel.IC.note + '</button><i class="vsep"></i><button data-pb="explain">Explain</button><button data-pb="ask">Ask</button>', () => this.un(R, s.f.map(f => [f.pageIndex, f.rect])), k => {
+      if (k === 'hl') Panel.highlightSel(R, s); else if (k === 'ask' || k === 'explain') Panel.ask({ sel: Panel.selCtx(R, s), mode: k === 'explain' ? k : '' }); else { const id = Panel.quote(R, s.t, s.p, s.p2); if (id) Panel.highlightSel(R, s, { note: { d: state.docId, b: id } }); else Panel.clearSelText(R); } });
   },
   area(R, a) {
-    this.open('area', '<button data-pb="ask">Ask</button><button data-pb="notes">Put in notes</button><button data-pb="cmt" title="Comment" aria-label="Comment">' + Panel.IC.cmt + '</button>', () => Panel.epScreenRect(R, a.i, a.rc), k => { if (k === 'ask') Panel.boxMade(R, a, 'q'); else if (k === 'notes') Panel.areaToNotes(R, a); else Panel.boxMade(R, a); });
+    this.open('area', '<button data-pb="notes"' + Ask.says('Put in notes') + '>' + Panel.IC.note + '</button><button data-pb="cmt"' + Ask.says('Comment') + '>' + Panel.IC.cmt + '</button><i class="vsep"></i><button data-pb="explain">Explain</button><button data-pb="ask">Ask</button>', () => Panel.epScreenRect(R, a.i, a.rc), k => { if (k === 'ask' || k === 'explain') Panel.ask({ area: a, mode: k === 'explain' ? k : '' }); else if (k === 'notes') Panel.areaToNotes(R, a); else Panel.boxMade(R, a); });
     this.a = a; Panel.drawLive(R, a.i, a.rc);
   },
   mark(R, sel) {
     const o = sel[0], one = sel.length === 1, kind = Panel.epMarkKind(o), words = one && [9, 10].includes(o.type); const hex = String(o.type === 3 ? o.fontColor : o.strokeColor || o.color || '').toLowerCase(), pal = Panel.EPC[kind], cur = Object.keys(pal).find(c => pal[c].toLowerCase() === hex);
     if (o.type === 5) return; const t = words && o.custom && o.custom.text, nt = words && Panel.noteOf(o);
-    this.open('mark', Panel.colsHtml(kind, cur) + (o.type === 3 ? Panel.sizeHtml(o.fontSize) : '') + (nt ? '<button data-pb="note" title="' + esc((state.docs.get(nt.d) || {}).title || '') + '">Show in notes</button>' : t ? '<button data-pb="quote">Quote</button>' : '') + (words ? '<button data-pb="cmt" title="Comment" aria-label="Comment">' + Panel.IC.cmt + '</button>' : '') + '<button data-pb="del" title="Delete (Del)" aria-label="Delete">' + Panel.IC.del + '</button>', () => this.un(R, sel.map(x => [x.pageIndex, x.rect])), k => {
-      const S = Panel.epAnn(R); if (k === 'del') sel.forEach(x => S.deleteAnnotation(x.pageIndex, x.id)); else if (k === 'note') Panel.openQuote(nt); else if (k === 'quote') { const id = Panel.quote(R, pdfWords(t), o.pageIndex + 1); if (id) try { S.updateAnnotation(o.pageIndex, o.id, { custom: Object.assign({}, o.custom, { note: { d: state.docId, b: id } }) }); } catch (e) {} } else Ann.onMark(R, o); });
+    this.open('mark', Panel.colsHtml(kind, cur) + (o.type === 3 ? Panel.sizeHtml(o.fontSize) : '') + (nt ? '<button data-pb="note" title="' + esc((state.docs.get(nt.d) || {}).title || '') + '">Show in notes</button>' : t ? '<button data-pb="quote">Quote</button>' : '') + (t ? '<button data-pb="ask">Ask</button>' : '') + (words ? '<button data-pb="cmt" title="Comment" aria-label="Comment">' + Panel.IC.cmt + '</button>' : '') + '<button data-pb="del" title="Delete (Del)" aria-label="Delete">' + Panel.IC.del + '</button>', () => this.un(R, sel.map(x => [x.pageIndex, x.rect])), k => {
+      const S = Panel.epAnn(R); if (k === 'del') sel.forEach(x => S.deleteAnnotation(x.pageIndex, x.id)); else if (k === 'ask') Panel.ask({ sel: Panel.markCtx(R, o, pdfWords(t)) }); else if (k === 'note') Panel.openQuote(nt); else if (k === 'quote') { const id = Panel.quote(R, pdfWords(t), o.pageIndex + 1); if (id) try { S.updateAnnotation(o.pageIndex, o.id, { custom: Object.assign({}, o.custom, { note: { d: state.docId, b: id } }) }); } catch (e) {} } else Ann.onMark(R, o); });
   }
 };
 document.addEventListener('pointerdown', e => { if (PdfBub.kind && !(e.target.closest && e.target.closest('.pdfbub'))) { const k = PdfBub.kind; PdfBub.hide(); if (k === 'sel' && Panel.reader && !(e.composedPath().includes($('epLayer')))) Panel.clearSelText(Panel.reader); } }, true);
@@ -1615,9 +1648,16 @@ const Books = {
     return s;
   }
 };
+$('rpanel').addEventListener('mousedown', e => { if (e.target.closest('.cchips')) e.preventDefault(); }); // (the Ask box keeps the caret)
+// drag the line over the chat under a reading (remembered)
+{ const rp = $('rpanel'); let g = null; const v = +(lsGet('nb.dkh') || 0); if (v) rp.style.setProperty('--dkh', v + 'px');
+  rp.addEventListener('pointerdown', e => { const x = e.target.closest('.dkgrip'); if (!x || e.button) return; e.preventDefault(); g = rp.querySelector('.rdock'); x.setPointerCapture(e.pointerId); });
+  rp.addEventListener('pointermove', e => { if (g) rp.style.setProperty('--dkh', Math.round(Math.max(120, g.getBoundingClientRect().bottom - e.clientY)) + 'px'); });
+  const end = () => { if (g) lsSet('nb.dkh', parseInt(rp.style.getPropertyValue('--dkh')) || ''); g = null; }; rp.addEventListener('pointerup', end); rp.addEventListener('pointercancel', end); }
 $('rpanel').addEventListener('keydown', e => { if (e.target.id === 'chatIn' && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && (ChatPrefs.get('enter') ? !e.shiftKey && !e.altKey : e.metaKey || e.ctrlKey)) { e.preventDefault(); Panel.send(e.target.value); }
+  if (e.key === 'Escape' && Panel.cview === 'chat' && e.target.closest && e.target.closest('.rdock')) { e.preventDefault(); e.stopPropagation(); if (Panel.ctx.sel || Panel.ctx.area) { Panel.ctx.sel = Panel.ctx.area = null; Panel.paintChips(); } else Panel.dock(false); e.target.blur(); return; }
   if (e.key === 'Escape' && Panel.cview !== 'chat' && e.target.closest && e.target.closest('.chat')) { e.stopPropagation(); Panel.cview = 'chat'; Panel.render(); } }); // Enter sends, Shift+Enter is a new line (⌘/Ctrl+Enter still sends); Chat settings: Enter adds a line, ⌘/Ctrl+Enter sends
-$('rpanel').addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('.hsearch')) { Panel.histQ = t.value; const h = t.closest('.rbody'); if (h) Panel.fillHist(h); return; } if (t.id !== 'chatIn') return; Panel.draft = t.value; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, Math.max(120, innerHeight * 0.4)) + 'px'; }); // the Ask box grows with what you type
+$('rpanel').addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('.hsearch')) { Panel.histQ = t.value; const h = t.closest('.rdock,.rbody'); if (h) Panel.fillHist(h); return; } if (t.id !== 'chatIn') return; Panel.draft = t.value; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, Math.max(120, innerHeight * 0.4)) + 'px'; }); // the Ask box grows with what you type
 
   return { Ann, pdfjsReady, Panel, pageMarks, Books };
 };
