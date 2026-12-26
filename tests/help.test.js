@@ -17,7 +17,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await open(p); await p.tap('#help [data-h=math]'); await p.evaluate(() => { document.querySelector('#help .hcards').scrollTop = 9e3; }); const r = await p.evaluate(() => ['.hx', '.hq', '[data-h=start]'].map(s => { const q = document.querySelector('#help ' + s).getBoundingClientRect(); return q.top > 0 && q.bottom < innerHeight && q.right <= innerWidth; })); assert.deepEqual(r, [true, true, true]); await p.tap('#help .hx'); assert(!await p.isVisible('#help'));
   });
   await T('search finds a card by its name, by what it does and by what you type', desk, async p => {
-    await open(p); for (const [q, t] of [['matrix', 'Matrix'], ['average', 'Hat and bar'], ['thm', 'Theorem'], ['exam', 'Recall'], ['overleaf', 'LaTeX'], ['handwriting', 'Paper note'], ['divide', 'Fraction'], ['flashcards', 'Make cards'], ['backup', 'Save to a file']]) { await p.fill('#help .hq', q); assert((await p.$$eval('#help .hc', L => L.slice(0, 4).map(x => x.innerText))).some(x => x.includes(t)), q + ' → ' + t); }
+    await open(p); for (const [q, t] of [['matrix', 'pmat22'], ['average', 'hat(theta)'], ['thm', 'thm:'], ['exam', 'Recall'], ['overleaf', 'LaTeX'], ['handwriting', 'Handwritten note'], ['divide', '(a+b)/2'], ['flashcards', 'Make cards'], ['backup', 'Save to a file']]) { await p.fill('#help .hq', q); assert((await p.$$eval('#help .hc', L => L.slice(0, 4).map(x => x.innerText))).some(x => x.includes(t)), q + ' → ' + t); }
     await p.fill('#help .hq', 'zzzz'); assert(await p.isVisible('#help .hnone')); await p.keyboard.press('Escape'); assert.equal(await p.inputValue('#help .hq'), ''); assert(await p.isVisible('#help')); await p.keyboard.press('Escape'); assert(!await p.isVisible('#help'));
   });
   await T('the math on a card is what the notebook makes of the typing under it', desk, async p => {
@@ -27,6 +27,10 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   });
   await T('sentences are short', desk, async p => { // Simplified Technical English: few words, one instruction each
     for (const [t, s] of await p.evaluate(() => NBHelp.TOPICS.flatMap(x => x.cards.map(c => [c.t, c.s || ''])))) { assert(t.split(' ').length <= 5, t); for (const x of s.split(/\.\s*/)) assert(x.split(/\s+/).length <= 10 && !/—|;/.test(x), x); }
+  });
+  await T('Help stays small: few words, low cards', desk, async p => { // the standing rule: as compact as possible. Cut something before you raise a number here
+    await open(p); let words = 0; for (const t of await p.$$eval('#help [data-h]', L => L.map(x => x.dataset.h))) { await p.click(`#help [data-h=${t}]`); const r = await p.evaluate(() => { const h = document.querySelector('#help'); return [h.offsetHeight, Math.max(...[...h.querySelectorAll('.hc')].map(x => x.offsetHeight)), [...h.querySelectorAll('.ht,.hs,.hat')].filter(x => !x.matches('.says .ht')).map(x => x.innerText).join(' ').split(/\s+/).filter(x => /[a-z]/i.test(x)).length]; }); assert(r[0] <= 400, t + ' is ' + r[0] + 'px high'); assert(r[1] <= 52, t + ': a card is ' + r[1] + 'px high'); words += r[2]; }
+    assert(words <= 230, words + ' words');
   });
   await T('the User guide page opens at the topic in its address', desk, async p => { await p.goto(url + 'guide.html#blocks'); assert.equal(await p.getAttribute('[data-h=blocks]', 'aria-selected'), 'true'); assert(await p.locator('.hc').count() > 10); assert(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight)); });
   for (const [n, o] of [['laptop', desk], ['small window', { viewport: { width: 1000, height: 560 } }], ['phone', devices['iPhone 13']]]) await T('Settings keeps ✕ in view: ' + n, o, async p => {

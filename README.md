@@ -35,7 +35,7 @@ In your browser, on your device. There’s no server storing them. Clearing the 
 
 On iPad: Share → **Add to Home Screen** opens it full screen like an app.
 
-The [user guide](https://sophialiuhk2007.github.io/lecture-notebook/guide.html) covers every feature, all the shortcuts and an FAQ.
+The [user guide](https://sophialiuhk2007.github.io/lecture-notebook/guide.html) shows every feature and shortcut in pictures.
 
 ---
 

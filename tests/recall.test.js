@@ -136,7 +136,7 @@ T('a wide formula fits, or shows that it scrolls; also in a test and on paper', 
   const look = () => g.$$eval('#recall .rc-f', L => L.slice(0, 3).map(x => ({ fs: parseFloat(getComputedStyle(x).fontSize), over: x.scrollWidth - x.clientWidth, wide: x.classList.contains('wide'), end: x.classList.contains('end') })));
   let L = await look(); assert.equal(L[0].fs, 15.5); assert(L[1].fs < 15.5 && L[1].fs >= 10.8 && L[1].over <= 1 && !L[1].wide, JSON.stringify(L)); assert(L[2].fs >= 10.8 && L[2].wide && !L[2].end, JSON.stringify(L));
   await g.$$eval('#recall .rc-f', L => { L[2].scrollLeft = 1e5; }); await wait(g, 150); assert((await look())[2].end);
-  await g.setViewportSize({ width: 700, height: 850 }); await wait(g); assert((await look())[1].fs >= 10.8); await g.setViewportSize({ width: 1360, height: 850 }); await wait(g); assert.equal((await look())[1].fs, L[1].fs);
+  await g.setViewportSize({ width: 700, height: 850 }); await wait(g); assert((await look())[1].fs >= 10.8); await g.setViewportSize({ width: 1360, height: 850 }); await wait(g); assert(Math.abs((await look())[1].fs - L[1].fs) < 0.1, 'the size comes back'); // (whole pixels of a zoomed page: a hundredth more or less)
   await g.click('[data-a=test]'); for (let i = 0; i < 3; i++) { await g.keyboard.press('Space'); await g.keyboard.press('2'); await wait(g, 100); } assert((await look()).some(x => x.wide)); await g.keyboard.press('Escape'); await wait(g);
   await g.emulateMedia({ media: 'print' }); await g.setViewportSize({ width: 703, height: 1000 }); await wait(g); for (const [w, c] of await g.$$eval('#recall .rc-f', L => L.map(x => [x.querySelector('.katex-html').getBoundingClientRect().width, x.clientWidth]))) assert(w <= c + 1, w + ' > ' + c); // A4 less its margins
 });
