@@ -5,7 +5,7 @@
 .ga p{margin:0}.ga+.gq{margin-top:9px;padding-top:8px;border-top:1px solid var(--line-2)}
 .gist :is(.gq,.ga){overflow-wrap:anywhere}.cmt.short .gist>.gq:first-child{padding-right:24px}
 .gist textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--ink);padding:6px 8px;margin-top:6px;font:13.5px/1.45 var(--f-ui);resize:vertical}
-.gfoot{margin-top:6px}
+.gfoot,.cmt.short .cr.gfoot{display:flex;margin-top:6px}
 .cr .gbar{font:12.5px/1.4 var(--f-ui);color:var(--muted);margin:0}.cr:has(.gbar.rerr){flex-wrap:wrap}.gbar.rerr{flex-basis:100%}
 /* the same two lines where the pointer rests on a mark, and in the list of threads */
 .cmpv{white-space:normal}.cmpv :is(.gq,.ga){display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}.cmpv .gq{-webkit-line-clamp:3}.cmpv .ga{-webkit-line-clamp:7}.cmpv .gq{font-size:12px}.cmpv .ga{font-size:13.5px}

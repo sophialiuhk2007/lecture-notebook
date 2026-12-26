@@ -27,7 +27,7 @@ window.NBGist = function (H) {
   const can = c => talk(c).some(t => !t.me);
   const count = s => String(s).replace(/\$[^$]*\$/g, ' x ').split(/\s+/).filter(Boolean).length;
   let ready = {}; // short versions that came with the notes (the Claude Artifact edition: data/gists.json, comment id → { items, h })
-  if (window.__art) fetch('data/gists.json').then(r => r.ok ? r.json() : null).then(g => { if (g) { ready = g; H.redrawCmts(); } }).catch(() => {});
+  if (window.__art) fetch('data/gists.json').then(r => r.ok ? r.json() : null).then(g => { if (g) { ready = g; if (H.redrawCmts) H.redrawCmts(); } }).catch(() => {});
   const fresh = c => { if (!c.gist && ready[c.id] && ready[c.id].h === sign(c)) c.gist = ready[c.id]; return isFresh(c); };
   const isFresh = c => !!(c.gist && c.gist.items && c.gist.items.length && (c.gist.own || c.gist.h === sign(c)));
 
@@ -114,7 +114,7 @@ window.NBGist = function (H) {
   }
   function act(k, T, el, card) {
     const c = T.get(); if (!c) return false; const id = c.id;
-    if (k === 'gfull') { full.set(id, { T }); T.paint(); H.peekCmt(id); return true; }
+    if (k === 'gfull') { full.set(id, { T }); T.paint(); if (H.peekCmt) H.peekCmt(id); return true; }
     if (k === 'gmake') { if (fresh(c) || long(c)) { full.delete(id); left.delete(id); T.paint(); } else { left.delete(id); make(T); } return true; }
     if (k === 'gedit') { edit[id] = c.gist.items.map(x => ({ q: H.showMath(x.q), a: H.showMath(x.a) })); T.paint(); return true; }
     if (k === 'gcancel') { delete edit[id]; T.paint(); return true; }
