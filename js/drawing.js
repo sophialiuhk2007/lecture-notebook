@@ -285,6 +285,20 @@ function lblHtml(t) { let h = LBL_CACHE.get(t); if (h === undefined) { h = textH
 const hexRgb = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); const n = m ? parseInt(m[1], 16) : 0x1B2430; return [n >> 16, (n >> 8) & 255, n & 255]; };
 const tint = (c, a) => { const [r, g, b] = hexRgb(c); return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')'; };
 
+// iPad: Scribble (iPadOS turning handwriting into text) takes quick Apple Pencil strokes for itself, and the page never hears of them: known since
+// iPadOS 14 (developer.apple.com/forums/thread/662874 and 664108). As js-draw and signature_pad do, the pencil's touch is claimed for the drawing.
+// A stroke whose pointer events are lost all the same is drawn from its touch events. claim(target): the pencil inks there; quiet(target): leave it alone
+function pencilGuard(box, claim, quiet) {
+  let seen = false, from = null, on = false; // seen: this contact came as pointer events · from: where it began · on: it is being drawn from touch events
+  const pen = e => [...e.changedTouches].find(t => t.touchType === 'stylus'), fire = (n, t) => box.dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, pointerId: 9901, pointerType: 'pen', isPrimary: true, button: n === 'pointermove' ? -1 : 0, buttons: n === 'pointerup' ? 0 : 1, pressure: t.force || 0.5, clientX: t.clientX, clientY: t.clientY }));
+  const start = t => { fire('pointerdown', t); on = true; };
+  box.addEventListener('pointerdown', e => { if (e.pointerType === 'pen') seen = true; }, true);
+  box.addEventListener('pointercancel', e => { if (e.pointerType === 'pen') { seen = false; from = null; } }, true); // (taken away halfway: what follows is drawn too)
+  box.addEventListener('touchstart', e => { const t = pen(e); if (!t || quiet(e.target)) return; from = { clientX: t.clientX, clientY: t.clientY, force: t.force }; on = false; if (claim()) e.preventDefault(); }, { passive: false });
+  box.addEventListener('touchmove', e => { const t = pen(e); if (!t || quiet(e.target)) return; if (e.cancelable) e.preventDefault(); if (!claim()) return; if (!seen && !on) start(from || t); if (on) fire('pointermove', t); }, { passive: false });
+  const done = e => { const t = pen(e); if (!t) return; if (!seen && !on && from && !quiet(e.target) && claim()) start(from); if (on) fire('pointerup', t); seen = on = false; from = null; };
+  box.addEventListener('touchend', done); box.addEventListener('touchcancel', done);
+}
 const Ink = {
   ext: {},
   tool: lsGet('nb.inkTool') || 'pen', color: lsGet('nb.inkColor') || '#1B2430', size: +(lsGet('nb.inkSize') || 2.4), penOnly: lsGet('nb.penOnly') !== '0', penSeen: lsGet('nb.penSeen') === '1', penDown: false, penUpAt: -1e9, snapPages: lsGet('nb.inkSnap') === '1', lastInk: lsGet('nb.inkTool') === 'hl' ? 'hl' : 'pen', hlColor: lsGet('nb.hlColor') || HL_COLORS[0], clip: null, fill: lsGet('nb.inkFill') === '1',
@@ -926,6 +940,7 @@ const Ink = {
     let act = null, lastTap = { t: 0, x: -99, y: -99 }, lastDot = null;
     // a thin overlay canvas shows the tip of the stroke right under the pen, using the browser's predicted pen positions
     box.addEventListener('pointerdown', () => { Ink.flushScale(ctl); Ink.holdJob(box); }, true);
+    pencilGuard(box, () => !['select', 'lasso', 'cbox', 'text'].includes(Ink.tool), t => !!t.closest('.dlabel-wrap,.inkfloat,.cbk'));
     // two fingers = pinch / scroll, never ink: a second finger cancels whatever the first one started (and its half-drawn line)
     const fingers = new Set();
     box.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || Ink.palm(e)) return; fingers.add(e.pointerId); if (fingers.size >= 2) { box._pinch = true; if (act) ctl.cancel(); } }, true);
@@ -1018,7 +1033,7 @@ const Ink = {
       if (box._pinch && e.pointerType === 'touch') return;
       if (e.target.closest('.dlabel-wrap,.inkfloat')) return;
       if (ctl.label) commitLabel();
-      if (e.pointerType === 'pen') { Ink.notePen(); if (act && act.pt === 'touch') ctl.cancel(); } // the pen takes over from a hand that landed first
+      if (e.pointerType === 'pen') { Ink.notePen(); if (act && act.pt === 'touch') ctl.cancel(); else if (act && act.k === 'stroke') end(null); } // (a stroke whose end never came is kept) the pen takes over from a hand that landed first
       if (Ink.penOnly && e.pointerType === 'touch') { act = { k: 'pan', x: e.clientX, y: e.clientY }; return; } // stylus only: a finger scrolls, never draws
       if (e.button === 2 && e.pointerType === 'touch') return;
       e.preventDefault(); box.focus({ preventScroll: true });
@@ -1036,7 +1051,7 @@ const Ink = {
         if (gb && (onH || (q[0] >= gb.x && q[0] <= gb.x + gb.w && q[1] >= gb.y && q[1] <= gb.y + gb.h)) || handleAt(q)) tool = 'lasso';
         else { ctl.sel.clear(); ctl._tmpSel = false; ctl.repaint(); Ink.syncBars(); }
       }
-      const t = performance.now(); const dbl = t - lastTap.t < 400 && Math.hypot(q[0] - lastTap.x, q[1] - lastTap.y) < 16 / k; lastTap = { t, x: q[0], y: q[1] };
+      const t = performance.now(); const dbl = (e.pointerType !== 'pen' || (lastDot && t - lastDot.t < 400)) && t - lastTap.t < 400 && Math.hypot(q[0] - lastTap.x, q[1] - lastTap.y) < 16 / k; lastTap = { t, x: q[0], y: q[1] };
       if (dbl && tool !== 'erase' && (tool === 'pen' || tool === 'hl')) {
         const h = Ink.hit(ink, q[0], q[1], 8 / k, true);
         if (h || e.pointerType === 'mouse') {
