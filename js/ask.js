@@ -3,7 +3,7 @@
    A thread is a comment on a block. Fields added to it here (older versions of the app ignore them):
    c.ask / r.ask  the student is waiting for an answer to this message      c.mode / r.mode  the button that asked it
    c.lost         marked "Lost here"                                        c.blocks         the blocks it is about, when several
-   r.svg          a small picture that belongs to the answer                r.long / r.cut   a long answer was asked for / it stopped early */
+   r.svg / r.fig  a small picture or figure (js/figure.js) of the answer    r.long / r.cut   a long answer was asked for / it stopped early */
 window.NBAsk = function (H) {
   'use strict';
   const { state, esc, uid, now, toast } = H; const $ = id => document.getElementById(id);
@@ -14,24 +14,25 @@ window.NBAsk = function (H) {
   const says = t => ' title="' + esc(t) + '" aria-label="' + esc(t) + '"';
 
   // ---- how every answer reads
+  const fig = window.NBFigure(H);
   const FMT = 'Write plain text with math in $...$ (LaTeX inside; use $ ... $ with spaces for a displayed equation). You may use *bold*, _italic_ and "- " bullet lists. No headings, no markdown tables.';
   const STYLE = 'You are helping a student understand their own lecture notes, often while the lecture is still running. They need to get the point quickly.\n'
     + 'How to answer:\n'
-    + '- The first sentence is the point itself, in plain words. For a yes or no question it starts with yes or no.\n'
-    + '- After that, only what they need to see why: one small concrete example, or the one key step. Not a full derivation.\n'
-    + '- Around 60 words. 120 words is the most, unless they ask for more.\n'
+    + '- The first sentence is the point itself, in everyday words and at most 18 of them. For a yes or no question it starts with yes or no.\n'
+    + '- After that, at most two short sentences: the one key step, or one tiny concrete example. Not both, and not a derivation.\n'
+    + '- Around 30 words. 50 words is the most, unless they ask for more. Short sentences, one idea each.\n'
     + '- Use the notation and the labels of their notes (such as "Theorem 3"). Define a symbol only if the notes do not.\n'
     + '- If their notes contain a mistake that matters here, say so first and give the corrected line.\n'
     + '- Build on what is in the notes. If you need a fact that is not there, say that it is not in the notes. If you are unsure, say so. Never make up a result.\n'
-    + '- Speak to them as "you". No greeting, praise, headings, recap or caveats. Do not repeat the question, and do not end with a question or an offer.\n' + FMT;
+    + '- Speak to them as "you". No greeting, praise, headings, recap or caveats. Do not repeat the question, and do not end with a question or an offer.\n' + FMT + fig.RULE;
   // the one-tap questions: what the button says, and what is asked
   const MODES = {
     explain: { label: 'Explain', ask: 'Explain this passage: what it says, and why it is true or why it is here.' },
-    simpler: { label: 'Simpler', ask: 'Say that more simply: everyday words first, one formula at most, and shorter than your last answer.' },
-    example: { label: 'Example', ask: 'Give one small concrete example, with real numbers or a tiny case, worked in two or three short lines. End with what it shows.' },
+    simpler: { label: 'Simpler', ask: 'Say that more simply: everyday words, one formula at most, under 25 words, and a different figure.' },
+    example: { label: 'Example', ask: 'Give one small concrete example, with real numbers or a tiny case, worked in at most two short lines.' },
     why: { label: 'Why this step?', ask: 'Take only the key step: which fact makes it true, and what would go wrong without that fact?' },
-    picture: { label: 'Picture', ask: 'Show it as one simple picture. Write one sentence that says what to look at, then one <svg viewBox="0 0 320 200"> with at most 20 elements: only path, line, polyline, polygon, circle, rect and text; a white background; dark strokes (#1b2430) with one accent colour (#2f5d8a); labels of 12px or more in plain Unicode, no LaTeX. No code fence and no text after it.' },
-    lost: { label: 'Still lost', ask: 'I am still lost. Do not say the same thing again and do not make it longer. Find the one earlier idea I am most likely missing and state it in a sentence. Then show the passage in a different form from before: numbers instead of symbols, a small table of cases, a picture in words, or what it means physically. Under 80 words.' },
+    picture: { label: 'Picture', ask: 'Show it as one simple picture. Write one sentence that says what to look at, then one <svg viewBox="0 0 320 200"> with at most 20 elements: only path, line, polyline, polygon, circle, rect and text; a white background; dark strokes (#1b2430) with one accent colour (#2f5d8a); labels of 12px or more in plain Unicode, no LaTeX. No code fence, no text after it, and no [[...]] figure line.' },
+    lost: { label: 'Still lost', ask: 'I am still lost. Do not say the same thing again and do not make it longer. Find the one earlier idea I am most likely missing and state it in a sentence. Then show the passage in a different form from before: numbers instead of symbols, a small table of cases, a figure, or what it means physically. Under 50 words.' },
     check: { label: 'Check me', ask: 'Above is my own understanding, in my words. Say in one sentence what I have right. Then give the one thing to fix, the most important one, with the corrected line. If there is nothing to fix, say so and stop.' },
     proof: { label: 'Check this proof', tier: 'default', ask: 'Check this proof. The first sentence is the verdict: correct, has a gap, or wrong. Then list at most three problems as "- " lines, each with its fix. If it is correct, name the key idea in one sentence instead.' },
     quiz: { label: 'Quiz me', ask: 'Ask me one short question that shows whether I understand this, about the idea or a hypothesis and not about wording. Give only the question, not the answer.' },
@@ -43,7 +44,7 @@ window.NBAsk = function (H) {
   function request(mode, text, long) {
     const m = MODES[mode]; const t = String(text || '').trim();
     const body = !m ? t : mode === 'check' ? t + '\n\n' + m.ask : t && t !== m.label ? t + '\n\n' + m.ask : m.ask;
-    return body + (long ? '\n\n(They asked for more here, so you may go past 120 words. Still leave out everything they did not ask for.)' : '');
+    return body + (long ? '\n\n(They asked for more here, so you may go past 50 words. Still leave out everything they did not ask for.)' : '');
   }
 
   // ---- showing an answer: math stays rendered while it streams, and too long an answer is folded after its first part
@@ -64,12 +65,13 @@ window.NBAsk = function (H) {
     return n > LIMIT ? para || sent : 0;
   }
   function answerHtml(r, live) {
-    const t = live ? openCut(H.normClaude(String(r.text || '').replace(/\s*\[\[\s*p[.a-z]*\s*(\d+)[^\]]*\]\]/gi, ' (p. $1)').replace(/\s*\[\[(\s*p[^\]]*)?$|\[$/i, ''))) : r.text || ''; const key = r.id || ''; if (live) opened.add(key); const at = live || r.long ? 0 : foldAt(t); /* an answer you watch being written is not folded under your eyes, only when you come back to it */ const open = opened.has(key);
+    const t = live ? openCut(H.normClaude(fig.hide(r.text).replace(/\s*\[\[\s*p[.a-z]*\s*(\d+)[^\]]*\]\]/gi, ' (p. $1)').replace(/\s*\[\[(\s*p[^\]]*)?$|\[$/i, ''))) : r.text || ''; const key = r.id || ''; if (live) opened.add(key); const at = live || r.long ? 0 : foldAt(t); /* an answer you watch being written is not folded under your eyes, only when you come back to it */ const open = opened.has(key);
     const wait = live ? ' <span class="aw" aria-hidden="true"></span>' : '';
     let h = at ? H.claudeHtml(t.slice(0, at)) + '<div class="amore"' + (open ? '' : ' hidden') + '>' + H.claudeHtml(t.slice(at).trim()) + '</div><button class="lnk aopen" data-aopen="' + esc(key) + '">' + (open ? 'Show less' : 'Show the rest') + '</button>'
       : t ? H.claudeHtml(t) : live ? '' : '<p></p>';
     if (live) h = t ? h.replace(/(<\/p>)?$/, m => wait + m) : '<span class="ph">' + esc(r.note || 'Thinking…') + '</span>';
     if (live && t && /<svg/i.test(r.text)) h += '<span class="ph">Drawing the picture…</span>';
+    if (r.fig) h += fig.html(r.fig);
     if (r.svg) h += '<img class="apic" alt="Picture for this answer" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg) + '">';
     return h;
   }
@@ -133,8 +135,8 @@ window.NBAsk = function (H) {
     } catch (e) { err = ac.signal.aborted ? { stop: true } : errInfo(e); text = openCut(rep.text).trim(); }
     fin = true; clearTimeout(tm); delete live[cid];
     if (text) {
-      const p = takeSvg(text); const ans = { id: rep.id, who: 'claude', text: H.normClaude(p.text || (p.svg ? '' : text)), t: rep.t };
-      if (p.svg) ans.svg = p.svg; else if (p.bad && !ans.text) ans.text = 'The picture did not come out. Ask for it again.';
+      const f = fig.take(text), p = takeSvg(f.text); const ans = { id: rep.id, who: 'claude', text: H.normClaude(p.text || (p.svg || f.fig ? '' : text)), t: rep.t };
+      if (f.fig && !p.svg) ans.fig = f.fig; if (p.svg) ans.svg = p.svg; else if (p.bad && !ans.text) ans.text = 'The picture did not come out. Ask for it again.';
       if (mode) ans.mode = mode; if (long) ans.long = true; if (err) ans.cut = 1;
       const ok = await T.finish(cc => { const l = (cc.replies || []).slice(); const at = tid ? l.findIndex(r => r.id === tid) + 1 : 0; l.splice(tid && !at ? l.length : at, 0, ans); cc.replies = l; });
       if (!ok) toast('That question was deleted before its answer arrived');
@@ -147,6 +149,7 @@ window.NBAsk = function (H) {
   // adds the student's message to a thread and gets the answer. The first message is the comment itself
   function askIn(T, text, mode) {
     text = H.markMath(String(text || '').trim()); let tid = null; const c = T.get(); if (!c) return;
+    if (!mode) { const m = Object.keys(MODES).find(k => MODES[k].label.toLowerCase() === text.toLowerCase().replace(/[.?!]$/, '')); if (m && !['check', 'answer'].includes(m)) { mode = m; text = ''; } } // (typed what a button says)
     if (!mode && text) { const t = turns(c), l = t[t.length - 1]; if (l && !l.me && l.mode === 'quiz') mode = 'check'; }
     const w = waiting(c)[0]; if (!text && !mode && w) { run(T, w.id); return; }
     T.edit(cc => {
@@ -224,7 +227,7 @@ window.NBAsk = function (H) {
     const head = (fb ? '<div class="cfrom" title="This comment was a ' + esc(H.fromName(fb)) + ' block"><i></i><b>' + esc(H.fromName(fb, true)) + '</b></div>' : '') +
       (c.lost ? '<div class="clost">Lost here</div>' : '') +
       (c.quote ? '<div class="cq">' + H.inlineHtml((c.quote.match(/\*/g) || []).length % 2 ? c.quote.replace(/^\*|\*$/, '') : c.quote) + '</div>' : c.region ? '<div class="cq">' + esc(b.ink && b.ink.src ? 'Area on ' + b.ink.src : 'Area of the drawing') + '</div>' : '');
-    if (!editing && !L && !(keep && keep.cid === c.id) && !chk && !dr && !tools.has(c.id) && (gist.editing(c.id) || gist.shows(c))) // the short version: what was unclear, and the reminder
+    if (!editing && !L && !(keep && keep.cid === c.id) && !chk && !dr && !tools.has(c.id) && (gist.editing(c.id) || (gist.shows(c) && !(b.pdf && gist.brief(c))))) // the short version: what was unclear, and the reminder
       return '<div class="cmt short' + (ask ? ' ai-c' : '') + (c.lost ? ' lost' : '') + (c.resolved ? ' resolved' : '') + (b.pdf && state.activeCmt === c.id ? ' sel' : '') + '" data-cb="' + esc(b.id) + '" data-cid="' + esc(c.id) + '"' + (c.spine ? ' data-sp="' + esc(c.spine) + '"' : '') + '>' + gist.html(c) + '</div>';
     const box = editing ? '<textarea data-ctext="1" rows="2" placeholder="Write a comment, or a question">' + esc(H.drafts['e:' + c.id] != null ? H.drafts['e:' + c.id] : H.showMath(c.text)) + '</textarea><div class="cbtns"><button class="btn" data-c="cancel">Cancel</button>' + (ask ? '' : '<button class="btn" data-c="saveask" title="Save it and get an answer">Ask</button>') + '<button class="btn go" data-c="save" title="⌘/Ctrl + Enter">' + (ask ? 'Save' : 'Comment') + '</button></div>' : '';
     const first = editing ? '' : c.text ? '<div class="cb' + (c.who === 'claude' ? ' claude' : ask ? ' me' : '') + '">' + (c.who === 'claude' ? H.claudeHtml : mineHtml)(c.text) + '</div>' : tap && c.ask ? '<div class="cb me tap">' + esc(MODES[c.mode].label) + '</div>' : '';
@@ -233,17 +236,18 @@ window.NBAsk = function (H) {
     const pbtn = '<div class="cr2 ci">' + (ask ? '' : '<button class="icb" data-c="reply"' + says('Keep it as a note (nothing is asked)') + '>' + icon('line') + '</button>') + '<button class="btn go" data-c="ask"' + says('Ask Claude (Enter)') + '>' + icon('send') + '</button></div>';
     if (b.pdf && c.kind === 'new' && !editing && !t.length && !L) return '<div class="cmt" data-cb="' + esc(b.id) + '" data-cid="' + esc(c.id) + '"><div class="creply has"><textarea data-creply="1" rows="1" placeholder="Ask or note…" aria-label="Ask or note">' + esc(dr) + '</textarea>' + pbtn + '</div></div>';
     const lostRow = c.lost && !t.length && !L ? '<div class="achips"><button data-c="chip" data-mode="explain">Explain</button><button data-c="resolve">Got it</button></div>' : '';
-    const chip = answered && !keeping ? chips(t, (c.quote || '') + ' ' + (b.pdf ? '' : (b.kind || '') + ' ' + (b.text || '').slice(0, 1500))).map(m => '<button data-c="chip" data-mode="' + m + '">' + MODES[m].label + '</button>').join('') : '';
+    const chip = answered && !keeping ? chips(t, (c.quote || '') + ' ' + (b.pdf ? '' : (b.kind || '') + ' ' + (b.text || '').slice(0, 1500))).map(m => b.pdf && m === 'check' ? '<button class="icb" data-c="chip" data-mode="check"' + says('Check me: say it in your words, and Claude checks it') + '>' + icon('quiz') + '</button>' : '<button data-c="chip" data-mode="' + m + '">' + (b.pdf && m === 'why' ? 'Why?' : MODES[m].label) + '</button>').join('') : '';
     const ph = chk ? 'Say it in your own words…' : l && !l.me && l.mode === 'quiz' ? 'Your answer…' : ask ? 'Ask a follow-up…' : c.lost ? 'What is unclear? (optional)' : 'Reply…';
     const reply = ask || c.lost ? '<button class="btn" data-c="reply" title="Add it to the thread without asking">Add as a note</button>' + '<button class="btn go" data-c="ask" title="Enter">' + (chk ? 'Check' : 'Ask') + '</button>'
       : '<button class="btn" data-c="ask" title="⌘/Ctrl + Enter">Ask</button><button class="btn go" data-c="reply" title="Enter">Reply</button>';
     const revise = !b.pdf && b.type === 'widget' && b.html ? '<button class="btn" data-c="revise" title="Redraws the visual with what you wrote">Change the visual</button>' : '';
-    const foot = '<div class="cr"><span class="cdate" title="' + esc(H.fmtDate(c.created)) + '">' + esc(H.fmtShort(c.created)) + '</span>' + (!keeping && !tools.has(c.id) && (answered || gist.long(c) || gist.plain(c)) ? gist.bar(c) : '') + '<span class="grow"></span>' +
+    const foot = '<div class="cr"><span class="cdate" title="' + esc(H.fmtDate(c.created)) + '">' + esc(H.fmtShort(c.created)) + '</span>' + (b.pdf && chip && !tools.has(c.id) ? '<div class="achips">' + chip + '</div>' : '') + (!keeping && (b.pdf ? tools.has(c.id) && !gist.brief(c) : !tools.has(c.id)) && (answered || gist.long(c) || gist.plain(c)) ? gist.bar(c) : '') + '<span class="grow"></span>' +
       (tools.has(c.id) ? ((c.hl || []).length ? '<button class="lnk muted" data-c="keephl" title="Keep only the parts you highlighted in this thread">Keep highlights</button>' : '') + (fb ? '<button class="lnk muted" data-c="toblock" title="Put it back in the notes as a block">Back to a block</button>' : '') + '<button class="lnk muted" data-c="edit">' + (c.text ? 'Edit' : 'Add text') + '</button>' + (b.pdf ? '<button class="lnk muted" data-c="tonotes">Put in notes</button>' : '') + '<button class="lnk muted" data-c="del">Delete</button>' : answered && !keeping ? '<button class="icb" data-c="keepline"' + says('Keep one line in your notes, in your words') + '>' + icon('line') + '</button>' : '') +
       (c.resolved ? '<button class="lnk muted" data-c="resolve">Reopen</button>' : '<button class="icb" data-c="resolve"' + says(c.lost ? 'Got it' : 'Resolve') + '>' + icon('done') + '</button>') + '<button class="icb ctools" data-c="tools" aria-expanded="' + tools.has(c.id) + '" aria-label="More for this thread" title="Edit, delete">⋯</button></div>';
-    return '<div class="cmt' + (ask ? ' ai-c' : '') + (c.lost ? ' lost' : '') + (fb ? ' fromblk' : '') + (c.resolved ? ' resolved' : '') + (editing ? ' active' : '') + (b.pdf && state.activeCmt === c.id ? ' sel' : '') + '" data-cb="' + esc(b.id) + '" data-cid="' + esc(c.id) + '"' + (c.spine ? ' data-sp="' + esc(c.spine) + '"' : '') + (fb ? ' style="--fk:' + H.fromColor(fb) + '"' : '') + '>' + head + box +
-      '<div class="cthr">' + first + (c.ask && w.has('') ? waitHtml(c, '') : '') + reps + '</div>' + keeping +
-      (editing ? '' : lostRow + (chip ? '<div class="achips">' + chip + '</div>' : '') +
+    // picking a line: the answer itself, each of its sentences a button, in place of the thread
+    return '<div class="cmt' + (keeping ? ' keeping' : '') + (ask ? ' ai-c' : '') + (c.lost ? ' lost' : '') + (fb ? ' fromblk' : '') + (c.resolved ? ' resolved' : '') + (editing ? ' active' : '') + (b.pdf && state.activeCmt === c.id ? ' sel' : '') + '" data-cb="' + esc(b.id) + '" data-cid="' + esc(c.id) + '"' + (c.spine ? ' data-sp="' + esc(c.spine) + '"' : '') + (fb ? ' style="--fk:' + H.fromColor(fb) + '"' : '') + '>' + head + box +
+      (keeping ? '' : '<div class="cthr">' + first + (c.ask && w.has('') ? waitHtml(c, '') : '') + reps + '</div>') + keeping +
+      (editing || keeping ? '' : lostRow + (chip && !b.pdf ? '<div class="achips">' + chip + '</div>' : '') +
         '<div class="creply' + (dr || chk ? ' has' : '') + '"><textarea data-creply="1" rows="1" placeholder="' + ph + '">' + esc(dr) + '</textarea>' + (b.pdf && !chk ? pbtn : '<div class="cr2">' + revise + reply + '</div>') + '</div>' + foot) + '</div>';
   }
   // a thread as one line of confusion and a reminder (js/gist.js)
@@ -272,11 +276,13 @@ window.NBAsk = function (H) {
     for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === '\\') { cur += ch + (t[++i] || ''); continue; } if (ch === '$') math = !math; if (ch === '\n' && !math) { add(); continue; } cur += ch; if (!math && /[.!?]/.test(ch) && /\s/.test(t[i + 1] || ' ') && !/\b(e\.g|i\.e|cf|vs|Thm|Def|Eq|Fig|resp)\.$/.test(cur)) add(); }
     add(); return out;
   }
-  function keepOpen(o) { const was = keep; keep = Object.assign(o, { list: sentences(o.text || ''), pick: null }); if (was && was.paint !== o.paint) was.paint(); o.paint(); }
+  function keepOpen(o) { const was = keep; keep = Object.assign(o, { list: sentences(String(o.text || '').replace(/\s*\(p\. \d+\)/g, '')), pick: null }); if (was && was.paint !== o.paint) was.paint(); o.paint(); }
+  function keepOff() { const K = keep; keep = null; if (K) K.paint(); return !!K; }
   function keepHtml() {
-    if (keep.pick == null) return '<div class="keepbox"><div class="kh">Pick the line worth keeping</div>' + keep.list.map((s, i) => '<button class="ks" data-keep="pick" data-i="' + i + '">' + H.claudeHtml(s) + '</button>').join('') + '<div class="cbtns"><button class="btn" data-keep="x">Cancel</button></div></div>';
+    const kx = '<button class="icb" data-keep="x"' + says('Cancel (Esc)') + '>✕</button>';
+    if (keep.pick == null) return '<div class="keepbox"><div class="kh">Tap a line to keep' + kx + '</div><div class="kl">' + keep.list.map((s, i) => '<button class="ks" data-keep="pick" data-i="' + i + '">' + H.claudeHtml(s) + '</button>').join('') + '</div></div>';
     const rec = keep.bid && window.RecallView && window.RecallView.addLine;
-    return '<div class="keepbox"><div class="kh">Put it in your own words</div><textarea data-ktext="1" rows="2" aria-label="The line to keep">' + esc(keep.pick) + '</textarea><div class="kprev"' + (/\$/.test(keep.pick) ? '' : ' hidden') + '>' + H.textHtml(keep.pick) + '</div><div class="cbtns"><button class="btn" data-keep="x">Cancel</button>' + (rec ? '<button class="btn" data-keep="recall">Add to Recall</button>' : '') + '<button class="btn go" data-keep="save">Save to notes</button></div></div>';
+    return '<div class="keepbox"><div class="kh">In your own words' + kx + '</div><textarea data-ktext="1" rows="2" aria-label="The line to keep">' + esc(keep.pick) + '</textarea><div class="kprev"' + (/\$/.test(keep.pick) ? '' : ' hidden') + '>' + H.textHtml(keep.pick) + '</div><div class="cbtns">' + (rec ? '<button class="btn" data-keep="recall">Add to Recall</button>' : '') + '<button class="btn go" data-keep="save">Save to notes</button></div></div>';
   }
   document.addEventListener('click', e => {
     const x = e.target.closest && e.target.closest('[data-keep]'); if (!x || !keep) return; const k = x.dataset.keep, K = keep, v = H.markMath(String(K.pick || '').trim());
@@ -378,6 +384,6 @@ window.NBAsk = function (H) {
 
   const openAt = t => { const el = $('b-' + t.bid); if (el && state.blocks.has(t.bid)) openBox(Object.assign({ rect: el.getBoundingClientRect() }, t)); };
   window.Ask = { open, lostHere: () => lostHere(), openTab, lostCount: () => threads().lost.length };
-  return { gist, typed, condenseAll, icon, says, FMT, STYLE, MODES, openAt, wantsMore, request, answerHtml, openCut, takeSvg, errInfo, connect, turns, waiting, isThread, chips, run, stop, askIn, onBlock, find, card, uiKey, busy, act, keepOpen, keepHtml, keeping: cid => !!keep && keep.cid === cid, ask, open, openTab, lostHere, paintTab,
+  return { gist, typed, condenseAll, icon, says, FMT, STYLE, MODES, openAt, wantsMore, request, answerHtml, openCut, fig, takeSvg, errInfo, connect, turns, waiting, isThread, chips, run, stop, askIn, onBlock, find, card, uiKey, busy, act, keepOpen, keepOff, keepHtml, keeping: cid => !!keep && keep.cid === cid, ask, open, openTab, lostHere, paintTab,
     escape(cid) { if (cmode[cid]) { delete cmode[cid]; return true; } return false; } };
 };

@@ -62,9 +62,11 @@ window.NBGist = function (H) {
     if (long(c)) return { q: '', a: cut(H.typed(talk(c)[0].text), 38) };
     const t = talk(c), a = t.filter(x => !x.me).pop(), q = t.find(x => x.me); if (!a) return null;
     const body = a.text.replace(/^[-•]\s+/gm, '').replace(/(^|\s)[*_]+(?=\S)|(?<=\S)[*_]+(?=[\s.,:;]|$)/g, '$1').replace(/\s+/g, ' ').trim(), rest = body.replace(openers, '');
-    const ask = q ? H.typed(q.text) : c.quote || '', first = (ask.match(/^[^?$]{8,140}\?+/) || [ask])[0]; // (what is asked, without what was thought of next)
+    const ask = q ? H.typed(q.text) : c.p != null ? '' : c.quote || '', first = (ask.match(/^[^?$]{8,140}\?+/) || [ask])[0]; // (what is asked, without what was thought of next)
     return { q: cut(first, 20), a: point(rest.length > 30 ? rest : body) };
   }
+  // a comment on a PDF with one short answer needs no shorter version
+  const brief = c => { if (c.p == null || c.gist) return false; const a = talk(c).filter(t => !t.me); return !talk(c).length || (a.length < 2 && count(talk(c).map(t => t.text).join(' ')) < 75); };
   // an opened thread that is still long is shortened there and then; what did not work is not tried again until the thread changes
   const tried = new Map();
   function opened(T) { const c = T.get(); if (!c || !can(c) || fresh(c) || full.has(c.id) || H.busy(c) || H.waiting(c)) return; const h = sign(c); if (tried.get(c.id) === h) return; tried.set(c.id, h); make(T, true).then(() => T.paint()); T.paint(); }
@@ -92,7 +94,7 @@ window.NBGist = function (H) {
   function answered(T) { left.set(T.cid, T); full.set(T.cid, { T }); }
   function sweep() {
     for (const [id, f] of full) { if (H.isOpen(id)) f.seen = 1; else if (f.seen && !left.has(id) && !edit[id] && !H.drafts[id]) { full.delete(id); f.T.paint(); } } // (read whole, then left: short again)
-    for (const [id, T] of left) { if (H.isOpen(id)) continue; const c = T.get(); if (c && (H.busy(c) || H.drafts[id])) continue; left.delete(id); full.delete(id); if (c && !fresh(c)) make(T, true); }
+    for (const [id, T] of left) { if (H.isOpen(id)) continue; const c = T.get(); if (c && (H.busy(c) || H.drafts[id])) continue; left.delete(id); full.delete(id); if (c && brief(c)) T.paint(); else if (c && !fresh(c)) make(T, true); }
   }
   setInterval(() => { if (left.size || full.size) sweep(); }, 700);
 
@@ -135,5 +137,5 @@ window.NBGist = function (H) {
   const pair = x => (x.q ? '<span class="gq">' + H.inlineHtml(x.q) + '</span>' : '') + '<span class="ga">' + H.inlineHtml(x.a) + '</span>';
   const peek = c => fresh(c) ? c.gist.items[0] : plain(c) || ((can(c) || long(c)) && !H.waiting(c)) ? lead(c) : null; // where the pointer rests on a mark
   const line = c => fresh(c) ? c.gist.items[0] : null; // for the preview at the margin mark and the list of threads
-  return { pair, prompt, parse, sign, fresh, shows, html, bar, act, uiKey, answered, all, pending, line, peek, long, plain, opened, editing: id => !!edit[id] };
+  return { pair, prompt, parse, sign, fresh, shows, html, bar, act, uiKey, answered, all, pending, line, peek, brief, long, plain, opened, editing: id => !!edit[id] };
 };

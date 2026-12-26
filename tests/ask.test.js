@@ -71,9 +71,10 @@ const errs = []; let G; // the page in use (SHOT=file.png saves it when a check 
   await g.click(C + ' .achips button:has-text("Check me")'); assert.equal(await calls(g), 6); await g.keyboard.type('one line of X at a time gives all of X'); await g.keyboard.press('Enter'); await g.waitForFunction(() => ai.calls.length === 7 && !document.querySelector('.astop')); assert.match((await last(g)).at(-1).t, /^one line of X[\s\S]*what I have right/);
   assert.ok(await g.locator(C + ' .aearly').count(), 'a long thread folds its earlier part'); ok('follow-ups: tap, type, still lost, check me');
 
-  // ---- keep a line
-  await g.evaluate(() => { window.kept = []; window.RecallView = Object.assign(window.RecallView || {}, { addLine: (...a) => kept.push(a) }); }); await g.click(C + ' [data-c="keepline"]'); await g.click(C + ' .ks >> nth=1'); await g.keyboard.press('Control+a'); await g.keyboard.type('Projections pin down the law'); await g.click(C + ' [data-keep="recall"]'); assert.equal((await g.evaluate(() => kept))[0][2], 'Projections pin down the law');
-  await g.click(C + ' [data-c="keepline"]'); await g.click(C + ' .ks >> nth=0'); await g.keyboard.press('Control+a'); await g.keyboard.type('My line about $t$'); await g.keyboard.press('Enter'); await g.waitForSelector('#blocks .blk:has-text("My line about")'); ok('keep a line, in the notes and in Recall');
+  // ---- keep a line: the sentences of the answer, in place of the thread
+  const K = card + '.keeping';
+  await g.evaluate(() => { window.kept = []; window.RecallView = Object.assign(window.RecallView || {}, { addLine: (...a) => kept.push(a) }); }); await g.click(C + ' [data-c="keepline"]'); await g.click(K + ' .ks >> nth=1'); await g.keyboard.press('Control+a'); await g.keyboard.type('Projections pin down the law'); await g.click(K + ' [data-keep="recall"]'); assert.equal((await g.evaluate(() => kept))[0][2], 'Projections pin down the law');
+  await g.click(C + ' [data-c="keepline"]'); await g.click(K + ' .ks >> nth=0'); await g.keyboard.press('Control+a'); await g.keyboard.type('My line about $t$'); await g.keyboard.press('Enter'); await g.waitForSelector('#blocks .blk:has-text("My line about")'); ok('keep a line, in the notes and in Recall');
 
   // ---- an answer that is too long is folded
   await g.evaluate(t => { ai.reply = t; ai.ms = 1; }, LONG); await g.click('#blocks .blk:has-text("Multivariate Normal") .bh'); await g.waitForTimeout(200); await g.keyboard.press('Control+j'); await g.click('.askbox [data-ab="explain"]'); await g.waitForFunction(() => ai.calls.length === 8 && !document.querySelector('.astop'));

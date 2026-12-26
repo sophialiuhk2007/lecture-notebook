@@ -42,14 +42,25 @@
 .achips button:not(.btn){border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:99px;padding:3px 10px;font:12.5px var(--f-ui);cursor:pointer}
 .achips button:has(>svg){display:inline-flex;align-items:center;gap:5px}
 .achips button:not(.btn):hover{background:var(--panel-2);border-color:var(--accent)}
-/* keep a line */
-.keepbox{margin-top:8px;border-top:1px solid var(--line-2);padding-top:8px;font-family:var(--f-ui)}
-.keepbox .kh{font:500 12.5px var(--f-ui);color:var(--muted);margin-bottom:4px}
-.keepbox .ks{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:5px 7px;margin:0 -7px;font:14px/1.45 var(--f-body);color:var(--ink);cursor:pointer}
-.keepbox .ks:hover,.keepbox .ks:focus-visible{background:var(--panel-2)}.keepbox .ks p{margin:0}
-.keepbox textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:6px 8px;font:13.5px/1.45 var(--f-ui);color:var(--ink);resize:vertical;min-height:0}
-.keepbox .kprev{padding:5px 2px 0;font:14px/1.45 var(--f-body)}.keepbox .kprev p{margin:0}
-.keepbox .cbtns{display:flex;gap:6px;justify-content:flex-end;margin-top:6px}
+/* small figures in answers (js/figure.js) */
+.fig{--c0:var(--accent);--c1:var(--ask);--c2:var(--muted);margin:6px 0 4px;font:12.5px/1.3 var(--f-ui);color:var(--ink)}.fig .katex{font-size:1.05em}.fig p{margin:0}.fig .katex-display{display:inline;margin:0}
+.fig :is(.c0){--c:var(--c0)}.fig .c1{--c:var(--c1)}.fig .c2{--c:var(--c2)}.fig .c3,.fig .c4{--c:var(--ink)}
+.f-flow{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.f-flow>div{display:flex;align-items:center;gap:4px}.f-flow div>span{padding:3px 7px;border-radius:7px;background:color-mix(in srgb,var(--accent) 13%,transparent)}.f-flow>div:last-child>span{background:var(--accent);color:var(--accent-ink)}.f-flow i{font-style:normal;color:var(--muted)}
+.f-nest div{border:1.5px solid color-mix(in srgb,var(--accent) 55%,transparent);border-radius:9px;padding:4px 7px 3px;background:color-mix(in srgb,var(--accent) 8%,transparent);text-align:center}.f-nest div>span{display:block}
+.f-line .fl{display:grid;grid-template-columns:minmax(0,34%) 1fr;gap:8px;align-items:center;min-height:20px}.f-line .ft{overflow-wrap:anywhere}.f-line .fx{position:relative;height:12px;border-bottom:0}.f-line .fx::before{content:"";position:absolute;left:0;right:0;top:5.5px;height:1px;background:var(--line)}
+.f-line .fx i{position:absolute;top:4px;height:4px;background:var(--c)}.f-line .fx b{position:absolute;top:1px;width:10px;height:10px;margin-left:-5px;box-sizing:border-box;border-radius:50%;background:var(--c);border:2px solid var(--c)}.f-line .fx b.o{background:var(--panel)}
+.f-line .fa{min-height:12px}.f-line .fa .fx::before{display:none}.f-line em{position:absolute;top:-3px;transform:translateX(-50%);font-style:normal;font-size:11px;color:var(--muted)}
+.f-plot svg{display:block;width:100%;height:auto;max-width:340px}.f-plot path{fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round}.f-plot path.ax{stroke:var(--line);stroke-width:1}.f-plot .fk{display:flex;flex-wrap:wrap;gap:2px 10px;justify-content:space-between;max-width:340px;font-size:11.5px}.f-plot .fk em{font-style:normal;color:var(--muted)}.f-plot .fk>span::before{content:"";display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle;background:var(--c)}
+.f-table table{border-collapse:collapse;width:100%}.f-table :is(th,td){text-align:left;vertical-align:top;padding:3px 6px 3px 0;border-bottom:1px solid var(--line-2)}.f-table th{font-weight:600;color:var(--muted)}
+/* keep a line: the answer itself, each sentence a button */
+.keepbox{font-family:var(--f-ui)}
+.keepbox .kh{display:flex;align-items:center;justify-content:space-between;font:500 12px var(--f-ui);color:var(--accent)}
+.keepbox .kl{max-height:min(44vh,300px);overflow:auto;overscroll-behavior:contain;margin:0 -5px}
+.keepbox .ks{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:3px 5px;margin:0;font:13.5px/1.42 var(--f-body);color:var(--ink);cursor:pointer}
+.keepbox .ks:hover,.keepbox .ks:focus-visible{background:color-mix(in srgb,var(--accent) 16%,transparent)}.keepbox .ks p{margin:0}
+.keepbox textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:5px 8px;font:13px/1.45 var(--f-ui);color:var(--ink);resize:none;field-sizing:content;max-height:140px;min-height:0}
+.keepbox .kprev{padding:4px 2px 0;font:13.5px/1.42 var(--f-body)}.keepbox .kprev p{margin:0}
+.keepbox .cbtns{display:flex;gap:6px;justify-content:flex-end;margin-top:5px}
 /* the passage a thread belongs to */
 .cmta{text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,var(--note) 60%,transparent)}
 .cmta.cai{text-decoration-color:color-mix(in srgb,var(--accent) 70%,transparent)}.cmta.cai .katex{border-bottom:1px solid color-mix(in srgb,var(--accent) 70%,transparent)}
