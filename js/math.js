@@ -1232,14 +1232,13 @@ function openPalette() {
     all.forEach(it => { if (it[2] === lq) put(it); }); window.MathWords.find(q).forEach(r => { const it = all.find(x => x[1].trim() === r.ins.trim()); put([it ? it[0] : r.ins.replace(K.CARET, 'x').replace(/\(\)/g, '(y)'), r.ins, r.says.find(x => x.startsWith(lq)) || r.name]); });
     all.forEach(it => { if (it[2].split(' ').some(w => w.startsWith(lq)) || it[0].toLowerCase().startsWith(lq)) put(it); }); return out.slice(0, 6); };
   const yours = () => { const m = mine(); return '<div class="mykeys">' + Object.keys(m).sort().map(k => '<div class="row"><b>' + esc(k) + '</b><span>' + draw(m[k]) + '</span><button type="button" class="ib" data-rmkey="' + esc(k) + '" aria-label="Remove ' + esc(k) + '">✕</button></div>').join('') + '<form><input name="k" placeholder="xn" aria-label="Short name" maxlength="12" autocapitalize="off" autocomplete="off"><input name="v" placeholder="\\bar{X}_n" aria-label="Formula" autocapitalize="off" autocomplete="off"><button class="btn go">Add</button></form><label title="In a sentence, x_i or n >= 30 becomes math when you type the space after it. Backspace undoes it."><input type="checkbox" data-automath' + (autoMathOn() ? ' checked' : '') + '><span>Turn <code>x_i</code> into ' + draw('x_i') + ' as I type</span></label></div>'; };
-  const inside = !!RT.curSrc() || !!(state.field && state.field.dataset.eq); // in a sentence a formula goes between $ and $
-  const typed = (it) => it[3] || it[0]; // (shown under it, and tested: tests/typing.test.js types every one)
-  const say = (k) => { const it = items[k], el = $p('.palsay'); el.innerHTML = q ? '' : it ? esc(it[2]) + ' <kbd>' + esc(inside ? typed(it) : '$' + typed(it) + '$') + '</kbd>' : cur; el.hidden = !!q; };
+  const typed = (it) => it[3] || it[0]; // (shown at the bottom for the symbol pointed at, and tested: tests/typing.test.js types every one)
+  const say = (k) => { const it = items[k], el = $p('.palsay'); el.innerHTML = q ? '' : it ? esc(it[2]) + ' <kbd>' + esc(typed(it)) + '</kbd>' : cur; el.hidden = !!q; };
   const pick = (k) => { at = k; p.querySelectorAll('[data-k]').forEach((b, i) => { b.setAttribute('aria-selected', i === k); if (i === k) b.scrollIntoView({ block: 'nearest' }); }); say(k); };
   const paint = () => {
     const g = $p('.grid'), own = !q && cur === YOURS; items = own ? [] : q ? found() : PAL[cur][1]; at = -1; g.className = 'grid' + (q ? ' hits' : own ? ' own' : cur === 'Greek' ? ' small' : '');
-    g.innerHTML = own ? yours() : items.map((it, k) => '<button data-k="' + k + '" role="option" aria-label="' + esc(it[2]) + '"><span class="g">' + draw(it[0]) + '</span>' + (q ? '<span class="w">' + esc(it[2]) + '</span>' : '') + '<kbd>' + esc(typed(it)) + '</kbd></button>').join('') || '<span class="none">–</span>';
-    if (!q) g.querySelectorAll('.g').forEach(x => { const b = x.parentElement.getBoundingClientRect(), r = x.getBoundingClientRect(), f = Math.min(1, (b.width - 6) / r.width, (b.height - 19) / r.height); if (f < 1) x.style.fontSize = (14.5 * f).toFixed(1) + 'px'; });
+    g.innerHTML = own ? yours() : items.map((it, k) => '<button data-k="' + k + '" data-type="' + esc(typed(it)) + '" role="option" aria-label="' + esc(it[2]) + '"><span class="g">' + draw(it[0]) + '</span>' + (q ? '<span class="w">' + esc(it[2]) + '</span><kbd>' + esc(typed(it)) + '</kbd>' : '') + '</button>').join('') || '<span class="none">–</span>';
+    if (!q) g.querySelectorAll('.g').forEach(x => { const b = x.parentElement.getBoundingClientRect(), r = x.getBoundingClientRect(), f = Math.min(1, (b.width - 6) / r.width, (b.height - 4) / r.height); if (f < 1) x.style.fontSize = (14.5 * f).toFixed(1) + 'px'; });
     p.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-selected', !q && x.dataset.t === cur)); pick(q && items.length ? 0 : -1);
   };
   const find = (v) => { q = v.trim(); if (srch().value !== v) srch().value = v; paint(); };
@@ -1265,6 +1264,7 @@ function openPalette() {
   };
   document.addEventListener('keydown', key, true);
   srch().addEventListener('input', () => find(srch().value));
+  p.addEventListener('pointermove', e => { const b = q && e.target.closest('[data-k]'); if (b && +b.dataset.k !== at) pick(+b.dataset.k); });
   p.addEventListener('pointerover', e => { const b = e.target.closest('[data-k]'), t = e.target.closest('[data-t]'); if (t && !q) $p('.palsay').textContent = t.dataset.t; else if (!q) say(b ? +b.dataset.k : at); });
   p.addEventListener('mousedown', e => { if (!e.target.closest('.mykeys input') && !(e.target === srch() && (!state.field || matchMedia('(pointer:coarse)').matches))) e.preventDefault(); }); // (the caret stays where it is; on a touch screen the search needs the focus for its keyboard)
   p.addEventListener('submit', e => { e.preventDefault(); const k = e.target.k.value.trim().replace(/^;/, ''), v = bareTex(e.target.v.value).replace(/^\$+|\$+$/g, '').trim(); if (!/^[A-Za-z][A-Za-z0-9]*$/.test(k)) { toast('A short name is letters and digits, such as xn'); return; } if (!v) return; lsSet('nb.mathkeys', JSON.stringify(Object.assign({}, mine(), { [k]: v }))); paint(); $p('.mykeys input').focus(); });
