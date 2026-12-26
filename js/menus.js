@@ -280,7 +280,7 @@ function autoComplete(f) {
   const cur = f.closest('.blk').dataset.id;
   const ALIAS = { def: 'def defn definition', thm: 'thm theorem', prop: 'prop proposition', lem: 'lem lemma', cor: 'cor corollary', ex: 'ex eg example', pencil: 'exercise try', prob: 'prob problem', sol: 'sol solution', claim: 'claim', proof: 'pf proof', rmk: 'rmk remark', motiv: 'motiv motivation why', ask: 'q question', fix: 'fix correction', sum: 'summary' };
   const key = (b) => b.type === 'math' ? 'eq equation' : (b.type === 'image' || b.type === 'ink') ? 'fig figure' : /^h/.test(b.type) ? 'sec section' : b.type === 'box' ? (ALIAS[b.kind] || '') : '';
-  const rank = x => { const s = x.t.toLowerCase(), t = x.b.title || /^h/.test(x.b.type) ? s : ''; return !q || (x.b.type !== 'p' && s.startsWith(q)) || (x.lab + ' ' + x.k).toLowerCase().split(/\s+/).some(w => w.startsWith(q)) ? 0 : t.includes(q) ? 1 : 2; }; // names before the words inside
+  const rank = x => { const s = x.t.toLowerCase(), t = x.b.title || /^h/.test(x.b.type) ? s : ''; return !q || (x.b.type !== 'p' && (s.startsWith(q) || (x.lab + ' ' + x.k).toLowerCase().split(/\s+/).some(w => w.startsWith(q)))) ? 0 : t.includes(q) ? 1 : 2; }; // names before the words inside
   const cands = ordered().filter(b => b.id !== cur && state.nums[b.id] && (b.type !== 'p' || q.length >= 2)).map(b => ({ b, lab: state.nums[b.id].label, t: plain(b.title || b.text || (b.img && b.img.cap) || (b.ink && b.ink.cap) || ''), k: key(b) }))
     .filter(x => !q || (x.lab + ' ' + x.k + ' ' + x.t).toLowerCase().includes(q) || (x.lab + ' ' + x.k).toLowerCase().split(/\s+/).some(w => w.startsWith(q))).reverse().sort((x, y) => rank(x) - rank(y)).slice(0, 12);
   if (!cands.length) { closePops(true); return; }
