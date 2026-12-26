@@ -245,7 +245,7 @@ const Ann = {
       if (!v && k === 'save' && !(b.replies || []).length) { this.remove('box:' + id); this.renderCmts(); return; }
       b.text = v; if (b.kind === 'new') b.kind = 'note'; after(); if (k === 'saveask') Ask.askIn(this.thread(b), ''); return; }
     if (k === 'cancel') { delete cmtDrafts['e:' + id]; state.editingCmt = null; if (b.kind === 'new' && !b.text) { this.remove('box:' + id); this.renderCmts(); return; } this.renderCmts(); return; }
-    if (k === 'resolve') { b.resolved = !b.resolved; after(); return; }
+    if (k === 'resolve') { b.resolved = !b.resolved; if (b.resolved) { this._peek = null; this.closePop(); if (this.pgAct === id) this.pgAct = null; toast('Resolved', 'Undo', () => { b.resolved = false; after(); }); } after(); return; }
     if (k === 'reply') { const inp = card.querySelector('[data-creply]'); const v = inp ? markMath(inp.value.trim()) : '';
       if (!v) { if (inp) inp.focus(); return; } delete cmtDrafts[id]; if (inp) inp.value = '';
       if (b.kind === 'new') { b.text = v; b.kind = 'note'; after(); return; }
@@ -281,7 +281,7 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest || !e.targ
 // Esc, one step at a time: the comment, the bar over a selection, the tool in use
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || !Panel.reader || document.querySelector('.menu,.modal')) return; const R = Panel.reader;
-  if (document.querySelector('.pcmt .keepbox')) Ask.keepOff(); else if (document.querySelector('.annpop')) Ann.dismissPop(); else if (PdfBub.kind) { PdfBub.hide(); Panel.clearSelText(R); } else if (Panel.toolId(R) && !Panel.epTyping(R) && (Panel._inPdf || Panel.page)) Panel.epTool(null); else return;
+  if (document.querySelector('.annpop')) Ann.dismissPop(); else if (PdfBub.kind) { PdfBub.hide(); Panel.clearSelText(R); } else if (Panel.toolId(R) && !Panel.epTyping(R) && (Panel._inPdf || Panel.page)) Panel.epTool(null); else return;
   e.preventDefault(); e.stopPropagation();
 }, true);
 // Where you're working: your last press was on the PDF (its viewer or its bars) or somewhere else (the notes, Ask …)

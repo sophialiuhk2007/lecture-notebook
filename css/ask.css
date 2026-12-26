@@ -15,7 +15,6 @@
 .cmt .rep.me{border-top:1px solid var(--line-2);padding-top:7px}
 .cmt .rb .katex,.cmt .cb .katex{font-size:1.02em}
 .cmt .rb ul,.cmt .rb ol,.cmt .cb ul,.cmt .cb ol{margin:0 0 4px;padding-left:1.2em}
-.cmt .rep .ract{display:flex;gap:10px;font:12px var(--f-ui);margin-top:2px}.cmt .rep .ract .lnk{padding:0}
 .cmt .cbtns{display:flex;gap:6px;justify-content:flex-end;margin-top:6px}
 .cmt .cr2{display:none;gap:6px;justify-content:flex-end;margin-top:5px}
 .cmt .cr2 .btn,.cmt .cbtns .btn,.keepbox .btn,.achips .btn{padding:3px 11px;font-size:12.5px}
@@ -27,7 +26,7 @@
 .cmt.sel .creply,.cmt:focus-within .creply,.cmt .creply.has{display:block}
 .cmt .creply:focus-within .cr2,.cmt .creply.has .cr2{display:flex}
 .cmt .achips{display:none;margin-top:7px}.cmt.sel .achips,.cmt.lost .achips,.cmt:focus-within .achips{display:flex}
-@media (hover:none){.cmt .cr .lnk,.cmt .rep .ract .lnk{min-height:32px}}
+@media (hover:none){.cmt .cr .lnk{min-height:32px}}
 .rerr{font:12.5px/1.45 var(--f-ui);color:var(--muted);margin-top:3px}.rerr .lnk{white-space:nowrap}
 .aopen,.astop,.aearly{font:12.5px var(--f-ui);padding:0;margin-top:2px}.aearly{margin:6px 0 0}
 .amore{margin-top:4px}
@@ -58,9 +57,6 @@
 .keepbox .kl{max-height:min(44vh,300px);overflow:auto;overscroll-behavior:contain;margin:0 -5px}
 .keepbox .ks{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:3px 5px;margin:0;font:13.5px/1.42 var(--f-body);color:var(--ink);cursor:pointer}
 .keepbox .ks:hover,.keepbox .ks:focus-visible{background:color-mix(in srgb,var(--accent) 16%,transparent)}.keepbox .ks p{margin:0}
-.keepbox textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:5px 8px;font:13px/1.45 var(--f-ui);color:var(--ink);resize:none;field-sizing:content;max-height:140px;min-height:0}
-.keepbox .kprev{padding:4px 2px 0;font:13.5px/1.42 var(--f-body)}.keepbox .kprev p{margin:0}
-.keepbox .cbtns{display:flex;gap:6px;justify-content:flex-end;margin-top:5px}
 /* the passage a thread belongs to */
 .cmta{text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,var(--note) 60%,transparent)}
 .cmta.cai{text-decoration-color:color-mix(in srgb,var(--accent) 70%,transparent)}.cmta.cai .katex{border-bottom:1px solid color-mix(in srgb,var(--accent) 70%,transparent)}
@@ -98,6 +94,6 @@
 /* answers folded under a block (earlier versions) */
 .cfrow{display:flex;flex-wrap:wrap;gap:4px 12px;padding:2px 12px 8px;font-family:var(--f-ui)}.cfrow .lnk{padding:0}
 .keepbox .katex,.arow .katex,.msg .katex{font-size:1.05em}
-.cmt .creply textarea:focus,.cmt textarea[data-ctext]:focus,.cmt textarea[data-repedit]:focus,.keepbox textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 30%,transparent);border-color:var(--accent)}
+.cmt .creply textarea:focus,.cmt textarea[data-ctext]:focus,.cmt textarea[data-repedit]:focus{outline:2px solid color-mix(in srgb,var(--accent) 30%,transparent);border-color:var(--accent)}
 .cmt.hot,.cmt.ai-c.hot,.cmt.pcmt.hot{box-shadow:0 0 0 1px var(--accent)}
 .cmt.active{border-color:var(--accent);box-shadow:0 4px 18px rgba(20,30,40,.12)}

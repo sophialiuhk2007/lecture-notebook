@@ -697,7 +697,7 @@ function cmtCard(b, c) { return Ask.card(b, c); } // (js/ask.js)
 // redraws keep your place: the box you were typing in, its words and caret
 function keepFocus(fn) {
   const a = document.activeElement, card = a && a.matches && a.matches('.cmt textarea') ? a.closest('.cmt') : null; if (!card) { fn(); return; }
-  const kind = ['data-creply', 'data-ctext', 'data-repedit', 'data-ktext'].find(k => a.hasAttribute(k)), s = a.selectionStart, e = a.selectionEnd; fn(); if (a.isConnected) return;
+  const kind = ['data-creply', 'data-ctext', 'data-repedit'].find(k => a.hasAttribute(k)), s = a.selectionStart, e = a.selectionEnd; fn(); if (a.isConnected) return;
   const t = [...document.querySelectorAll('.cmt[data-cid="' + card.dataset.cid + '"] textarea[' + kind + ']')].find(x => x.offsetParent); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(s, e); } catch (er) {} }
 }
 // the cards under a block (narrow windows, or with a side panel open)
@@ -2062,7 +2062,7 @@ function printoutContext(b) {
 // every written answer comes from js/ask.js: one style, one way to gather the context, one way to show it
 const Ask = window.NBAsk({ redrawCmts: () => { if (!state.docId) return; for (const b of ordered()) inlineCmts(b); renderCmts(); }, peekCmt: cid => { const c = shownCmt(cid); if (c && c.closest('#blocks,#cmts')) peekCmt(c); }, eqToText, showMath, markMath, state, Store, esc, uid, now, toast, plain, textHtml, claudeHtml, inlineHtml, normClaude, openMathCut, repErr, repList, repOf, fmtShort, fmtDate, fromColor, fromName, getSample, docContextNear, blockContext, blockPlain, aiSrc, ctxClean, printoutContext, regionImages, blobOfBlock, isProofBlock,
   pending: pendingReps, drafts: cmtDrafts, cmtCardM, keepFocus, refreshCmtCards, layoutCmts, paintCmtHl, fitCmtUI, selectCmt, remarkSpan, setCmtsHidden, ordered, selIds, selBlocks, insertAfter, undo, jumpTo, closePops, keyName: k => (isMac ? '⌘' : 'Ctrl+') + k, hideBubbles: () => { SelBub.hide(); HlBub.hide(); },
-  get Panel() { return Panel; }, get Books() { return Books; } });
+  openMenu: (...a) => openMenu(...a), get Panel() { return Panel; }, get Books() { return Books; } });
 const FMT = Ask.FMT;
 // a question, doubt or possible error marked in the notes: asked about in a thread beside it
 function askMark(b, mi) {
