@@ -386,18 +386,16 @@ canvas.inkview{display:block;border:1px solid var(--line-2);border-radius:6px;ma
 .dlabel-wrap.a .dlabel-ed{background:#fff}
 .dlabel-wrap .rt.empty::before{left:0;right:0;text-align:inherit;color:#8a95a1}
 .inkbar .btn.drop{display:inline-flex;align-items:center;gap:1px;padding:2px 4px}.inkbar .btn.drop .car{font-style:normal;font-size:9px;opacity:.7}
-.shpgrid{padding:8px 10px;max-width:min(360px,calc(100vw - 16px));max-height:min(70vh,520px);overflow:auto}
-.shpgrid .sgh{font:600 10.5px var(--f-ui);color:var(--muted);margin:6px 0 3px}
-.shpgrid .sgg{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
-.shpgrid .sgg button{border:1px solid transparent;background:none;border-radius:6px;padding:4px;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center}
-.shpgrid .sgg button:hover,.shpgrid .sgg button.on{background:color-mix(in srgb,var(--accent) 10%,transparent);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.shpgrid{padding:5px;display:grid;grid-template-columns:repeat(10,26px);max-width:calc(100vw - 16px)}
+.shpgrid button{width:26px;height:26px;border:1px solid transparent;background:none;border-radius:6px;padding:0;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center}
+@media (pointer:coarse){.shpgrid{grid-template-columns:repeat(10,32px)}.shpgrid button{width:32px;height:32px}}
+.shpgrid button:hover,.shpgrid button.on{background:color-mix(in srgb,var(--accent) 10%,transparent);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
 .inkph{position:absolute;left:0;right:0;top:40%;text-align:center;pointer-events:none}
 .inkfig{position:relative}
 :is(.inkbar,.inkpop,.scrrow) .ib{min-width:30px;height:30px;padding:3px 6px;font-size:14px;line-height:1;border-color:transparent;background:none;display:inline-flex;align-items:center;justify-content:center}:is(.inkbar,.inkpop,.scrrow) .ib[hidden]{display:none}
 :is(.inkbar,.inkpop,.scrrow) .ib:hover{background:var(--panel-2)}:is(.inkbar,.inkpop) .ib.on{background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:transparent;color:var(--accent)}
 .inkdot{display:inline-block;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 25%,transparent)}.inkdot.rub{background:none;box-shadow:inset 0 0 0 1.5px currentColor}:is(.inkbar,.inkpop) .sw.inkpen{background:none;box-shadow:none;width:24px;height:24px;display:inline-grid;place-items:center}.sw.inkpen i{display:block;border-radius:50%;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 25%,transparent)}:is(.inkbar,.inkpop):not([data-tool="pen"]) .sw.inkpen.on{border-color:transparent}
 .inkpop{padding:8px}.inkpop .iprow{display:flex;align-items:center;gap:6px}.inkpop .iprow+.iprow{margin-top:8px;gap:2px}.inkpop .sw{width:24px;height:24px}
-.inkmore select{width:auto;font:12px var(--f-ui);padding:3px 4px}
 .inked input[data-field="cap"]{font:14px var(--f-body)}
 :is(.inkbar,.inkpop) .dotw{display:inline-block;border-radius:50%;background:currentColor;vertical-align:middle}
 .inkfloat{position:absolute;z-index:6;display:flex;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow)}
@@ -416,7 +414,7 @@ body.inkdoc .blk-page .gut,body.inkdoc .blk-page .tools{display:none}
 body.inkdoc #blocks{height:var(--pvh,70vh);overflow:auto;overscroll-behavior:contain;margin:0 -6px;padding:0 6px;border-radius:4px}
 body.inkdoc .blk-page{width:calc(var(--pz,1) * 100%);margin:0 auto 18px}
 body.inkdoc .cmts{overflow:hidden;overflow:clip;overflow-clip-margin:10px}
-.inkdocbar .fsonly{display:none}body.inkfull .inkdocbar span.fsonly{display:contents}body:not(.inkfull) .inkmore .imi.fsonly{display:none}
+.inkdocbar .fsonly{display:none}body.inkfull .inkdocbar span.fsonly{display:contents}body:not(.inkfull) .inkmore .fsonly{display:none}
 /* the browser's real full screen: the system shows its own bar when the pointer / pen nears the top edge (macOS menu bar,
    "exit full screen", iPad's ✕) and it takes the clicks meant for the tools — keep the tools below that strip */
 body.inkfull.fsapi .sheet{padding-top:max(44px,calc(env(safe-area-inset-top,0px) + 30px))}
@@ -594,7 +592,7 @@ body.inkdoc header.bar{flex-wrap:nowrap}
 .inkdocbar.inhdr{position:static;margin:0;flex:0 0 auto;z-index:auto}
 .inkdocbar.inhdr .inkbar{background:none;border:0;box-shadow:none;padding:0}
 .inkdocbar .imwrap{position:relative}
-.inkmore{position:fixed;z-index:60;min-width:250px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;gap:2px}
+.inkmore{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;gap:2px}
 .inkmore[hidden]{display:none}
 /* handwritten notes: messages sit at the top, out of the way of the writing hand, and never catch the pen (only their buttons are clickable) */
 body.inkdoc .toast,body.inkdoc.hasSelbar .toast{top:calc(56px + env(safe-area-inset-top,0px));bottom:auto;-webkit-user-select:none;user-select:none}
@@ -605,11 +603,13 @@ body.inkdoc .sheet{padding-bottom:12px}body.inkdoc .paper{padding-bottom:14px}
 /* full screen on a phone: one row of tools that scrolls sideways (not three rows covering the page) */
 @media (max-width:600px){body.inkfull .inkdocbar .inkbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}body.inkfull .inkdocbar .inkbar::-webkit-scrollbar{display:none}body.inkfull .inkdocbar .inkbar>*{flex:0 0 auto}body.inkfull .inkdocbar{margin-bottom:6px}body.inkfull .sheet{padding:4px 4px 8px}body.inkfull .paper{padding:4px 6px 8px}}
 @media (max-width:1100px){.inkdocbar:not(.inhdr) .inkbar .ib{min-width:25px;padding:3px 3px}.inkdocbar:not(.inhdr) .inkbar .sw{width:18px;height:18px}.inkdocbar:not(.inhdr) .inkbar .vsep{margin:0 1px}}
-.inkmore .imrow{display:flex;align-items:center;gap:8px;padding:4px 6px;font-size:13px}
-.inkmore .iml{width:44px;color:var(--muted);font-size:12px}
-.inkmore .imi{display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:7px 8px;font:13px var(--f-ui);color:var(--ink);cursor:pointer}
-.inkmore .imi:hover{background:var(--panel-2)}
-.inkmore .imi.go{color:var(--accent);font-weight:600}
+.inkmore .imz{display:flex;justify-content:center;align-items:center;gap:4px}
+.inkmore .img{display:grid;grid-template-columns:repeat(6,66px);gap:2px}
+.inkmore .imt{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0 4px;border:0;border-radius:7px;background:none;color:var(--ink);font:10.5px/1.15 var(--f-ui);text-align:center;white-space:nowrap;letter-spacing:-.01em;cursor:pointer;position:relative}
+.inkmore .imt:hover{background:var(--panel-2)}.inkmore .imt:has(:checked){background:color-mix(in srgb,var(--accent) 15%,transparent)}.inkmore .imt:has(:focus-visible){outline:2px solid var(--accent)}
+.inkmore .imt input{position:absolute;opacity:0;pointer-events:none}
+.imt svg .q{opacity:.5}.imt svg .a{stroke:var(--accent)}.imt svg .w{stroke:#c0392b}.imt svg text{font:700 6.5px var(--f-ui);text-anchor:middle;fill:currentColor;stroke:none}
+@media (max-width:400px){.inkmore .img{grid-template-columns:repeat(4,1fr)}}
 
 /* scratch paper filling the window */
 body.scrfull .rpanel .rscr{position:fixed;inset:0;z-index:950;background:var(--panel);display:flex!important;flex:none;height:auto;max-height:none}

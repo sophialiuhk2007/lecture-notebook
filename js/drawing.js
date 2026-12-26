@@ -25,7 +25,7 @@ const { RT } = NBH;
 const { renderBlock, NBSTATS, renderAll, stopEdit, newBlock, posAfter, clearSel, selIds, openDoc, renderSide, docLinkHtml } = NBH;
 // notes and blocks, made later, so read when needed: NBH.TZ
 // comments and references
-const { cmtDrafts, setCmtsHidden, layoutCmts, jumpTo, refreshCmtCards } = NBH;
+const { cmtDrafts, freshCmts, setCmtsHidden, layoutCmts, jumpTo, refreshCmtCards } = NBH;
 // comments and references, made later, so read when needed: NBH.Panel
 // Claude
 const { parseJSONReply, normClaude, inkFromDiagram, normBlocks, insertBlocksAfter, inkMode, setInkMode, cvErr, prevBlocksText, inkTranscribeRules, inkFixCount, photoAI,
@@ -46,12 +46,14 @@ function findStroke(arr, s) { let i = arr.indexOf(s); if (i < 0) i = arr.findInd
 function applyInkOp(e, dir) {
   const t0 = performance.now(); try { applyInkOp0(e, dir); } finally { if (typeof NBSTATS !== 'undefined') NBSTATS.op = performance.now() - t0; }
 }
+const goneShapes = (was, now) => was === now ? [] : was.filter(s => !now.some(t => t.id === s.id)).map(s => Ink.bboxOf(s, { shapes: was }));
 function applyInkOp0(e, dir) {
   const b = state.blocks.get(e.ink); if (!b || !b.ink) return; const S = Ink.data(b).strokes, x = Ink.ix(b.ink);
   const out = (s) => { if (x.remove(s) < 0) { const i = findStroke(S, s); if (i >= 0) x.remove(S[i]); } };
   if (e.add) { if (dir < 0) e.add.forEach(out); else { let at = Math.min(e.at, S.length); for (const s of e.add) x.insert(at++, s); } }
   if (e.rm) { if (dir < 0) x.insertAll(e.rm); else { const l = e.rm.map(r => r[1]); if (l.every(s => x.at(s) >= 0)) x.removeAll(l); else l.forEach(out); } }
-  if (e.sh) b.ink.shapes = JSON.parse(e.sh[dir < 0 ? 0 : 1]);
+  const was = b.ink.shapes; if (e.sh) b.ink.shapes = JSON.parse(e.sh[dir < 0 ? 0 : 1]);
+  if (e.cm) { backCmts(b, e.cm); e.cm = null; } else e.cm = dropCmts(b, (dir < 0 ? e.add || [] : (e.rm || []).map(r => r[1])).map(s => Ink.boxOfStroke(s)).concat(goneShapes(was, b.ink.shapes)));
   Store.saveBlock(state.docId, b, 600);
   const c = Ink.ctl[e.ink]; if (c && c.box && c.box.isConnected) { const all = e.sh || c.sel.size; c.sel.clear(); if (all) c.repaint(); else c.repaintPart(); Ink.syncBars(); } else { sortOrder(); renderAll(); }
 }
@@ -60,13 +62,21 @@ function repaintInk() { for (const c of Object.values(Ink.ctl)) { if (!document.
 
 // ---------------------------------------------------------------- comments on an area of a drawing / printout page
 function onInkRegion(bid, r, more) {
-  const b = state.blocks.get(bid); if (!b) return;
+  inkDropEmptyCmt(); const b = state.blocks.get(bid); if (!b) return;
   const c = { id: uid('c'), quote: '', region: r, text: '', who: 'me', created: now() };
   if (more && more.length) c.more = more.map(x => ({ b: x.b, region: x.region })); // the rest of the box, on the following page(s)
   b.comments = (b.comments || []).concat([c]); Store.saveBlock(state.docId, b, 0);
-  state.editingCmt = c.id; state.activeCmt = c.id;
+  if (freshCmts) freshCmts.add(c.id); state.editingCmt = c.id; state.activeCmt = c.id; state.cmtBorn = performance.now();
   refreshCmtCards(b);
 }
+// what an area comment was about is gone (boxes: the ink just taken away): the comment goes with it → [[place, comment]] for undo
+function dropCmts(b, boxes) {
+  const ink = b.ink; if (!(b.comments || []).some(c => c.region) || ink.img) return null; const x = Ink.ix(ink), mid = (r, q) => q.x + q.w / 2 >= r.x && q.x + q.w / 2 <= r.x + r.w && q.y + q.h / 2 >= r.y && q.y + q.h / 2 <= r.y + r.h;
+  const left = (k, r) => !!k && (k.img || (k.shapes || []).some(s => mid(r, Ink.bboxOf(s, k))) || Ink.ix(k).query(r.x, r.y, r.x + r.w, r.y + r.h).some(s => mid(r, s._ib)));
+  const out = []; b.comments.forEach((c, i) => { if (c.region && boxes.some(q => mid(c.region, q)) && !left(ink, c.region) && !(c.more || []).some(m => { const o = state.blocks.get(m.b); return left(o && o.ink, m.region); })) out.push([i, c]); });
+  if (!out.length) return null; const ids = new Set(out.map(o => o[1].id)); b.comments = b.comments.filter(c => !ids.has(c.id)); if (ids.has(state.editingCmt)) state.editingCmt = null; if (ids.has(state.activeCmt)) state.activeCmt = null; refreshCmtCards(b); return out;
+}
+function backCmts(b, l) { b.comments = (b.comments || []).slice(); for (const [i, c] of l) if (!b.comments.some(x => x.id === c.id)) b.comments.splice(Math.min(i, b.comments.length), 0, c); refreshCmtCards(b); }
 function markRegions(el, b) {
   if (!el || !b || !b.ink) return;
   const box = el.querySelector('.drawbox'); if (!box) return;
@@ -211,6 +221,7 @@ const SHP = {
   eqtimes: ['Multiply', 'Equation', (x, y, w, h) => { const t = 0.14; const pts = [[0, t], [t, 0], [0.5, 0.5 - t], [1 - t, 0], [1, t], [0.5 + t, 0.5], [1, 1 - t], [1 - t, 1], [0.5, 0.5 + t], [t, 1], [0, 1 - t], [0.5 - t, 0.5]]; return { d: [P(pts.map(p => [x + p[0] * w, y + p[1] * h]))], notext: true }; }, [70, 70]],
   eqequal: ['Equal', 'Equation', (x, y, w, h) => ({ d: [P([[x, y + h * 0.25], [x + w, y + h * 0.25], [x + w, y + h * 0.42], [x, y + h * 0.42]]) + ' ' + P([[x, y + h * 0.58], [x + w, y + h * 0.58], [x + w, y + h * 0.75], [x, y + h * 0.75]])], notext: true }), [70, 70]]
 };
+const SHP_SAME = new Set(['process', 'decision', 'data', 'database', 'preparation', 'connector']);
 const SHP_CATS = ['Shapes', '3D', 'Flowchart', 'Block arrows', 'Callouts', 'Brackets', 'Equation'];
 function shpGeo(s) { const def = SHP[s.t]; if (!def) return null; let r = def[2](s.x, s.y, s.w, s.h); if (Array.isArray(r)) r = { d: r }; return r; }
 function shpIcon(kind, size) { const def = SHP[kind]; const n = size || 20; let r = def[2](2, 3, n - 4, n - 6); if (Array.isArray(r)) r = { d: r }; return '<svg viewBox="0 0 ' + n + ' ' + n + '" width="' + n + '" height="' + n + '" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">' + r.d.map(d => '<path d="' + d + '"/>').join('') + '</svg>'; }
@@ -243,8 +254,6 @@ function inkB(id) { return (Ink.ext && Ink.ext[id]) || state.blocks.get(id); }
 function rawPts(s) { if (s.p) return s.p; const a = s.z ? zdec(s.z) : [], q = s.q || 1; if (q !== 1) for (let i = 0; i < a.length; i++) if (i % 3 !== 2) a[i] /= q; return a; }
 function sPts(s) { return s.p || s._p || (s._p = rawPts(s)); }
 function setPts(s, a) { const q = s.q || 1; s.z = zenc(q === 1 ? a : a.map((v, i) => i % 3 === 2 ? v : v * q)); delete s.p; s._p = q === 1 ? a.map((v, i) => i % 3 === 2 ? v : Math.round(v)) : a.map((v, i) => i % 3 === 2 ? Math.round(v) : Math.round(v * q) / q); delete s._bb; }
-// light smoothing of a finished stroke: removes hand / digitiser jitter, keeps the ends
-function smoothPts(p) { const n = p.length / 3; if (n < 4) return p; let a = p.slice(); for (let pass = 0; pass < 2; pass++) { const b = a.slice(); for (let i = 1; i < n - 1; i++) for (let c = 0; c < 3; c++) b[i * 3 + c] = (a[(i - 1) * 3 + c] + 2 * a[i * 3 + c] + a[(i + 1) * 3 + c]) / 4; a = b; } return a; }
 const SZN = new WeakMap(), IXS = new WeakMap(); // IXS: array of strokes → its index (js/inkindex.js)
 const MANY = 3000; // from here on a page keeps only its strokes' text in memory, not their geometry
 const soon = (() => { const q = [], c = new MessageChannel(); c.port1.onmessage = () => { const f = q.shift(); if (f) f(); }; return f => { q.push(f); c.port2.postMessage(0); }; })();
@@ -851,8 +860,9 @@ const Ink = {
     closePops();
     const p = document.createElement('div'); p.className = 'pop shpgrid';
     const cell = (k, l, ic) => '<button data-shp="' + k + '" title="' + esc(l) + '" aria-label="' + esc(l) + '"' + (Ink.tool === k ? ' class="on"' : '') + '>' + ic + '</button>';
-    p.innerHTML = '<div class="sgh">Lines and tables</div><div class="sgg">' + Object.entries(LINE_TOOLS).map(([k, v]) => cell(k, v[0], Ink.lineIcon(k))).join('') + cell('tbl', 'Table: drag it out, then double-click a cell to type', Ink.IC.tbl) + '</div>' +
-      SHP_CATS.map(cat => '<div class="sgh">' + esc(cat) + '</div><div class="sgg">' + Object.entries(SHP).filter(([k, v]) => v[1] === cat).map(([k, v]) => cell(k, v[0], shpIcon(k, 22))).join('') + '</div>').join('');
+    // one block of pictures, no headings; the names show on hover. Flowchart shapes that look like one already here are left out (old drawings still have them)
+    p.innerHTML = Object.entries(LINE_TOOLS).map(([k, v]) => cell(k, v[0], Ink.lineIcon(k))).join('') + cell('tbl', 'Table', Ink.IC.tbl) +
+      SHP_CATS.map(cat => Object.entries(SHP).filter(([k, v]) => v[1] === cat && !SHP_SAME.has(k)).map(([k, v]) => cell(k, v[0], shpIcon(k, 18))).join('')).join('');
     document.body.appendChild(p); Ink.popAt(p, anchor);
     p.addEventListener('click', e => { const b = e.target.closest('[data-shp]'); if (!b) return; Ink.lastPut = b.dataset.shp; lsSet('nb.lastPut', Ink.lastPut); Ink.setTool(Ink.lastPut); p.remove(); });
   },
@@ -923,29 +933,21 @@ const Ink = {
       for (const ev of list) {
         const x = (ev.clientX - rc.left) / kk, y = (ev.clientY - rc.top) / kk, pr = Math.round((ev.pointerType === 'pen' && ev.pressure ? ev.pressure : 0.5) * 100); const n = p.length;
         const dd = Math.hypot(x - p[n - 3], y - p[n - 2]); if (dd < tol) continue; if (dd > 2.5) far = true;
-        p.push(x, y, Math.round(p[n - 1] * 0.6 + pr * 0.4));
+        const f = Math.min(1, 0.6 + dd * k / 10); p.push(p[n - 3] + (x - p[n - 3]) * f, p[n - 2] + (y - p[n - 2]) * f, Math.round(p[n - 1] * 0.6 + pr * 0.4)); // a slow hand's jitter goes now, as it is drawn: a stroke never changes when the pen lifts
         Ink.stroke(ctx, { t: s.t, c: s.c, w: s.w }, k, p.slice(-9), true);
       }
       return far;
     };
-    // the canvas stops half a sample behind the pen (curves run through midpoints): fill that gap exactly. While the pen moves fast and straight,
-    // the browser also says where it will be when this reaches the screen: up to 16 px of that are drawn too, on the tip only, never kept
-    const ahead = (e, p, n, k) => {
-      if (box._pres || n < 9 || !e.getPredictedEvents) return []; const v = [p[n - 3] - p[n - 6], p[n - 2] - p[n - 5]], u = [p[n - 6] - p[n - 9], p[n - 5] - p[n - 8]], along = (a, b) => (a[0] * b[0] + a[1] * b[1]) > 0.9 * Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1]);
-      const out = []; if (!along(v, u) || !act.rc) return out; const kk = act.rc.width / VW(I());
-      for (const f of e.getPredictedEvents()) { const x = (f.clientX - act.rc.left) / kk, y = (f.clientY - act.rc.top) / kk, d = [x - p[n - 3], y - p[n - 2]]; if (Math.hypot(d[0], d[1]) * k > 16 || !along(d, v)) break; out.push(x, y, p[n - 1]); }
-      return out;
-    };
-    const tipFill = (e, plain) => {
+    // the canvas stops half a sample behind the pen (curves run through midpoints): fill that gap exactly, no guessing ahead: ink on the page never moves
+    const tipFill = () => { // (from the middle of the last two points, where the curve ends, to the pen)
       const s = act.s; if (s.t !== 'pen') return; const k = box._k || 1; const p = s.p, n = p.length;
       if (n < 6) return; const lc = live(), x = lc._x, d = lc._d; liveClear();
-      const next = plain ? [] : ahead(e, p, n, k); clearTimeout(act.tip); if (next.length) act.tip = setTimeout(() => { if (act && act.s === s) tipFill(e, true); }, 24); // the pen stopped: take the guess back
-      const pts = p.slice(n - 6).concat(next); const cx = (pts[0] + pts[3]) / 2 * k, cy = (pts[1] + pts[4]) / 2 * k; const ox = Math.round(cx - TIP / 2), oy = Math.round(cy - TIP / 2);
+      const pts = [(p[n - 6] + p[n - 3]) / 2, (p[n - 5] + p[n - 2]) / 2, p[n - 1], p[n - 3], p[n - 2], p[n - 1]]; const cx = (pts[0] + pts[3]) / 2 * k, cy = (pts[1] + pts[4]) / 2 * k; const ox = Math.round(cx - TIP / 2), oy = Math.round(cy - TIP / 2);
       lc.style.transform = 'translate(' + ox + 'px,' + oy + 'px)'; x.setTransform(d, 0, 0, d, -ox * d, -oy * d); Ink.stroke(x, { t: 'pen', c: s.c, w: s.w }, k, pts, false); lc._r = 1;
     };
     const delegate = (e) => { const pres = box._pres, s = act.s; if (!pres || s.t !== 'pen') return; const k = box._k || 1, p = s.p; try { pres.updateInkTrailStartPoint(e, { color: s.c, diameter: Math.max(1, s.w * k * (0.45 + (p[p.length - 1] / 100) * 1.1)) }); } catch (er) {} };
     // Chrome: pen positions as soon as the tablet reports them (not batched per frame)
-    if ('onpointerrawupdate' in window) box.addEventListener('pointerrawupdate', e => { if (!act || act.k !== 'stroke' || act.snap || e.pointerId !== act.pid) return; act.raw = true; if (strokeMove(e)) act.far = true; tipFill(e); });
+    if ('onpointerrawupdate' in window) box.addEventListener('pointerrawupdate', e => { if (!act || act.k !== 'stroke' || act.snap || e.pointerId !== act.pid) return; act.raw = true; if (strokeMove(e)) act.far = true; tipFill(); });
     const P = (e) => { const r = box.getBoundingClientRect(); const k = r.width / VW(I()); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k, Math.round((e.pointerType === 'pen' && e.pressure ? e.pressure : 0.5) * 100)]; };
     const add = (s) => { I().shapes.push(s); return s; };
     const handleAt = (q) => { const k = box._k || 1; if (ctl.sel.size !== 1) return null; const it = [...ctl.sel][0]; const hs = Ink.handles(it, I()); for (let i = 0; i < hs.length; i++) if (Math.abs(hs[i][0] - q[0]) < 9 / k && Math.abs(hs[i][1] - q[1]) < 9 / k) return { it, i }; return null; };
@@ -1060,7 +1062,7 @@ const Ink = {
     box.addEventListener('pointermove', e => {
       if (!act || (act.pid != null && e.pointerId !== act.pid)) return;
       if (act.k === 'pan') { if (e.pointerType === 'touch') { const sc = box.closest('.scrpad') || (mode === 'page' && typeof inkScroller === 'function' ? inkScroller() : $('scroll')); sc.scrollBy(act.x - e.clientX, act.y - e.clientY); act.x = e.clientX; act.y = e.clientY; } return; }
-      if (act.k === 'stroke' && !act.snap) { const far = act.raw ? act.far : strokeMove(e); act.far = false; if (!act.raw) tipFill(e); delegate(e); if (far && act.s.t === 'pen' && snapOn()) armHold(); return; }
+      if (act.k === 'stroke' && !act.snap) { const far = act.raw ? act.far : strokeMove(e); act.far = false; if (!act.raw) tipFill(); delegate(e); if (far && act.s.t === 'pen' && snapOn()) armHold(); return; }
       const q = P(e); const ink = I(); const k = box._k || 1;
       if (act.k === 'erase') { // a fast swipe: every coalesced position, and the path between them in half-eraser steps, so no stroke is skipped
         const r = Ink.rub.r / k; const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null; let hit = false;
@@ -1100,6 +1102,7 @@ const Ink = {
         // the pieces left go last, so undo and redo find them; a stroke gone comes back at its old place
         const x = Ink.ix(ink), add = [...a.ch.add]; for (const s of add) { x.remove(s); x.push(s); }
         const rm = a.ch.rm.sort((p, q) => p._o - q._o).map(s => [x.place(s), s]), sh = a.sh ? shapesText(ink) : '', op = {}; if (rm.length) op.rm = rm; if (add.length) { op.add = add; op.at = 1e9; } if (sh !== a.sh) op.sh = [a.sh, sh];
+        if (!Ink.ext[id]) op.cm = dropCmts(B(), a.ch.rm.map(s => s._ib).concat(op.sh ? goneShapes(JSON.parse(op.sh[0]), ink.shapes) : []));
         if (rm.length || op.sh) { ctl.save(); recordInk('erase', id, op); }
         if (Ink.rub.back && a.ch.rm.length && Ink.tool === 'erase') Ink.setTool(Ink.lastInk || 'pen');
         if (a.sh) ctl.repaint(); else ctl.repaintPart(); return; }
@@ -1107,8 +1110,8 @@ const Ink = {
         if (a.snap) { const s = a.snap; if (LINEY.has(s.t)) { const hb1 = Ink.boxAt(ink, s.x1, s.y1, null, 12), hb2 = Ink.boxAt(ink, s.x2, s.y2, null, 12); if (hb1 && hb2 && hb1 !== hb2) { s.t = 'arrow'; Ink.bindEnd(s, 1, hb1, s.x1, s.y1); Ink.bindEnd(s, 2, hb2, s.x2, s.y2); } } const bf = a.before || begin(); add(s); ctl.temp = null; ctl.repaint(); ctl.save('draw shape', bf); toast('Snapped: ' + ({ rect: 'box', ellipse: 'ellipse', line: 'straight line', arrow: 'arrow', triangle: 'triangle', rtriangle: 'right triangle', diamond: 'diamond' }[s.t] || 'shape'), 'Undo', undoHere); return; }
         const area = Ink.scrub && a.s.t === 'pen' && Geo.scribble(a.s.p);
         if (area) { const x = Ink.ix(ink), sp = Ink.bboxOf({ p: a.s.p, w: 2 }), gone = x.query(sp.x, sp.y, sp.x + sp.w, sp.y + sp.h).filter(s => s.t === 'pen' && Geo.covers(area, sPts(s))); // crossed out: the writing goes, and the scribble with it
-          if (gone.length) { x.removeAll(gone); const rm = gone.map(s => [x.place(s), s]); ctl.repaint(); ctl.save(); recordInk('erase', id, { rm }); toast('Erased', 'Undo', undoHere); return; } }
-        const s = a.s, seen = Ink.bboxOf({ p: s.p, w: s.w * 1.6 }); const p = smoothPts(s.p); delete s.p; setPts(s, p); const at = ink.strokes.length; Ink.ix(ink).push(s, seen); ctl.repaintPart(); ctl.save(); recordInk('draw', id, { add: [s], at });
+          if (gone.length) { x.removeAll(gone); const rm = gone.map(s => [x.place(s), s]); const cm = Ink.ext[id] ? null : dropCmts(B(), gone.map(s => s._ib)); ctl.repaint(); ctl.save(); recordInk('erase', id, { rm, cm }); toast('Erased', 'Undo', undoHere); return; } }
+        const s = a.s, p = s.p, seen = Ink.bboxOf({ p, w: s.w * 1.6 }); delete s.p; setPts(s, p); const at = ink.strokes.length; Ink.ix(ink).push(s, seen); ctl.repaintPart(); ctl.save(); recordInk('draw', id, { add: [s], at });
         if (p.length <= 6) lastDot = { s, t: performance.now() };
         if (mode === 'page' && ctl.onStroke) ctl.onStroke(Ink.bboxOf(s, ink));
         return;
@@ -1192,10 +1195,10 @@ const Ink = {
     return ctl;
   },
   delSel(ctl) {
-    const b = inkB(ctl.id); if (!b) return; const ink = Ink.data(b); const before = snap([ctl.id]); const map = Ink.shapeMap(ink);
+    const b = inkB(ctl.id); if (!b) return; const ink = Ink.data(b); const before = snap([ctl.id]); const map = Ink.shapeMap(ink), places = [...ctl.sel].map(s => Ink.bboxOf(s, ink));
     ink.strokes = ink.strokes.filter(s => !ctl.sel.has(s)); const gone = new Set([...ctl.sel].filter(x => x.id).map(x => x.id));
     ink.shapes = ink.shapes.filter(s => !ctl.sel.has(s)); for (const s of ink.shapes) { if (gone.has(s.a1)) Ink.unbind(s, 1, map); if (gone.has(s.a2)) Ink.unbind(s, 2, map); }
-    ctl.sel.clear(); ctl.repaint(); ctl.save('delete', before); Ink.syncBars();
+    if (!Ink.ext[ctl.id]) dropCmts(b, places); ctl.sel.clear(); ctl.repaint(); ctl.save('delete', before); Ink.syncBars();
   },
   dupSel(ctl) {
     const b = inkB(ctl.id); if (!b) return; const ink = Ink.data(b); const before = snap([ctl.id]); const idmap = {}; const out = [];
@@ -1384,6 +1387,19 @@ function renderPage(el, b) {
     if (c && typeof INK_CUR !== 'undefined') requestAnimationFrame(() => { if (c.box.isConnected) INK_CUR.apply(c.box); });
   } else { const c = Ink.ctl[b.id]; if (c && c.box === slot.querySelector('.drawbox')) c.repaint(); else Ink.paint(slot.querySelector('.drawbox'), Ink.data(b)); const pn = slot.querySelector('.pgn'); if (pn) pn.textContent = i + 1; slot.querySelectorAll('.pgb').forEach(x => x.setAttribute('aria-label', (x.dataset.pg === 'del' ? 'Delete page ' : 'Add a page after page ') + (i + 1))); }
 }
+// the pictures of the ⋯ menu: what each thing does to the page
+const MPIC = (() => { const i = (d) => '<svg viewBox="0 0 40 28" width="40" height="28" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>', p = (x, c) => '<path' + (c ? ' class="' + c + '"' : '') + ' d="' + x + '"/>';
+  const page = (x) => '<rect x="' + x + '" y="3" width="17" height="22" rx="2"/>', to = p('M19 14h5M22 11.500l2.500 2.500-2.500 2.500', 'q'), scr = (x) => p('M' + x + ' 11c2-4 4-3 3 0s0 4 2 1 3-3 3 0', 'a'), pen = p('M23 19l1-4 9-9 3 3-9 9z', 'a'), pdf = page(6) + '<text x="14.500" y="16.500">PDF</text>';
+  const all = { lines: page(11.5) + p('M12 9h16M12 14h16M12 19h16', 'q'), grid: page(11.5) + p('M12 9h16M12 14h16M12 19h16M16 3.500v21M20 3.500v21M24 3.500v21', 'q'), plain: page(11.5),
+    pen: p('M3 22c3-5 5-5 5-1s3 2 5 0', 'a') + p('M12 17l1-4 7-7 3 3-7 7z') + p('M31 5v18M28 8l3-3 3 3M28 20l3 3 3-3', 'q'), neat: p('M4 15c-1-6 4-9 7-8s6 5 4 9-7 6-9 3', 'q') + to + '<circle cx="32" cy="14" r="6" class="a"/>',
+    convert: p('M3 17c2-7 5-7 4-1s2 3 4-1 4-3 4 1', 'q') + to + p('M27 8h10M32 8v12M30 20h4', 'a'), add: page(11.5) + p('M20 10v8M16 14h8', 'a'), clear: '<rect x="1.500" y="4" width="15" height="20" rx="2"/>' + scr(5) + to + '<rect x="27" y="4" width="12" height="20" rx="2"/>', delpg: page(11.5) + p('M16.500 10.500l7 7M23.500 10.500l-7 7', 'w'),
+    pdf: pdf + pen, export: pdf + p('M31 7v12M27 15l4 4 4-4M26 23h10', 'a'), typed: page(11.5) + p('M16 9h8M20 9v9', 'a'), cmts: p('M8 5h24v14H19l-5 5v-5H8z') + p('M13 10h14M13 14h9', 'q') }; for (const k in all) all[k] = i(all[k]); return all; })();
+// rub out everything on a page (a PDF page keeps the PDF)
+function clearPage(id) {
+  const b = state.blocks.get(id); if (!b || !b.ink) return; const ink = Ink.data(b), all = ink.strokes.slice(), c = Ink.ctl[id]; if (!all.length && !ink.shapes.length) { toast('This page is empty'); return; }
+  const op = {}, gone = all.map(s => Ink.boxOfStroke(s)).concat(ink.shapes.map(s => Ink.bboxOf(s, ink))); if (ink.shapes.length) op.sh = [JSON.stringify(Scratch.clean(ink.shapes)), '[]']; if (all.length) op.rm = all.map(s => [0, s]);
+  Ink.ix(ink).removeAll(all); ink.shapes = []; op.cm = dropCmts(b, gone); Store.saveBlock(state.docId, b, 600); recordInk('clear page', id, op); if (c) { c.sel.clear(); c.repaint(); Ink.syncBars(); } toast('Page cleared', 'Undo', undo);
+}
 function inkDocBar() {
   const bar = $('inkdocbar'); const m = state.docs.get(state.docId) || {};
   bar.hidden = !isInkDoc(); document.body.classList.toggle('inkdoc', isInkDoc());
@@ -1392,16 +1408,16 @@ function inkDocBar() {
   const z = Math.round((typeof PZ !== 'undefined' ? PZ.z : 1) * 100);
   const typed = m.typed && state.docs.get(m.typed) && !state.docs.get(m.typed).trashed;
   // one slim row: drawing tools + full page + "⋯" (everything you set once per page lives in the menu)
-  const pb = (k, ic, t, x) => '<button class="btn ib' + (x && x.on ? ' on' : '') + '" data-pa="' + k + '" title="' + t + '" aria-label="' + t.replace(/ \(.*$/, '') + '"' + (x && x.a || '') + '>' + ic + '</button>', I = NBH.Panel.IC;
+  const pb = (k, ic, t, x) => '<button class="btn ib' + (x && x.on ? ' on' : '') + '" data-pa="' + k + '" title="' + t + '" aria-label="' + t.replace(/ \(.*$/, '') + '"' + (x && x.a || '') + '>' + ic + '</button>', I = NBH.Panel.IC, tile = (k, l, t, c) => '<button class="imt' + (c ? ' ' + c : '') + '" data-pa="' + k + '" title="' + t + '">' + MPIC[k] + l + '</button>';
   bar.innerHTML = '<div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="page"><span class="fsonly">' + pb('undo', I.undo, 'Undo (⌘Z)') + pb('redo', I.redo, 'Redo (⇧⌘Z)') + '<span class="vsep"></span></span>' + Ink.toolsHtml() + '<span class="vsep"></span>' + Ink.toolBtn('cbox', 'Comment on an area: drag a box around it') +
     pb('full', I.big, PZ.full ? 'Leave full screen (Esc)' : 'Full screen (Esc to leave)', { on: PZ.full }) +
     '<span class="imwrap"><button class="btn ib" data-pa="more" title="Paper, pages, zoom and more" aria-label="Paper, pages, zoom and more" aria-haspopup="true">⋯</button><div class="inkmore" hidden>' +
-      '<div class="imrow"><span class="iml">Zoom</span><span class="zgrp"><button class="btn ib" data-pa="zo" title="Zoom out (⌘−, pinch, or ⌘/Ctrl + scroll)">−</button><button class="btn zl" data-pa="zfit" title="Reset zoom (⌘0)">' + z + '%</button><button class="btn ib" data-pa="zi" title="Zoom in (⌘+, pinch, or ⌘/Ctrl + scroll)">+</button></span></div>' +
-      '<div class="imrow"><span class="iml">Paper</span><select data-pa="bg" aria-label="Paper">' + [['lines', 'lined'], ['grid', 'grid'], ['plain', 'blank']].map(x => '<option value="' + x[0] + '"' + ((m.bg || 'lines') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div>' +
-      '<label class="imrow hint" title="A finger or palm never draws: one finger scrolls, two fingers zoom. Only the stylus (or mouse) writes."><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '> Stylus only (finger scrolls)</label>' +
-      '<label class="imrow hint" title="Hold the pen still at the end of a stroke to turn it into a straight line, box or circle"><input type="checkbox" data-ia="snap"' + (Ink.snapPages ? ' checked' : '') + '> Hold pen still to snap shapes</label>' +
-      '<button class="imi fsonly" data-pa="cmts">' + (document.body.classList.contains('nocmts') ? 'Show comments' : 'Hide comments') + '</button><button class="imi" data-pa="add">Add a page</button><button class="imi" data-pa="delpg" title="Delete this page or a range of pages (you can undo)">Delete pages…</button><button class="imi" data-pa="pdf" title="Insert a PDF as pages you can write on">Write on a PDF…</button><button class="imi" data-pa="export" title="Save the pages as a PDF (choose the page size) — e.g. to hand in homework">Save as PDF…</button>' +
-      (typed ? '<button class="imi" data-pa="typed">Open the typed version</button>' : '') + '<button class="imi go" data-pa="convert" title="Claude types up every page into a new, linked typed note. Your handwriting stays as it is.">Convert to typed notes</button>' +
+      '<div class="imz"><button class="btn ib" data-pa="zo" title="Zoom out (⌘−)" aria-label="Zoom out">−</button><button class="btn zl" data-pa="zfit" title="Back to 100% (⌘0)">' + z + '%</button><button class="btn ib" data-pa="zi" title="Zoom in (⌘+)" aria-label="Zoom in">+</button></div><div class="img">' +
+      [['lines', 'Lined'], ['grid', 'Grid'], ['plain', 'Blank']].map(([v, l]) => '<label class="imt" title="' + l + ' paper"><input type="radio" name="inkbg" data-pa="bg" value="' + v + '"' + ((m.bg || 'lines') === v ? ' checked' : '') + '>' + MPIC[v] + l + '</label>').join('') +
+      '<label class="imt" title="Only the pen writes; a finger scrolls"><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '>' + MPIC.pen + 'Pen only</label>' +
+      '<label class="imt" title="Draw a shape, hold still: it turns neat"><input type="checkbox" data-ia="snap"' + (Ink.snapPages ? ' checked' : '') + '>' + MPIC.neat + 'Neat shapes</label>' +
+      tile('convert', 'Type up', 'Claude types your pages into a new note') + tile('add', 'Add', 'Add a page') + tile('clear', 'Clear', 'Clear this page (you can undo)') + tile('delpg', 'Delete', 'Delete pages (you can undo)') + tile('pdf', 'Write on PDF', 'Put in a PDF to write on') + tile('export', 'Save PDF', 'Save the pages as a PDF') +
+      (typed ? tile('typed', 'Typed note', 'Open the typed version') : '') + tile('cmts', 'Comments', document.body.classList.contains('nocmts') ? 'Show comments' : 'Hide comments', 'fsonly') + '</div>' +
     '</div></span></div>';
   placeInkBar();
 }
@@ -1424,6 +1440,7 @@ $('inkdocbar').addEventListener('click', e => {
   if (pa && pa.dataset.pa === 'more') { const mm = $('inkdocbar').querySelector('.inkmore'); mm.hidden = !mm.hidden; if (!mm.hidden) { const r = pa.getBoundingClientRect(); const mw = Math.min(mm.offsetWidth || 264, window.innerWidth - 16); mm.style.right = 'auto'; mm.style.maxWidth = (window.innerWidth - 16) + 'px'; mm.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw)) + 'px'; mm.style.top = (r.bottom + 6) + 'px'; mm.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 14) + 'px'; mm.style.overflowY = 'auto'; } return; }
   if (pa && pa.dataset.pa !== 'zi' && pa.dataset.pa !== 'zo' && pa.dataset.pa !== 'zfit') { const mm = $('inkdocbar').querySelector('.inkmore'); if (mm && pa.closest('.inkmore')) mm.hidden = true; }
   if (pa && pa.dataset.pa === 'add') { addPage(); return; }
+  if (pa && pa.dataset.pa === 'clear') { const p = ordered().filter(x => x.type === 'page')[pageInView()]; if (p) clearPage(p.id); return; }
   if (pa && pa.dataset.pa === 'delpg') { deletePagesDialog(); return; }
   if (pa && pa.dataset.pa === 'pdf') { pickPrintout(); return; }
   if (pa && pa.dataset.pa === 'zi') { PZ.zoomAt(PZ.z * 1.2); return; }
@@ -1636,7 +1653,7 @@ if (typeof ResizeObserver !== 'undefined') { let w0 = 0, raf = 0; new ResizeObse
 // an area comment you can't see (full screen hides the comments): drop it if nothing was written in it
 function inkDropEmptyCmt() {
   const cid = state.editingCmt; if (!cid) return; for (const b of state.blocks.values()) { const c = (b.comments || []).find(x => x.id === cid);
-    if (!c) continue; const ta = document.querySelector('#cmtList .cmt[data-cid="' + cid + '"] textarea[data-ctext]'); const draft = (ta && ta.value) || (typeof cmtDrafts !== 'undefined' && cmtDrafts['e:' + cid]) || '';
+    if (!c) continue; const ta = [...document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-ctext]')].find(x => x.value); const draft = (ta && ta.value) || (typeof cmtDrafts !== 'undefined' && cmtDrafts['e:' + cid]) || '';
     if (c.region && !(c.text || '').trim() && !(c.replies || []).length && !String(draft).trim()) { b.comments = b.comments.filter(x => x !== c); state.editingCmt = null; if (state.activeCmt === cid) state.activeCmt = null; Store.saveBlock(state.docId, b, 0); if (typeof refreshCmtCards === 'function') refreshCmtCards(b); } return; }
 }
 // ---------------------------------------------------------------- scratch paper: draw / type beside the notes, kept per lecture, insert when useful
@@ -1837,7 +1854,7 @@ document.addEventListener('keydown', e => { // Ctrl/⌘ + − 0 while working on
 
 // what app.js may use of this file
 return {
-  INK_CHUNK, chunkSig, applyInkOp, inkEditing, repaintInk, markRegions, regionImages, SHP, shpGeo, INK_COLORS, HL_COLORS, sPts, setPts, BOXY, LINEY, lblHtml, hexRgb,
+  INK_CHUNK, chunkSig, applyInkOp, inkEditing, repaintInk, inkDropEmptyCmt, markRegions, regionImages, SHP, shpGeo, INK_COLORS, HL_COLORS, sPts, setPts, BOXY, LINEY, lblHtml, hexRgb,
   Ink, INK_CUR, cropInk, isInkDoc, addPage, renderPage, inkDocBar, convertInkDoc, PZ, Scratch
 };
 };
