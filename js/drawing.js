@@ -1487,7 +1487,7 @@ $('blocks').addEventListener('click', e => {
 window.NBInkPull({ scroll: $('scroll'), after: $('blocks'), on: isInkDoc, full: () => { const l = ordered().filter(x => x.type === 'page').pop(); return !!l && Ink.has(l.ink); }, finger: () => !Ink.penOnly, add: () => addPage() });
 $('blocks').addEventListener('mousedown', e => { if (e.target.closest('.pgb')) { e.preventDefault(); e.stopPropagation(); } }, true);
 function renderPage(el, b) {
-  if (typeof PZ !== 'undefined') PZ.fit(el, b);
+  if (typeof PZ !== 'undefined') PZ.fit(el);
   const slot = el.querySelector('.slot'); const pages = ordered().filter(x => x.type === 'page'); const i = pages.indexOf(b);
   if (!slot.querySelector('.drawbox')) {
     slot.innerHTML = Ink.boxHtml(b, 'page edit') + '<div class="pgno"><span class="pgn">' + (i + 1) + '</span><span class="pgact"><button type="button" class="pgb" data-pg="add" title="Add a blank page after this one" aria-label="Add a page after page ' + (i + 1) + '">＋</button><button type="button" class="pgb del" data-pg="del" title="Delete this page (you can undo)" aria-label="Delete page ' + (i + 1) + '">' + TRASH_ICO + '</button></span></div>';
@@ -1675,28 +1675,28 @@ async function convertInkDoc() {
 // perf: before the visibility watcher has reported, a notebook page far off screen isn't drawn (it is, once it scrolls near)
 function inkFarOff(box) { if (!('IntersectionObserver' in window) || !box.closest('.blk-page')) return false; const sc = $('scroll'); if (!sc) return false; const r = box.getBoundingClientRect(), R = sc.getBoundingClientRect(); return r.bottom < R.top - 1600 || r.top > R.bottom + 1600 || r.right < R.left - 1600 || r.left > R.right + 1600; }
 var PZ = {
-  z: 1, doc: null, full: false, raf: 0, pend: null, // z: 1 = the whole page fits the window, the smallest there is (as in GoodNotes); a note opens like that
+  z: 1, doc: null, full: false, raf: 0, pend: null, // z: 1 = the page is as wide as the window lets it, the smallest there is; a note opens like that
   // the pages scroll as one piece; zoomed in, the sheet itself gets wider
   layout() {
     const bd = document.body, ink = isInkDoc(); bd.classList.toggle('inkfull', ink && PZ.full); bd.classList.toggle('pz', ink); bd.style.setProperty('--pz', String(PZ.z)); if (!ink) return;
     const px = (e, ...k) => { const s = getComputedStyle(e); return k.reduce((n, x) => n + (parseFloat(s[x]) || 0), 0); }, sh = $('sheet'), side = PZ.full ? $('cmts').offsetWidth : 0;
     const sc = $('scroll'), room = Math.max(200, sc.clientWidth - px(sh, 'paddingLeft', 'paddingRight') - (side ? side + px(sh, 'columnGap') : 0)), bar = $('inkdocbar'), over = bar && !bar.classList.contains('inhdr') ? bar.offsetHeight + px(bar, 'marginBottom') : 0;
-    const tall = Math.max(200, sc.clientHeight - px(sh, 'paddingTop') - over - 14); let wide = 0; PZ.room = [room, tall]; bd.style.setProperty('--pgo', over + 'px'); // (14: a sliver of what comes after the page)
-    for (const b of ordered()) { const el = b.type === 'page' && $('b-' + b.id); if (el) wide = Math.max(wide, PZ.fit(el, b)); }
+    let wide = 0; PZ.room = room; bd.style.setProperty('--pgo', over + 'px');
+    for (const b of ordered()) { const el = b.type === 'page' && $('b-' + b.id); if (el) wide = Math.max(wide, PZ.fit(el)); }
     bd.style.setProperty('--pgm', (wide || room) + 'px'); bd.style.setProperty('--pgw', Math.max(room, wide) + 'px'); bd.style.setProperty('--pgb', room - px($('paper'), 'paddingLeft', 'paddingRight') + 'px'); PZ.corner(); // the widest page; the sheet; the room for the tools above it
   },
-  // one page, as wide as it can be and still fit whole; every page passes here when it is put on the screen (renderPage), so also a new one or one that loads late
-  fit(el, b) { const k = b.ink || {}, [room, tall] = PZ.room || [0, 0], w = Math.floor(Math.min(room, tall * Math.max(0.5, (k.w || 850) / (k.h || 1100)))) * PZ.z; if (w) el.style.setProperty('--pg1', w + 'px'); return w; },
+  // one page, fitted by width; every page passes here when it is put on the screen (renderPage), so also a new one or one that loads late
+  fit(el) { const w = Math.floor(PZ.room || 0) * PZ.z; if (w) el.style.setProperty('--pg1', w + 'px'); return w; },
   // to a page, once it is laid out (a page just made has no height yet)
   go(id) { requestAnimationFrame(() => requestAnimationFrame(() => { const el = $('b-' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); })); },
   quick() { const l = []; for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && c.box && c.box.isConnected) { if (c.label) c.commitLabel(); l.push([c, c.box.clientWidth]); } } for (const [c, w] of l) Ink.quickScale(c, w); },
   repaint() { for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && document.body.contains(c.box)) { if (c.label) c.commitLabel(); c.repaint(); } } },
-  // zoomed in: how far, in the corner; a click goes back to the whole page
+  // zoomed in: how far, in the corner; a click goes back to the page's width
   corner() {
-    let el = $('pzoom'); if (!el) { el = document.createElement('button'); el.id = 'pzoom'; el.type = 'button'; el.title = 'Fit to page (⌘0)'; el.hidden = true; el.addEventListener('mousedown', e => e.preventDefault()); el.addEventListener('click', () => PZ.zoomAt(1)); document.body.appendChild(el); }
+    let el = $('pzoom'); if (!el) { el = document.createElement('button'); el.id = 'pzoom'; el.type = 'button'; el.title = 'Fit to width (⌘0)'; el.hidden = true; el.addEventListener('mousedown', e => e.preventDefault()); el.addEventListener('click', () => PZ.zoomAt(1)); document.body.appendChild(el); }
     const sc = $('scroll'); el.style.right = Math.round(innerWidth - sc.getBoundingClientRect().left - sc.clientWidth + 12) + 'px';
   },
-  label() { const l = $('pzoom'); if (l) { l.hidden = PZ.z <= 1; l.textContent = Math.round(PZ.z * 100) + '%'; l.setAttribute('aria-label', 'Fit to page, now ' + l.textContent); } const f = document.querySelector('#inkdocbar [data-pa="full"]'); if (f) { f.classList.toggle('on', PZ.full); f.title = PZ.full ? 'Leave full screen (Esc)' : 'Full screen — the pages fill the window (Esc to leave)'; } },
+  label() { const l = $('pzoom'); if (l) { l.hidden = PZ.z <= 1; l.textContent = Math.round(PZ.z * 100) + '%'; l.setAttribute('aria-label', 'Fit to width, now ' + l.textContent); } const f = document.querySelector('#inkdocbar [data-pa="full"]'); if (f) { f.classList.toggle('on', PZ.full); f.title = PZ.full ? 'Leave full screen (Esc)' : 'Full screen — the pages fill the window (Esc to leave)'; } },
   // zoom keeping the point under (cx, cy) in place
   zoomAt(z, cx, cy) {
     z = z < 1.02 ? 1 : Math.min(5, z); const vp = $('scroll'), r0 = vp.getBoundingClientRect(); if (cx == null) { cx = r0.left + vp.clientWidth / 2; cy = r0.top + vp.clientHeight / 3; }
@@ -1720,7 +1720,7 @@ var PZ = {
   exitFs() { if (!PZ.fsEl()) return; try { const r = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen ? document.webkitExitFullscreen() : null; if (r && r.catch) r.catch(() => {}); } catch (e) {} },
   sync() { if (PZ.doc !== state.docId) { PZ.doc = state.docId; PZ.z = 1; } if (!isInkDoc() && PZ.full) { PZ.full = false; PZ.exitFs(); } PZ.layout(); PZ.label(); if (typeof NBH.TZ !== 'undefined') NBH.TZ.apply(); if (isInkDoc()) requestAnimationFrame(() => PZ.layout()); }
 };
-// (small steps add up, also from the whole page, where a zoom this near to 1 is still 1)
+// (small steps add up, also from the smallest size, where a zoom this near to 1 is still 1)
 let pzL = 0, pzLt = 0; const pzW = d => { const t = performance.now(), z = PZ.pend ? PZ.pend.z : PZ.z; if (z > 1 || t - pzLt > 300) pzL = Math.log(z); pzLt = t; pzL = Math.max(0, pzL + d); return Math.exp(pzL); };
 $('scroll').addEventListener('wheel', e => { if (!isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); const d = Math.max(-20, Math.min(20, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1))); PZ.zoomAt(pzW(-d * 0.01), e.clientX, e.clientY); }, { passive: false });
 let pzG = 1; $('scroll').addEventListener('gesturestart', e => { if (!isInkDoc()) return; e.preventDefault(); pzG = PZ.z; });
@@ -1758,8 +1758,8 @@ document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !isInkDoc(
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && PZ.full && isInkDoc() && !document.querySelector('.modal') && !(Ink.active && Ink.active.sel && Ink.active.sel.size) && !e.target.closest('input,textarea,.dlabel-wrap')) PZ.setFull(false); });
 const pzFsChange = () => { const on = !!PZ.fsEl(); document.body.classList.toggle('fsapi', on); if (on) PZ.fsApi = true; else if (PZ.fsApi) { PZ.fsApi = false; if (PZ.full) PZ.setFull(false); } if (PZ.full) requestAnimationFrame(() => { PZ.layout(); if (typeof layoutCmts === 'function') layoutCmts(); }); };
 document.addEventListener('fullscreenchange', pzFsChange); document.addEventListener('webkitfullscreenchange', pzFsChange);
-// the window or a panel changed the room for the pages (not the keyboard on the screen: it would shrink the page under the pen)
-if (typeof ResizeObserver !== 'undefined') { let w0 = 0, h0 = 0, raf = 0; new ResizeObserver(() => { const bl = $('scroll'), w = bl.clientWidth, h = bl.clientHeight, typing = /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '') && matchMedia('(pointer:coarse)').matches; if (Math.abs(w - w0) < 2 && (Math.abs(h - h0) < 2 || typing)) return; w0 = w; h0 = h;
+// the window or a panel changed the room for the pages
+if (typeof ResizeObserver !== 'undefined') { let w0 = 0, raf = 0; new ResizeObserver(() => { const w = $('scroll').clientWidth; if (Math.abs(w - w0) < 2) return; w0 = w;
   cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (!isInkDoc()) return; const at = PZ.anchor(); PZ.layout(); PZ.quick(); PZ.restore(at); if (typeof layoutCmts === 'function') layoutCmts(); }); }).observe($('scroll')); }
 // an area comment you can't see (full screen hides the comments): drop it if nothing was written in it
 function inkDropEmptyCmt() {

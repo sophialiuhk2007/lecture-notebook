@@ -35,7 +35,7 @@ body.inkdoc .dhead .dtshow b,body.inkdoc .dhead textarea.dtitle:not(.asleep){fon
 body.inkdoc .dhead .dmeta{margin:8px 0 0}
 .dhead{display:contents}
 
-/* ---------- the pages: each fits the window whole, one under the other (PZ.layout in js/drawing.js) ---------- */
+/* ---------- the pages: each as wide as the window lets it, one under the other (PZ.layout in js/drawing.js) ---------- */
 :root{--inkdesk:#F3F1EB}:root[data-theme="dark"]{--inkdesk:#131210}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--inkdesk:#131210}}
 body.inkdoc{--col:1080px}
 body.inkdoc #scroll{background:var(--inkdesk)}
