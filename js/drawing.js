@@ -1438,7 +1438,7 @@ function isInkDoc(id) { const m = state.docs.get(id || state.docId); return !!(m
 function newPageBlock() { const m = state.docs.get(state.docId) || {}; return newBlock('page', { ink: { w: 850, h: 1100, bg: m.bg || 'lines', strokes: [], shapes: [] } }); }
 function addPage(afterId, quiet) {
   const b = newPageBlock(); b.pos = posAfter(afterId || state.order[state.order.length - 1]); state.blocks.set(b.id, b); sortOrder(); Store.saveBlock(state.docId, b, 0); record('add page', { [b.id]: null }, [b.id]); renderAll();
-  if (!quiet) { const el = $('b-' + b.id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (!quiet) PZ.go(b.id);
   return b;
 }
 const TRASH_ICO = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.6 6.5v4.5M9.4 6.5v4.5"/></svg>';
@@ -1481,12 +1481,13 @@ function deletePagesDialog() {
 $('blocks').addEventListener('click', e => {
   const btn = e.target.closest('.pgb'); if (!btn) return; e.preventDefault(); e.stopPropagation();
   const el = btn.closest('.blk'); const id = el && el.dataset.id; if (!id) return;
-  if (btn.dataset.pg === 'del') deletePages([id]); else { const nb = addPage(id, true); const ne = $('b-' + nb.id); if (ne) ne.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  if (btn.dataset.pg === 'del') deletePages([id]); else addPage(id);
 }, true);
 // past the last page: a tap, or pulling on, adds a page
 window.NBInkPull({ scroll: $('scroll'), after: $('blocks'), on: isInkDoc, full: () => { const l = ordered().filter(x => x.type === 'page').pop(); return !!l && Ink.has(l.ink); }, finger: () => !Ink.penOnly, add: () => addPage() });
 $('blocks').addEventListener('mousedown', e => { if (e.target.closest('.pgb')) { e.preventDefault(); e.stopPropagation(); } }, true);
 function renderPage(el, b) {
+  if (typeof PZ !== 'undefined') PZ.fit(el, b);
   const slot = el.querySelector('.slot'); const pages = ordered().filter(x => x.type === 'page'); const i = pages.indexOf(b);
   if (!slot.querySelector('.drawbox')) {
     slot.innerHTML = Ink.boxHtml(b, 'page edit') + '<div class="pgno"><span class="pgn">' + (i + 1) + '</span><span class="pgact"><button type="button" class="pgb" data-pg="add" title="Add a blank page after this one" aria-label="Add a page after page ' + (i + 1) + '">＋</button><button type="button" class="pgb del" data-pg="del" title="Delete this page (you can undo)" aria-label="Delete page ' + (i + 1) + '">' + TRASH_ICO + '</button></span></div>';
@@ -1680,10 +1681,14 @@ var PZ = {
     const bd = document.body, ink = isInkDoc(); bd.classList.toggle('inkfull', ink && PZ.full); bd.classList.toggle('pz', ink); bd.style.setProperty('--pz', String(PZ.z)); if (!ink) return;
     const px = (e, ...k) => { const s = getComputedStyle(e); return k.reduce((n, x) => n + (parseFloat(s[x]) || 0), 0); }, sh = $('sheet'), side = PZ.full ? $('cmts').offsetWidth : 0;
     const sc = $('scroll'), room = Math.max(200, sc.clientWidth - px(sh, 'paddingLeft', 'paddingRight') - (side ? side + px(sh, 'columnGap') : 0)), bar = $('inkdocbar'), over = bar && !bar.classList.contains('inhdr') ? bar.offsetHeight + px(bar, 'marginBottom') : 0;
-    const tall = Math.max(200, sc.clientHeight - px(sh, 'paddingTop') - over - 14); let wide = 0; // (14: a sliver of what comes after the page)
-    for (const b of ordered()) { const el = b.type === 'page' && $('b-' + b.id); if (!el) continue; const k = b.ink || {}, w = Math.floor(Math.min(room, tall * Math.max(0.5, (k.w || 850) / (k.h || 1100)))) * PZ.z; el.style.setProperty('--pg1', w + 'px'); wide = Math.max(wide, w); }
+    const tall = Math.max(200, sc.clientHeight - px(sh, 'paddingTop') - over - 14); let wide = 0; PZ.room = [room, tall]; bd.style.setProperty('--pgo', over + 'px'); // (14: a sliver of what comes after the page)
+    for (const b of ordered()) { const el = b.type === 'page' && $('b-' + b.id); if (el) wide = Math.max(wide, PZ.fit(el, b)); }
     bd.style.setProperty('--pgm', (wide || room) + 'px'); bd.style.setProperty('--pgw', Math.max(room, wide) + 'px'); bd.style.setProperty('--pgb', room - px($('paper'), 'paddingLeft', 'paddingRight') + 'px'); PZ.corner(); // the widest page; the sheet; the room for the tools above it
   },
+  // one page, as wide as it can be and still fit whole; every page passes here when it is put on the screen (renderPage), so also a new one or one that loads late
+  fit(el, b) { const k = b.ink || {}, [room, tall] = PZ.room || [0, 0], w = Math.floor(Math.min(room, tall * Math.max(0.5, (k.w || 850) / (k.h || 1100)))) * PZ.z; if (w) el.style.setProperty('--pg1', w + 'px'); return w; },
+  // to a page, once it is laid out (a page just made has no height yet)
+  go(id) { requestAnimationFrame(() => requestAnimationFrame(() => { const el = $('b-' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); })); },
   quick() { const l = []; for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && c.box && c.box.isConnected) { if (c.label) c.commitLabel(); l.push([c, c.box.clientWidth]); } } for (const [c, w] of l) Ink.quickScale(c, w); },
   repaint() { for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && document.body.contains(c.box)) { if (c.label) c.commitLabel(); c.repaint(); } } },
   // zoomed in: how far, in the corner; a click goes back to the whole page

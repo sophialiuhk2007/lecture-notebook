@@ -41,7 +41,7 @@ body.inkdoc{--col:1080px}
 body.inkdoc #scroll{background:var(--inkdesk)}
 body.inkdoc .sheet{padding:4px 14px 14px}
 body.inkdoc .paper{padding:0;background:none}
-@media screen{body.inkdoc .blk-page{width:var(--pg1,100%);margin-bottom:8px}}
+@media screen{body.inkdoc .blk-page{width:var(--pg1,100%);margin-bottom:8px;scroll-margin-top:calc(var(--pgo,0px) + 6px)}}
 body.inkdoc .blk-page .drawbox{border:0;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 1px 3px rgba(0,0,0,.10)}
 .inkdocbar:not(.inhdr){top:6px;margin:0 0 8px;display:flex;justify-content:center;pointer-events:none}.inkdocbar:not(.inhdr) .inkbar{pointer-events:auto}
 .pgpull{display:none}
