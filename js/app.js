@@ -697,7 +697,7 @@ function cmtCard(b, c) { return Ask.card(b, c); } // (js/ask.js)
 // redraws keep your place: the box you were typing in, its words and caret
 function keepFocus(fn) {
   const a = document.activeElement, card = a && a.matches && a.matches('.cmt textarea') ? a.closest('.cmt') : null; if (!card) { fn(); return; }
-  const kind = ['data-creply', 'data-ctext', 'data-repedit', 'data-ktext'].find(k => a.hasAttribute(k)), s = a.selectionStart, e = a.selectionEnd; fn(); if (a.isConnected) return;
+  const kind = ['data-creply', 'data-ctext', 'data-repedit'].find(k => a.hasAttribute(k)), s = a.selectionStart, e = a.selectionEnd; fn(); if (a.isConnected) return;
   const t = [...document.querySelectorAll('.cmt[data-cid="' + card.dataset.cid + '"] textarea[' + kind + ']')].find(x => x.offsetParent); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(s, e); } catch (er) {} }
 }
 // the cards under a block (narrow windows, or with a side panel open)
@@ -844,7 +844,7 @@ function fitCmtUI(root) {
 let cmtLift = { id: null, by: 0 };
 function layoutCmts() {
   cmtInlineSync();
-  const open = cmtOpen(); document.querySelectorAll('.cmt').forEach(card => { const on = card.dataset.cid === open; card.classList.toggle('sel', on); if (on && card.closest('#cmtList,.cmtinline')) cmtNav(card); });
+  const open = cmtOpen(); document.querySelectorAll('.cmt:not(.pcmt)').forEach(card => { const on = card.dataset.cid === open; card.classList.toggle('sel', on); if (on && card.closest('#cmtList,.cmtinline')) cmtNav(card); });
   const host = $('cmtList'), col = $('cmts'), pa = document.querySelector('.sheet .paper'); const full = document.body.classList.contains('inkfull');
   const cards = [...host.querySelectorAll('.cmt.sel')].filter(c => $('b-' + c.dataset.cb)); const beside = cards.length > 0 && !cmtInlineOn(); // only the open thread is laid out
   document.body.classList.toggle('cmtopen', beside); const room = beside && !full ? cmtRoom() : null; pagePlace();
@@ -1123,7 +1123,7 @@ document.addEventListener('keydown', e => {
   const t = e.target; if (!t.matches) return;
   const card = t.closest && t.closest('.cmt'); if (!card) return;
   if (t.matches('textarea[data-creply]') && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const go = card.querySelector('.cr2 .btn.go'); const btn = e.metaKey || e.ctrlKey ? card.querySelector('[data-c="ask"]') : go; if (btn) btn.click(); }
-  if (t.matches('textarea[data-ctext]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const btn = card.querySelector('[data-c="save"]'); if (btn) btn.click(); }
+  if (t.matches('textarea[data-ctext]') && e.key === 'Enter' && (e.metaKey || e.ctrlKey || (card.classList.contains('pcmt') && !e.shiftKey && !e.isComposing))) { e.preventDefault(); const btn = card.querySelector('[data-c="save"]'); if (btn) btn.click(); }
   if (t.matches('textarea[data-ctext],textarea[data-creply]') && e.key === 'Escape') { e.preventDefault(); e.stopPropagation();
     if (t.matches('[data-ctext]')) { const btn = card.querySelector('[data-c="cancel"]'); if (btn) btn.click(); }
     else { const cid = card.dataset.cid; if (Ask.escape(cid)) { const [cb] = cmtOfCard(card); if (cb) refreshCmtCards(cb); return; } delete cmtDrafts[cid]; document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-creply]').forEach(x => { x.value = ''; x.style.height = ''; const cr = x.closest('.creply'); if (cr) cr.classList.remove('has'); }); t.blur(); layoutCmts(); } }
@@ -2064,7 +2064,7 @@ function printoutContext(b) {
 // every written answer comes from js/ask.js: one style, one way to gather the context, one way to show it
 const Ask = window.NBAsk({ redrawCmts: () => { if (!state.docId) return; for (const b of ordered()) inlineCmts(b); renderCmts(); }, peekCmt: cid => { const c = shownCmt(cid); if (c && c.closest('#blocks,#cmts')) peekCmt(c); }, eqToText, showMath, markMath, state, Store, esc, uid, now, toast, plain, textHtml, claudeHtml, inlineHtml, normClaude, openMathCut, repErr, repList, repOf, fmtShort, fmtDate, fromColor, fromName, getSample, docContextNear, blockContext, blockPlain, aiSrc, ctxClean, printoutContext, regionImages, blobOfBlock, isProofBlock,
   pending: pendingReps, drafts: cmtDrafts, cmtCardM, keepFocus, refreshCmtCards, layoutCmts, paintCmtHl, fitCmtUI, selectCmt, remarkSpan, setCmtsHidden, ordered, selIds, selBlocks, insertAfter, undo, jumpTo, closePops, keyName: k => (isMac ? '⌘' : 'Ctrl+') + k, hideBubbles: () => { SelBub.hide(); HlBub.hide(); },
-  get Panel() { return Panel; }, get Books() { return Books; } });
+  openMenu: (...a) => openMenu(...a), get Panel() { return Panel; }, get Books() { return Books; } });
 const FMT = Ask.FMT;
 // a question, doubt or possible error marked in the notes: asked about in a thread beside it
 function askMark(b, mi) {
