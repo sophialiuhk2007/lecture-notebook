@@ -1,0 +1,50 @@
+/* Help: the panel in the app and the User guide page (js/help.js). Topics, search and ✕ in one line; under it pictures of the screen, then rows. Only the part under the line scrolls. */
+.nbhelp{box-sizing:border-box;display:flex;flex-direction:column;padding:0;overflow:hidden;width:min(620px,calc(100% - 32px));container-type:inline-size;font:13px/18px var(--f-ui);color:var(--ink)}
+.nbhelp[hidden]{display:none}
+.nbhelp .hbar{flex:none;display:flex;align-items:center;gap:6px;padding:6px 6px 6px 8px;border-bottom:1px solid var(--line-2)}
+.nbhelp .htabs{display:flex}
+.nbhelp :is(.htabs button,.hx){height:28px;border:0;border-radius:7px;background:none;color:var(--muted);font:13px var(--f-ui);padding:0 8px;cursor:pointer}
+.nbhelp .hx{flex:none;width:30px;padding:0;font-size:14px}.nbhelp :is(.htabs button,.hx):hover{color:var(--ink)}
+.nbhelp .htabs [aria-selected=true]{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--ink);font-weight:500}
+.nbhelp .hq{flex:1;min-width:0;height:28px;box-sizing:border-box;border:0;border-radius:7px;background:var(--panel-2);color:var(--ink);padding:0 10px;font:13px var(--f-ui);outline:0;-webkit-appearance:none;appearance:none}
+.nbhelp .hq::placeholder{color:var(--muted)}
+.nbhelp :is(button,a,.hcards):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.nbhelp .hcards{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px;outline:0}
+.nbhelp ul{list-style:none;margin:0;padding:0}
+.nbhelp .ht{font-weight:500}.nbhelp .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* pictures */
+.nbhelp .hfigs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px}.nbhelp .hfigs+.hrows{margin-top:10px;padding-top:8px;border-top:1px solid var(--line-2)}
+.nbhelp .hf>svg{display:block;width:100%;fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.nbhelp .hf>div{display:flex;align-items:center;justify-content:center;gap:7px;min-height:22px;margin-top:2px}
+.nbhelp svg .q{stroke:var(--line);stroke-width:2}.nbhelp svg .a,.nbhelp svg .a0{stroke:var(--accent);stroke-width:2;fill:none}.nbhelp svg .s{fill:var(--paper);stroke:var(--line)}.nbhelp svg .pg{fill:var(--panel-2);stroke:var(--line)}
+.nbhelp svg .f{fill:color-mix(in srgb,var(--accent) 22%,transparent);stroke:none}.nbhelp svg .g{fill:var(--accent);stroke:none}.nbhelp svg .cut{stroke:var(--accent-ink);opacity:.35;stroke-width:1}.nbhelp svg path.on{stroke:var(--accent-ink);stroke-width:1.8}
+.nbhelp svg .th{fill:var(--k-thm-soft);stroke:none}.nbhelp svg .hl{fill:var(--hl-yellow);stroke:none}.nbhelp svg .key{fill:color-mix(in srgb,var(--ink) 10%,transparent);stroke:none}
+.nbhelp svg .dash{stroke:var(--muted);stroke-dasharray:4 4}.nbhelp svg .lasso{stroke:var(--accent);stroke-width:1.8;stroke-dasharray:5 4}.nbhelp svg .dot{fill:var(--muted);stroke:none}.nbhelp svg .ink{stroke-width:2.2}
+.nbhelp svg .cur{fill:var(--ink);stroke:var(--panel);stroke-width:1.4}
+.nbhelp svg .ink1{fill:var(--ink);stroke:none}.nbhelp svg .ink2{fill:#3B74B0;stroke:none}.nbhelp svg .ink3{fill:#C5473A;stroke:none}.nbhelp svg .w1{stroke-width:1.5}.nbhelp svg .w2{stroke-width:3}.nbhelp svg .w3{stroke-width:5}.nbhelp svg .w4{stroke-width:8}
+.nbhelp svg text{stroke:none;fill:var(--ink);font:12px var(--f-ui)}.nbhelp svg .c{text-anchor:middle}.nbhelp svg text.m{fill:var(--muted)}.nbhelp svg text.z{fill:var(--accent);font-weight:600}.nbhelp svg text.on{fill:var(--accent-ink);font-weight:500}
+.nbhelp svg text.sm{font-size:10.5px}.nbhelp svg text.b{font:13.5px var(--f-body)}.nbhelp svg text.b.z,.nbhelp svg text.bold{font-weight:600}.nbhelp svg text.it{font-style:italic}.nbhelp svg text.big{font-size:18px}
+/* rows: what you do, then what you get */
+.nbhelp .hrows{display:grid;grid-auto-flow:column;grid-template:repeat(var(--n),minmax(27px,auto))/repeat(2,minmax(0,1fr));gap:0 24px}
+.nbhelp .hc{display:grid;grid-template-columns:124px minmax(0,1fr);align-items:center;gap:8px;min-width:0;white-space:nowrap}
+.nbhelp .wide .hc{grid-template-columns:146px minmax(0,1fr)}
+.nbhelp .hr{display:flex;align-items:center;min-width:0;position:relative}.nbhelp .hr .katex{font-size:14px}
+.nbhelp .hw{font:12.5px/16px var(--f-mono);color:var(--accent);background:none;border:0;padding:0;white-space:pre}.nbhelp .hs{color:var(--muted)}
+.nbhelp .hk{display:flex;align-items:center;gap:3px}
+.nbhelp kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border:0;border-radius:5px;background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink);font:500 12px var(--f-ui)}
+.nbhelp .hnone{margin:0;padding:50px 0;text-align:center;color:var(--muted)}
+.nbhelp .hfoot{display:flex;justify-content:center;gap:18px;margin:8px 0 -4px}.nbhelp .hfoot>*{border:0;background:none;padding:2px 4px;color:var(--accent);font:13px var(--f-ui);text-decoration:none;cursor:pointer}
+/* small pieces of the page */
+.nbhelp .hb{border-left:3px solid var(--c);background:var(--b);color:var(--c);border-radius:0 5px 5px 0;padding:2px 10px 2px 8px;font:600 13px/17px var(--f-body)}
+.nbhelp .hh{font:600 17px/22px var(--f-body)}.nbhelp .big{font:15px/20px var(--f-body)}.nbhelp b.big{font-weight:700}.nbhelp em.big{font-style:italic}.nbhelp .big :is(sup,sub){font-size:.7em;line-height:0}
+.nbhelp .hlm{background:var(--hl-yellow);color:inherit;border-radius:3px;padding:0 4px}.nbhelp .hln{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.nbhelp .hsym{display:flex;align-items:center;gap:6px;font:15px/20px var(--f-body)}.nbhelp .hsym sub{font-size:.7em;margin-left:-5px;align-self:end;line-height:14px}.nbhelp .hcm{border:1px solid var(--line);border-radius:6px;padding:0 6px;font:12px/18px var(--f-ui)}
+.nbhelp .slot{width:12px;height:16px;border:1.5px dashed var(--muted);border-radius:4px}.nbhelp .slot.on{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.nbhelp .hrule{width:80px;height:2px;background:var(--muted);opacity:.6}.nbhelp .hcode{font:12.5px/18px var(--f-mono);background:var(--code-bg);color:var(--code-ink);border:1px solid var(--line);border-radius:5px;padding:0 7px}.nbhelp .hcode b{color:var(--tok-k);font-weight:500}
+.nbhelp .htab{display:grid;grid-template-columns:repeat(2,28px);border:solid var(--line);border-width:1px 0 0 1px}.nbhelp .htab i{border:solid var(--line);border-width:0 1px 1px 0;font:11px/12px var(--f-body);text-align:center}.nbhelp .htab i:nth-child(-n+2){font-weight:600}
+/* a phone: the topics go under the search, two pictures and one row across */
+@container (max-width:560px){.nbhelp .hbar{flex-wrap:wrap;padding:8px}.nbhelp .htabs{order:3;width:100%;display:grid;grid-template-columns:repeat(5,1fr)}.nbhelp .htabs button{height:34px;font-size:14px}.nbhelp :is(.hq,.hx){height:36px}.nbhelp .hq{font-size:16px}
+.nbhelp .hfigs{grid-template-columns:repeat(2,minmax(0,1fr))}.nbhelp .hrows{display:block}.nbhelp .hc{min-height:36px}}
+@media (max-width:700px){.help.nbhelp{width:auto}}
+/* the User guide page */
+.nbhelp.full{position:fixed;inset:0;width:auto;max-width:760px;margin:0 auto;background:var(--paper);padding-bottom:env(safe-area-inset-bottom,0px)}

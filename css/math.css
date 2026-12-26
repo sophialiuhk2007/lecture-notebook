@@ -1,0 +1,58 @@
+/* math: equation blocks, formulas open for editing, the list of suggestions */
+.eq{border-radius:10px;transition:background .15s}
+.blk-math .slot .view .eq{margin-inline:-12px;padding-inline:12px}
+.blk-math:not(.editing) .view .eq:hover{background:color-mix(in srgb,var(--accent) 5%,transparent);cursor:text}
+.eq .eqn{font-size:16px;line-height:1.4;user-select:none;-webkit-user-select:none}
+.eq.eqhl{background:var(--hl-yellow)}.eq.eqhl.hl-green{background:var(--hl-green)}.eq.eqhl.hl-pink{background:var(--hl-pink)}.eq.eqhl.hl-blue{background:var(--hl-blue)}
+.blk-math:not(.editing) .view .eq.eqhl:hover{background-color:color-mix(in srgb,var(--hl-yellow) 85%,var(--accent))}
+/* open: the equation stays where it was, the source is in a card under it that covers the next line instead of pushing it down */
+.blk.editing:has(.ip-math){position:relative;z-index:30}
+.ed.ip-math{position:relative}
+.ip-math .eq{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.eqcard{position:absolute;left:50%;transform:translateX(-50%);width:max-content;min-width:min(320px,100%);max-width:100%;box-sizing:border-box;top:calc(100% + 3px);z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:3px 10px}
+@supports (field-sizing:content){.eqcard{min-width:26px}} /* (as wide as its code; elsewhere a text box can't size itself, so it keeps the minimum) */
+.eqcard:focus-within{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.ip-math .eqcard .ip-text{display:block;width:100%;font:13.5px/1.5 var(--f-mono)!important;field-sizing:content;text-align:left;color:var(--ink);background:none;padding:0;margin:0;min-height:0}
+.eqcard .eqerr{min-height:0;margin:0}.eqcard .eqerr:not(:empty){margin-top:4px}
+.rt .msrc.float{font:inherit;background:none;box-shadow:none;padding:0;position:relative;display:inline-block;white-space:normal;max-width:100%}
+.rt .msrc.float.disp{display:block;width:auto;margin:0;text-align:center}.rt .msrc.float.disp:is(.dnl,.dend){margin-bottom:-1lh}.rt .msrc.float.disp:is(.dnl.dnd,.dend.dpar){margin-bottom:calc(-1lh - .35em)}
+.msrc.float .mlive{border-radius:3px;background:color-mix(in srgb,var(--accent) 10%,transparent);cursor:text}
+.msrc.float:not(.disp) .mlive{display:inline-block;min-width:.6em;min-height:1em;max-width:100%}
+.rt .msrc.float:not(.disp):has(.mlive .base),.msrc.float:not(.disp) .mlive:has(.base){display:inline} /* the formula may go over the end of a line, as it does when it isn't selected */
+.msrc.float.disp .mlive{display:block}.msrc.float.disp .mlive:empty{min-height:2.4em}.msrc.float.disp .mlive .katex-display{margin:.35em 0;padding:2px 0}.bx .rt .rtp:first-child>.msrc.disp:first-child .katex-display{margin-top:.2em}.bx:not(.k-proof) .rt .rtp:last-child>.msrc.disp:last-child .katex-display{margin-bottom:.2em}
+.msrc.float .mcard{position:absolute;z-index:40;top:calc(100% + 3px);left:0;width:max-content;min-width:26px;max-width:min(560px,80vw);background:var(--panel);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:8px;box-shadow:var(--shadow);padding:3px 9px;font:13.5px/1.5 var(--f-mono);font-style:normal;color:var(--ink);text-align:left;text-indent:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.msrc.float.disp .mcard{left:50%;transform:translateX(-50%)}
+.mcard[data-err]::after{content:attr(data-err);display:block;font:12px/1.4 var(--f-ui);color:var(--muted)}
+.blk.editing:has(.msrc.float){position:relative;z-index:30}
+.msrcprev .pverr:empty{display:none}
+.mathmenu{position:fixed;z-index:130;min-width:0;max-width:min(440px,92vw);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px}.mathmenu[hidden]{display:none}
+.mathmenu button{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;color:inherit;border-radius:7px;padding:1px 7px;text-align:left;cursor:pointer;font:12.5px var(--f-ui)}
+.mathmenu button:hover,.mathmenu button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.mathmenu .g{flex:none;max-width:260px;overflow:hidden;font-size:15px}.mathmenu .w{flex:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mathmenu kbd{font:11px var(--f-ui);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;background:none}
+#blocks .view ::selection,#blocks .rt ::selection{background:color-mix(in srgb,var(--accent) 24%,transparent);color:inherit}
+/* a selected formula: one even colour, not a patchwork of KaTeX's boxes */
+.katex.msel{background:color-mix(in srgb,var(--accent) 24%,transparent);border-radius:2px}#blocks .view .katex.msel *::selection,#blocks .rt .katex.msel *::selection,#blocks .katex.msel::selection,.katex.msel *::selection{background:transparent;color:inherit}
+.mykeys{display:grid;gap:6px;margin-top:8px}.mykeys form{display:flex;gap:6px}.mykeys input{min-width:0;font:13px var(--f-mono);padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink)}.mykeys input:first-child{width:72px}.mykeys input:nth-child(2){flex:1}
+.mykeys .row{display:flex;align-items:center;gap:10px;font:13px var(--f-ui)}.mykeys .row b{font:13px var(--f-mono);min-width:60px}.mykeys .row span{flex:1}
+.rt:has(.msrc.float){overflow:visible!important}
+.mathmenu{padding:3px}.mathmenu .g{padding:3px 0 1px;font-size:14px}
+/* symbols palette: equal cells, six to a row, each row one family; the name of what is pointed at is under them */
+.pop.pal{width:min(264px,calc(100vw - 16px));padding:6px}
+.pal .psearch{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:7px;background:var(--panel-2);color:var(--ink);padding:3px 8px;font:13px var(--f-ui)}
+.pal .ptabs{display:grid;grid-template-columns:repeat(10,1fr);margin:3px 0;border-bottom:1px solid var(--line)}
+.pal .ptabs button{border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:var(--muted);height:25px;padding:0;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;overflow:hidden}
+.pal .ptabs button[data-t=Matrices] .katex{font-size:.62em}.pal .ptabs button[data-t=Operations] .katex,.pal .ptabs button[data-t=Calculus] .katex{font-size:.9em}
+.pal .ptabs button:hover{color:var(--ink)}.pal .ptabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.pal .grid{display:grid;grid-template-columns:repeat(6,1fr);gap:0}.pal .grid.small{grid-template-columns:repeat(8,1fr)}.pal .grid.own{display:block}
+.pal .grid [data-k]{border:0;background:none;color:var(--ink);border-radius:7px;height:33px;min-width:0;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden}.pal .grid.small [data-k]{height:28px}
+.pal .grid kbd{flex:none;font:12px var(--f-mono);color:var(--muted);background:none;border:0;padding:0}
+.palsay kbd{font:12px var(--f-mono);color:var(--ink);background:none;border:0;padding:0 0 0 6px}
+.pal .grid .g{flex:none;font-size:14.5px;white-space:nowrap}
+.pal .grid:not(.hits) [data-k]:hover,.pal .grid [aria-selected=true]{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.pal .grid.fast{grid-template-columns:1fr 1fr;column-gap:14px}.pal .fast>div{display:flex;align-items:center;justify-content:space-between;height:25px;padding:0 4px;font-size:13px;color:var(--ink)}.pal .grid.fast kbd{color:var(--accent)}.pal .grid.fast kbd:last-child{color:var(--muted)}
+.pal .grid.hits{display:block;margin-top:2px}.pal .grid.hits [data-k]{width:100%;height:auto;min-height:29px;justify-content:flex-start;gap:8px;padding:1px 7px}.pal .grid.hits .g{width:56px;text-align:center;overflow:hidden}.pal .grid.hits kbd{margin-left:auto}.pal .grid.hits .w{font:13px var(--f-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pal:has(.hits) .ptabs{display:none}.pal .none{display:block;padding:8px;text-align:center;color:var(--muted)}
+.palsay{font:12px/18px var(--f-ui);height:18px;margin-top:1px;color:var(--muted);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.palsay[hidden]{display:none}
+.pal .grid.small [data-k]:nth-child(23){grid-column-start:1}
+.mykeys{margin:0}.mykeys input[name=v]{width:0}.mykeys form .btn{flex:none}.mykeys label{display:flex;align-items:center;gap:6px;font:13px var(--f-ui);cursor:pointer}.mykeys label input:first-child{margin:0;width:auto;padding:0}

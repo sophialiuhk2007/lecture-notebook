@@ -1,0 +1,102 @@
+// Saving, drawing, export and import: in the notebook, and each one alone (without js/app.js). Run: node tests/modules.test.js [name] (needs Playwright;
+// NB_URL tests a copy that is already served; SHOTS=folder keeps pictures).
+// Every module is handed a list of what it may use of the notebook. Here that list is locked: a module that reaches for anything else is an error.
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const ROOT = path.join(__dirname, '..'), only = process.argv[2], tests = [], T = (name, fn, opts) => tests.push({ name, fn, opts: opts || {} });
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
+const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { let f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith(path.sep)) f += 'index.html';
+  fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); r.end(e ? '' : d); }); }).listen(0, () => ok(s)); });
+
+// on the page, before its own scripts: lock the list handed to each module (window.NB… = function (host) {…})
+const lock = () => {
+  for (const name of ['NBSaving', 'NBDrawing', 'NBExport', 'NBImport', 'NBBlocks', 'NBEditor', 'NBTopBar', 'NBMenus', 'NBMath', 'NBOrganize', 'NBPdf', 'NBPdfToNotes']) { let f;
+    Object.defineProperty(window, name, { configurable: true, get: () => f && (host => { (window.__made = window.__made || []).push(name); return f(new Proxy(host, { get(o, k) { if (!(k in o)) throw new Error(name + ' uses “' + String(k) + '”, which is not on its list'); return o[k]; } })); }), set: v => { f = v; } }); }
+};
+// what the modules need when they are alone: a note in memory and the small helpers, no editor and no menus
+const alone = () => {
+  const C = window.AnnCore, no = () => {}, esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const km = (t, d) => window.katex.renderToString(t, { displayMode: !!d, throwOnError: false }), textHtml = s => C.noteToHtml(s || '', km, { ref: () => '' });
+  const state = { docs: new Map([['d', { id: 'd', title: 'Alone', course: '' }]]), docId: 'd', blocks: new Map(), order: [], nums: {}, backlinks: {}, sel: new Set(), undo: [], redo: [], loadedDoc: true, editing: null, view: 'all' };
+  const saved = [], base = { state, esc, km, textHtml, now: () => new Date().toISOString(), uid: p => (p || 'b') + Math.random().toString(36).slice(2, 9), clone: o => o == null ? null : JSON.parse(JSON.stringify(o, (k, v) => k.startsWith('_') ? undefined : v)),
+    plainData: s => JSON.parse(JSON.stringify(s.data())), BLOB: id => id, lsGet: k => localStorage.getItem(k), lsSet: (k, v) => { localStorage.setItem(k, v); return true; }, toast: no, plain: s => String(s || ''), ordered: () => state.order.map(id => state.blocks.get(id)), sortOrder: no, computeNums: no, isInkDoc: () => false,
+    KINDS: { thm: { label: 'Theorem', num: true, env: 'theorem' }, def: { label: 'Definition', num: true, env: 'definition' } }, MARKS: {}, STY_HEX: {}, STY_SZ: {}, frozen: b => b, mathBlockTex: s => s, rowsOf: b => b.rows, codeHtml: esc, imgSrc: () => '', viewHidden: () => false, stopEdit: no, Store: { mode: 'db', saveBlock: (d, b) => saved.push(b.id) } };
+  const put = list => { list.forEach((b, i) => { b.pos = i; state.blocks.set(b.id, b); }); state.order = list.map(b => b.id); };
+  return { base, state, saved, put };
+};
+
+function kit(g) {
+  g.wait = (ms = 250) => g.waitForTimeout(ms);
+  g.keys = async (...ks) => { for (const k of ks) { await g.keyboard.press(k); await g.wait(120); } };
+  g.note = async (...lines) => { await g.click('#newNoteBtn'); await g.wait(400); for (let i = 0; i < lines.length; i++) { if (i) await g.keyboard.press('Control+Enter'); await g.keyboard.type(lines[i]); } await g.keys('Escape', 'Escape'); };
+  g.menu = async (...labels) => { for (const l of labels) { await g.locator('.menu button').filter({ hasText: l }).first().click(); await g.wait(150); } };
+  g.stroke = async (sel, x0, y0, x1, y1) => { const b = await g.locator(sel).first().boundingBox(); await g.mouse.move(b.x + x0, b.y + y0); await g.mouse.down(); await g.mouse.move(b.x + (x0 + x1) / 2, b.y + (y0 + y1) / 2 + 12, { steps: 6 }); await g.mouse.move(b.x + x1, b.y + y1, { steps: 6 }); await g.mouse.up(); await g.wait(200); };
+  g.strokes = () => g.evaluate(() => [...__nb.state.blocks.values()].filter(b => b.ink).map(b => (b.ink.strokes || []).length));
+  g.file = async fn => { const [d] = await Promise.all([g.waitForEvent('download'), fn()]); return { name: d.suggestedFilename(), data: fs.readFileSync(await d.path()) }; };
+  g.shot = async n => { if (process.env.SHOTS) await g.screenshot({ path: path.join(process.env.SHOTS, n + '.png') }); };
+  return g;
+}
+
+// ---------------------------------------------------------------- in the notebook
+T('drawing in a note: a stroke is drawn, undone, redone and still there after a reload', async g => {
+  await g.note('Before the drawing'); await g.evaluate(() => __nb.convertBlocks([__nb.state.order[0]], 'ink')); await g.wait(300);
+  if (!await g.locator('.drawbox.edit').count()) await g.locator('.blk-ink .drawbox').first().click(); await g.wait(400);
+  await g.stroke('.drawbox.edit', 60, 60, 260, 120); assert.deepEqual(await g.strokes(), [1]); await g.stroke('.drawbox.edit', 60, 160, 260, 200); assert.deepEqual(await g.strokes(), [2]); await g.shot('drawing');
+  await g.keys('Control+z'); assert.deepEqual(await g.strokes(), [1], 'undo'); await g.keys('Control+Shift+z'); assert.deepEqual(await g.strokes(), [2], 'redo');
+  await g.keys('Escape', 'Escape'); await g.wait(900); await g.reload(); await g.waitForSelector('.blk-ink'); await g.wait(400); assert.deepEqual(await g.strokes(), [2], 'after a reload');
+});
+T('a handwritten note: write on a page, zoom, save it as a PDF', async g => {
+  await g.click('#newMoreBtn'); await g.menu(/^Handwritten note/); await g.waitForSelector('.blk-page .drawbox'); await g.wait(500);
+  await g.stroke('.blk-page .drawbox', 80, 90, 300, 140); assert.equal((await g.strokes())[0], 1); await g.shot('handwritten');
+  const w = () => g.evaluate(() => document.querySelector('.blk-page .drawbox').offsetWidth), w0 = await w(); await g.locator('#inkdocbar [data-pa="zin"], #inkdocbar [data-pa="z+"]').first().click().catch(() => {}); await g.wait(300); assert(await w() >= w0);
+  await g.click('#barMore'); await g.menu(/^Export/); await g.menu(/^PDF/); const f = await g.file(() => g.locator('.pdfx button', { hasText: /Save|Download/ }).last().click()); assert.match(f.name, /\.pdf$/); assert.equal(f.data.slice(0, 5).toString(), '%PDF-'); assert(f.data.length > 900, String(f.data.length));
+});
+T('scratch paper: draw beside the notes, kept with the note', async g => {
+  await g.note('Some notes'); await g.click('#barMore'); await g.menu(/^Scratch/); await g.waitForSelector('#rbody2 .drawbox'); await g.wait(400); await g.stroke('#rbody2 .scrpad', 40, 60, 160, 110);
+  const n = () => g.evaluate(() => (__nbScratch().b.ink.strokes || []).length); assert.equal(await n(), 1); await g.wait(1500); await g.reload(); await g.wait(1200);
+  if (!await g.locator('#rbody2 .drawbox').count()) { await g.click('#barMore'); await g.menu(/^Scratch/); await g.wait(600); } assert.equal(await n(), 1, 'after a reload');
+});
+T('export: a PDF, a LaTeX zip, and the LaTeX read back in', async g => {
+  await g.note('def: A limit is $L$', 'Plain words with $x^2$'); await g.click('#barMore'); await g.menu(/^Export/); await g.menu(/^PDF/); const p = await g.file(() => g.locator('.modal button', { hasText: /Save|Download/ }).last().click()); assert.equal(p.data.slice(0, 5).toString(), '%PDF-');
+  await g.keys('Escape'); const z = await g.file(() => g.evaluate(() => { __nb.exportZip({}); })); assert.match(z.name, /_latex\.zip$/); assert.equal(z.data.slice(0, 2).toString(), 'PK');
+  const r = await g.evaluate(() => { const t = __nb.docLatex({}); return { t, b: __nb.texToBlocks(t, {}) }; }); assert.match(r.t, /\{nbdef\}[\s\S]*limit/); assert.match(r.t, /x\^\{?2/); assert.match(JSON.stringify(r.b), /limit/); assert.match(JSON.stringify(r.b), /x\^\{?2/);
+});
+T('saving: words, a version, and everything in one file', async g => {
+  await g.note('First words'); await g.click('#barMore'); await g.menu(/^Versions/); await g.click('[data-v=save]'); await g.wait(500); assert(await g.locator('.vrow').count() >= 1); await g.locator('.verlist [data-v=close], .modal .ib, .verlist button').last().press('Escape').catch(() => {}); await g.evaluate(() => document.querySelectorAll('.modal').forEach(m => m.remove()));
+  await g.locator('#blocks .blk .view').first().click(); await g.keys('End'); await g.keyboard.type(' and more'); await g.keys('Escape', 'Escape'); await g.wait(800); await g.reload(); await g.wait(1200); assert.match(await g.innerText('#blocks'), /First words and more/);
+  await g.click('#barMore'); await g.menu(/^Versions/); await g.locator('.vrow [data-v=restore]').first().click(); await g.wait(500); assert.doesNotMatch(await g.innerText('#blocks'), /and more/);
+  const f = await g.file(async () => { await g.evaluate(() => { __nbBackupFile(); }); await g.wait(400); const go = g.locator('.modal button', { hasText: /^Everything/ }); await go.first().click(); }); assert.match(f.name, /\.(zip|json)$/);
+});
+
+// ---------------------------------------------------------------- alone: js/app.js is not loaded
+T('drawing alone', async g => {
+  const r = await g.evaluate(src => { const { base, state, saved, put } = eval('(' + src + ')()'); put([{ id: 'k', type: 'ink', ink: { w: 1000, h: 420, bg: 'plain', strokes: [], shapes: [] } }]);
+    const D = window.D = window.NBDrawing({ ...base, snap: 0, record: 0, change: (l, ids, f) => f(), undo: 0, redo: 0, closePops: () => {}, openMenu: 0, modal: 0, RT: { is: () => false }, renderBlock: 0, NBSTATS: {}, renderAll: 0, newBlock: 0, posAfter: 0, clearSel: () => {}, selIds: () => [], openDoc: 0, renderSide: 0, docLinkHtml: 0,
+      parseJSONReply: 0, normClaude: 0, inkFromDiagram: 0, normBlocks: 0, insertBlocksAfter: 0, inkMode: 0, setInkMode: 0, cvErr: 0, prevBlocksText: 0, inkTranscribeRules: 0, inkFixCount: 0, photoAI: 0, getSample: 0, aiModelPref: 0, aiModelOpts: 0, aiModelPicker: 0, aiModelRead: 0, pickPrintout: 0,
+      cmtDrafts: {}, freshCmts: new Set(), setCmtsHidden: 0, layoutCmts: () => {}, jumpTo: 0, refreshCmtCards: 0, Panel: {}, TZ: {} });
+    const el = document.createElement('div'); el.id = 'b-k'; el.className = 'blk blk-ink'; document.getElementById('blocks').append(el); state.editing = 'k'; el.innerHTML = D.Ink.boxHtml(state.blocks.get('k'), 'edit'); el.firstChild.style.cssText = 'width:600px;height:250px;position:relative'; D.Ink.wire(el, 'k', 'edit'); window.saved = saved; window.st = state; return !!el.querySelector('canvas'); }, alone.toString());
+  assert(r, 'no canvas'); await g.stroke('.drawbox.edit', 60, 60, 260, 120); await g.shot('drawing-alone');
+  const s = await g.evaluate(() => ({ n: st.blocks.get('k').ink.strokes.length, undo: st.undo.length, saved: saved.length, pts: D.sPts(st.blocks.get('k').ink.strokes[0]).length })); assert.equal(s.n, 1); assert.equal(s.undo, 1); assert(s.saved >= 1 && s.pts >= 6, JSON.stringify(s));
+}, { alone: 1 });
+T('export and import alone: blocks to LaTeX and back', async g => {
+  const r = await g.evaluate(src => { const { base, put } = eval('(' + src + ')()'); put([{ id: 'a', type: 'h1', text: 'Limits' }, { id: 'b', type: 'box', kind: 'thm', title: 'Weak law', text: 'The mean $x_n$ converges.' }, { id: 'c', type: 'p', text: 'So **it** works.' }]);
+    const I = window.NBImport({ ...base, undo: 0, newBlock: (type, x) => ({ id: base.uid(), type, ...x }), openDoc: 0, newTarget: 0, renderSide: 0, insertBlocksAfter: 0, modal: 0 });
+    const E = window.NBExport({ ...base, modal: 0, tile: 0, SHP: {}, shpGeo: 0, HL_COLORS: [], sPts: 0, BOXY: new Set(), LINEY: new Set(), lblHtml: 0, hexRgb: 0, Ink: { has: () => false }, texSigOf: I.texSigOf }); const t = E.docLatex({}); return { t, b: I.texToBlocks(t, {}) }; }, alone.toString());
+  assert.match(r.t, /\{nbthm\}[\s\S]*converges/); const s = JSON.stringify(r.b); for (const w of [/Limits/, /Weak law/, /x_\{?n/, /works/]) assert.match(s, w);
+}, { alone: 1 });
+T('saving alone: a note and its blocks, read back by a second copy', async g => {
+  const r = await g.evaluate(async src => { const { base, state } = eval('(' + src + ')()'); const mk = () => window.NBSaving({ ...base, snap: 0, record: 0, undo: 0, openMenu: 0, modal: 0, viewHtml: 0, renderAll: () => {}, openDoc: 0, hash: s => s, renderSide: () => {}, fmtDate: s => s, fmtAgo: s => s, INK_CHUNK: 500, chunkSig: p => p.length, saveFile: 0, StudyDB: { get: async () => null } });
+    const S = mk(); await S.Store.init(); S.Store.saveDoc({ id: 'alone1', title: 'Kept' }); S.Store.saveBlock('alone1', { id: 'b1', type: 'p', text: 'Kept words', pos: 1 }, 0); S.Store.saveBlock('alone1', { id: 'b2', type: 'p', text: 'Gone', pos: 2 }, 0); S.Store.deleteBlock('alone1', 'b2'); await S.Store.saveVersion('alone1', 'v', [{ id: 'b1', type: 'p', text: 'Kept words' }]); S.Store.flushAll(); await new Promise(f => setTimeout(f, 700));
+    const S2 = mk(); await S2.Store.init(); return { mode: S2.Store.mode, b: (await S2.Store.blocksOf('alone1')).map(b => b.text), v: (await S2.Store.versions('alone1')).length }; }, alone.toString());
+  assert.deepEqual(r.b, ['Kept words'], JSON.stringify(r)); assert.equal(r.v, 1);
+}, { alone: 1 });
+
+(async () => {
+  const srv = process.env.NB_URL ? null : await serve(), url = process.env.NB_URL || 'http://localhost:' + srv.address().port + '/', b = await chromium.launch(); let bad = 0;
+  for (const t of tests) { if (only && !t.name.includes(only)) continue;
+    const c = await b.newContext({ viewport: { width: 1360, height: 850 }, acceptDownloads: true }), g = kit(await c.newPage()), errs = []; g.setDefaultTimeout(8000);
+    await c.route(u => !u.href.startsWith(url), r => r.abort()); if (t.opts.alone) await c.route('**/js/app.js', r => r.fulfill({ contentType: 'text/javascript', body: '' })); await c.addInitScript(lock); g.on('pageerror', e => errs.push(String(e.stack || e).slice(0, 400)));
+    try { await g.goto(url); if (!t.opts.alone) await g.waitForSelector('#blocks .blk'); await g.wait(600); await t.fn(g); assert.deepEqual(errs, [], 'page errors'); console.log('ok   ' + t.name); }
+    catch (e) { bad++; console.log('FAIL ' + t.name + '\n     ' + String(e.message).split('\n').slice(0, 12).join('\n     ') + (errs.length ? '\n     page errors: ' + errs : '')); await g.shot('fail-' + tests.indexOf(t)); }
+    await c.close(); }
+  await b.close(); if (srv) srv.close(); console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
+})();

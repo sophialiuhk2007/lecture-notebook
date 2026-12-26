@@ -16,9 +16,14 @@
 <link rel="stylesheet" href="css/recall.css">
 <link rel="stylesheet" href="css/ask.css">
 <link rel="stylesheet" href="css/reader.css">
+<link rel="stylesheet" href="css/pdf-tools.css">
 <link rel="stylesheet" href="css/header.css">
 <link rel="stylesheet" href="css/detail.css">
 <link rel="stylesheet" href="css/comments.css">
+<link rel="stylesheet" href="css/gist.css">
+<link rel="stylesheet" href="css/math.css">
+<link rel="stylesheet" href="css/help.css">
+<link rel="stylesheet" href="css/fit.css">
 </head>
 <body>
 <script src="config.js"></script>
@@ -29,6 +34,7 @@
     <div class="seg" id="viewSeg" role="group" aria-label="View">
       <button data-nv="notes" aria-pressed="true">Notes</button><button data-nv="recall" aria-pressed="false" title="A condensed sheet of this note, in your own words">Recall</button>
     </div>
+    <div class="topf" id="topf" role="toolbar" aria-label="Formatting" hidden></div>
     <span class="savest" id="saveState" role="status">Loading…</span>
     <button class="bartitle" id="barTitle" title="Go to the top of this note"><span></span><b></b></button>
     <span class="grow"></span>
@@ -44,12 +50,12 @@
         <div class="newsplit"><button class="btn go" id="newNoteBtn">New note</button><button class="btn go" id="newMoreBtn" aria-haspopup="true" aria-label="More kinds of note" title="Handwritten note, course, import"><svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m1 1 4 4 4-4"/></svg></button></div>
       </div>
       <div class="sidebody" id="sideBody"></div>
-      <div class="sidenote" id="sideNote">
+      <div class="sidenote folded" id="sideNote">
         <div class="tabs" role="tablist" aria-label="In this note">
           <button role="tab" id="tOutline" aria-controls="noteBody" aria-selected="true">Outline</button>
-          <button role="tab" id="tQs" aria-controls="noteBody" aria-selected="false">Marks<span class="cnt" id="qCount" hidden>0</span></button>
+          <button role="tab" id="tQs" aria-controls="noteBody" aria-selected="false">After class<span class="cnt" id="qCount" hidden>0</span></button>
           <span class="grow"></span>
-          <button class="fold" id="sideNoteFold" aria-expanded="true" aria-label="Fold the outline"><svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m1 1 4 4 4-4"/></svg></button>
+          <button class="fold" id="sideNoteFold" aria-expanded="false" aria-label="Unfold"><svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m1 1 4 4 4-4"/></svg></button>
         </div>
         <div class="sidebody" id="noteBody" role="tabpanel"></div>
       </div>
@@ -66,7 +72,7 @@
       </div>
       <div class="sheet" id="sheet">
         <div class="paper" id="paper">
-          <div class="dtshow" id="dtshow" aria-hidden="true" hidden><b></b><span></span></div>
+          <div class="dtshow" id="dtshow" hidden><b></b><span></span></div>
           <textarea class="dtitle" id="dtitle" rows="1" placeholder="Untitled note" aria-label="Title" spellcheck="false"></textarea>
           <i class="dtop" id="dtop" aria-hidden="true"></i>
           <div class="dmeta"><span id="dstat"></span><input id="dcourse" placeholder="Add a course" aria-label="Course" title="Course" list="courseList"><datalist id="courseList"></datalist><span id="dlink"></span><button class="lnk muted" id="xfAll" hidden>Show details</button><button class="lnk muted" id="showCmts" hidden></button></div>
@@ -75,7 +81,6 @@
           <i id="inkhome" hidden></i><div class="inkdocbar" id="inkdocbar" hidden></div>
           <div class="blocks" id="blocks"><div class="loading">Opening your notebook…</div></div>
           <section id="recall" aria-label="Recall" hidden></section>
-          <button class="addend" id="addEnd" tabindex="-1">Keep writing</button>
           <svg id="arrows" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--accent);stroke:none"/></marker></defs><g id="arrowg"></g></svg>
         </div>
         <aside class="cmts" id="cmts" aria-label="Comments"><div class="mh"></div><div id="cmtList"></div></aside>
@@ -106,10 +111,35 @@
 <script src="vendor/highlight.min.js"></script>
 <script src="vendor/jszip.min.js"></script>
 <script src="js/typst.js"></script>
+<script src="js/mathwords.js"></script>
 <script src="js/formula.js"></script>
+<script src="js/mathkeys.js"></script>
+<script src="js/help.js"></script>
 <script src="js/core.js"></script>
 <script src="js/recall.js"></script>
+<script src="js/redraw.js"></script>
+<script src="js/loosemath.js"></script>
+<script src="js/gist.js"></script>
 <script src="js/ask.js"></script>
+<script src="js/math.js"></script>
+<script src="js/tidy.js"></script>
+<script src="js/organize.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/pdf-to-notes.js"></script>
+<script src="js/pdf-tools.js"></script>
+<script src="js/peek.js"></script>
+<script src="js/saving.js"></script>
+<script src="vendor/dollar.js"></script>
+<script src="js/inkshape.js"></script>
+<script src="js/inkindex.js"></script>
+<script src="js/drawing.js"></script>
+<script src="js/export.js"></script>
+<script src="js/import.js"></script>
+<script src="js/blocks.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/topbar.js"></script>
+<script src="js/menus.js"></script>
 <script src="js/app.js"></script>
+<script src="js/jump.js"></script>
 </body>
 </html>

@@ -1,10 +1,13 @@
 /* The note's title, the notes list, the outline and the top bar's copy of the title. */
 
-/* ---------- the page's title: a short name, the topics in a quiet line under it; the whole title comes back while it is edited ---------- */
-.dtshow{cursor:text;margin:0 0 10px;font-family:var(--f-body);overflow-wrap:break-word}
+/* ---------- the page's title: a short name, the topics in a quiet line under it; both are typed in where they stand ---------- */
+.dtshow{cursor:text;margin:0 0 3px;font-family:var(--f-body);overflow-wrap:break-word}
 .dtshow[hidden]{display:none}
-.dtshow b{display:block;font-weight:700;font-size:32px;line-height:1.2;color:var(--ink);text-wrap:balance}
-.dtshow span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:6px;font-size:17px;line-height:1.45;color:var(--muted);text-wrap:pretty}
+.dtshow b{display:block;font-weight:700;font-size:26px;line-height:1.2;color:var(--ink)}
+.dtshow :is(b,span){outline:none;white-space:pre-wrap;text-wrap:wrap}.dtshow b:empty::before{content:"Title";color:var(--muted);opacity:.6}.dtshow b:empty,.dtshow span:empty{min-height:1.2em}
+.dtshow span.all{-webkit-line-clamp:none;position:relative;z-index:8;background:var(--paper);padding-bottom:6px}
+textarea.dtitle:not(.asleep){font-size:26px;font-weight:700;line-height:1.2;letter-spacing:0;margin-bottom:3px;text-wrap:wrap}
+.dtshow span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:1px;font-size:15.5px;line-height:1.4;color:var(--muted)}
 .dtshow span[hidden]{display:none}
 .paper{position:relative}
 textarea.dtitle.asleep{position:absolute;width:1px;height:1px;min-height:0;opacity:0;pointer-events:none;overflow:hidden;white-space:nowrap}
@@ -30,8 +33,9 @@ body.inkfull .dtshow{display:none}
 .docitem small{flex:0 0 100%;min-width:0;font-size:12px;line-height:1.35;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ---------- outline: sections; the one you are in shows its results ---------- */
-#sideBody{flex:1 1 40%;min-height:0}
+#sideBody{flex:1 1 40%;min-height:0}#sideBody::after{content:"";display:block;height:var(--room,0)}
 .sidenote{flex:0 1 auto;max-height:60%;border-top-color:var(--line-2)}
+#noteBody{flex:0 1 auto;height:calc(var(--olh,auto) + 20px)}
 .sidenote .tabs{padding:10px 10px 4px}
 #noteBody{padding:2px 8px 18px}
 .ol a{gap:9px;padding:5px 9px;font-size:13.5px;line-height:1.4;color:var(--muted)}
@@ -45,7 +49,16 @@ body.inkfull .dtshow{display:none}
 .ol a.bx .olt:has(.katex){text-overflow:clip;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent)} /* (an ellipsis cuts math into stray pieces) */
 .ol a:focus-visible{outline-offset:-2px}
 
-@media (max-width:640px){.sidenote{max-height:46%}.dtshow b{font-size:27px}.dtshow span{font-size:16px}}
+/* the buttons of a row lie over its end (day, number of notes): nothing in the row moves when they appear */
+@media (hover:hover){
+  .fhead,.shead,.docrow{position:relative}
+  .fhead>button,.shead>button,.docrow>button.more{position:absolute;right:2px;top:50%;margin-top:-12px;background:var(--panel-2)}
+  .fhead>button:first-of-type,.shead>button:first-of-type{right:26px}
+  .docrow[aria-current="true"]>button.more,.docrow.msel>button.more{background:color-mix(in srgb,var(--accent) 12%,var(--panel-2))}
+  .fhead:is(:hover,:focus-within) .n,.shead:is(:hover,:focus-within) .n{display:inline;visibility:hidden}
+  .docrow:is(:hover,:focus-within) .docitem span{visibility:hidden}
+}
+@media (max-width:640px){.sidenote{max-height:46%}.dtshow b,textarea.dtitle:not(.asleep){font-size:24px}.dtshow span{font-size:15px}}
 @media (pointer:coarse){.ol a{padding-block:8px}.docitem{padding-block:8px}}
 @media (prefers-reduced-motion:reduce){.bartitle{transition:none}}
 @media print{.dtshow{display:none!important}textarea.dtitle.asleep{position:static;width:100%;height:auto;min-height:1.2em;opacity:1;white-space:normal}}

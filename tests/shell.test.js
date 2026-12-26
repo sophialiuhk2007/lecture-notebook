@@ -10,6 +10,7 @@ function kit(g) {
   g.wait = (ms = 250) => g.waitForTimeout(ms);
   g.blocks = () => g.$$eval('#blocks .blk', L => L.map(x => (x.className.match(/blk-(\w+)/) || [])[1] + ':' + (x.querySelector('.view') || x).innerText.replace(/[\u200b\s]+/g, ' ').trim()));
   g.keys = async (...ks) => { for (const k of ks) { await g.keyboard.press(k); await g.wait(120); } };
+  g.atEnd = async () => { const b = await g.locator('#blocks .blk').last().boundingBox(); await g.mouse.click(b.x + 60, b.y + b.height + 14); await g.wait(120); }; // a click under the last block writes there
   g.note = async (...lines) => { await g.click('#newNoteBtn'); await g.wait(400); for (let i = 0; i < lines.length; i++) { if (i) await g.keyboard.press('Control+Enter'); await g.keyboard.type(lines[i]); } await g.keys('Escape', 'Escape'); };
   g.menu = async (...labels) => { for (const l of labels) { await g.locator('.menu button').filter({ hasText: l }).first().click(); await g.wait(120); } };
   g.course = async name => { await g.click('#newMoreBtn'); await g.menu(/^Course$/); await g.keyboard.type(name); await g.keys('Enter'); await g.click(`[data-first="${name}"]`); await g.wait(400); };
@@ -38,11 +39,12 @@ T('notes and courses: create, move, rename, reorder, trash', async g => {
   await g.fill('#docSearch', 'three'); await g.waitForSelector('.fts-hit'); assert.match(await g.innerText('.fts-hit'), /Stat 210 · Lecture 2/);
 });
 T('blocks: insert by /, by + and by prefix; turn into; undo and redo', async g => {
-  await g.note('Alpha', 'Beta'); await g.click('#addEnd'); await g.keyboard.type('/theo'); await g.wait(); await g.keys('Enter'); await g.keyboard.type('Big one'); await g.keys('Enter'); await g.keyboard.type('All is well.'); await g.keys('Escape', 'Escape');
+  await g.note('Alpha', 'Beta'); await g.atEnd(); await g.keyboard.type('/theo'); await g.wait(); await g.keys('Enter'); await g.keyboard.type('Big one'); await g.keys('Enter'); await g.keyboard.type('All is well.'); await g.keys('Escape', 'Escape');
   assert.deepEqual(await g.blocks(), ['p:Alpha', 'p:Beta', 'box:Theorem 1 Big one All is well.']);
   await g.keys('Control+z'); await g.keys('Control+z'); await g.keys('Control+z'); assert.deepEqual(await g.blocks(), ['p:Alpha', 'p:Beta']); await g.keys('Control+Shift+z', 'Control+Shift+z', 'Control+Shift+z'); assert.equal((await g.blocks())[2], 'box:Theorem 1 Big one All is well.');
   await g.locator('#blocks .blk').nth(1).hover(); await g.locator('#blocks .blk').nth(1).locator('[title="Insert a block"]').click(); await g.wait(); await g.inside('.pop.ins');
-  const first = await g.$$eval('.pop.ins button', L => L.slice(0, 6).map(x => x.innerText.split('\n')[0])); assert.deepEqual(first, ['Text', 'Heading', 'Equation', 'Definition', 'Theorem', 'Example']);
+  const first = await g.$$eval('.pop.ins button', L => L.slice(0, 8).map(x => x.innerText.trim())); assert.deepEqual(first, ['Text', 'H1', 'H2', 'H3', 'Equation', 'Definition', 'Theorem', 'Example']);
+  assert(await g.$eval('.pop.ins', p => p.offsetHeight < 330 && p.querySelector('.inslist').scrollHeight <= p.querySelector('.inslist').clientHeight + 1), 'every kind of block shows without scrolling');
   await g.keyboard.type('exam'); await g.keys('Enter'); await g.keys('Enter'); await g.keyboard.type('Like this.'); await g.keys('Escape', 'Escape'); assert.match((await g.blocks())[2], /^box:Example.*Like this/);
   await g.locator('#blocks .blk').nth(0).click({ button: 'right' }); await g.menu('Turn into', /^Definition/); await g.keys('Escape', 'Escape'); assert.match((await g.blocks())[0], /^box:Definition 1.*Alpha/); await g.keys('Control+z'); assert.equal((await g.blocks())[0], 'p:Alpha');
 });
@@ -50,16 +52,16 @@ T('formatting: the bar on selected words, comment, undo', async g => {
   await g.note('The mean converges to the truth.'); await g.select(0, 4, 8); await g.inside('#fmtbar'); await g.click('#fmtbar [data-f=bold]'); await g.wait(); await g.keys('Escape', 'Escape');
   assert.equal(await g.innerText('#blocks .view b, #blocks .view strong'), 'mean'); await g.keys('Control+z'); assert.equal(await g.locator('#blocks .view b, #blocks .view strong').count(), 0);
   await g.select(0, 4, 8); await g.click('#fmtbar [data-f=comment]'); await g.wait(); await g.keyboard.type('of what?'); await g.keys('Control+Enter'); assert.equal(await g.locator('.cmts .cmt').count(), 1);
-  await g.click('#barMore'); await g.menu('Show', /^Comments$/); assert.equal(await g.innerText('#showCmts'), 'Show 1 comment'); assert(!await g.locator('.cmts').isVisible()); assert(!await g.locator('.cmk').isVisible()); await g.click('#showCmts'); await g.click('.cmk'); assert(await g.locator('.cmts .cmt').isVisible());
+  await g.click('#barMore'); await g.menu('Show', /^Comments$/); assert.equal(await g.innerText('#showCmts'), 'Show 1 comment'); assert(!await g.locator('.cmts').isVisible()); assert(!await g.locator('.cmk').isVisible()); await g.click('#showCmts'); await g.click('.cmk'); assert(await g.locator('.cmt.sel:visible').count());
 });
 T('several blocks: select, drag, move, duplicate, delete, undo', async g => {
   await g.note('A', 'B', 'C', 'D'); await g.locator('#blocks .blk').nth(0).hover(); await g.drag('#blocks .blk:nth-child(1) [title^="Click for the block menu"]', '#blocks .blk:nth-child(3)', 14);
   assert.deepEqual(await g.blocks(), ['p:B', 'p:C', 'p:A', 'p:D']); await g.keys('Control+z'); assert.deepEqual(await g.blocks(), ['p:A', 'p:B', 'p:C', 'p:D']);
   await g.keys('Control+a'); await g.inside('#selbar'); assert.equal(await g.locator('#blocks .blk.sel').count(), 4); await g.keys('Delete'); assert.equal((await g.blocks()).filter(x => /[A-D]$/.test(x)).length, 0); await g.keys('Control+z'); assert.equal((await g.blocks()).length, 4);
-  await g.locator('#blocks .blk').nth(1).click({ button: 'right' }); await g.menu('Duplicate'); assert.deepEqual(await g.blocks(), ['p:A', 'p:B', 'p:B', 'p:C', 'p:D']); await g.keys('Alt+ArrowDown'); assert.deepEqual(await g.blocks(), ['p:A', 'p:B', 'p:C', 'p:B', 'p:D']);
+  await g.locator('#blocks .blk').nth(1).click({ button: 'right' }); await g.click('.menu [aria-label=Duplicate]'); assert.deepEqual(await g.blocks(), ['p:A', 'p:B', 'p:B', 'p:C', 'p:D']); await g.keys('Alt+ArrowDown'); assert.deepEqual(await g.blocks(), ['p:A', 'p:B', 'p:C', 'p:B', 'p:D']);
 });
 T('paste: headings become headings, one undo takes it all back', async g => {
-  await g.note('A'); await g.click('#addEnd'); await g.wait(); const was = await g.blocks();
+  await g.note('A'); await g.atEnd(); await g.wait(); const was = await g.blocks();
   await g.evaluate(() => { const d = new DataTransfer(); d.setData('text/plain', '# Limits\n\nOne.\n\nTwo.\n\n## Rules\n\nThree.'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }); await g.wait();
   assert.deepEqual((await g.blocks()).map(x => x.split(':')[0]), ['p', 'h1', 'p', 'h2', 'p']); await g.keys('Escape', 'Control+z'); assert.equal((await g.blocks()).length, was.length);
 });
@@ -77,7 +79,53 @@ T('menus stay in a small window, Esc closes one thing at a time', async g => {
   await g.note('A', 'B', 'C', 'D', 'E', 'F'); await g.setViewportSize({ width: 900, height: 460 }); await g.wait();
   await g.click('#barMore'); await g.wait(100); await g.inside('.menu'); await g.menu('Export'); await g.inside('.menu'); await g.keys('Escape'); assert.equal(await g.locator('.menu').count(), 1, 'back first'); await g.keys('Escape'); assert.equal(await g.locator('.menu').count(), 0);
   await g.locator('#blocks .blk').nth(5).click({ button: 'right' }); await g.wait(100); await g.inside('.menu'); await g.menu('Turn into'); await g.inside('.menu'); await g.keys('Escape', 'Escape');
-  await g.click('#addEnd'); await g.keyboard.type('/'); await g.wait(); await g.inside('.pop.ac'); await g.keys('Escape'); assert.equal(await g.locator('.pop').count(), 0); assert.equal(await g.locator('.blk.editing').count(), 1, 'still typing');
+  await g.atEnd(); await g.keyboard.type('/'); await g.wait(); await g.inside('.pop.ac'); const at = () => g.locator('.pop.ac .on').getAttribute('aria-label');
+  assert.equal(await at(), 'Text'); await g.keys('ArrowDown'); assert.equal(await at(), 'Definition'); await g.keys('ArrowRight', 'ArrowDown'); assert.equal(await at(), 'Lemma'); await g.keys('ArrowLeft'); assert.equal(await at(), 'Proof'); await g.keys('ArrowUp', 'ArrowUp', 'ArrowUp'); assert.equal(await at(), 'Drawing / diagram', 'round to the last row'); await g.keys('Escape'); assert.equal(await g.locator('.pop').count(), 0); assert.equal(await g.locator('.blk.editing').count(), 1, 'still typing');
+});
+T('a submenu opens beside its row; the menu under it stays where it is', async g => {
+  await g.note('A', 'B', 'C', 'D', 'E', 'F'); const box = i => g.locator('.menu').nth(i).boundingBox(), row = t => g.locator('.menu').first().locator('button', { hasText: t });
+  for (const n of [0, 5]) { await g.locator('#blocks .blk').nth(n).click({ button: 'right' }); await g.wait(100); const m = await box(0);
+    for (const t of ['Copy', 'Turn into', 'Mark']) { const r = await row(t).boundingBox(); await row(t).click(); await g.wait(60); assert.equal(await g.locator('.menu').count(), 2, t); assert.deepEqual(await box(0), m, t + ' moved the menu'); const s = await box(1);
+      assert(s.x >= m.x + m.width - 3 || s.x + s.width <= m.x + 3, t + ' covers the menu'); assert(s.y <= r.y + 2 && s.y + s.height >= r.y + 10, t + ' is not beside its row'); await g.inside('.menu'); }
+    await g.keys('Escape'); assert.equal(await g.locator('.menu').count(), 1); assert.deepEqual(await box(0), m); await g.keys('Escape'); assert.equal(await g.locator('.menu').count(), 0); }
+  await g.locator('#blocks .blk').nth(1).click({ button: 'right' }); await g.wait(100); const m = await box(0); // resting the mouse on a row, and the keys
+  await row('Copy').hover(); await g.wait(300); assert(await g.locator('.menu button', { hasText: 'A link to this block' }).isVisible()); await row('Lost here').hover(); await g.wait(400); assert.equal(await g.locator('.menu').count(), 1); assert.deepEqual(await box(0), m);
+  await g.mouse.move(5, 5); await g.keys('ArrowDown', 'ArrowDown', 'Enter'); assert.equal(await g.locator('.menu').count(), 2, 'Enter opens it'); await g.keys('ArrowDown', 'ArrowLeft', 'ArrowLeft'); assert.equal(await g.locator('.menu').count(), 1); assert.match(await g.innerText('.menu .on'), /^Mark/); await g.keys('Escape');
+});
+T('zoom: the page starts fitted, a pinch changes nothing, a level is picked from a list', async g => {
+  await g.note(...Array.from({ length: 12 }, (_, i) => 'Line ' + i)); const S = () => g.evaluate(() => { const p = document.querySelector('#paper').getBoundingClientRect(), q = document.querySelector('#scroll'), l = document.querySelectorAll('#blocks .blk')[6].getBoundingClientRect(), o = q.getBoundingClientRect(); return { z: +getComputedStyle(document.body).getPropertyValue('--tz'), l: Math.round(p.left - o.left), r: Math.round(o.left + q.clientWidth - p.right), y: l.top, side: q.scrollWidth - q.clientWidth }; }), level = async () => (await g.innerText('#tzoom')).trim().replace(/\s+/g, ' '), pick = async re => { await g.click('#tzoom'); await g.inside('.menu'); await g.locator('.menu button', { hasText: re }).click(); await g.wait(100); };
+  const a = await S(); assert(a.z >= 1 && a.side < 2 && Math.abs(a.l - a.r) < 3, JSON.stringify(a)); assert.equal(await level(), 'Fit ' + Math.round(a.z * 100) + '%');
+  await g.mouse.move(700, 400); await g.keyboard.down('Control'); for (let i = 0; i < 10; i++) await g.mouse.wheel(0, -20); await g.keyboard.up('Control'); await g.wait(300); assert.deepEqual(await S(), a);
+  await pick(/^75%/); assert.equal((await S()).z, .75); assert.equal(await level(), '75%'); await g.reload(); await g.wait(1500); assert.equal((await S()).z, .75, 'your own level is kept'); await pick(/^Fit/); assert.equal((await S()).z, a.z);
+  await g.keyboard.press('Control+-'); assert((await S()).z < a.z); await g.keyboard.press('Control+0'); assert.equal((await S()).z, a.z);
+});
+T('the comment mark is clear of the text and its box at every width and level', async g => {
+  await g.note('thm: ' + 'Long words '.repeat(30), 'More words here '.repeat(20)); await g.evaluate(() => { const s = __nb.state; for (const b of s.blocks.values()) { b.comments = [1, 2].map(i => ({ id: b.id + i, quote: '', text: 'note ' + i, who: 'me', created: new Date().toISOString() })); __nb.Store.saveBlock(s.docId, b, 0); } }); await g.wait(900); await g.reload(); await g.waitForSelector('.cmk');
+  for (const w of [1500, 1240, 1000, 900, 880, 760, 620]) for (const z of ['Fit', '75%', '150%']) { await g.setViewportSize({ width: w, height: 800 }); await g.wait(120); if (await g.locator('#tzoom').isVisible()) { await g.click('#tzoom'); await g.locator('.menu button', { hasText: new RegExp('^' + z) }).click(); } await g.wait(150);
+    const bad = await g.evaluate(() => [...document.querySelectorAll('.cmk')].filter(k => k.offsetWidth).map(k => { const r = k.getBoundingClientRect(), t = (k.parentNode.querySelector('.bx') || k.parentNode.querySelector('.view')).getBoundingClientRect(), P = document.querySelector('#paper').getBoundingClientRect(); return [Math.round(r.left - t.right), Math.round(P.right - r.right)]; }).filter(d => d[0] < 0 || d[1] < -1)); assert.deepEqual(bad, [], w + ' ' + z); }
+});
+T('no room beside a menu: its submenu covers it, and going back shows it where it was', async g => {
+  await g.note('A', 'B'); await g.setViewportSize({ width: 390, height: 780 }); await g.wait(); await g.click('#barMore'); await g.wait(100); const m = await g.locator('.menu').boundingBox(); await g.menu('Export'); await g.inside('.menu'); const s = await g.locator('.menu').nth(1).boundingBox();
+  assert(Math.abs(s.y - m.y) < 1 && s.width >= m.width - 1, JSON.stringify([m, s])); await g.click('.menu .mback'); assert.deepEqual(await g.locator('.menu').boundingBox(), m); await g.keys('Escape');
+});
+T('typing after / keeps the list on the side of the line it opened on', async g => {
+  await g.note(...'ABCDEFGHIJKLMNOPQRSTUV'); await g.atEnd(); await g.keyboard.type('/'); await g.wait(); const side = () => g.evaluate(() => { const a = document.querySelector('.pop.ac').getBoundingClientRect(), r = getSelection().getRangeAt(0).getBoundingClientRect(); return a.bottom <= r.top + 6 ? 'over' : 'under'; });
+  const was = await side(); for (const c of 'theo') { await g.keyboard.type(c); await g.wait(60); assert.equal(await side(), was, 'after ' + c); }
+});
+T('the top bar: undo, kind of block, bold, lists and insert without a selection menu; it folds away and stays folded', async g => {
+  await g.note('Alpha', 'Beta'); const tap = k => g.click(`#topf [data-t=${k}]`), box = () => g.locator('#topf').boundingBox(); await g.wait(); const a = await box(), paper = await g.locator('#paper').boundingBox();
+  await g.locator('#blocks .blk .view').nth(1).click(); await g.wait(); await g.keys('End'); await g.keyboard.type(' '); await tap('bold'); await g.keyboard.type('strong'); await g.wait(); assert.equal(await g.getAttribute('#topf [data-t=bold]', 'aria-pressed'), 'true'); await tap('bold'); await g.keys('Escape', 'Escape'); assert.equal(await g.innerText('#blocks .view b, #blocks .view strong'), 'strong');
+  await g.locator('#blocks .blk .view').nth(0).click(); await g.wait(); await tap('type'); await g.menu(/^Definition/); await g.keys('Escape', 'Escape'); await g.wait(); assert.match((await g.blocks())[0], /^box:Definition 1/); await g.locator('#blocks .blk .view').nth(0).click(); await g.wait(200); assert.equal((await g.innerText('#topf .ty')).trim(), 'Definition'); await g.keys('Escape', 'Escape');
+  await tap('undo'); await g.wait(); assert.equal((await g.blocks())[0], 'p:Alpha'); await tap('redo'); await g.wait(); assert.match((await g.blocks())[0], /^box:/);
+  await g.locator('#blocks .blk .view').nth(1).click(); await g.wait(); await tap('ul'); await g.keys('Escape', 'Escape'); assert(await g.locator('#blocks .blk >> nth=1 >> li').count()); await tap('insert'); await g.inside('.pop.ins'); await g.keys('Escape');
+  assert.deepEqual(await box(), a, 'the bar keeps its size'); await tap('fold'); await g.wait(); assert.equal(await g.locator('#topf button').count(), 1); assert.deepEqual((await g.locator('#paper').boundingBox()).y, paper.y, 'the page stays'); await g.reload(); await g.waitForSelector('#topf.shut'); await tap('fold'); assert(await g.locator('#topf [data-t=bold]').isVisible());
+  for (const w of [1360, 1000, 880, 390]) { await g.setViewportSize({ width: w, height: 800 }); await g.wait(); assert(await g.evaluate(() => { const b = document.querySelector('header.bar'); return b.scrollWidth <= b.clientWidth && b.offsetHeight < 50; }), 'the bar at ' + w); }
+});
+T('the note’s name in the top bar is readable at every width, or not there', async g => {
+  await g.course('Stat 210'); await g.note(...'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEF'); await g.evaluate(() => { const s = __nb.state, m = s.docs.get(s.docId); m.title = 'Lecture 10: Conditional expectation'; m.course = 'Stat 210'; __nb.Store.saveDoc(m); }); await g.wait(700); await g.reload(); await g.waitForSelector('#blocks .blk'); await g.wait(400);
+  await g.evaluate(() => { document.querySelector('#scroll').scrollTop = 900; }); await g.wait(400); const seen = {};
+  for (let w = 1360; w >= 780; w -= 20) { await g.setViewportSize({ width: w, height: 500 }); await g.wait(260); const r = await g.evaluate(() => { const b = document.querySelector('#barTitle'); const n = b.querySelector('b'), r = n.getBoundingClientRect(), o = b.getBoundingClientRect(); return !b.offsetWidth || r.top > o.bottom - 4 ? 'none' : (r.right > o.right + 1 ? 'CUT ' : '') + n.innerText.trim(); }); (seen[r] = seen[r] || []).push(w); }
+  assert(!Object.keys(seen).some(k => /CUT/.test(k)), JSON.stringify(seen)); assert((seen['Lecture 10: Conditional expectation'] || []).includes(1360), JSON.stringify(seen)); if (process.env.SHOTS) { await g.setViewportSize({ width: 1360, height: 300 }); await g.wait(300); await g.screenshot({ path: process.env.SHOTS + '/bartitle.png' }); }
 });
 T('Settings: a dialog that opens, keeps the theme and closes', async g => {
   await g.click('#barMore'); await g.menu(/^Settings/); await g.inside('.wdlg'); await g.locator('.wdlg label, .wdlg button', { hasText: /^Dark$/ }).click(); assert.equal(await g.getAttribute('html', 'data-theme'), 'dark');

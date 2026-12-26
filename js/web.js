@@ -15,7 +15,7 @@
   const ls = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} } };
   const escH = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let idb = null; const mem = new Map(), kids = new Map(), blobs = new Map(), urls = new Map();
-  const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); for (const k in v) freeze(v[k]); } return v; };
+  const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); for (const k in v) if (k !== 'strokes') freeze(v[k]); /* strokes: up to a million, and copied before use */ } return v; };
   const parent = (p) => p.slice(0, p.lastIndexOf('/'));
   const index = (p, on) => { const c = parent(p); let s = kids.get(c); if (!s) kids.set(c, s = new Set()); if (on) s.add(p); else s.delete(p); };
 
@@ -23,7 +23,7 @@
   const openIdb = () => new Promise((res, rej) => { const r = indexedDB.open(DBN, 1); r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('docs')) d.createObjectStore('docs'); if (!d.objectStoreNames.contains('blobs')) d.createObjectStore('blobs'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('blocked')); });
   const loadAll = () => new Promise(res => {
     const tx = idb.transaction(['docs', 'blobs'], 'readonly');
-    const a = tx.objectStore('docs').openCursor(); a.onsuccess = () => { const c = a.result; if (c) { mem.set(c.key, freeze(c.value)); index(c.key, true); c.continue(); } };
+    const ds = tx.objectStore('docs'), ak = ds.getAllKeys(), a = ds.getAll(); a.onsuccess = () => a.result.forEach((v, i) => { const k = ak.result[i]; mem.set(k, freeze(v)); index(k, true); });
     const b = tx.objectStore('blobs').openCursor(); b.onsuccess = () => { const c = b.result; if (c) { blobs.set(c.key, c.value); c.continue(); } };
     tx.oncomplete = () => res(); tx.onerror = () => res(); tx.onabort = () => res();
   });

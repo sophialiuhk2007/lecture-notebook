@@ -157,6 +157,15 @@ const CUE = (c, away) => c.cue ? N.inlineHtml(away ? bare(c.cue) : c.cue) : '';
 const eq = (f) => { try { return N.eqHtml(f); } catch (e) { return esc(f); } };
 const ckOf = (c) => c.ck && c.line && c.ck.h === N.hash(c.line) ? c.ck : null;
 const notYet = (c) => !!(c.rev && c.rev.s === 'not');
+// ---------------------------------------------------------------- when a card comes back: "not yet" tomorrow, "knew it" later each time
+// Worked out from rev ({ s, t, n }), so nothing new is stored. Local calendar days, so a card tested in the evening is back the next morning.
+const GAPS = [1, 3, 7, 14, 30, 60];
+const day0 = (d, add) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + (add || 0));
+function dueDate(rev) { if (!rev) return null; const t = new Date(rev.t); if (isNaN(t)) return day0(new Date()); return day0(t, rev.s === 'got' ? GAPS[Math.min(Math.max(+rev.n || 1, 1), GAPS.length) - 1] : 1); }
+function daysTo(rev, at) { const d = dueDate(rev); return d ? Math.round((d - day0(at || new Date())) / 864e5) : null; } // rounded: a day can have 23 or 25 hours
+const isDue = (c) => !!c.rev && daysTo(c.rev) <= 0; // a card never tested is new, not due
+function whenIs(rev, at) { const now = at || new Date(), n = daysTo(rev, now), d = dueDate(rev); return n <= 0 ? 'today' : n === 1 ? 'tomorrow' : n <= 7 ? 'in ' + n + ' days' : d.toLocaleDateString('en-US', Object.assign({ month: 'short', day: 'numeric' }, d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' })); }
+const nextHtml = (c) => c.rev ? '<span class="rc-next">next: ' + whenIs(c.rev) + '</span>' : '';
 const card = (id) => V.sheet && V.sheet.cards.find(c => c.id === id);
 // Theorem 2, Equation (1)…; '' for plain text
 function labelOf(b) { const n = (N.state.nums || {})[b.id]; if (!n || !n.label || !/^(box|math|image|ink|h[123])$/.test(b.type)) return ''; return b.type === 'math' ? 'Equation ' + n.label : n.label.replace(/ \(.*\)$/, ''); }
@@ -180,16 +189,16 @@ function ckHtml(c) {
 function cardHtml(c) {
   const src = srcHtml(c);
   return '<li class="rc" data-c="' + esc(c.id) + '"><button class="rc-grip" data-grip="1" title="Drag to reorder" aria-label="Move this card"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="3.5" r="1.2"/><circle cx="10" cy="3.5" r="1.2"/><circle cx="6" cy="8" r="1.2"/><circle cx="10" cy="8" r="1.2"/><circle cx="6" cy="12.5" r="1.2"/><circle cx="10" cy="12.5" r="1.2"/></svg></button>' +
-    '<div class="rc-l"><div class="rc-cue view" data-f="cue" tabindex="0">' + (CUE(c) || '<span class="none">Cue</span>') + '</div>' + (src || notYet(c) ? '<div class="rc-meta">' + src + (notYet(c) ? '<span class="rc-not">Not yet</span>' : '') + '</div>' : '') + '</div>' +
+    '<div class="rc-l"><div class="rc-cue view" data-f="cue" tabindex="0">' + (CUE(c) || '<span class="none">Cue</span>') + '</div>' + (src || c.rev ? '<div class="rc-meta">' + src + (notYet(c) ? '<span class="rc-not">Not yet</span>' : '') + nextHtml(c) + '</div>' : '') + '</div>' +
     '<div class="rc-r">' + lineHtml(c) + (c.f ? '<div class="rc-f" data-f="f" tabindex="0">' + eq(c.f) + '</div>' : '') + ckHtml(c) + '</div>' +
     '<button class="rc-more" data-a="menu" aria-label="Card options" title="Card options">⋯</button></li>';
 }
-function countLine(cards) { const n = cards.filter(notYet).length, w = cards.filter(c => !c.line).length; return plur(cards.length, 'card') + (w ? ' · ' + w + ' without your line' : '') + (n ? ' · ' + n + ' not yet' : ''); }
+function countLine(cards) { const w = cards.filter(c => !c.line).length; return plur(cards.length, 'card') + (w ? ' · ' + w + ' without your line' : ''); }
 function barHtml() {
   const m = N.state.docs.get(V.doc) || {}, many = m.course && N.courseDocs(m.course).filter(d => d.kind !== 'ink').length > 1; const co = V.scope === 'course';
-  const cards = co ? V.course.flatMap(x => x.sheet.cards) : V.sheet.cards;
+  const cards = co ? V.course.flatMap(x => x.sheet.cards) : V.sheet.cards, due = cards.filter(isDue).length;
   return '<div class="rv-bar">' + (many ? '<div class="rv-scope" role="group" aria-label="Which cards"><button data-a="lecture" aria-pressed="' + !co + '">This lecture</button><button data-a="course" aria-pressed="' + co + '">All of ' + esc(m.course) + '</button></div>' : '') +
-    '<span class="rv-n">' + (cards.length ? countLine(cards) : '') + '</span><span class="grow"></span>' +
+    '<span class="rv-n">' + (cards.length ? countLine(cards) : '') + '</span><span class="grow"></span>' + (due ? '<button class="lnk rv-due" data-a="due" title="Test just these">' + due + ' to review today</button>' : '') +
     (cards.length ? '<button class="btn go" data-a="test">Test me</button><button class="ib" data-a="more" aria-label="Print, copy and more" title="Print, copy and more">⋯</button>' : '') + '</div>';
 }
 function oneHtml(s, away) {
@@ -211,7 +220,7 @@ function sheetHtml() {
   if (!s.cards.length) return barHtml() + pickHtml();
   return barHtml() + oneHtml(s) + '<ol class="rcs">' + s.cards.map(cardHtml).join('') + '</ol>' + (p ? pickHtml() : '<div class="rv-add"><button class="lnk" data-a="add">+ Add a card</button><button class="lnk muted" data-a="fromnotes">Add from my notes</button><button class="lnk muted" data-a="suggest">✦ Suggest more with Claude</button></div>');
 }
-const readCard = (c, d) => '<li class="rc ro" data-c="' + esc(c.id) + '" data-d="' + esc(d) + '"><div class="rc-l"><button class="rc-cue view" data-a="goto" title="Open this card in its lecture">' + (CUE(c, true) || 'Card') + '</button>' + (notYet(c) ? '<div class="rc-meta"><span class="rc-not">Not yet</span></div>' : '') + '</div><div class="rc-r">' + lineHtml(c, true) + (c.f ? '<div class="rc-f">' + eq(c.f) + '</div>' : '') + '</div></li>';
+const readCard = (c, d) => '<li class="rc ro" data-c="' + esc(c.id) + '" data-d="' + esc(d) + '"><div class="rc-l"><button class="rc-cue view" data-a="goto" title="Open this card in its lecture">' + (CUE(c, true) || 'Card') + '</button>' + (c.rev ? '<div class="rc-meta">' + (notYet(c) ? '<span class="rc-not">Not yet</span>' : '') + nextHtml(c) + '</div>' : '') + '</div><div class="rc-r">' + lineHtml(c, true) + (c.f ? '<div class="rc-f">' + eq(c.f) + '</div>' : '') + '</div></li>';
 function courseList() {
   const q = V.q.trim().toLowerCase(); const hit = (x, c) => (!V.only || notYet(c)) && (!q || (x.meta.title + ' ' + N.plain(c.cue + ' ' + c.line + ' ' + (c.line ? '' : c.sug || '') + ' ' + c.f)).toLowerCase().includes(q));
   const L = V.course.map(x => ({ x, cards: x.sheet.cards.filter(c => hit(x, c)) })).filter(y => y.cards.length);
@@ -223,29 +232,44 @@ function courseList() {
 function courseHtml() {
   return barHtml() + '<h1 class="rv-title">' + esc((N.state.docs.get(V.doc) || {}).course || '') + '</h1><div class="rv-find"><input type="search" id="rvq" placeholder="Search this course’s cards" aria-label="Search cards" value="' + esc(V.q) + '"><label><input type="checkbox" id="rvonly"' + (V.only ? ' checked' : '') + '> Only “not yet”</label></div><div id="rvlist">' + courseList() + '</div>';
 }
+// a formula wider than its column: smaller, down to 70%, and past that it scrolls, with its cut side faded. Before the page is painted, so nothing jumps.
+const FIT = 0.7, PRINT_W = 325; // px: a column of the printed sheet on the narrower paper (A4)
+function fit() {
+  const h = el(); if (!h || h.hidden) return; const L = [...h.querySelectorAll('.rc-f:not(.ed)')]; if (!L.length) return;
+  L.forEach(x => { x.style.cssText = ''; x.classList.remove('wide', 'end'); });
+  const M = L.map(x => ({ x, cw: x.clientWidth, sw: x.scrollWidth, fs: parseFloat(getComputedStyle(x).fontSize) })).filter(m => m.cw);
+  M.forEach(m => { const pf = PRINT_W * m.fs / m.sw; if (m.sw > m.cw || m.sw > PRINT_W) m.x.style.setProperty('--pf', Math.min(pf, 11.33).toFixed(2) + 'px'); if (m.sw > m.cw) m.x.style.fontSize = (m.fs * Math.max(FIT, m.cw / m.sw * 0.985)).toFixed(2) + 'px'; });
+  M.filter(m => m.sw > m.cw).map(m => [m.x, m.x.scrollWidth > m.cw + 1]).forEach(([x, w]) => { x.classList.toggle('wide', w); if (w) { x.tabIndex = 0; atEnd(x); } });
+}
+const atEnd = (x) => x.classList.toggle('end', x.scrollLeft + x.clientWidth >= x.scrollWidth - 2);
+function list() { document.getElementById('rvlist').innerHTML = courseList(); fit(); }
 function draw() {
   const h = el(); if (!h || !V.on || !V.sheet) return;
   if (!V.sheet.cards.length && V.scope === 'lecture' && !V.picks[V.doc]) V.picks[V.doc] = { from: 'notes', items: candidates(V.blocks, V.sheet) };
-  h.className = V.test ? 'testing' : ''; h.innerHTML = V.test ? testHtml() : V.scope === 'course' ? courseHtml() : sheetHtml();
+  h.style.minHeight = ''; h.className = V.test ? 'testing' : ''; h.innerHTML = V.test ? testHtml() : V.scope === 'course' ? courseHtml() : sheetHtml(); fit(); V.day = +day0(new Date());
 }
-function redrawCard(id) { const li = el() && el().querySelector('.rc[data-c="' + CSS.escape(id) + '"]'), c = card(id); if (!li || !c || V.test) return draw(); const t = document.createElement('ol'); t.innerHTML = cardHtml(c); li.replaceWith(t.firstChild); const n = el().querySelector('.rv-n'); if (n) n.textContent = countLine(V.sheet.cards); }
+function redrawCard(id) { const li = el() && el().querySelector('.rc[data-c="' + CSS.escape(id) + '"]'), c = card(id); if (!li || !c || V.test) return draw(); const t = document.createElement('ol'); t.innerHTML = cardHtml(c); li.replaceWith(t.firstChild); fit(); const n = el().querySelector('.rv-n'); if (n) n.textContent = countLine(V.sheet.cards); }
 
 // ---------------------------------------------------------------- editing in place, with the notes' own editor (math as you type)
 const PH = { cue: 'A question or a name', line: 'In your own words, one or two sentences', f: 'The one formula to know', one: 'What was it about?' };
 function startEdit(id, f, pt) {
-  endEdit(); if (V.test || V.scope !== 'lecture') return; const c = f === 'one' ? null : card(id); if (f !== 'one' && !c) return;
+  // the card before this one gets shorter when it closes: this one stays where it was pressed, also at the end of the sheet
+  const box = () => { const x = el() && el().querySelector(f === 'one' ? '.rv-one' : '.rc[data-c="' + CSS.escape(id) + '"]'); return x ? x.getBoundingClientRect().top : null; }, y0 = V.edit && el() ? box() : null, h0 = y0 == null ? 0 : el().offsetHeight;
+  endEdit(); if (y0 != null) { el().style.minHeight = h0 + 'px'; const y1 = box(); if (y1 != null) document.getElementById('scroll').scrollTop += y1 - y0; }
+  if (V.test || V.scope !== 'lecture') return; const c = f === 'one' ? null : card(id); if (f !== 'one' && !c) return;
   const root = f === 'one' ? el().querySelector('.rv-one') : el().querySelector('.rc[data-c="' + CSS.escape(id) + '"]');
   let cell = root && root.querySelector('[data-f="' + f + '"]'); if (f === 'f' && root && !cell) { cell = document.createElement('div'); cell.className = 'rc-f'; cell.dataset.f = 'f'; root.querySelector('.rc-line').after(cell); } if (!cell) return;
+  root.style.minHeight = root.offsetHeight + 'px'; // what is under it stays where it is
   const src = f === 'one' ? V.sheet.one : f === 'f' ? N.eqToText(c.f) : c[f]; const faint = f === 'line' && c.sug && !c.line ? c.sug : f === 'one' && !V.sheet.one ? V.sheet.oneSug : '';
   const d = document.createElement('div'); d.className = 'rt'; d.contentEditable = 'true'; d.spellcheck = f !== 'f'; d.dataset.ph = PH[f]; d.setAttribute('role', 'textbox'); d.setAttribute('aria-label', f === 'one' ? 'This lecture in one sentence' : f === 'f' ? 'Formula' : f === 'cue' ? 'Cue' : 'My line');
-  d.innerHTML = N.RT.html(src || ''); cell.innerHTML = ''; cell.className = cell.className.replace(/\b(sug|none)\b/g, '') + ' ed'; cell.removeAttribute('tabindex'); cell.append(d); N.RT.attach(d);
+  d.innerHTML = N.RT.html(src || ''); cell.innerHTML = ''; cell.style.cssText = ''; cell.className = cell.className.replace(/\b(sug|none|wide|end)\b/g, '') + ' ed'; cell.removeAttribute('tabindex'); cell.append(d); N.RT.attach(d);
   root.classList.add('editing'); root.querySelectorAll('.rc-act').forEach(x => x.remove());
-  if (f === 'line' || f === 'one') { const a = document.createElement('div'); a.className = 'rc-act'; a.innerHTML = (faint ? '<div class="view sug">' + (f === 'one' ? N.inlineHtml(faint) : text(faint)) + '</div>' : '') + (f === 'line' ? '<button class="lnk" data-a="check">Check my line</button>' : '') + '<span class="hint">Enter for the next card</span>'; if (f === 'one') a.querySelector('.hint').remove(); cell.after(a); }
+  if (f === 'line' || f === 'one') { const a = document.createElement('div'); a.className = 'rc-act'; a.innerHTML = (faint ? '<div class="view sug">' + (f === 'one' ? N.inlineHtml(faint) : text(faint)) + '</div>' : '') + (f === 'line' ? '<button class="lnk" data-a="check">Check my line</button>' : '') + '<span class="hint">Enter for the next card</span>'; if (f === 'one') a.querySelector('.hint').remove(); if (a.firstChild) cell.append(a); }
   V.edit = { id, f, d, cell, before: N.clone(V.sheet) };
   d.focus({ preventScroll: true }); N.setField(d); d.addEventListener('input', () => { clearTimeout(V.edit && V.edit.t); if (V.edit) V.edit.t = setTimeout(() => { if (V.edit && V.edit.d === d) { take(); save(V.doc, V.sheet, true); } }, 700); });
   const r = pt && document.caretRangeFromPoint ? document.caretRangeFromPoint(pt.x, pt.y) : null;
   if (r && d.contains(r.startContainer) && !(r.startContainer.parentElement && r.startContainer.parentElement.closest('.matom'))) { const s = getSelection(); s.removeAllRanges(); s.addRange(r); } else d.setSelectionRange(d.value.length, d.value.length);
-  root.scrollIntoView({ block: 'nearest' });
+  if (!pt || isTouch()) root.scrollIntoView({ block: 'nearest' });
 }
 function take() { // what is typed → the sheet
   const E = V.edit; if (!E) return; const v = E.d.value.replace(/[\u200b\uFEFF]/g, '').trim();
@@ -376,28 +400,35 @@ async function check(id) {
 // ---------------------------------------------------------------- testing yourself: "not yet" first, then never tested, then the longest ago
 const sheetOf = (d) => d === V.doc ? V.sheet : (V.course.find(x => x.meta.id === d) || {}).sheet;
 const dc = (k) => { const s = sheetOf(k.d); return s && s.cards.find(c => c.id === k.id); };
+function backLine(revs) { // after a test: '2 come back tomorrow, 3 in 3 days'
+  const m = new Map(); revs.filter(Boolean).sort((a, b) => dueDate(a) - dueDate(b)).forEach(r => { const w = whenIs(r); m.set(w, (m.get(w) || 0) + 1); });
+  const L = [...m].map(([w, n], i) => m.size === 1 ? (revs.length === 1 ? 'It comes back ' : 'They come back ') + w : n + (i ? ' ' : n === 1 ? ' comes back ' : ' come back ') + w); return L.length ? L.join(', ') + '.' : '';
+}
 function startTest(only) {
-  endEdit(); let L = V.scope === 'course' ? V.course.flatMap(x => x.sheet.cards.map(c => ({ d: x.meta.id, id: c.id }))) : V.sheet.cards.map(c => ({ d: V.doc, id: c.id }));
+  endEdit(); let L = allKeys();
   if (only) L = only; else if (V.scope === 'course' && V.only) L = L.filter(k => notYet(dc(k)));
   const rank = (k) => { const r = dc(k).rev; return !r ? '1' : r.s === 'not' ? '0' : '2' + r.t; };
   L = L.map((k, i) => [rank(k), i, k]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]).map(x => x[2]); if (!L.length) { N.toast('No cards to test'); return; }
   V.test = { deck: L, i: 0, shown: new Set(), res: {} }; draw(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
+const allKeys = () => V.scope === 'course' ? V.course.flatMap(x => x.sheet.cards.map(c => ({ d: x.meta.id, id: c.id }))) : V.sheet.cards.map(c => ({ d: V.doc, id: c.id }));
 const tk = (k) => k.d + '/' + k.id;
 function testHtml() {
   const T = V.test, done = T.i >= T.deck.length, vals = Object.values(T.res), not = vals.filter(x => x === 'not').length;
   let lec = null;
-  return '<div class="rv-bar" role="status"><b>' + (done ? (not ? (vals.length - not) + ' of ' + vals.length + ' known' : vals.length === 1 ? 'You knew it' : 'You knew all ' + vals.length) : 'Card ' + (T.i + 1) + ' of ' + T.deck.length) + '</b><span class="hint">' + (done ? (not ? 'The rest come first next time.' : '') : isTouch() ? 'Say it, then tap to see' : 'Say it, then <kbd>Space</kbd> to see') + '</span><span class="grow"></span>' + (done && not ? '<button class="btn go" data-a="again">Test the ' + (not === 1 ? 'one' : not) + ' again</button>' : '') + '<button class="btn" data-a="endtest">' + (done ? 'Back to the sheet' : 'Stop') + '</button></div><ol class="rcs">' +
+  return '<div class="rv-bar" role="status"><b>' + (done ? (not ? (vals.length - not) + ' of ' + vals.length + ' known' : vals.length === 1 ? 'You knew it' : 'You knew all ' + vals.length) : 'Card ' + (T.i + 1) + ' of ' + T.deck.length) + '</b><span class="hint">' + (done ? backLine(T.deck.map(k => (dc(k) || {}).rev)) : isTouch() ? 'Say it, then tap to see' : 'Say it, then <kbd>Space</kbd> to see') + '</span><span class="grow"></span>' + (done && not ? '<button class="btn go" data-a="again">Test the ' + (not === 1 ? 'one' : not) + ' again</button>' : '') + '<button class="btn" data-a="endtest">' + (done ? 'Back to the sheet' : 'Stop') + '</button></div><ol class="rcs">' +
     T.deck.map((k, i) => { const c = dc(k); if (!c) return ''; const shown = T.shown.has(tk(k)), r = T.res[tk(k)], away = k.d !== V.doc; const m = N.state.docs.get(k.d) || {}; const show = V.scope === 'course' && k.d !== lec; lec = k.d;
       const s0 = !away && (c.src || []).map(findSrc).find(x => x.b);
       const body = !shown ? '<button class="rc-hid" data-a="show" aria-label="Show the answer"></button>'
         : (c.line || c.sug ? lineHtml(c, true) : '') + (c.f ? '<div class="rc-f">' + eq(c.f) + '</div>' : '') + (!c.line && !c.sug && s0 ? '<div class="view rc-note">' + N.viewHtml(s0.b) + '</div>' : '') + (!c.line && !c.sug && !c.f && !s0 ? '<div class="hint">You haven’t written a line for this card yet.</div>' : '') +
-          (r && i !== T.i ? '<div class="rc-meta">' + (r === 'got' ? 'Knew it' : '<span class="rc-not">Not yet</span>') + '</div>' : '<div class="rc-judge"><button class="btn" data-a="not">Not yet' + (isTouch() ? '' : ' <kbd>1</kbd>') + '</button><button class="btn" data-a="got">Knew it' + (isTouch() ? '' : ' <kbd>2</kbd>') + '</button></div>');
+          (r && i !== T.i ? '<div class="rc-meta">' + (r === 'got' ? 'Knew it' : '<span class="rc-not">Not yet</span>') + nextHtml(c) + '</div>' : '<div class="rc-judge"><button class="btn" data-a="not">Not yet' + (isTouch() ? '' : ' <kbd>1</kbd>') + '</button><button class="btn" data-a="got">Knew it' + (isTouch() ? '' : ' <kbd>2</kbd>') + '</button></div>');
       return (show ? '<li class="rv-tl">' + esc(m.title || 'Untitled') + '</li>' : '') + '<li class="rc' + (i === T.i ? ' cur' : '') + (shown ? '' : ' hid') + '" data-c="' + esc(c.id) + '" data-d="' + esc(k.d) + '" data-i="' + i + '"><div class="rc-l"><div class="rc-cue view">' + (CUE(c, away) || 'Card') + '</div></div><div class="rc-r">' + body + '</div></li>'; }).join('') + '</ol>';
 }
 function toCur() { const x = el().querySelector('.rc.cur') || el().querySelector('.rv-bar'); if (x) x.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 function reveal(i) { const T = V.test, k = T.deck[i]; if (!k) return; T.shown.add(tk(k)); if (T.res[tk(k)] == null) T.i = i; draw(); toCur(); }
-function mark(d, id, s) { const sh = sheetOf(d), c = sh && sh.cards.find(x => x.id === id); if (!c) return; c.rev = { s, t: N.now(), n: s === 'got' ? ((c.rev && c.rev.n) || 0) + 1 : 0 }; save(d, sh, false); }
+function mark(d, id, s) { const sh = sheetOf(d), c = sh && sh.cards.find(x => x.id === id); if (!c) return; const r = c.rev, got = r && r.s === 'got';
+  // going over a card again before it is due starts the same wait again; only a card that was due waits longer
+  c.rev = { s, t: N.now(), n: s !== 'got' ? 0 : got && !isDue(c) ? Math.max(+r.n || 1, 1) : ((got && Math.max(+r.n || 1, 1)) || 0) + 1 }; save(d, sh, false); }
 function judge(s, i) {
   const T = V.test, k = T.deck[i]; if (!k || !T.shown.has(tk(k))) return; mark(k.d, k.id, s); T.res[tk(k)] = s;
   let n = T.deck.findIndex((x, j) => j > i && T.res[tk(x)] == null); if (n < 0) n = T.deck.findIndex(x => T.res[tk(x)] == null); T.i = n < 0 ? T.deck.length : n; draw(); toCur();
@@ -477,7 +508,7 @@ const ACT = {
   menu: (id, a) => cardMenu(id, a), srcmenu: (id, a) => srcMenu(id, a), use: (id) => useSug(id), own: (id) => startEdit(id, 'line'), check: (id) => check(id),
   useone: () => change('use wording', s => { s.one = s.oneSug; delete s.oneSug; }),
   add: () => { delete V.picks[V.doc]; addCard(); }, addpicked: addPicked, nopick: () => { delete V.picks[V.doc]; draw(); }, fromnotes: fromNotes, suggest: () => suggest(), stop: () => { const p = V.picks[V.doc]; if (p && p.busy) p.busy.abort(); },
-  test: () => startTest(), endtest: () => { V.test = null; draw(); }, again: () => { const T = V.test; startTest(T.deck.filter(k => T.res[tk(k)] === 'not')); },
+  test: () => startTest(), due: () => startTest(allKeys().filter(k => isDue(dc(k)))), endtest: () => { V.test = null; draw(); }, again: () => { const T = V.test; startTest(T.deck.filter(k => T.res[tk(k)] === 'not')); },
   show: (id, a) => reveal(+a.closest('.rc').dataset.i), got: (id, a) => judge('got', +a.closest('.rc').dataset.i), not: (id, a) => judge('not', +a.closest('.rc').dataset.i),
   more: (id, a) => moreMenu(a), lecture: () => setScope('lecture'), course: () => setScope('course'), open: (id, a) => goTo(a.dataset.d), goto: (id, a) => goTo(a.closest('.rc').dataset.d, id)
 };
@@ -487,7 +518,7 @@ function click(e) {
   const s = t.closest('[data-src]'); if (s) { e.preventDefault(); N.hidePreview(); N.jumpTo(s.dataset.src); return; }
   const ref = t.closest('a.ref'); if (ref) { e.preventDefault(); if (ref.dataset.ref) N.jumpTo(ref.dataset.ref); return; }
   if (V.test) { if (li && li.classList.contains('hid')) reveal(+li.dataset.i); return; }
-  const f = t.closest('[data-f]'); if (!f || t.closest('.rt') || V.scope !== 'lecture') return;
+  const f = t.closest('[data-f]'); if (!f || t.closest('.rt,.rc-act') || V.scope !== 'lecture') return;
   const sel = getSelection(); if (sel && !sel.isCollapsed && f.contains(sel.anchorNode)) return; // selecting words, not editing
   startEdit(id, f.dataset.f, { x: e.clientX, y: e.clientY });
 }
@@ -535,9 +566,21 @@ function drag(e) {
   h.addEventListener('mouseover', e => { const a = e.target.closest('[data-src],a.ref[data-ref]'); if (a) { if (a.dataset.src) a.dataset.ref = a.dataset.src; N.showPreview(a); } });
   h.addEventListener('mouseout', e => { const a = e.target.closest('[data-src],a.ref'); if (a && !a.contains(e.relatedTarget)) N.hidePreviewSoon(); });
   h.addEventListener('focusout', () => setTimeout(() => { const E = V.edit, a = document.activeElement; if (!E || !document.hasFocus() || E.d.contains(a) || (a && a.closest && a.closest('.pop,.menu,.modal,.bar,.selbub'))) return; endEdit(); }, 120));
-  h.addEventListener('input', e => { if (e.target.id === 'rvq') { V.q = e.target.value; document.getElementById('rvlist').innerHTML = courseList(); } });
-  h.addEventListener('change', e => { const t = e.target; if (t.id === 'rvonly') { V.only = t.checked; document.getElementById('rvlist').innerHTML = courseList(); }
+  h.addEventListener('input', e => { if (e.target.id === 'rvq') { V.q = e.target.value; list(); } });
+  h.addEventListener('change', e => { const t = e.target; if (t.id === 'rvonly') { V.only = t.checked; list(); }
     if (t.dataset.pick != null) { const p = V.picks[V.doc]; p.items[+t.dataset.pick].on = t.checked; const b = h.querySelector('[data-a="addpicked"]'), n = p.items.filter(x => x.on).length; b.textContent = 'Add ' + plur(n, 'card'); b.disabled = !n; } }); }
 
-window.RecallView = { show, hide, addLine, addBlocks, suggest, merge };
+{ const h = el(); let w = 0; new ResizeObserver(() => { if (V.on && h.clientWidth !== w) { w = h.clientWidth; fit(); } }).observe(h);
+  if (document.fonts) document.fonts.addEventListener('loadingdone', () => { if (V.on) fit(); }); // the math fonts can arrive after the sheet
+  h.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('wide')) atEnd(e.target); }, true); }
+// a sheet left open overnight: what is due has changed
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && V.on && V.sheet && !V.edit && !V.test && V.day !== +day0(new Date())) draw(); });
+// how many cards are due today: in one note, or in all of them
+async function due(docId) {
+  N = window.NB; const ids = docId ? [docId] : [...N.state.docs.values()].filter(d => !d.trashed && !d.folder).map(d => d.id);
+  const S = await Promise.all(ids.map(d => V.on && d === V.doc && V.sheet ? V.sheet : N.study.get(d, 'recall').catch(() => null)));
+  return S.reduce((n, s) => n + ((s && s.cards) || []).filter(isDue).length, 0);
+}
+
+window.RecallView = { show, hide, addLine, addBlocks, suggest, merge, due, _due: { dueDate, daysTo, whenIs } };
 })();
