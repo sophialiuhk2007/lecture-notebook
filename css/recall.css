@@ -112,6 +112,7 @@ body.rv-drag,body.rv-drag *{cursor:grabbing!important;user-select:none}
   .rc:has(.rc-line.ed) .rc-meta{margin-bottom:4px}
   .rc{grid-template-columns:minmax(0,1fr);gap:3px;padding-right:26px}
   .rc.ro,.testing .rc{padding-right:0}
+  .rc-r>.rc-act{right:32px}
   .rc-more{right:-6px;padding:7px 9px;margin-top:-5px}.rc-grip{left:-25px}
   #recall .rc-line{font-size:16px}
   .rc-judge .btn{flex:1}
