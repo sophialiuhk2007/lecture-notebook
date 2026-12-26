@@ -10,6 +10,17 @@ class NotebookViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(NotebookPlugin())
     }
 
+    // The page's own env(safe-area-inset-*) can stay 0 for seconds after launch, with the top bar under the clock. So the page is told (build.js reads --safe-*).
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        guard let web = webView else { return }
+        let i = web.safeAreaInsets
+        let js = [("top", i.top), ("right", i.right), ("bottom", i.bottom), ("left", i.left)]
+            .map { "document.documentElement.style.setProperty('--safe-\($0.0)', '\($0.1)px');" }.joined()
+        web.configuration.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true)) // a page still to load
+        web.evaluateJavaScript(js) // the page that is open
+    }
+
     #if DEBUG
     // A check from outside (app/check.sh): runs the JavaScript in NB_CHECK once a note is open, and writes what it returns to Documents/check.txt.
     override func viewDidAppear(_ animated: Bool) {

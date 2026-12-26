@@ -1,5 +1,5 @@
 // Copies the website into www/ for the app, with what differs there: its own settings, fonts inside the app, room for the status bar, no tldraw.
-import { cpSync, rmSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, renameSync } from 'node:fs';
+import { cpSync, rmSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, renameSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url)), SITE = join(HERE, '..'), OUT = join(HERE, 'www');
 rmSync(OUT, { recursive: true, force: true }); mkdirSync(join(OUT, 'fonts'), { recursive: true });
@@ -19,6 +19,7 @@ for (const [w, st] of [[400, 'normal'], [500, 'normal'], [600, 'normal'], [400, 
 for (const w of [400, 500]) css.push(face('@fontsource/ibm-plex-mono', 'ibm-plex-mono', 'IBM Plex Mono', w, 'normal', w));
 css.push('body{background:var(--paper)}.app{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}'); // the page runs under the status bar
 writeFileSync(join(OUT, 'css/in-app.css'), css.join('\n') + '\n');
+for (const f of readdirSync(join(OUT, 'css'))) { const p = join(OUT, 'css', f); writeFileSync(p, readFileSync(p, 'utf8').replace(/env\(safe-area-inset-(\w+),\s*0px\)/g, 'var(--safe-$1,$&)')); } // Notebook.swift sets --safe-*: env() comes late
 
 // (iOS doesn't know that .mjs is JavaScript)
 for (const f of ['pdf.min', 'pdf.worker.min']) renameSync(join(OUT, 'pdfjs', f + '.mjs'), join(OUT, 'pdfjs', f + '.js'));
