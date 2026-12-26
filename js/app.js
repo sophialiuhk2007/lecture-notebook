@@ -124,17 +124,28 @@ function toast(msg, action, fn) {
 
 // ---------------------------------------------------------------- history (undo / redo for block-level changes)
 // undo snapshots: drawings copy each stroke shallowly (points are an immutable string), not the whole page through JSON
+// a block as saved or snapshotted → one of its own to work on
+function freshBlock(b) {
+  if (!b || !b.ink || !Array.isArray(b.ink.strokes)) return clone(b);
+  const { ink, ...rest } = b, { strokes, ...ir } = ink, o = clone(rest); o.ink = Object.assign(clone(ir), { strokes: strokes.map(window.NBInkIndex.copy) }); return o;
+}
+function sameBlock(a, b) {
+  if (!a.ink || !b.ink || !Array.isArray(a.ink.strokes) || !Array.isArray(b.ink.strokes)) return JSON.stringify(clone(a)) === JSON.stringify(b);
+  const s = a.ink.strokes, t = b.ink.strokes; if (s.length !== t.length) return false;
+  for (let i = 0; i < s.length; i++) { const x = s[i], y = t[i]; if (x.z !== y.z || x.c !== y.c || x.w !== y.w || x.t !== y.t || x.q !== y.q || (x.p && String(x.p) !== String(y.p))) return false; }
+  const bare = (o) => { const { ink, ...r } = o, { strokes: _, ...i } = ink; return JSON.stringify([clone(r), clone(i)]); }; return bare(a) === bare(b);
+}
 function snapBlock(b) {
   if (!b || !b.ink || !Array.isArray(b.ink.strokes)) return clone(b);
   const { ink, ...rest } = b; const o = clone(rest);
-  const strokes = ink.strokes.map(st => { const c = {}; for (const k in st) if (k[0] !== '_') c[k] = Array.isArray(st[k]) ? st[k].slice() : st[k]; return c; });
+  const strokes = ink.strokes.map(window.NBInkIndex.kept);
   const { strokes: _s, ...ir } = ink; o.ink = Object.assign(clone(ir), { strokes }); o._fast = 1; return o;
 }
 function snap(ids) { const m = {}; for (const id of ids) m[id] = snapBlock(state.blocks.get(id)); return m; }
 function sameSnap(a, b) { // cheap test for drawings; JSON for everything else
   const ka = Object.keys(a), kb = Object.keys(b); if (ka.length !== kb.length) return false;
   for (const id of ka) { const x = a[id], y = b[id]; if (!x || !y) { if (x !== y) return false; continue; }
-    if (x._fast || y._fast) { if (!x._fast || !y._fast || !x.ink || !y.ink) return false; const sx = x.ink.strokes || [], sy = y.ink.strokes || []; if (sx.length !== sy.length) return false; for (let i = 0; i < sx.length; i++) if (sx[i].z !== sy[i].z || sx[i].c !== sy[i].c || sx[i].w !== sy[i].w || (sx[i].p || []).length !== (sy[i].p || []).length) return false;
+    if (x._fast || y._fast) { if (!x._fast || !y._fast || !x.ink || !y.ink) return false; const sx = x.ink.strokes || [], sy = y.ink.strokes || []; if (sx.length !== sy.length) return false; for (let i = 0; i < sx.length; i++) if (sx[i] !== sy[i] && (sx[i].z !== sy[i].z || sx[i].c !== sy[i].c || sx[i].w !== sy[i].w || (sx[i].p || []).length !== (sy[i].p || []).length)) return false;
       const { ink: ix, ...rx } = x, { ink: iy, ...ry } = y; const { strokes: a1, ...ox } = ix, { strokes: b1, ...oy } = iy; if (snapJ(rx) !== snapJ(ry) || JSON.stringify(ox) !== JSON.stringify(oy)) return false; }
     else if (snapJ(x) !== snapJ(y)) return false; }
   return true;
@@ -166,7 +177,7 @@ function keepThreads(now, to, was, typing) {
 function applySnap(m, was, typing) {
   const had = { comments: [], folds: [] }; for (const id of Object.keys(m)) { const b = state.blocks.get(id); if (b) for (const k in had) had[k].push(...(b[k] || [])); }
   for (const [id, b] of Object.entries(m)) {
-    if (b) { const nb = clone(b), cur = state.blocks.get(id);
+    if (b) { const nb = freshBlock(b), cur = state.blocks.get(id);
       for (const k in had) { const l = cur ? keepThreads(cur[k], b[k], (was[id] || {})[k], typing) : (b[k] || []).map(x => had[k].find(y => y.id === x.id) || x); if (l.length) nb[k] = clone(l); else delete nb[k]; }
       state.blocks.set(id, nb); Store.saveBlock(state.docId, nb, 0); }
     else if (state.blocks.has(id)) { state.blocks.delete(id); Store.deleteBlock(state.docId, id); }
@@ -499,7 +510,7 @@ function openDoc(id) {
         continue;
       }
       const cur = state.blocks.get(d.id);
-      if (!cur || JSON.stringify(clone(cur)) !== JSON.stringify(d)) { state.blocks.set(d.id, JSON.parse(JSON.stringify(d))); changed = true; }
+      if (!cur || !sameBlock(cur, d)) { state.blocks.set(d.id, freshBlock(d)); changed = true; }
     }
     if (!meta.hasPendingWrites && !meta.fromCache) {
       const ids = new Set(list.map(d => d.id));

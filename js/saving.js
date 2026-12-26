@@ -190,9 +190,21 @@ const Store = {
   chunkMap(xs) { const m = {}; for (const d of xs.docs) { const raw = d.data(); if (!raw) continue; const j = d.id.lastIndexOf('-'); const bid = raw.b || d.id.slice(0, j), i = raw.i || +d.id.slice(j + 1); (m[bid] = m[bid] || {})[i] = raw; } return m; },
   // block document + its stroke chunks → one plain block (and remember what is stored, so the next save only writes what changed)
   assemble(ids, key, own) {
-    const pl = JSON.parse(JSON.stringify(ids[0])); const nx = ids.length - 1; this.nx[key] = nx;
-    if (pl.ink) { delete pl.ink.nx; const s0 = own && this.csig[key] ? this.csig[key][0] : undefined; const sig = this.csig[key] = [s0]; for (let i = 1; i <= nx; i++) { const part = JSON.parse(JSON.stringify(ids[i].strokes || [])); sig[i] = H.chunkSig(part); pl.ink.strokes = (pl.ink.strokes || []).concat(part); } }
+    const pl = this.joined(ids, true), nx = ids.length - 1; this.nx[key] = nx;
+    if (pl.ink) { const s0 = own && this.csig[key] ? this.csig[key][0] : undefined; const sig = this.csig[key] = [s0]; for (let i = 1; i <= nx; i++) sig[i] = ids[i].strokes || []; }
     return pl;
+  },
+  // one plain block from its stored parts; the strokes are copied one by one and share their text (a big drawing is never written out as JSON)
+  joined(ids, mark) {
+    const raw = ids[0]; if (!raw.ink || !Array.isArray(raw.ink.strokes)) return JSON.parse(JSON.stringify(raw));
+    const { ink, ...rest } = raw, { strokes, nx, ...ir } = ink, pl = JSON.parse(JSON.stringify(rest)), out = []; pl.ink = JSON.parse(JSON.stringify(ir));
+    for (let i = 0; i < ids.length; i++) for (const s of (i ? ids[i].strokes : strokes) || []) { const c = Object.assign({}, s); if (c.p) c.p = c.p.slice(); if (mark) c._c = i; out.push(c); }
+    pl.ink.strokes = out; return pl;
+  },
+  // is this chunk what is stored? sig: the stored strokes (as read), or the signature of what was last written
+  sameChunk(sig, part) {
+    if (!Array.isArray(sig)) return sig !== undefined && sig === H.chunkSig(part); if (sig.length !== part.length) return false;
+    for (let i = 0; i < part.length; i++) { const a = sig[i], b = part[i]; if (a.z !== b.z || a.c !== b.c || a.w !== b.w || a.t !== b.t || a.q !== b.q || a.p || b.p) return false; } return true;
   },
   saveBlock(docId, b, delay) {
     const key = docId + '/' + b.id;
@@ -200,27 +212,41 @@ const Store = {
     const go = () => {
       delete this.timers[key];
       if (delay && state.inkActive) { this.timers[key] = setTimeout(go, 400); return; } // never save in the middle of a stroke
-      if (this.mode === 'db') { this.saveDb(docId, b, key); touchDoc(docId); return; }
+      if (this.mode === 'db') { // a very big drawing is gone through in slices, so the pen never waits; not when leaving the note
+        if (!this.leaving && b.ink && (b.ink.strokes || []).length > 5000 && docId === state.docId && state.blocks.get(b.id) === b) { const w = this.saveSteps(docId, b, key), S = b.ink.strokes, n = S.length;
+          const step = () => { if (state.inkActive || b.ink.strokes !== S || S.length !== n) { this.timers[key] = setTimeout(go, 400); return; } const t = performance.now(); let r; do r = w.next(); while (!r.done && performance.now() - t < 5); if (r.done) { delete this.timers[key]; touchDoc(docId); } else this.timers[key] = setTimeout(step, 0); };
+          this.timers[key] = setTimeout(step, 0); return; }
+        this.saveDb(docId, b, key); touchDoc(docId); return; }
       const body = clone(b); const d = this.local.docs[docId]; if (d) { d.blocks[b.id] = body; this.persist(); }
       touchDoc(docId);
     };
     if (delay) { setSave('busy'); this.timers[key] = setTimeout(go, delay); } else go();
   },
-  // a drawing with many strokes is split into chunks of INK_CHUNK strokes; a save writes only the chunks that changed
-  saveDb(docId, b, key) {
-    const S = (b.ink && b.ink.strokes) || []; const nx = S.length > H.INK_CHUNK ? Math.ceil(S.length / H.INK_CHUNK) - 1 : 0; const old = this.nx[key] || 0;
-    const sig = this.csig[key] || (this.csig[key] = []); const writes = [];
-    for (let i = 1; i <= nx; i++) {
-      const part = S.slice(i * H.INK_CHUNK, (i + 1) * H.INK_CHUNK); const sg = H.chunkSig(part); if (sig[i] === sg && i <= old) continue; sig[i] = sg;
+  saveDb(docId, b, key) { for (const _ of this.saveSteps(docId, b, key)); },
+  // A drawing with many strokes is split into chunks of about INK_CHUNK strokes; a save writes only the chunks that changed. A stroke stays in
+  // its chunk (_c), so rubbing one out rewrites that chunk and not all the later ones. Yields between chunks; nothing is marked saved until the end.
+  *saveSteps(docId, b, key) {
+    const S = (b.ink && b.ink.strokes) || []; const old = this.nx[key] || 0, sig = this.csig[key] || (this.csig[key] = []), writes = [], parts = [[]], due = [];
+    if (S.length <= H.INK_CHUNK) { parts[0] = S; for (const s of S) if (s._c) s._c = 0; }
+    else { let c = 0, n = 0, size = 0; // strokes in chunk c so far, and their text; a stored record holds at most 256 KB
+      for (const s of S) { const len = (s.z ? s.z.length : 6 * (s.p || []).length) + 60; let to = s._c > c ? s._c : c;
+        if (to === c && n && (s._c === c ? n >= 2 * H.INK_CHUNK || size + len > 200000 : n >= H.INK_CHUNK || size + len > 120000)) to = c + 1;
+        while (c < to) { c++; parts[c] = []; n = size = 0; if ((c & 7) === 0) yield; }
+        parts[c].push(s); s._c = c; n++; size += len; } }
+    const nx = parts.length - 1;
+    for (let i = 1; i <= nx; i++) { if (i > old || !this.sameChunk(sig[i], parts[i])) due.push(i); if ((i & 7) === 0) yield; }
+    // from here to the end in one go: what is marked as saved is what is written
+    for (const i of due) {
+      const part = parts[i]; sig[i] = H.chunkSig(part);
       const ck = key + '#' + i, body = { b: b.id, i, strokes: clone(part) }; body.rv = this.rv[ck] = uid('r');
       const path = 'docs/' + docId + '/inkx/' + b.id + '-' + i; writes.push(() => this.db.doc(path).set(body));
     }
     for (let i = nx + 1; i <= old; i++) { sig[i] = undefined; const path = 'docs/' + docId + '/inkx/' + b.id + '-' + i; writes.push(() => this.db.doc(path).delete()); }
     this.nx[key] = nx;
     let body;
-    if (b.ink && S.length > H.INK_CHUNK) { const { ink, ...rest } = b; body = clone(rest); const { strokes, ...ir } = ink; body.ink = Object.assign(clone(ir), { strokes: clone(S.slice(0, H.INK_CHUNK)), nx }); }
+    if (b.ink && nx) { const { ink, ...rest } = b; body = clone(rest); const { strokes, ...ir } = ink; body.ink = Object.assign(clone(ir), { strokes: clone(parts[0]), nx }); }
     else { body = clone(b); if (body.ink) delete body.ink.nx; }
-    delete body.rv; const hs = b.ink ? H.chunkSig(S.slice(0, H.INK_CHUNK)) + '|' + nx + '|' + JSON.stringify(Object.assign({}, body, { ink: Object.assign({}, body.ink, { strokes: 0 }) })) : null;
+    delete body.rv; const hs = b.ink ? H.chunkSig(parts[0]) + '|' + nx + '|' + JSON.stringify(Object.assign({}, body, { ink: Object.assign({}, body.ink, { strokes: 0 }) })) : null;
     if (!hs || sig[0] !== hs) { sig[0] = hs; body.rv = this.rv[key] = uid('r'); this.mine.add(body.rv); if (this.mine.size > 400) this.mine.delete(this.mine.values().next().value); writes.unshift(() => this.db.doc('docs/' + docId + '/blocks/' + b.id).set(body)); }
     if (!writes.length) { setSave('ok'); return; }
     // chunks first, then the block (which says how many chunks there are); all in this block's save queue
@@ -234,7 +260,7 @@ const Store = {
   },
   async blocksOf(docId) {
     if (this.mode === 'db') { const [s, x] = await Promise.all([this.db.collection('docs/' + docId + '/blocks').get(), this.db.collection('docs/' + docId + '/inkx').get().catch(() => ({ docs: [] }))]); const cm = this.chunkMap(x); const out = [];
-      for (const d of s.docs) { const raw = d.data(); if (!raw) continue; const nx = (raw.ink && raw.ink.nx) || 0; const ids = [raw]; for (let i = 1; i <= nx; i++) ids.push((cm[d.id] && cm[d.id][i]) || { strokes: [] }); const pl = JSON.parse(JSON.stringify(raw)); if (pl.ink) { delete pl.ink.nx; for (let i = 1; i <= nx; i++) pl.ink.strokes = (pl.ink.strokes || []).concat(JSON.parse(JSON.stringify(ids[i].strokes || []))); } out.push(pl); } return out; }
+      for (const d of s.docs) { const raw = d.data(); if (!raw) continue; const nx = (raw.ink && raw.ink.nx) || 0; const ids = [raw]; for (let i = 1; i <= nx; i++) ids.push((cm[d.id] && cm[d.id][i]) || { strokes: [] }); out.push(this.joined(ids)); } return out; }
     const d = this.local.docs[docId]; return d ? Object.values(d.blocks).map(clone) : [];
   },
   async purgeDoc(id) {
@@ -260,7 +286,8 @@ const Store = {
     if (this.mode === 'db') { const s = await this.db.collection('docs/' + docId + '/versions').get(); return s.docs.map(d => plainData(d)).sort((a, b) => b.created.localeCompare(a.created)); }
     const d = this.local.docs[docId]; return Object.values((d && d.versions) || {}).sort((a, b) => b.created.localeCompare(a.created));
   },
-  flushAll() { for (const k of Object.keys(this.timers)) { clearTimeout(this.timers[k]); delete this.timers[k]; const [d, b] = k.split('/'); const blk = state.blocks.get(b); if (blk && d === state.docId) this.saveBlock(d, blk, 0); } }
+  flushAll() { this.leaving = true; try { this.flushNow(); } finally { this.leaving = false; } },
+  flushNow() { for (const k of Object.keys(this.timers)) { clearTimeout(this.timers[k]); delete this.timers[k]; const [d, b] = k.split('/'); const blk = state.blocks.get(b); if (blk && d === state.docId) this.saveBlock(d, blk, 0); } }
 };
 let touchT = null;
 function touchDoc(docId) { if (state.noTouch || Store.quiet) return; /* review/study state is not an edit: the note keeps its place in Recent */ clearTimeout(touchT); touchT = setTimeout(() => { const m = state.docs.get(docId); if (m) { m.updated = now(); Store.saveDoc(m); } }, 4000); }
