@@ -82,6 +82,6 @@ function sentence(line, mine) {
   const m = line.match(/(?:^|[\s(["“])(;([A-Za-z][A-Za-z0-9]*)([.,:!?)]?)) $/); if (!m) return null; const w = m[2], own = mine && Object.prototype.hasOwnProperty.call(mine, w), g = /^[A-Za-z](hat|bar)?$/.exec(w); let src = own ? mine[w].replace(CARET, '') : g && GREEK[w[0]] ? (g[1] ? g[1] + '(' + GREEK[w[0]] + ')' : GREEK[w[0]]) : '';
   if (!src) return null; const from = line.length - 1 - m[1].length; return { from, to: from + 1 + w.length, src };
 }
-root.MathKeys = { expand, wrap, emptyPair, next, complete, sentence, GREEK, CARET };
+root.MathKeys = { expand, wrap, emptyPair, next, complete, sentence, GREEK, NAMES, CARET };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.MathKeys;
 })(typeof window !== 'undefined' ? window : globalThis);
