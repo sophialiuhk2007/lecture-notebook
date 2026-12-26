@@ -146,6 +146,13 @@ body.recallmode .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz
 .cell i{flex:none;width:7px;height:7px;border-radius:2px;background:var(--c)}.inslist{overflow:auto;min-height:0;overscroll-behavior:contain}.inslist .hint{padding:6px 10px}
 .pal{display:flex;flex-direction:column;overflow:auto}.pal>*{flex:none}
 
+/* tiles: a small picture of what you get */
+.c-p{grid-template-columns:repeat(3,92px);gap:4px}.c-p:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,92px)}.menu:has(>.c-p){min-width:0;padding:6px}
+.menu .c-p .cell{position:relative;flex-direction:column;justify-content:center;gap:5px;padding:10px 4px 7px;border-radius:8px;font-size:12.5px;line-height:16px}
+.c-p svg{fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.c-p .q{stroke:var(--muted);opacity:.6}.c-p .a{stroke:var(--accent);stroke-width:2.2}.c-p .f{fill:color-mix(in srgb,var(--accent) 20%,transparent);stroke:none}.c-p .g{fill:var(--accent);stroke:none}.c-p .s{fill:var(--panel)}.c-p .t{fill:var(--accent);stroke:none;font:700 9px var(--f-ui);text-anchor:middle}
+.menu .c-p .msub::after{position:absolute;top:9px;right:8px}
+.menu .mrowx .swrow{width:100%;justify-content:space-between;padding:5px 8px}.sw{flex:none;width:28px;height:16px;border-radius:8px;background:var(--line);position:relative;transition:background .12s}.sw::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--ink);transition:left .12s}[aria-checked=true]>.sw{background:var(--accent)}[aria-checked=true]>.sw::after{left:14px;background:var(--panel)}
+
 /* ---------- the formatting buttons in the top bar ---------- */
 .topf{display:flex;align-items:center;gap:1px;flex:none;margin-left:4px}.topf[hidden],body:is(.recallmode,.pdfpage,.inkdoc) .topf{display:none}
 .topf button{flex:none;display:inline-grid;grid-auto-flow:column;place-items:center;min-width:28px;height:28px;border:0;background:transparent;border-radius:6px;cursor:pointer;color:var(--ink);font:500 13px var(--f-ui);padding:0 5px}

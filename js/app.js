@@ -2908,7 +2908,7 @@ function placePop(m, r, was) { // was: the side it was on just before ('over', '
   const b = m.getBoundingClientRect(); if (b.bottom > H - 4) m.style.top = Math.max(8, H - 8 - b.height) + 'px';
 }
 // a run of items with the same `cell` stands in a grid: t = small words, c = kinds of box in three columns, i = pictures (named on hover)
-const cellHtml = (it, k, attr) => '<button ' + (attr || '') + ' data-k="' + k + '" class="cell' + (it.danger ? ' danger' : '') + '" title="' + esc(it.name + (it.hint ? '   ' + it.hint : '')) + '" aria-label="' + esc(it.name) + '">' + it.html + '</button>';
+const cellHtml = (it, k, attr) => '<button ' + (attr || '') + ' data-k="' + k + '" class="cell' + (it.danger ? ' danger' : '') + (it.sub ? ' msub" aria-haspopup="true" aria-expanded="false' : '') + '" title="' + esc(it.name + (it.hint ? '   ' + it.hint : '')) + '" aria-label="' + esc(it.name) + '">' + it.html + '</button>';
 const cellRuns = (items, one) => items.map((it, k) => { const c = it.cell; return (c && (!k || items[k - 1].cell !== c) ? '<div class="cells c-' + c + '">' : '') + one(it, k) + (c && (!items[k + 1] || items[k + 1].cell !== c) ? '</div>' : ''); }).join('');
 // the arrow keys in a list or a grid: the button to go to from the one at i, or -1 (nothing beside it)
 function arrowTo(btns, i, key) {
@@ -2947,7 +2947,7 @@ function openMenu(anchor, items) {
   const cut = n => { clearTimeout(timer); while (P.length > n) { const p = P.pop(); p.el.remove(); if (p.row) { p.row.classList.remove('open'); p.row.setAttribute('aria-expanded', 'false'); } } act = Math.min(act, Math.max(0, P.length - 1)); };
   const shut = () => { cut(0); document.removeEventListener('keydown', keys, true); document.removeEventListener('pointerdown', off, true); document.removeEventListener('mousedown', off, true); };
   const into = (p, k) => { const n = P.indexOf(p) + 1, row = p.el.querySelector('button[data-k="' + k + '"]'); clearTimeout(timer); if (P[n] && P[n].row === row) return P[n]; cut(n);
-    return add(p.items[k].sub(), row, new DOMParser().parseFromString(p.items[k].html.replace(/<small[^>]*>[\s\S]*?<\/small>/g, ''), 'text/html').body.textContent.trim()); };
+    return add(p.items[k].sub(), row, p.items[k].name || new DOMParser().parseFromString(p.items[k].html.replace(/<small[^>]*>[\s\S]*?<\/small>/g, ''), 'text/html').body.textContent.trim()); };
   const on = (p, i) => { p.idx = i; p.btns.forEach((b, j) => b.classList.toggle('on', j === i)); if (p.btns[i]) p.btns[i].scrollIntoView({ block: 'nearest' }); };
   const pick = (p, k) => { const it = p.items[k]; if (it.sub) { act = P.indexOf(into(p, k)); return; } shut(); it.fn(); };
   const back = () => { const row = P[P.length - 1].row; cut(P.length - 1); act = P.length - 1; on(P[act], P[act].btns.indexOf(row)); };
@@ -3066,19 +3066,30 @@ function claudeItems(id, ids) {
   items.push({ html: 'Clean up', fn: () => cleanUp(multi ? ids : [id]) });
   return items;
 }
+// a tile in a menu: a small picture of what you get, and a word or two under it
+const TILE = (d => ({
+  clean: d('<path class="q" d="M5 8c4-4 6 4 10 0M4 17c5 3 7-4 11-1M5 26c3-3 7 3 10-1"/><path class="q" d="m19 17h5m-2-2.500 2.500 2.500-2.500 2.500"/><path class="a" d="M29 8h14M29 17h14M29 26h9"/>'),
+  sum: d('<path class="q" d="M6 5h36M6 10h36M6 15h28"/><rect class="f" x="5" y="20" width="38" height="11" rx="2.500"/><path class="a" d="M10 25.500h22"/>'),
+  outline: d('<path class="a" d="M6 7h3M12 17h3M12 27h3"/><path d="M14 7h26M20 17h20M20 27h14"/>'),
+  visual: d('<path class="q" d="M8 4v25h34"/><path class="f" d="M10 28c8 0 8-20 15-20s7 20 15 20z"/><path class="a" d="M10 28c8 0 8-20 15-20s7 20 15 20"/>'),
+  cards: d('<rect class="q" x="15" y="4" width="26" height="18" rx="3"/><rect class="s" x="7" y="11" width="26" height="19" rx="3"/><path class="a" d="M17 18.500c0-4 6-4 6-.500 0 2.200-3 2.200-3 4.500M20 26v.100"/>'),
+  write: d('<path class="q" d="M6 7h36M6 14h24"/><path d="M6 27h13"/><path class="a" d="m24 28 1.500-5.500L37 11l4 4-11.500 11.500z"/>'),
+  still: d('<rect class="q" x="5" y="4" width="38" height="26" rx="3"/><path class="a" d="M10 25c7 0 8-15 14-15s7 15 14 15"/>'),
+  anim: d('<path class="q" d="M6 28C14 4 32 4 42 28"/><circle class="q" cx="10" cy="20" r="2.500"/><circle class="q" cx="17" cy="12.500" r="3"/><circle class="g" cx="28" cy="11" r="4.500"/>'),
+  play: d('<path class="q" d="M6 11h36M6 24h36"/><circle class="g" cx="30" cy="11" r="4.500"/><circle class="g" cx="16" cy="24" r="4.500"/>'),
+  pdf: d('<path d="M13 3h15l8 8v20H13z"/><path class="q" d="M28 3v8h8"/><text class="t" x="24.500" y="24">PDF</text>'),
+  tex: d('<path d="M13 3h15l8 8v20H13z"/><path class="q" d="M28 3v8h8"/><text class="t" x="24.500" y="24">TeX</text>'),
+  copy: d('<path class="q" d="M12 24H9V4h20v3"/><rect x="16" y="9" width="22" height="22" rx="2"/><text class="t" x="27" y="24">TeX</text>') }))(p => '<svg viewBox="0 0 48 34" width="54" height="38" aria-hidden="true">' + p + '</svg>');
+const tile = (pic, label, does, o) => Object.assign({ cell: 'p', html: TILE[pic] + '<span>' + esc(label) + '</span>', name: label, hint: does }, o);
 function visualItems(ids, sq) {
-  const items = [{ html: 'Still visual', fn: () => askVisual(ids, false, sq) }, { html: 'Animated', fn: () => askVisual(ids, true, sq) }];
-  if (ids.length === 1) items.push({ html: 'Interactive', fn: () => askWidget(ids[0], true) });
+  const items = [tile('still', 'Still', 'A picture', { fn: () => askVisual(ids, false, sq) }), tile('anim', 'Animated', 'A picture that moves', { fn: () => askVisual(ids, true, sq) })];
+  if (ids.length === 1) items.push(tile('play', 'Interactive', 'Something to play with', { fn: () => askWidget(ids[0], true) }));
   return items;
 }
 // what Claude can do with the whole note
 function noteToolItems() {
-  return [{ html: 'Clean up these notes', fn: () => cleanUp(state.order.slice()) }, { html: 'Condense comments', fn: () => Ask.condenseAll() },
-    { html: 'Make an outline', fn: () => makeOutline() },
-    { html: 'Summarize', fn: summarizeDoc },
-    { html: 'Suggest Recall cards', fn: () => { setNoteView('recall'); window.RecallView.suggest(); } },
-    { html: 'Write a section', fn: () => writeSection() },
-    { html: 'Make a visual', sub: () => visualItems([], '') }];
+  return [tile('clean', 'Clean up', 'Tidy these notes', { fn: () => cleanUp(state.order.slice()) }), tile('sum', 'Summarize', '', { fn: summarizeDoc }), tile('outline', 'Outline', '', { fn: () => makeOutline() }),
+    tile('visual', 'Visual', 'Draw an idea', { sub: () => visualItems([], '') }), tile('cards', 'Recall cards', 'Suggest cards from this note', { fn: () => { setNoteView('recall'); window.RecallView.suggest(); } }), tile('write', 'Write', 'Write a section', { fn: () => writeSection() })];
 }
 function slashMenu(b, f) {
   if (b.type !== 'p') return;
@@ -7406,11 +7417,10 @@ async function copyText(t, msg, html) {
     document.addEventListener('copy', h, true); try { document.execCommand('copy'); toast(msg || 'Copied'); } catch (e2) { toast('Couldn’t copy'); } document.removeEventListener('copy', h, true); ta.remove(); }
 }
 function exportItems() {
-  if (isInkDoc()) return [{ html: 'PDF', fn: () => exportInkPdf() }];
-  const plainTex = { plain: true, noAsides: true, comments: false, marks: false };
-  return [{ html: 'PDF', fn: () => exportNotesPdfDialog() }, { sep: 1 },
-    { html: 'LaTeX files<small>.zip</small>', fn: () => exportZip() }, { html: 'LaTeX, no asides or comments<small>.zip</small>', fn: () => exportZip({ noAsides: true, comments: false, marks: false }) }, { html: 'Copy LaTeX', fn: () => copyText(docLatex({}), 'LaTeX copied. Paste it into Overleaf.') },
-    { head: 'To hand in' }, { html: 'Plain LaTeX files<small>.zip</small>', fn: () => exportZip(plainTex) }, { html: 'Copy plain LaTeX', fn: () => copyText(docLatex(plainTex), 'LaTeX copied. Paste it into Overleaf.') }];
+  if (isInkDoc()) return [tile('pdf', 'PDF', '', { fn: () => exportInkPdf() })];
+  let hand = false; const opt = () => hand ? { plain: true, noAsides: true, comments: false, marks: false } : {}; // (the switch: plain LaTeX with no comments, marks or asides)
+  return [tile('pdf', 'PDF', '', { fn: () => exportNotesPdfDialog() }), tile('tex', 'LaTeX', 'A .zip for Overleaf', { fn: () => exportZip(opt()) }), tile('copy', 'Copy LaTeX', '', { fn: () => copyText(docLatex(opt()), 'LaTeX copied. Paste it into Overleaf.') }), { sep: 1 },
+    { row: () => '<button data-r="hand" class="swrow" role="menuitemcheckbox" aria-checked="' + hand + '" title="Plain LaTeX without comments, marks or asides">LaTeX to hand in<i class="sw"></i></button>', act: () => { hand = !hand; } }];
 }
 // what the page shows: a filter, comments, and whether new blocks are asides
 function showItems() {
