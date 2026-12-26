@@ -136,6 +136,19 @@ T('phone: drawer, docked format bar, menus', async g => {
   await g.tap('#fmtbar [data-f=insert]'); await g.wait(300); await g.inside('.pop.ins'); await g.locator('.pop.ins button', { hasText: 'Definition' }).tap(); await g.wait(); await g.keyboard.type('Limit'); await g.wait(); assert.match((await g.blocks()).join(), /box:/);
   await g.keys('Escape', 'Escape'); await g.tap('#barMore'); await g.wait(200); await g.inside('.menu');
 }, { phone: 1 });
+T('notes list: its button opens it at every width, with or without a panel', async g => {
+  const shown = () => g.$eval('#side', s => { const r = s.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && s.contains(document.elementFromPoint(r.left + 40, r.top + 200)); });
+  const press = async () => { await g.click('#sideBtn'); await g.wait(400); };
+  for (const hidden of [false, true]) {
+    await g.setViewportSize({ width: 1360, height: 850 }); await g.wait(); if (hidden) await press(); assert.equal(await shown(), !hidden);
+    await g.click('#chatBtn'); await g.wait(); assert(await g.locator('#rpanel').isVisible());
+    for (const width of [1080, 850]) {
+      await g.setViewportSize({ width, height: 700 }); await g.wait(400); const at = width + (hidden ? ', hidden before' : ''); assert(!await shown(), 'shut at ' + at);
+      await press(); assert(await shown(), 'opens at ' + at); await g.mouse.click(width - 20, 400); await g.wait(500); assert(!await shown(), 'a click outside shuts it at ' + at);
+    }
+    await g.setViewportSize({ width: 1360, height: 850 }); await g.wait(400); assert.equal(await shown(), !hidden, 'the wide window keeps its own setting'); await g.click('#rclose'); await g.wait();
+  }
+});
 
 (async () => {
   const srv = process.env.NB_URL ? null : await serve(), url = process.env.NB_URL || 'http://localhost:' + srv.address().port + '/', b = await chromium.launch(); let bad = 0;
