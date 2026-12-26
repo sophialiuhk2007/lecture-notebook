@@ -68,6 +68,77 @@ T('saving: words, a version, and everything in one file', async g => {
 });
 
 // ---------------------------------------------------------------- alone: js/app.js is not loaded
+
+const more = async (g, ...l) => { await g.click('#barMore'); await g.menu(...l); };
+const pdfOf = (g, o) => g.evaluate(async o => { const b = await __nb.exportNotesPdf(Object.assign({ size: 'letter', mar: 54, ori: 'portrait', asides: true }, o)); let t = ''; new Uint8Array(await b.arrayBuffer()).forEach(x => { t += String.fromCharCode(x); }); return t; }, o || {});
+T('PDF: the first one of a session is the same as the second', async g => {
+  await g.note('x'); await g.evaluate(() => { const b = [...NB.state.blocks.values()][0]; b.text = 'Here $\\biggl(\\frac{1}{2}\\biggr)\\Biggl(\\frac{1}{2}\\Biggr) = V$ ends'; NB.state.docs.get(NB.state.docId).updated = '2026-01-01T12:00:00Z'; }); // (never drawn on the page, so its fonts aren't loaded yet)
+  await g.evaluate(() => [...document.fonts].filter(f => /KaTeX/.test(f.family)).length).then(n => assert(n > 10)); const a = await pdfOf(g), b = await pdfOf(g); assert(Math.abs(a.length - b.length) < 20, a.length + ' and ' + b.length); const box = t => t.match(/\/Width \d+ \/Height \d+/g).join(); assert.equal(box(a), box(b));
+});
+T('PDF: made offline', async g => { await g.note('Has $x^2$'); await g.wait(6500); await g.context().setOffline(true); const f = await pdfOf(g); await g.context().setOffline(false); assert.match(f, /^%PDF-/); });
+T('PDF: drawings made of characters in code are pictures, not question marks', async g => {
+  await g.note('x'); await g.evaluate(() => { const b = [...NB.state.blocks.values()][0]; b.type = 'code'; b.lang = 'text'; b.text = '0x0 ┌──┐ a'; }); const asked = await g.evaluate(async () => { const seen = [], f = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (im, ...a) { if (im.src) seen.push(decodeURIComponent(im.src)); return f.call(this, im, ...a); }; await __nb.exportNotesPdf({ size: 'letter', mar: 54, ori: 'portrait' }); return seen.join('').includes('┌──┐'); });
+  assert(asked); const t = await g.evaluate(() => __nb.docLatex({})); assert(t.includes('0x0 +--+ a'), t.slice(-300));
+});
+T('PDF: a heading is never the last thing on a page', async g => {
+  await g.note('x'); const last = await g.evaluate(async () => { // the words of each page, in order, are read from the drawing commands
+    const S = NB.state, one = [...S.blocks.values()][0], out = []; const add = L => { S.blocks.clear(); L.forEach((b, i) => S.blocks.set('q' + i, Object.assign({ id: 'q' + i, pos: i + 1 }, b))); S.order = L.map((b, i) => 'q' + i); };
+    for (const n of [24, 25, 26, 27, 28, 29, 30, 31, 32, 33]) { add([...Array(n).fill({ type: 'p', text: 'line' }), { type: 'h2', text: 'HEAD' }, { type: 'box', kind: 'claim', title: 'T', text: '$$\\sum_{i=1}^n \\frac{x_i}{2}$$' }]);
+      const ops = []; const E = TextEncoder.prototype.encode; TextEncoder.prototype.encode = function (s) { if (/ Tj/.test(s || '')) ops.push(s); return E.call(this, s); }; const D = window.CompressionStream; await __nb.exportNotesPdf({ size: 'letter', mar: 54, ori: 'portrait' }); TextEncoder.prototype.encode = E;
+      for (const p of new Set(ops)) if (/\(HEAD\)/.test(p)) out.push(/\(Claim|\(T\)/.test(p.slice(p.indexOf('(HEAD)'))) && /\\\\sum/.test(p)); }
+    S.blocks.clear(); S.blocks.set(one.id, one); S.order = [one.id]; return out; });
+  assert.equal(last.length, 10); assert(last.every(Boolean), String(last));
+});
+T('PDF dialog: two choices, the rest under Page', async g => {
+  await g.note('x'); await more(g, /^Export/, /^PDF/); assert.equal(await g.locator('.pdfx select:visible, .pdfx input:visible').count(), 3); assert((await g.innerText('.pdfx')).split(/\s+/).length < 16); await g.click('.pxp summary'); assert.equal(await g.locator('.pdfx select:visible, .pdfx input:visible').count(), 7);
+  await g.keys('Escape'); await g.evaluate(() => { window.print = () => { window.printed = 1; }; NB.setNoteView('recall'); }); await g.wait(300); await more(g, /^Export/, /^PDF/); await g.wait(200); assert.equal(await g.evaluate(() => window.printed), 1, 'in Recall: its own sheet');
+});
+T('LaTeX: to hand in has nothing private; signs and quoted formulas are kept', async g => {
+  await g.note('x'); const r = await g.evaluate(async () => { const b = [...NB.state.blocks.values()][0]; b.text = '47 − 1 ⟺ Ẑ ① ∎ 🙂 ŵ x̂'; b.comments = [{ id: 'c', who: 'me', text: 'secret', quote: 'by $\\frac{1}{2}$ and $\\frac{a' }];
+    const t = __nb.docLatex({}), names = async o => { let z; const S = JSZip.prototype.generateAsync; JSZip.prototype.generateAsync = function () { z = Object.keys(this.files); return S.apply(this, arguments); }; await __nb.exportZip(o); JSZip.prototype.generateAsync = S; return z; };
+    return { t, mine: await names({}), hand: await names({ plain: true, noAsides: true, comments: false, marks: false }), toast: document.body.innerText.includes('LaTeX has no') }; });
+  assert(r.mine.includes('notebook.json')); assert(!r.hand.includes('notebook.json')); const uni = r.t.match(/\\DeclareUnicode.*/)[0]; assert.match(uni, /\{2212\}\{\\ensuremath\{-\}\}/); assert.match(uni, /1E90\}\{\\ifmmode\\hat\{Z\}/); assert.equal((uni.match(/\{\?\}/g) || []).length, 1, 'only the emoji'); assert(r.t.includes('\\ensuremath{\\hat{x}}'));
+  assert.match(r.t, /\\textit\{``by \$\\frac\{1\}\{2\}\$ and…''\}/);
+});
+T('import LaTeX: a wrong file is turned down, the dialog keeps its size', async g => {
+  await g.evaluate(() => { __nb.importTex(); }); const h = () => g.evaluate(() => { const r = document.querySelector('.texim').getBoundingClientRect(); return [r.width, r.height]; }), h0 = await h(); const pickTex = async (name, t) => { const [fc] = await Promise.all([g.waitForEvent('filechooser'), g.click('.texim [data-t=file]')]); await fc.setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(t) }); await g.wait(400); };
+  await pickTex('a.docx', 'PK\x01\x02'); assert.equal(await g.innerText('.tprev'), 'Pick a .tex file.'); assert.equal(await g.inputValue('.texim textarea'), ''); assert.deepEqual(await h(), h0); await pickTex('a.tex', 'a \x01 b \\begin{problem} Show it. \\end{problem}'); assert.match(await g.innerText('.tprev'), /1 problem/); assert.deepEqual(await h(), h0); assert(await g.evaluate(() => { const a = document.querySelector('.texim').getBoundingClientRect(), b = document.querySelector('.texim textarea').getBoundingClientRect(); return b.width > a.width - 2; }));
+});
+T('LaTeX pasted while typing: a theorem becomes a box, a list becomes a list, one undo', async g => {
+  const paste = async t => { await g.evaluate(t => { const d = new DataTransfer(); d.setData('text/plain', t); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, t); await g.wait(400); }, all = () => g.evaluate(() => NB.ordered().map(b => (b.kind || b.type) + ':' + (b.title || '') + ':' + b.text));
+  await g.click('#newNoteBtn'); await g.wait(400); await g.keyboard.type('Before'); await g.keys('Control+Enter'); await paste('\\begin{theorem}[CLT]\nLet $x$ be.\n\\end{theorem}\n\\begin{proof}\nEasy.\n\\end{proof}'); assert.deepEqual(await all(), ['p::Before', 'thm:CLT:Let $x$ be.', 'proof::Easy.']);
+  await g.keys('Control+z'); assert(!(await all()).some(x => /CLT/.test(x))); await g.keys('Escape', 'Escape'); await g.click('#newNoteBtn'); await g.wait(400); await paste('\\begin{itemize}\n\\item one\n\\item two\n\\end{itemize}'); await g.keys('Escape'); assert.equal((await all()).length, 1); assert.deepEqual(await g.$$eval('#blocks li', L => L.map(x => x.textContent.trim())), ['one', 'two']);
+});
+T('Settings: a busy or broken service is not “check your connection”', async g => {
+  for (const [code, say] of [[429, 'Too many requests. Try again in a minute.'], [500, 'Anthropic isn’t answering. Try again.']]) { await g.context().route(/api\.anthropic\.com/, r => r.fulfill({ status: code, headers: { 'access-control-allow-origin': '*' }, body: '{}' })); await g.evaluate(() => { __web.settings(); }); await g.fill('.wdlg [data-k=key]', 'sk-ant-x'); await g.click('.wdlg [data-x=savekey]'); await g.wait(400); assert.equal(await g.innerText('.wdlg [data-k=cmsg]'), say); await g.keys('Escape'); }
+});
+// ---------------------------------------------------------------- a backup put back (tests/restore: the browser's own database is read, not what the page shows)
+const dump = g => g.evaluate(() => new Promise(ok => { const q = indexedDB.open('lecture-notebook'); q.onsuccess = () => { const o = q.result.transaction('docs').objectStore('docs'), k = o.getAllKeys(), v = o.getAll(); v.onsuccess = () => { q.result.close(); ok(Object.fromEntries(k.result.map((x, i) => [x, v.result[i]]))); }; }; }));
+const texts = (d, id) => Object.entries(d).filter(([k]) => k.startsWith('docs/' + id + '/blocks/')).map(([, b]) => b.text).sort(), vers = (d, id) => Object.entries(d).filter(([k]) => k.startsWith('docs/' + id + '/versions/')).map(([, v]) => v);
+const pick = async (g, docs) => { const [fc] = await Promise.all([g.waitForEvent('filechooser'), g.evaluate(() => { window.__web.restore(); })]); await fc.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'lecture-notebook', docs })) }); };
+const B = (id, text, pos, o) => Object.assign({ id, type: 'p', text, pos }, o), st = n => ({ t: 'pen', c: '#000', w: 2, q: 4, z: 'S' + n });
+const OLD = { 'docs/r1': { id: 'r1', title: 'Old', updated: '1' }, 'docs/r1/blocks/a': B('a', 'one', 1), 'docs/r1/blocks/i': { id: 'i', type: 'ink', pos: 3, ink: { w: 850, h: 200, nx: 1, strokes: [st(1)] } }, 'docs/r1/inkx/i-1': { b: 'i', i: 1, strokes: [st(2)] }, 'docs/r1/chat/log': { updated: '1', msgs: [{ role: 'user', text: 'q' }] },
+  'docs/r2': { id: 'r2', title: 'Same', updated: '1' }, 'docs/r2/blocks/s': B('s', 'same', 1), 'courses/c': { name: 'C', readings: [{ id: 'x', kind: 'link' }] }, 'courses/c/ann/x': { updated: '1', box: [{ id: 'k1', text: 'old' }] } };
+const NOW = Object.assign({}, OLD, { 'docs/r1/blocks/a': B('a', 'one, edited', 1), 'docs/r1/blocks/z': B('z', 'added since', 2), 'docs/r1/blocks/i': { id: 'i', type: 'ink', pos: 3, ink: { w: 850, h: 200, nx: 2, strokes: [st(1)] } }, 'docs/r1/inkx/i-2': { b: 'i', i: 2, strokes: [st(3)] }, 'docs/r1/chat/log': { updated: '2', msgs: [{ role: 'user', text: 'q' }, { role: 'assistant', text: 'newer' }] },
+  'courses/c': { name: 'C', readings: [{ id: 'x', kind: 'link' }, { id: 'y', kind: 'link' }] }, 'courses/c/ann/x': { updated: '2', box: [{ id: 'k2', text: 'new' }] } });
+const seedNow = async g => { await g.evaluate(d => window.__web.restoreData({ docs: d }), NOW); await g.reload(); await g.waitForSelector('#blocks .blk'); await g.wait(500); };
+T('restore: the backup replaces the note, and what was here stays as a version', async g => {
+  await seedNow(g); await pick(g, OLD); await g.waitForSelector('.wdlg .go'); assert.match(await g.innerText('.wdlg'), /Replace 1 note with/); await Promise.all([g.waitForNavigation(), g.click('.wdlg .go')]); await g.waitForSelector('#blocks .blk'); await g.wait(500);
+  const d = await dump(g); assert.deepEqual(texts(d, 'r1').filter(Boolean), ['one']); assert(!d['docs/r1/inkx/i-2']); const v = vers(d, 'r1'); assert.equal(v.length, 1); assert.deepEqual(v[0].blocks.map(b => b.text).filter(Boolean).sort(), ['added since', 'one, edited']); assert.equal(v[0].blocks.find(b => b.ink).ink.strokes.length, 3, 'the whole drawing');
+  assert.equal(vers(d, 'r2').length, 0, 'a note that is the same is left alone'); assert.equal(d['docs/r1/chat/log'].msgs.length, 2, 'the newer chat'); assert.deepEqual(d['courses/c'].readings.map(r => r.id), ['x', 'y']); assert.deepEqual(d['courses/c/ann/x'].box.map(b => b.id).sort(), ['k1', 'k2']);
+  await g.evaluate(() => NB.openDoc('r1')); await g.wait(500); await g.click('#barMore'); await g.menu(/^Versions/); await g.locator('.vrow', { hasText: 'Before restoring a backup' }).locator('[data-v=restore]').click(); await g.wait(900); assert.deepEqual(texts(await dump(g), 'r1').filter(Boolean), ['added since', 'one, edited'], 'and back again'); assert.deepEqual(await g.strokes(), [3]);
+});
+T('restore: no space, or Cancel, changes nothing', async g => {
+  await seedNow(g); const was = await dump(g);
+  await pick(g, OLD); await g.click('.wdlg [data-a=no]'); await g.wait(200); assert.deepEqual(await dump(g), was);
+  await g.evaluate(() => { const p = IDBObjectStore.prototype.put; let n = 0; IDBObjectStore.prototype.put = function (...a) { if (this.name === 'docs' && ++n > 2) throw new DOMException('full', 'QuotaExceededError'); return p.apply(this, a); }; window.unfull = () => { IDBObjectStore.prototype.put = p; }; });
+  await pick(g, OLD); await g.click('.wdlg .go'); await g.waitForFunction(() => /Not enough space\. Nothing was restored/.test((document.querySelector('.wdlg') || {}).innerText || '')); assert.deepEqual(await dump(g), was);
+  await g.click('.wdlg .go'); await g.evaluate(() => window.unfull()); await g.evaluate(() => NB.openDoc('r2')); await g.wait(400); await g.locator('#b-s .view').click(); await g.keyboard.press('End'); await g.keyboard.type(' more'); await g.wait(1500); assert.deepEqual(texts(await dump(g), 'r2'), ['same more'], 'saving goes on');
+});
+T('restore: a full backup put back onto itself changes nothing', async g => {
+  await seedNow(g); await g.evaluate(() => { window.__nbBackupFile(); }); const f = await g.file(() => g.click('[data-bk=all]')); const was = await dump(g);
+  const [fc] = await Promise.all([g.waitForEvent('filechooser'), g.evaluate(() => { window.__web.restore(); })]); await Promise.all([g.waitForNavigation(), fc.setFiles({ name: 'b.zip', mimeType: 'application/zip', buffer: f.data })]); await g.waitForSelector('#blocks .blk'); await g.wait(500); assert.deepEqual(await dump(g), was);
+});
 T('drawing alone', async g => {
   const r = await g.evaluate(src => { const { base, state, saved, put } = eval('(' + src + ')()'); put([{ id: 'k', type: 'ink', ink: { w: 1000, h: 420, bg: 'plain', strokes: [], shapes: [] } }]);
     const D = window.D = window.NBDrawing({ ...base, snap: 0, record: 0, change: (l, ids, f) => f(), undo: 0, redo: 0, closePops: () => {}, openMenu: 0, modal: 0, RT: { is: () => false }, renderBlock: 0, NBSTATS: {}, renderAll: 0, newBlock: 0, posAfter: 0, clearSel: () => {}, selIds: () => [], openDoc: 0, renderSide: 0, docLinkHtml: 0,

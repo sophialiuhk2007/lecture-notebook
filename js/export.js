@@ -57,6 +57,10 @@ async function pageJpeg(ink, keepBg) {
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0); src.width = src.height = 0;
   const iw = c.width, ih = c.height; const jb = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); c.width = c.height = 0; return { jpg: new Uint8Array(await jb.arrayBuffer()), iw, ih };
 }
+// the dialogs' second half: how the page looks and the file's name, closed until wanted, then the message and the buttons in one row
+const pdfFoot = (rows, nm) => '<details class="pxp"><summary>Page</summary>' + rows + '<label class="pxr"><span>File name</span><input data-p="name" value="' + esc(nm) + '"></label></details>' +
+  '<div class="pxf"><div class="pxst hint" role="status"></div><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-p="go">Save PDF</button></div></div>';
+const pxCheck = (k, l, on) => '<label><input type="checkbox" data-p="' + k + '"' + (on ? ' checked' : '') + '> ' + l + '</label>';
 function exportInkPdf() {
   const m0 = state.docs.get(state.docId) || {}; const pages = ordered().filter(b => b.type === 'page');
   if (!pages.length) { toast('No pages yet'); return; }
@@ -64,15 +68,12 @@ function exportInkPdf() {
   if (pages.some(b => b.ink && b.ink.img) && !last.v2) last.size = 'orig'; // PDF printouts in this note: keep their page size unless you chose otherwise since
   const nm = ((m0.title || 'Handwritten notes').replace(/[\\/:*?"<>|]+/g, '').trim() || 'notes');
   const m = modal('<div class="pdfx"><b>Save as PDF</b>' +
+    '<label class="pxr"><span>Pages</span><input data-p="range" placeholder="All ' + pages.length + ', or 1-3, 5"></label>' +
+    '<div class="pxk">' + pxCheck('bg', 'Ruled lines', last.bg) + pxCheck('skip', 'Skip empty pages', last.skip !== false) + '</div>' + pdfFoot(
     '<label class="pxr"><span>Page size</span><select data-p="size">' + Object.entries(PDF_SIZES).map(([k, v]) => '<option value="' + k + '"' + ((last.size || 'letter') === k ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Margins</span><select data-p="mar">' + [['0', 'None'], ['18', 'Small (¼ in)'], ['36', 'Normal (½ in)'], ['54', 'Wide (¾ in)']].map(x => '<option value="' + x[0] + '"' + (String(last.mar != null ? last.mar : 18) === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Orientation</span><select data-p="ori">' + [['auto', 'Automatic'], ['portrait', 'Portrait'], ['landscape', 'Landscape']].map(x => '<option value="' + x[0] + '"' + ((last.ori || 'auto') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
-    '<label class="pxr"><span>Pages</span><input data-p="range" placeholder="All (or e.g. 1-3, 5)"><small class="hint">of ' + pages.length + '</small></label>' +
-    '<label class="pxr"><span>File name</span><input data-p="name" value="' + esc(nm) + '"><small class="hint">.pdf</small></label>' +
-    '<label class="pxr"><span>Quality</span><select data-p="mode"><option value="vector"' + (last.mode !== 'image' ? ' selected' : '') + '>Sharp vector — crisp at any zoom, small, selectable text</option><option value="image"' + (last.mode === 'image' ? ' selected' : '') + '>Image — each page as a picture</option></select></label>' +
-    '<label class="hint pxc"><input type="checkbox" data-p="bg"' + (last.bg ? ' checked' : '') + '> include the ruled lines / grid</label>' +
-    '<label class="hint pxc"><input type="checkbox" data-p="skip"' + (last.skip !== false ? ' checked' : '') + '> skip empty pages</label>' +
-    '<div class="pxst hint"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-p="go">Save PDF</button></div></div>');
+    '<label class="pxr"><span>Quality</span><select data-p="mode"><option value="vector"' + (last.mode !== 'image' ? ' selected' : '') + '>Sharp</option><option value="image"' + (last.mode === 'image' ? ' selected' : '') + '>Picture</option></select></label>', nm));
   const q = s => m.querySelector('[data-p="' + s + '"]');
   const own = () => { const f = q('size').value === 'orig' || q('size').value === 'fit'; q('mar').disabled = f; q('ori').disabled = f; q('mar').title = q('ori').title = f ? 'Not needed: each page keeps its own size' : ''; }; q('size').addEventListener('change', own); own();
   q('go').addEventListener('click', async () => {
@@ -155,12 +156,15 @@ function strokePdf(s) {
   return o + 'S\n';
 }
 // label text: plain words → real PDF text; anything with math / formatting / unusual characters → a sharp image (+ hidden searchable text)
-let PDF_KCSS = null;
-async function pdfKatexCss() {
+let PDF_KCSS = null, PDF_KP = null;
+const pdfKatexCss = () => PDF_KP || (PDF_KP = pdfKatexCss0().catch(e => { PDF_KP = null; throw navigator.onLine === false ? new Error('Go online once to make PDFs.') : e; }));
+async function pdfKatexCss0() {
   if (PDF_KCSS) return PDF_KCSS;
-  const at = new URL('css/katex.css', document.baseURI), css = await (await fetch(at)).text(); // (the pictures are drawn on their own: they need the math fonts and rules inside them)
+  const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error('The math fonts didn’t load.'); return r; };
+  const at = new URL('css/katex.css', document.baseURI), css = await (await get(at)).text(); // (the pictures are drawn on their own: they need the math fonts and rules inside them)
+  await Promise.all([...document.fonts].filter(f => /KaTeX/.test(f.family)).map(f => f.load().catch(() => {}))); // and the page needs them too, or the first formulas are measured in another font
   const m = css.match(/@font-face\{[^}]*\}/g) || []; let fontCss = '';
-  await Promise.all(m.map(async ff => { const u = (ff.match(/url\(([^)]+)\)/) || [])[1]; if (!u) return; try { const b = await (await fetch(new URL(u.replace(/["']/g, ''), at))).blob(); const d = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); fontCss += ff.replace(/url\([^)]+\)/, 'url(' + d + ')'); } catch (e) {} }));
+  await Promise.all(m.map(async ff => { const u = (ff.match(/url\(([^)]+)\)/) || [])[1]; if (!u) return; const b = await (await get(new URL(u.replace(/["']/g, ''), at))).blob(); const d = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); fontCss += ff.replace(/url\([^)]+\)/, 'url(' + d + ')'); }));
   const katexRules = css.replace(/@font-face\{[^}]*\}/g, '').match(/[^{}]*\.katex[^{}]*\{[^{}]*\}/g) || [];
   PDF_KCSS = fontCss + katexRules.join('') + '.dl{font-family:"Source Serif 4",Georgia,serif;line-height:1.25;box-sizing:border-box}.dl p{margin:0}.dl ul,.dl ol{margin:0;padding-left:1.1em}.dl-b{display:flex;align-items:center;justify-content:center;text-align:center;padding:2px 4px}';
   return PDF_KCSS;
@@ -330,7 +334,7 @@ async function nRasterAll(R, onProg) {
   const fix = '.npm .katex-display{margin:0!important;text-align:left!important}.npm .katex-display>.katex{text-align:left!important}.npm{display:block;width:max-content;line-height:1;margin:0 0 10px 4px;white-space:nowrap}';
   const st = document.createElement('style'); st.textContent = fix; document.head.appendChild(st);
   const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-99999px;top:0;width:1600px;background:transparent;font-family:"Source Serif 4",Georgia,serif'; document.body.appendChild(host);
-  const htmlOf = e => e.k === 'h' ? '<span style="font-family:Georgia,\'Times New Roman\',serif;' + (e.b ? 'font-weight:bold;' : '') + (e.i ? 'font-style:italic;' : '') + '">' + esc(e.text) + '</span>' : km(e.tex, e.k === 'dm');
+  const htmlOf = e => e.k === 'c' ? '<span style="font-family:\'Courier New\',\'Liberation Mono\',Courier,monospace;white-space:pre">' + esc(e.text) + '</span>' : e.k === 'h' ? '<span style="font-family:Georgia,\'Times New Roman\',serif;' + (e.b ? 'font-weight:bold;' : '') + (e.i ? 'font-style:italic;' : '') + '">' + esc(e.text) + '</span>' : km(e.tex, e.k === 'dm');
   try {
     for (let g = 0; g < ents.length; g += 40) {
       if (onProg) onProg(g, ents.length);
@@ -349,6 +353,8 @@ async function nRasterAll(R, onProg) {
     }
   } finally { host.remove(); st.remove(); }
 }
+// a comment's quoted words, at most n characters, never ending inside a formula
+function cutQuote(q, n) { q = String(q || '').replace(/\$\$/g, '$').replace(/\s+/g, ' ').trim(); let t = n && q.length > n ? q.slice(0, n) : q, cut = t !== q; if ((t.match(/(?<!\\)\$/g) || []).length % 2) { t = t.slice(0, t.lastIndexOf('$')); cut = true; } if (t.split('==').length % 2 === 0) { const i = t.lastIndexOf('=='); t = t.slice(0, i) + t.slice(i + 2); } return t.trim() + (cut && !/…$/.test(t.trim()) ? '…' : ''); }
 function nMask(d, CW, rx, ry, rw, rh, S) {
   const CH = d.length / 4 / CW; let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
   for (let y = Math.max(0, ry); y < Math.min(CH, ry + rh); y++) for (let x = Math.max(0, rx); x < Math.min(CW, rx + rw); x++) if (d[(y * CW + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -393,14 +399,18 @@ async function exportNotesPdf(o) {
       if (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.note) P.answer = nParas(b.marks.ask.note, base, reg);
     }
     else if (b.type === 'table') { const rows = rowsOf(b); if (rows.some(r => r.some(c => c))) P.rows = rows.map((r, i) => r.map(c => nInline(C.parseInline(c || ''), Object.assign({}, base, { size: 10, b: i === 0 }), [], reg))); else continue; }
-    else if (b.type === 'code') P.code = String(b.text || '');
-    else if (b.type === 'image') { if (!(b.img && (b.img.asset || b.img.data))) continue; P.cap = nInline(C.parseInline(b.img.cap || ''), Object.assign({}, base, { size: 9.5 }), [], reg); P.figLabel = (state.nums[b.id] || {}).label; }
+    else if (b.type === 'code') { // coloured pieces → lines (long ones wrapped by character count, Courier is monospaced); a run of characters Courier lacks (box drawing) is a picture
+      const cwid = nMeasure('M', 'c', 9), maxc = Math.max(10, Math.floor((CWd - 14) / cwid)), vl = P.code = [[]]; let col = 0;
+      for (const sg of nCodeSegs(String(b.text || '').replace(/\t/g, '    '), b.lang)) sg.t.split('\n').forEach((pt, k) => { if (k) { vl.push([]); col = 0; }
+        for (const run of pt.match(/[\x20-\x7e]+|[^\x20-\x7e]+/g) || []) { let L = [...run]; while (L.length) { if (col >= maxc) { vl.push([]); col = 0; } const t = L.splice(0, maxc - col), tx = t.join(''); vl[vl.length - 1].push({ t: tx, c: sg.c, i: sg.i, col, w: t.length * cwid, e: winAnsi(tx) == null ? reg({ k: 'c', text: tx, size: 9, color: sg.c }).e : null }); col += t.length; } } });
+      while (vl.length > 1 && !vl[vl.length - 1].length) vl.pop(); }
+    else if (b.type === 'image') { if (!(b.img && (b.img.asset || b.img.data))) continue; try { const blob = await (await fetch(imgSrc(b.img))).blob(), bmp = await createImageBitmap(blob); P.pic = { blob, bmp, h: Math.min(H - 2 * mar - 40, CWd * Math.min(1, (b.img.w || 100) / 100) * bmp.height / bmp.width) }; } catch (er) { continue; } P.cap = nInline(C.parseInline(b.img.cap || ''), Object.assign({}, base, { size: 9.5 }), [], reg); P.figLabel = (state.nums[b.id] || {}).label; }
     else if (b.type === 'ink') { if (!Ink.has(b.ink)) continue; P.cap = nInline(C.parseInline(b.ink.cap || ''), Object.assign({}, base, { size: 9.5 }), [], reg); P.figLabel = (state.nums[b.id] || {}).label; }
     else if (b.type === 'divider') P.rule = true;
     else continue;
     if (o.comments) {
       const CS = Object.assign({}, base, { size: 9.5 }); const list = (b.comments || []).filter(c => !c.resolved && ((c.text || '').trim() || (c.replies || []).length));
-      if (list.length) P.cmts = list.map(c => { const num = ++cmtNo; return { num, who: c.who, region: c.region || null, head: nInline([{ t: 'text', v: 'Comment ' + num + ' · ' + (c.who === 'claude' ? 'Claude' : 'My note') + (c.region ? ' (on the marked area)' : '') }], Object.assign({}, CS, { b: true, color: '#7A3E9D' }), [], reg), quote: c.quote && !c.region ? nInline(C.parseInline('“' + (c.quote.length > 180 ? c.quote.slice(0, 180) + '…' : c.quote) + '”'), Object.assign({}, CS, { i: true, color: '#5C6773' }), [], reg) : null, paras: nParas(c.text || '', CS, reg), replies: (c.replies || []).filter(r => (r.text || '').trim()).map(r => ({ lead: nInline([{ t: 'text', v: (r.who === 'claude' ? 'Claude:' : 'Me:') }], Object.assign({}, CS, { b: true, color: r.who === 'claude' ? '#7A3E9D' : NPDF_INK }), [], reg), paras: nParas(r.text, CS, reg) })) }; });
+      if (list.length) P.cmts = list.map(c => { const num = ++cmtNo; return { num, who: c.who, region: c.region || null, head: nInline([{ t: 'text', v: 'Comment ' + num + ' · ' + (c.who === 'claude' ? 'Claude' : 'My note') + (c.region ? ' (on the marked area)' : '') }], Object.assign({}, CS, { b: true, color: '#7A3E9D' }), [], reg), quote: c.quote && !c.region ? nInline(C.parseInline('“' + cutQuote(c.quote, 180) + '”'), Object.assign({}, CS, { i: true, color: '#5C6773' }), [], reg) : null, paras: nParas(c.text || '', CS, reg), replies: (c.replies || []).filter(r => (r.text || '').trim()).map(r => ({ lead: nInline([{ t: 'text', v: (r.who === 'claude' ? 'Claude:' : 'Me:') }], Object.assign({}, CS, { b: true, color: r.who === 'claude' ? '#7A3E9D' : NPDF_INK }), [], reg), paras: nParas(r.text, CS, reg) })) }; });
     }
     plan.push(P);
   }
@@ -468,11 +478,26 @@ async function exportNotesPdf(o) {
     }
     return { lastBase, lastRight };
   };
+  // the height of the first line of some items (a big formula counts whole); with the formula under it when the line only introduces one (intro)
+  const firstH = (items, width, size, intro) => {
+    size = size || BODY; let asc = size * 0.78, desc = size * 0.24, w = 0, n = 0;
+    for (const it of items) { if (it.k === 'dm') { const e = it.e, h = (e.h || size) * Math.min(1, width / (e.w || 1)) + 8; return n > (intro || 0) ? Math.max(size * 1.32, asc + desc + size * 0.28) : (n ? size * 1.6 : 0) + h; } if (it.k === 'br') break; if (it.k === 's') continue;
+      w += itemW(it); if (n && w > width) break; n++; if (it.e) { asc = Math.max(asc, it.e.base || 0); desc = Math.max(desc, (it.e.h || 0) - (it.e.base || 0)); } }
+    return Math.max(size * 1.32, asc + desc + size * 0.28);
+  };
+  // the least a block needs at the bottom of a page: its title with the first line, formula or picture under it. A heading takes the block after it along
+  const startH = (i) => {
+    const P = plan[i]; if (!P) return 0; const L = P.paras && P.paras[0];
+    if (P.items) return P.size * 1.25 + 14 + startH(i + 1); if (P.eq) return (P.eq.e.h || 20) + 12;
+    if (P.heavy) return 30 + (L ? firstH(L.items, CWd - 16) : 0); if (P.col) return 12 + firstH(P.lead.concat(L ? L.items : []), CWd - 18, BODY, P.lead.length);
+    if (L) return firstH(L.items, CWd); if (P.rows) return 44; if (P.code) return 20 + Math.min(3, P.code.length) * 12.5; if (P.pic) return P.pic.h + 26;
+    if (P.b.type === 'ink') { const k = Ink.data(P.b); return Math.min(H - 2 * mar - 40, CWd * 0.92 * (k.h || 420) / (k.w || 1000)) + 26; } return 8;
+  };
   const paras = (list, x0, width, lead, fsz) => {
     let r = null; const FS = fsz || BODY;
     list.forEach((p, i) => {
       const items = i === 0 && lead ? lead.concat([{ k: 's', st: Object.assign({}, base, { size: FS }) }], p.items) : p.items;
-      if (p.kind === 'li') { const ind = (p.lvl || 0) * 16; const lw = nMeasure(p.label + ' ', 'r', FS); need(FS * 1.4); op('BT 0 Tr ' + pdfRgb(NPDF_INK) + ' rg /F1 ' + FS + ' Tf 1 0 0 1 ' + PF(x0 + 4 + ind) + ' ' + Y(y + FS * 1.05) + ' Tm (' + winAnsiLossy(p.label) + ') Tj ET'); r = flow(items, x0 + ind + Math.max(16, lw + 6), width - ind - Math.max(16, lw + 6), { size: FS }); y += 1.5; }
+      if (p.kind === 'li') { const ind = (p.lvl || 0) * 16; const lw = nMeasure(p.label + ' ', 'r', FS); need(firstH(items, width - ind - Math.max(16, lw + 6), FS)); op('BT 0 Tr ' + pdfRgb(NPDF_INK) + ' rg /F1 ' + FS + ' Tf 1 0 0 1 ' + PF(x0 + 4 + ind) + ' ' + Y(y + FS * 1.05) + ' Tm (' + winAnsiLossy(p.label) + ') Tj ET'); r = flow(items, x0 + ind + Math.max(16, lw + 6), width - ind - Math.max(16, lw + 6), { size: FS }); y += 1.5; }
       else { r = flow(items, x0, width, { size: FS }); y += FS * 0.45; }
     });
     if (!list.length && lead) { r = flow(lead, x0, width, { size: FS }); y += FS * 0.45; }
@@ -483,20 +508,20 @@ async function exportNotesPdf(o) {
   flow(titleItems, mar, CWd, { size: 20, lh: 1.2 }); y += 2;
   { const VN = { main: 'Main view (no asides)', results: 'Results only', marked: 'Marked blocks' }; const sub = [m0.course, VN[o.view], new Date(m0.updated || Date.now()).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })].filter(Boolean).join('  ·  '); op('BT 0 Tr ' + pdfRgb('#5C6773') + ' rg /F1 10 Tf 1 0 0 1 ' + PF(mar) + ' ' + Y(y + 10) + ' Tm (' + winAnsiLossy(sub) + ') Tj ET'); y += 18; op(pdfRgb('#D9DEE4') + ' RG 0.6 w ' + PF(mar) + ' ' + Y(y) + ' m ' + PF(W - mar) + ' ' + Y(y) + ' l S'); y += 12; }
   const anchors = {};
-  for (const P of plan) {
+  for (const [pi, P] of plan.entries()) {
     const b = P.b;
     if (cur && !anchors[b.id]) anchors[b.id] = { page: cur, y };
     if (b.aside) { box = { col: '#7A3E9D', x0: mar - 8, w: CWd + 16, bar: 2, dash: true, bg: false, y0: y, at: cur.ops.length, padB: 0 }; }
-    if (P.items) { y += P.size > 14 ? 10 : 7; need(P.size * 3.2); flow(P.items, mar, CWd, { size: P.size, lh: 1.25 }); if (P.size > 14) { op(pdfRgb('#E8ECF0') + ' RG 0.5 w ' + PF(mar) + ' ' + Y(y + 1) + ' m ' + PF(W - mar) + ' ' + Y(y + 1) + ' l S'); y += 4; } y += 3; }
+    if (P.items) { y += P.size > 14 ? 10 : 7; need(startH(pi)); flow(P.items, mar, CWd, { size: P.size, lh: 1.25 }); if (P.size > 14) { op(pdfRgb('#E8ECF0') + ' RG 0.5 w ' + PF(mar) + ' ' + Y(y + 1) + ' m ' + PF(W - mar) + ' ' + Y(y + 1) + ' l S'); y += 4; } y += 3; }
     else if (P.eq) { const e = P.eq.e; need((e.h || 20) + 12); const y0 = y; flow([P.eq], mar, CWd); if (P.num) op('BT 0 Tr ' + pdfRgb(NPDF_INK) + ' rg /F1 ' + BODY + ' Tf 1 0 0 1 ' + PF(W - mar - nMeasure(P.num, 'r', BODY)) + ' ' + Y((y0 + y) / 2 + BODY * 0.35) + ' Tm (' + winAnsiLossy(P.num) + ') Tj ET'); y += 4; }
     else if (P.col) {
       y += 6; const heavy = P.heavy;
       if (heavy) {
-        need(BODY * 4.2); const hh = 17; const yb = y; box = { col: P.col, x0: mar, w: CWd, bg: true, bgA: 0.05, frame: true, y0: yb, at: cur.ops.length, padB: 6 };
+        need(startH(pi)); const hh = 17; const yb = y; box = { col: P.col, x0: mar, w: CWd, bg: true, bgA: 0.05, frame: true, y0: yb, at: cur.ops.length, padB: 6 };
         fillRect(mar, y, CWd, hh, P.col); const sy = y; y += 1; flow(P.head, mar + 7, CWd - 14, { size: 10.5, lh: 1.25 }); y = Math.max(y, sy + hh) + 5;
         const r = paras(P.paras, mar + 8, CWd - 16, null); y += 1; closeSeg(); box = null; y += 6;
       } else {
-        need(BODY * 2.6); const proofish = P.kind === 'proof' || P.kind === 'sol';
+        need(startH(pi)); const proofish = P.kind === 'proof' || P.kind === 'sol';
         const framed = ['ex', 'warn', 'fix', 'pencil', 'claim'].includes(P.kind);
         box = framed ? { col: P.col, x0: mar, w: CWd, frame: true, dashFrame: P.kind === 'pencil', bg: P.kind !== 'claim', bgA: 0.05, y0: y, at: cur.ops.length, padB: 3 } : { col: P.col, x0: mar, w: CWd, bar: proofish ? 1.6 : 2.6, barA: proofish ? 0.55 : 1, bg: !proofish, bgA: 0.05, y0: y, at: cur.ops.length, padB: 3 };
         y += 3; const r = paras(P.paras, mar + 10, CWd - 18, P.lead);
@@ -522,19 +547,15 @@ async function exportNotesPdf(o) {
       y += 8;
     }
     else if (P.code != null) {
-      const fs = 9; const cwid = nMeasure('M', 'c', fs); const maxc = Math.max(10, Math.floor((CWd - 14) / cwid));
-      // coloured segments → visual lines (wrapping long lines by character count, Courier is monospaced)
-      const vlines = [[]]; let col = 0;
-      for (const sg of nCodeSegs(P.code, b.lang)) { const parts = sg.t.split('\n'); parts.forEach((pt, k) => { if (k) { vlines.push([]); col = 0; } while (pt.length) { const take = Math.min(pt.length, maxc - col); vlines[vlines.length - 1].push({ t: pt.slice(0, take), c: sg.c, i: sg.i, col }); col += take; pt = pt.slice(take); if (col >= maxc && pt.length) { vlines.push([]); col = 0; } } }); }
-      while (vlines.length > 1 && !vlines[vlines.length - 1].length) vlines.pop();
+      const fs = 9, cwid = nMeasure('M', 'c', fs), vlines = P.code;
       need(12 + Math.min(3, vlines.length) * fs * 1.38); y += 3; box = { col: '#D0D7DE', x0: mar, w: CWd, bg: true, bgA: 1, frame: false, y0: y, at: cur.ops.length, padB: 4 }; box.bgCol = '#F6F8FA'; y += 5;
       if (b.lang) { op('BT 0 Tr ' + pdfRgb('#6E7781') + ' rg /F1 7.5 Tf 1 0 0 1 ' + PF(W - mar - 6 - nMeasure(b.lang, 'r', 7.5)) + ' ' + Y(y + 6) + ' Tm (' + winAnsiLossy(b.lang) + ') Tj ET'); }
-      for (const ln of vlines) { need(fs * 1.38); let t = ''; for (const sg of ln) { if (!sg.t) continue; t += 'BT 0 Tr ' + pdfRgb(sg.c) + ' rg /' + (sg.i ? 'F6' : 'F5') + ' ' + fs + ' Tf 1 0 0 1 ' + PF(mar + 7 + sg.col * cwid) + ' ' + Y(y + fs) + ' Tm (' + winAnsiLossy(sg.t.replace(/\t/g, '    ')) + ') Tj ET\n'; } if (t) op(t); y += fs * 1.38; }
+      for (const ln of vlines) { need(fs * 1.38); let t = ''; for (const sg of ln) { if (sg.e && sg.e.mask) { const m = sg.e.mask, sx = sg.w / (sg.e.w || sg.w); t += 'q ' + PF(m.mw * sx) + ' 0 0 ' + PF(m.mh) + ' ' + PF(mar + 7 + sg.col * cwid + m.ox * sx) + ' ' + Y(y + fs - sg.e.base + m.oy + m.mh) + ' cm /' + useImg(sg.e.ref) + ' Do Q\n'; continue; } t += 'BT 0 Tr ' + pdfRgb(sg.c) + ' rg /' + (sg.i ? 'F6' : 'F5') + ' ' + fs + ' Tf 1 0 0 1 ' + PF(mar + 7 + sg.col * cwid) + ' ' + Y(y + fs) + ' Tm (' + winAnsiLossy(sg.t) + ') Tj ET\n'; } if (t) op(t); y += fs * 1.38; }
       closeSeg(); box = null; y += 10;
     }
     else if (b.type === 'image') {
       try {
-        const blob = await (await fetch(imgSrc(b.img))).blob(); const bmp = await createImageBitmap(blob); let bytes = new Uint8Array(await blob.arrayBuffer());
+        const { blob, bmp } = P.pic; let bytes = new Uint8Array(await blob.arrayBuffer());
         if (!(bytes[0] === 0xFF && bytes[1] === 0xD8)) { const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0); bytes = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88))).arrayBuffer()); }
         const ref = pdf.add('<< /Type /XObject /Subtype /Image /Width ' + bmp.width + ' /Height ' + bmp.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode >>', bytes);
         let w = CWd * Math.min(1, (b.img.w || 100) / 100), h = w * bmp.height / bmp.width; const maxH = H - 2 * mar - 40; if (h > maxH) { h = maxH; w = h * bmp.width / bmp.height; }
@@ -586,15 +607,11 @@ function exportNotesPdfDialog(withCmts) {
   const nm = ((m0.title || 'Notes').replace(/[\\/:*?"<>|]+/g, '').trim() || 'notes');
   const sizes = Object.entries(PDF_SIZES).filter(([k]) => k !== 'fit');
   const m = modal('<div class="pdfx"><b>Save as PDF</b>' +
+    '<label class="pxr"><span>For</span><select data-p="preset"><option value="notes"' + (last.handin ? '' : ' selected') + '>My notes</option><option value="handin"' + (last.handin ? ' selected' : '') + ' title="No highlights, comments or asides; empty solution boxes are left out">Handing in (clean)</option></select></label>' +
+    '<div class="pxk">' + pxCheck('cmts', 'Comments', withCmts) + (['main', 'results', 'marked'].includes(state.view) ? '<span class="hint">Only the ' + { main: 'Main', results: 'Results', marked: 'Marked' }[state.view] + ' view</span>' : pxCheck('asides', 'Asides', last.asides !== false)) + '</div>' + pdfFoot(
     '<label class="pxr"><span>Page size</span><select data-p="size">' + sizes.map(([k, v]) => '<option value="' + k + '"' + ((last.size || 'letter') === k ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select></label>' +
     '<label class="pxr"><span>Margins</span><select data-p="mar">' + [['36', 'Narrow (½ in)'], ['54', 'Normal (¾ in)'], ['72', 'Wide (1 in)']].map(x => '<option value="' + x[0] + '"' + (String(last.mar || 54) === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
-    '<label class="pxr"><span>Orientation</span><select data-p="ori"><option value="portrait"' + (last.ori !== 'landscape' ? ' selected' : '') + '>Portrait</option><option value="landscape"' + (last.ori === 'landscape' ? ' selected' : '') + '>Landscape</option></select></label>' +
-    '<label class="pxr"><span>File name</span><input data-p="name" value="' + esc(nm) + '"><small class="hint">.pdf</small></label>' +
-    '<label class="pxr"><span>For</span><select data-p="preset"><option value="notes"' + (last.handin ? '' : ' selected') + '>My notes</option><option value="handin"' + (last.handin ? ' selected' : '') + ' title="No highlights, comments or asides; empty solution boxes are left out">Handing in (clean)</option></select></label>' +
-    '<p class="hint" style="margin:8px 0 0 104px">Exports what you see in the <b>' + ({ all: 'All', main: 'Main', results: 'Results', marked: 'Marked' }[state.view || 'all'] || 'All') + '</b> view' + (state.view && state.view !== 'all' ? ' — switch to All for everything' : '') + '.</p>' +
-    (state.view === 'main' || state.view === 'results' || state.view === 'marked' ? '' : '<label class="hint pxc"><input type="checkbox" data-p="asides"' + (last.asides !== false ? ' checked' : '') + '> include asides</label>') +
-    '<label class="hint pxc"><input type="checkbox" data-p="cmts"' + (withCmts ? ' checked' : '') + '> include comments <small>(yours and Claude’s, with replies, under the text they’re on)</small></label>' +
-    '<div class="pxst hint"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-p="go">Save PDF</button></div></div>');
+    '<label class="pxr"><span>Orientation</span><select data-p="ori"><option value="portrait"' + (last.ori !== 'landscape' ? ' selected' : '') + '>Portrait</option><option value="landscape"' + (last.ori === 'landscape' ? ' selected' : '') + '>Landscape</option></select></label>', nm));
   const q = s => m.querySelector('[data-p="' + s + '"]');
   // hand-in preset: the comments / asides boxes are switched off (and greyed) while it is chosen
   const syncPreset = () => { const h = q('preset').value === 'handin'; ['cmts', 'asides'].forEach(k => { const x = q(k); if (!x) return; if (h) { x.dataset.was = x.dataset.was || (x.checked ? '1' : '0'); x.checked = false; } else if (x.dataset.was) { x.checked = x.dataset.was === '1'; delete x.dataset.was; } x.disabled = h; }); };
@@ -634,7 +651,7 @@ function blockLatex(b, opt) {
       if (b.kind === 'ask' && b.marks && b.marks.ask && b.marks.ask.note) out += '\n\\begin{nbsoft}{Answer}{nbex}\n' + C.noteToLatex(b.marks.ask.note, ctx) + '\n\\end{nbsoft}';
       break;
     }
-    case 'code': { const lang = LST[b.lang || '']; out = '\\begin{lstlisting}' + (lang ? '[language=' + lang + ']' : '') + '\n' + String(b.text || '').replace(/[‘’′]/g, "'").replace(/[“”″]/g, '"').replace(/–/g, '-').replace(/—/g, '--').replace(/\u00a0/g, ' ').replace(/[^\x09\x0a\x20-\x7e]/g, '?') + '\n\\end{lstlisting}'; break; }
+    case 'code': { const lang = LST[b.lang || '']; out = '\\begin{lstlisting}' + (lang ? '[language=' + lang + ']' : '') + '\n' + String(b.text || '').replace(/[‘’′]/g, "'").replace(/[“”″]/g, '"').replace(/–/g, '-').replace(/—/g, '--').replace(/\u00a0/g, ' ').replace(/[\s\S]*/, codeAscii) + '\n\\end{lstlisting}'; break; }
     case 'table': { const rows = rowsOf(b); if (!rows.some(r => r.some(c => c))) break; const nc = Math.max(...rows.map(r => r.length)); const row = r => r.concat(Array(nc - r.length).fill('')).map(c => inl(c, ctx)).join(' & ') + ' \\\\';
       out = '\\begin{center}\\begin{tabular}{' + 'l'.repeat(nc) + '}\\toprule\n' + row(rows[0]) + '\\midrule\n' + rows.slice(1).map(row).join('\n') + '\n\\bottomrule\\end{tabular}\\end{center}'; break; }
     case 'page': if (Ink.has(b.ink)) out = '\\begin{center}\\includegraphics[width=\\linewidth]{images/' + b.id + '.png}\\end{center}\\clearpage'; break;
@@ -651,7 +668,7 @@ function blockLatex(b, opt) {
   if (b.aside && out) out = '\\begin{nbaside}{Aside' + (b.aside.t ? ', added ' + new Date(b.aside.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '') + '}\n' + out + '\n\\end{nbaside}';
   const mk = Object.keys(b.marks || {}).filter(k => MARKS[k] && !b.marks[k].done && k !== 'redo'); // “Redo” is a private study mark: never exported
   if (mk.length && out && opt.marks !== false) out = '\\marginpar{\\footnotesize\\color{nbask}' + mk.map(k => MARKS[k].label).join(', ') + '}' + out;
-  if (opt.comments !== false) for (const c of (b.comments || [])) if (!c.resolved && c.text) out += '\n\\begin{nbcomment}{' + (c.who === 'claude' ? 'Claude' : 'My note') + '}' + (c.quote ? '\\textit{``' + c.quote.replace(/[\\{}$&%#_^~]/g, k => ({ '\\': '\\textbackslash{}', '^': '\\^{}', '~': '\\~{}' })[k] || '\\' + k) + "''} --- " : '') + C.noteToLatex(c.text, ctx) + (c.replies || []).map(r => '\\par\\textbf{' + (r.who === 'claude' ? 'Claude' : 'Me') + ':} ' + C.noteToLatex(r.text, ctx)).join('') + '\\end{nbcomment}';
+  if (opt.comments !== false) for (const c of (b.comments || [])) if (!c.resolved && c.text) out += '\n\\begin{nbcomment}{' + (c.who === 'claude' ? 'Claude' : 'My note') + '}' + (c.quote ? '\\textit{``' + inl(cutQuote(c.quote).replace(/^([-*•#>]|\d+[.)])\s+/, ''), ctx) + "''} --- " : '') + C.noteToLatex(c.text, ctx) + (c.replies || []).map(r => '\\par\\textbf{' + (r.who === 'claude' ? 'Claude' : 'Me') + ':} ' + C.noteToLatex(r.text, ctx)).join('') + '\\end{nbcomment}';
   return out;
 }
 const TEX_PRE = String.raw`\documentclass[11pt]{article}
@@ -714,13 +731,27 @@ function texCompat(pre, body, opt) {
   return '% ---- added by Lecture Notebook\n' + need.concat(prov, style).join('\n') + '\n' + (opt.plain ? texPlainDefs() : '');
 }
 // characters LaTeX's text fonts don't have (✓, emoji, …) stop pdflatex with an error: each one used gets a meaning in the preamble
-const TEX_UNI = { '✓': '\\ensuremath{\\checkmark}', '✔': '\\ensuremath{\\checkmark}', '✗': '\\ensuremath{\\times}', '✘': '\\ensuremath{\\times}', '★': '\\ensuremath{\\bigstar}', '☆': '\\ensuremath{\\star}', '□': '\\ensuremath{\\square}', '☐': '\\ensuremath{\\square}', '■': '\\ensuremath{\\blacksquare}', '•': '\\textbullet{}', '●': '\\textbullet{}', '✦': '\\ensuremath{\\star}', '\u200b': '', '\ufe0f': '' };
+const TEX_UNI = { '✓': '\\ensuremath{\\checkmark}', '✔': '\\ensuremath{\\checkmark}', '✗': '\\ensuremath{\\times}', '✘': '\\ensuremath{\\times}', '★': '\\ensuremath{\\bigstar}', '☆': '\\ensuremath{\\star}', '□': '\\ensuremath{\\square}', '☐': '\\ensuremath{\\square}', '■': '\\ensuremath{\\blacksquare}', '•': '\\textbullet{}', '●': '\\textbullet{}', '✦': '\\ensuremath{\\star}', '\u200b': '', '\u2060': '', '\ufe0f': '',
+  '−': '\\ensuremath{-}', '⟺': '\\ensuremath{\\Longleftrightarrow}', '⟹': '\\ensuremath{\\Longrightarrow}', '⇐': '\\ensuremath{\\Leftarrow}', '↔': '\\ensuremath{\\leftrightarrow}', '↑': '\\ensuremath{\\uparrow}', '↓': '\\ensuremath{\\downarrow}', '∎': '\\ensuremath{\\blacksquare}', '⚠': '\\ensuremath{\\triangle}', '⟨': '\\ensuremath{\\langle}', '⟩': '\\ensuremath{\\rangle}', '∣': '\\ensuremath{\\mid}', '∥': '\\ensuremath{\\parallel}', '⋯': '\\ensuremath{\\cdots}', 'ᵢ': '\\ensuremath{{}_{i}}', 'ⱼ': '\\ensuremath{{}_{j}}', 'ₙ': '\\ensuremath{{}_{n}}' };
+[...'₀₁₂₃₄₅₆₇₈₉'].forEach((c, i) => { TEX_UNI[c] = '\\ensuremath{{}_{' + i + '}}'; }); [...'⁰⁴⁵⁶⁷⁸⁹'].forEach((c, i) => { TEX_UNI[c] = '\\ensuremath{{}^{' + [0, 4, 5, 6, 7, 8, 9][i] + '}}'; }); [...'①②③④⑤⑥⑦⑧⑨'].forEach((c, i) => { TEX_UNI[c] = '\\textcircled{\\scriptsize ' + (i + 1) + '}'; });
+// letter + accent (Ẑ, ŷ typed in two characters): [in text, in math]
+const TEX_ACC = { '\u0300': ['`', 'grave'], '\u0301': ["'", 'acute'], '\u0302': ['^', 'hat'], '\u0303': ['~', 'tilde'], '\u0304': ['=', 'bar'], '\u0306': ['u', 'breve'], '\u0307': ['.', 'dot'], '\u0308': ['"', 'ddot'], '\u030a': ['r', 'mathring'], '\u030c': ['v', 'check'], '\u0323': ['d', ''], '\u0331': ['b', 'underline'] };
+let texLost = new Set(); // characters LaTeX got a “?” for, to say so
+const lostMsg = () => texLost.size ? 'LaTeX has no ' + [...texLost].slice(0, 6).join(' ') + ' (now “?”)' : '';
+function uniTex(c) {
+  if (TEX_UNI[c] != null) return TEX_UNI[c]; if (/[\u0300-\u036f\ue000-\uf8ff]/.test(c)) return ''; // (a lone accent, a sign only one PDF's font has)
+  const d = c.normalize('NFD'), a = d.length === 2 && /[A-Za-z]/.test(d[0]) && TEX_ACC[d[1]]; if (a) return '\\ifmmode\\' + (a[1] || 'mathrm') + '{' + d[0] + '}\\else\\' + a[0] + '{' + d[0] + '}\\fi';
+  const m = C.mathToLatex(c).trim(); if (/^[\\\x20-\x7e]+$/.test(m)) return '\\ensuremath{' + m + '}';
+  texLost.add(c); return '?';
+}
+const CODE_ASCII = { '─': '-', '━': '-', '═': '=', '│': '|', '┃': '|', '║': '|', '−': '-', '…': '...', '→': '->', '←': '<-', '⇒': '=>', '≤': '<=', '≥': '>=', '≠': '!=', '•': '*', '·': '.', '×': 'x', '█': '#', '▶': '>', '◀': '<', '►': '>', '◄': '<', '▼': 'v', '▲': '^' };
+const codeAscii = t => t.replace(/[^\x09\x0a\x20-\x7e]/gu, c => { if (CODE_ASCII[c]) return CODE_ASCII[c]; if (/[\u2500-\u257f]/.test(c)) return '+'; const d = c.normalize('NFD')[0]; if (/[\x20-\x7e]/.test(d)) return d; texLost.add(c); return '?'; });
 function texUni(body) {
   const l = [...new Set(body.match(/[^\x00-\x7f\u00a0-\u017f\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]/gu) || [])];
-  return l.length ? '\\ifdefined\\DeclareUnicodeCharacter' + l.map(c => '\\DeclareUnicodeCharacter{' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0') + '}{' + (TEX_UNI[c] != null ? TEX_UNI[c] : '?') + '}').join('') + '\\fi\n' : '';
+  return l.length ? '\\ifdefined\\DeclareUnicodeCharacter' + l.map(c => '\\DeclareUnicodeCharacter{' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0') + '}{' + uniTex(c) + '}').join('') + '\\fi\n' : '';
 }
 function docLatex(opt) {
-  opt = opt || {};
+  opt = opt || {}; texLost = new Set();
   const m = state.docs.get(state.docId) || {};
   computeNums();
   state.minH = Math.min(4, ...ordered().filter(b => /^h[123]$/.test(b.type)).map(b => +b.type[1]));
@@ -738,6 +769,7 @@ function docLatex(opt) {
     if (pre) body += pre + '\n\n';
     if (out) body += out + '\n\n';
   }
+  body = body.replace(/([A-Za-z])([\u0300-\u0331])/g, (x, l, a) => { const c = x.normalize('NFC'), t = TEX_ACC[a]; return c.length === 1 ? c : t && t[1] ? '\\ensuremath{\\' + t[1] + '{' + l + '}}' : l; });
   if (T) return T.pre.replace(/\s+$/, '') + '\n' + texCompat(T.pre, body, opt) + texUni(body) + '\n\\begin{document}\n\n' + body + (T.post ? T.post + '\n\n' : '') + '\\end{document}\n';
   let t = TEX_PRE + (opt.plain ? texPlainDefs() : '') + texUni((m.title || '') + (m.course || '') + body) + '\\title{' + inl(m.title || 'Notes', texCtx()) + '}\\author{' + inl(m.course || '', texCtx()) + '}\\date{' + new Date(m.updated || Date.now()).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) + '}\n\\begin{document}\n\\maketitle\n\n';
   return t + body + '\\end{document}\n';
@@ -761,10 +793,10 @@ async function exportZip(opt) {
   }
   const m = state.docs.get(state.docId) || {};
   zip.file('notes.tex', docLatex(Object.assign({ ext }, opt || {})));
-  zip.file('notebook.json', JSON.stringify({ meta: clone(m), blocks: ordered().map(b => clone(b)) }, null, 1));
+  if (!opt || !opt.plain) zip.file('notebook.json', JSON.stringify({ meta: clone(m), blocks: ordered().map(b => clone(b)) }, null, 1));
   zip.file('README.txt', 'Compile notes.tex with pdflatex (twice, for references) — e.g. upload the whole folder to Overleaf.\n');
   const blob = await zip.generateAsync({ type: 'blob' });
-  const o = opt || {}; await saveFile(((m.title || 'notes').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'notes') + '_latex' + (o.plain ? '_handin' : o.noAsides ? '_clean' : '') + '.zip', blob);
+  const o = opt || {}; if (await saveFile(((m.title || 'notes').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'notes') + '_latex' + (o.plain ? '_handin' : o.noAsides ? '_clean' : '') + '.zip', blob) && texLost.size) toast(lostMsg());
 }
 // write the clipboard right now (inside the key press or click that asked for it): works in frames that refuse the async clipboard
 function copyNow(t, html) {
@@ -782,10 +814,14 @@ async function copyText(t, msg, html) {
 }
 function exportItems() {
   if (isInkDoc()) return [tile('pdf', 'PDF', '', { fn: () => exportInkPdf() })];
+  // in Recall, PDF is the sheet you see: its own print page
+  const pdfFn = () => document.body.classList.contains('recallmode') ? setTimeout(() => { if (document.activeElement) document.activeElement.blur(); window.print(); }, 50) : exportNotesPdfDialog();
   let hand = false; const opt = () => hand ? { plain: true, noAsides: true, comments: false, marks: false } : {}; // (the switch: plain LaTeX with no comments, marks or asides)
-  return [tile('pdf', 'PDF', '', { fn: () => exportNotesPdfDialog() }), tile('tex', 'LaTeX', 'A .zip for Overleaf', { fn: () => exportZip(opt()) }), tile('copy', 'Copy', 'Copy as LaTeX', { fn: () => copyText(docLatex(opt()), 'LaTeX copied. Paste it into Overleaf.') }), { sep: 1 },
+  return [tile('pdf', 'PDF', '', { fn: pdfFn }), tile('tex', 'LaTeX', 'A .zip for Overleaf', { fn: () => exportZip(opt()) }), tile('copy', 'Copy', 'Copy as LaTeX', { fn: () => { const t = docLatex(opt()); copyText(t, 'LaTeX copied. ' + (lostMsg() || 'Paste it into Overleaf.')); } }), { sep: 1 },
     { row: () => '<button data-r="hand" class="swrow" role="menuitemcheckbox" aria-checked="' + hand + '" title="Plain LaTeX without comments, marks or asides">To hand in<i class="sw"></i></button>', act: () => { hand = !hand; } }];
 }
+
+setTimeout(() => (window.requestIdleCallback || (f => f()))(() => pdfKatexCss().catch(() => {})), 4000); // kept from the start, so a PDF can be made offline
 
 // what app.js may use of this file
 return {

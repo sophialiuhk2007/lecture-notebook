@@ -254,7 +254,7 @@ function texChunks(s) {
 function texSigOf(b) { return JSON.stringify([b.type, b.kind || '', b.text || '', b.title || '', b.rows || null, b.no || '']); }
 function texToBlocks(src, opts) {
   opts = opts || {};
-  src = texStripComments(src);
+  src = texStripComments(src.replace(/[\u0000-\u0003]/g, '')); // (marks used below)
   const pre = src.includes('\\begin{document}') ? src.slice(0, src.indexOf('\\begin{document}')) : '';
   let body = src.includes('\\begin{document}') ? src.slice(src.indexOf('\\begin{document}') + 16, src.includes('\\end{document}') ? src.indexOf('\\end{document}') : undefined) : src;
   const defs = Object.assign({ indep: { n: 0, body: '\\perp\\!\\!\\!\\perp' }, independent: { n: 0, body: '\\perp\\!\\!\\!\\perp' }, iid: { n: 0, body: '\\overset{\\text{iid}}{\\sim}' } }, texMacros(pre + '\n' + body));
@@ -330,16 +330,16 @@ function texToBlocks(src, opts) {
 }
 function importTex(afterId) {
   const into = afterId !== undefined && state.docId && !isInkDoc();
-  const m = modal('<div class="texim"><b>⤒ Import LaTeX</b>' +
-    '<div class="row" style="gap:8px;margin-bottom:8px"><button class="btn" data-t="file">Choose .tex file…</button><span class="hint tfn"></span></div>' +
-    '<textarea data-t="src" rows="9" placeholder="…or paste LaTeX here (a whole document or just a few problems)" spellcheck="false"></textarea>' +
-    '<label class="hint pxc" style="display:block;margin-top:8px"><input type="checkbox" data-t="sol" checked> add an empty <b>Solution</b> box after each problem</label>' +
-    (into ? '<label class="hint pxc" style="display:block;margin-top:4px"><input type="radio" name="texwhere" value="new" checked> as a new note &nbsp; <input type="radio" name="texwhere" value="here"> into this note, below the current block</label>' : '') +
-    '<div class="tprev hint" style="min-height:18px;margin-top:8px"></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-t="go" disabled>Import</button></div></div>');
+  const m = modal('<div class="texim"><b>Import LaTeX</b>' +
+    '<div class="row" style="gap:8px;margin-top:8px"><button class="btn" data-t="file">Choose .tex file…</button><span class="hint tfn"></span></div>' +
+    '<textarea data-t="src" placeholder="Paste LaTeX" aria-label="LaTeX" spellcheck="false"></textarea>' +
+    '<label><input type="checkbox" data-t="sol" checked> Add Solution boxes</label>' +
+    (into ? '<div style="display:flex;gap:18px"><label><input type="radio" name="texwhere" value="new" checked> New note</label><label><input type="radio" name="texwhere" value="here"> Into this note</label></div>' : '') +
+    '<div class="pxf"><div class="tprev hint" role="status"></div><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-t="go" disabled>Import</button></div></div>');
   const ta = m.querySelector('[data-t="src"]'); const go = m.querySelector('[data-t="go"]'); const pv = m.querySelector('.tprev'); let fname = '';
-  const preview = () => { const t = ta.value; if (!t.trim()) { go.disabled = true; pv.textContent = ''; return; } try { const r = texToBlocks(t, {}); const c = {}; r.blocks.forEach(b => { const k = b.type === 'box' ? (KINDS[b.kind] || {}).label : b.type === 'math' ? 'equation' : /^h/.test(b.type) ? 'heading' : 'paragraph'; c[k] = (c[k] || 0) + 1; }); pv.textContent = r.blocks.length ? 'Found ' + Object.entries(c).map(([k, v]) => v + ' ' + k.toLowerCase() + (v > 1 ? (k.endsWith('s') ? 'es' : 's') : '')).join(', ') + (r.title ? ' — “' + r.title + '”' : '') : 'Nothing to import found.'; go.disabled = !r.blocks.length; } catch (e) { pv.textContent = 'Couldn’t read that LaTeX: ' + e.message; go.disabled = true; } };
+  const preview = () => { const t = ta.value; if (!t.trim()) { go.disabled = true; pv.textContent = ''; return; } try { const r = texToBlocks(t, {}); const c = {}; r.blocks.forEach(b => { const k = b.type === 'box' ? (KINDS[b.kind] || {}).label : b.type === 'math' ? 'equation' : /^h/.test(b.type) ? 'heading' : 'paragraph'; c[k] = (c[k] || 0) + 1; }); pv.textContent = r.blocks.length ? 'Found ' + Object.entries(c).map(([k, v]) => v + ' ' + k.toLowerCase() + (v > 1 ? (k.endsWith('s') ? 'es' : 's') : '')).join(', ') + (r.title ? ' — “' + r.title + '”' : '') : 'Nothing to import found.'; go.disabled = !r.blocks.length; } catch (e) { pv.textContent = 'Couldn’t read that LaTeX.'; go.disabled = true; } };
   let pt; ta.addEventListener('input', () => { clearTimeout(pt); pt = setTimeout(preview, 250); });
-  m.querySelector('[data-t="file"]').addEventListener('click', () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.tex,.ltx,.txt,text/x-tex,text/plain'; inp.onchange = async () => { const f = inp.files[0]; if (!f) return; fname = f.name.replace(/\.(tex|ltx|txt)$/i, ''); m.querySelector('.tfn').textContent = f.name; ta.value = await f.text(); preview(); }; inp.click(); });
+  m.querySelector('[data-t="file"]').addEventListener('click', () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.tex,.ltx,.txt,text/x-tex,text/plain'; inp.onchange = async () => { const f = inp.files[0]; if (!f) return; if (!/\.(tex|ltx|txt)$/i.test(f.name)) { fname = m.querySelector('.tfn').textContent = ta.value = ''; preview(); pv.textContent = 'Pick a .tex file.'; return; } fname = f.name.replace(/\.(tex|ltx|txt)$/i, ''); m.querySelector('.tfn').textContent = f.name; ta.value = await f.text(); preview(); }; inp.click(); });
   go.addEventListener('click', () => {
     const r = texToBlocks(ta.value, { solutions: m.querySelector('[data-t="sol"]').checked }); if (!r.blocks.length) return;
     const here = into && (m.querySelector('input[name="texwhere"]:checked') || {}).value === 'here'; m.remove();
@@ -353,8 +353,14 @@ function importTex(afterId) {
   setTimeout(() => ta.focus(), 30);
 }
 
+// LaTeX pasted while typing (js/math.js): a theorem, proof or list → its blocks; anything else → null
+function texPaste(t) {
+  if (![...String(t || '').matchAll(/\\begin\{([A-Za-z]+)\*?\}/g)].some(m => TEX_KIND[m[1].toLowerCase()] || TEX_LIST_ENVS.has(m[1]))) return null;
+  try { const L = texToBlocks(t, {}).blocks; L.forEach(b => { delete b.tex; delete b.texPre; delete b.texPart; }); return L.length ? L : null; } catch (e) { return null; }
+}
+
 // what app.js may use of this file
 return {
-  texSigOf, texToBlocks, importTex
+  texSigOf, texToBlocks, importTex, texPaste
 };
 };

@@ -1151,6 +1151,7 @@ document.addEventListener('paste', e => {
   if (rt && (RT.clipMarkup(cd) != null || RT.isBlockClip(cd))) { // copied from these notes: the editor pastes it with its formatting
     const mk = RT.clipMarkup(cd); if (mk != null && /^```/m.test(mk) && pasteFenced(rt, mk)) { e.preventDefault(); e.stopPropagation(); }
     return; }
+  { const bs = rt && !rt.dataset.single && t.closest('#blocks') && window.__nb && window.__nb.texPaste && window.__nb.texPaste(cd.getData('text/plain')); if (bs && pasteBlocksInto(rt, bs)) { e.preventDefault(); e.stopPropagation(); return; } } // LaTeX theorems, proofs and lists (js/import.js)
   // one copied formula arrives as $$…$$ (from the math editor, Claude, other sites): paste it inline as $…$
   { const pt = cd.getData('text/plain') || ''; const m = pt.match(/^\s*(?:\$\$([^$]+)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\))\s*$/);
     if (m && !(field && field.tagName === 'INPUT' && field.type && !/^(text|search)$/.test(field.type))) { e.preventDefault(); e.stopPropagation(); const v = '$' + (m[1] || m[2] || m[3]).trim().replace(/\s*\n\s*/g, ' ') + '$';
