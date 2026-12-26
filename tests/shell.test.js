@@ -150,6 +150,38 @@ T('notes list: its button opens it at every width, with or without a panel', asy
   }
 });
 
+const kinds = g => g.evaluate(() => __nb.state.order.map(i => { const b = __nb.state.blocks.get(i); return (b.kind || b.type) + ':' + (b.title ? '[' + b.title + ']' : '') + ((b.rows ? JSON.stringify(b.rows) : b.text).replace(/[\uE000-\uF8FF]/g, '')); }));
+T('Find marks what you type, letter by letter', async g => {
+  await g.note('the covariance matrix', 'no', 'rmk: a covariance aside', 'more covariance'); await g.keys('Control+f'); await g.keyboard.type('covar', { delay: 30 }); await g.wait();
+  const st = () => g.evaluate(() => [[...document.querySelectorAll('mark.findhit')].filter(x => x.offsetParent).map(x => x.textContent).join(), document.querySelectorAll('mark.findhit.cur').length, document.getElementById('fcount').textContent]);
+  assert.deepEqual(await st(), ['covar,covar,covar', 1, '1 of 3']); await g.keys('Enter'); assert.equal((await st())[2], '2 of 3'); await g.keys('Escape'); assert.equal(await g.locator('mark.findhit').count(), 0);
+});
+T('a box turned into text or a heading keeps its name on the page', async g => {
+  await g.note('def: Limit'); await g.locator('#blocks .blk').first().click(); await g.keys('Enter'); await g.keyboard.type('It settles.'); await g.keys('Escape', 'Escape'); const turn = async t => { await g.locator('#blocks .blk').first().click({ button: 'right' }); await g.menu('Turn into', t); await g.keys('Escape', 'Escape'); };
+  const was = await kinds(g); assert.equal(was[0], 'def:[Limit]It settles.'); await turn(/^Text$/); assert.equal((await g.blocks())[0], 'p:Limit It settles.'); await turn(/^Definition$/); assert.deepEqual(await kinds(g), was); await turn(/^H2$/); assert.deepEqual(await g.blocks(), ['h2:1Limit', 'p:It settles.']); await g.keys('Control+z'); assert.deepEqual(await kinds(g), was);
+});
+T('undo takes back a new block first, and the caret goes back', async g => {
+  await g.click('#newNoteBtn'); await g.wait(400); await g.keyboard.type('Alpha'); await g.wait(900); await g.keys('Control+Enter', 'Control+z'); assert.deepEqual(await g.blocks(), ['p:Alpha']); await g.keyboard.type('!'); assert.equal((await kinds(g))[0], 'p:Alpha!');
+  await g.click('#topf [data-t=insert]'); await g.wait(); await g.click('#topf [data-t=insert]'); await g.wait(); await g.keyboard.type('?'); assert.equal((await kinds(g))[0], 'p:Alpha!?'); await g.keys('Control+d'); assert.equal((await kinds(g)).length, 2);
+});
+T('a comment: Enter saves, Esc and a reload keep the words, an empty one is never stored', async g => {
+  await g.note('Hello there', 'Second'); const box = async () => { await g.select(0, 0, 5); await g.click('#fmtbar [data-f=comment]'); await g.wait(); }, words = () => g.evaluate(() => [...__nb.state.blocks.values()].flatMap(b => (b.comments || []).map(c => c.text)));
+  await box(); const h = () => g.evaluate(() => [...document.querySelectorAll('textarea[data-ctext]')].find(x => x.offsetParent).offsetHeight), h0 = await h(); await g.keyboard.type('one'); assert.equal(await h(), h0, 'the box keeps its height'); await g.keys('Escape'); assert.deepEqual(await words(), ['one']); await g.keys('Escape');
+  await box(); await g.keys('Escape'); assert.deepEqual(await words(), ['one']); await box(); await g.keyboard.type('two'); await g.keys('Enter'); assert.deepEqual(await words(), ['one', 'two']); await g.keys('Escape');
+  await box(); await g.wait(900); await g.reload(); await g.wait(1200); assert.deepEqual(await words(), ['one', 'two']); await box(); await g.keyboard.type('three'); await g.wait(900); await g.reload(); await g.wait(1200); assert.deepEqual(await words(), ['one', 'two', 'three']);
+});
+T('a heading moves with its section, in one step', async g => {
+  await g.note('# A', 'a', '## In A', 'x', '# B', 'b'); const o = async () => (await kinds(g)).map(x => x.split(':')[1]).join(), was = 'A,a,In A,x,B,b'; assert.equal(await o(), was);
+  await g.locator('#blocks .blk').nth(4).click(); await g.keys('Alt+ArrowUp'); assert.equal(await o(), 'B,b,A,a,In A,x'); await g.keys('Escape', 'Escape', 'Control+z'); assert.equal(await o(), was);
+  await g.locator('#blocks .blk').nth(4).hover(); const p = await g.locator('#blocks .blk').nth(4).locator('[data-g=handle]').boundingBox(), q = await g.locator('#blocks .blk').first().boundingBox(); await g.mouse.move(p.x + 8, p.y + 8); await g.mouse.down(); await g.mouse.move(q.x + 60, q.y + 30, { steps: 5 }); await g.mouse.move(q.x + 60, q.y + 3, { steps: 3 }); await g.mouse.up(); await g.wait();
+  assert.equal(await o(), 'B,b,A,a,In A,x'); await g.keys('Control+z'); assert.equal(await o(), was);
+});
+T('tables from Markdown, typed and pasted; one toolbar for blocks picked with Shift', async g => {
+  await g.click('#newNoteBtn'); await g.wait(400); await g.keyboard.type('| a | $P(A|B)$ |'); await g.keys('Enter'); await g.keyboard.type('| 1 | 2 |'); await g.keys('Enter'); assert.deepEqual(await kinds(g), ['table:[["a","$P(A|B)$"],["1","2"],["",""]]']); await g.keys('Escape', 'Escape');
+  await g.note('words'); await g.locator('#blocks .blk').first().click(); await g.evaluate(() => { const d = new DataTransfer(); d.setData('text/plain', '| a | b |\n|---|---|\n| 1 | 2 |'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }); await g.wait(); assert.deepEqual(await kinds(g), ['p:words', 'table:[["a","b"],["1","2"]]']);
+  await g.note('one', 'two', 'three'); await g.locator('#blocks .blk').first().click(); await g.keys('Escape'); await g.locator('#blocks .blk').nth(2).click({ modifiers: ['Shift'], position: { x: 60, y: 10 } }); await g.wait(400); assert.deepEqual(await g.evaluate(() => [getSelection().toString(), document.getElementById('fmtbar').hidden, __nb.state.sel.size]), ['', true, 3]);
+});
+
 (async () => {
   const srv = process.env.NB_URL ? null : await serve(), url = process.env.NB_URL || 'http://localhost:' + srv.address().port + '/', b = await chromium.launch(); let bad = 0;
   for (const t of tests) { if (only && !t.name.includes(only)) continue;

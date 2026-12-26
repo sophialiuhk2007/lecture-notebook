@@ -861,10 +861,10 @@ function layoutCmts() {
   if (cards[0]) { // a card opened low on the screen is raised enough to be read whole; it keeps that offset from its line
     if (cmtLift.id !== open) { const S = $('scroll').getBoundingClientRect(), y = top[0] + base; cmtLift = { id: open, by: Math.max(0, Math.min(y + Math.min(hs[0], 360) - S.bottom + 16, y - S.top - 12)) }; } top[0] = Math.max(0, top[0] - cmtLift.by); } else if (!open) cmtLift = { id: null, by: 0 };
   if (!open) cmtSide = { id: null, up: false };
-  followCmt(open);
   let end = 0; cards.forEach((c, i) => { c.style.top = top[i] + 'px'; end = Math.max(end, top[i] + hs[i] + 8); });
   host.style.height = end + 'px';
   document.querySelectorAll('.cmta').forEach(x => x.classList.toggle('sel', x.dataset.cid === open));
+  followCmt(open);
 }
 // an answer being written makes its box longer: the page follows until the question is at the top, unless you scroll it yourself
 let cmtGrow = { id: null, h: 0, on: false, at: 0, off: false }; ['wheel', 'touchmove', 'pointerdown'].forEach(t => $('scroll').addEventListener(t, () => { cmtGrow.off = true; }, { passive: true }));
