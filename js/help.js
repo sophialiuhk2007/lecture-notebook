@@ -73,24 +73,25 @@ window.NBHelp = (function () {
     out: R(18, 13, 60, 26, 'dash') + lines(26, 22, [34, 24]), sym: T(26, 32, '∑', 't b') + T(49, 32, 'θ', 't b') + T(71, 32, '∞', 't b')
   };
 
-  // ---- cards. k: keys (⌘ ⇧ ⌥ become Ctrl Shift Alt off a Mac) · w: what you type · at: where to click · p: a drawing · h: a small piece of the page · m: math · s: one sentence · f: more words to find it by
-  const box = (kind, name) => '<span class="hb" style="--c:var(--k-' + kind + ');--b:var(--k-' + kind + '-soft)"><b>' + name + '</b><i></i></span>';
+  // ---- cards. Keep them few and small: a picture and a key, and words only if those two don't say it (tests/help.test.js counts them).
+  // v: 1, the picture says the name · k: keys (⌘ ⇧ ⌥ become Ctrl Shift Alt off a Mac) · w: what you type · at: where to click · p: a drawing · h: a small piece of the page · m: math · s: one sentence · f: more words to find it by
+  const box = (kind, name) => '<span class="hb" style="--c:var(--k-' + kind + ');--b:var(--k-' + kind + '-soft)"><b>' + name + '</b></span>';
   const say = x => '<span class="hsay">' + x + '</span>';
   const TOPICS = [
     { id: 'start', name: 'Start', pic: 'write', cards: [
-      { t: 'Write', p: 'write', s: 'Click the page. Then type.', f: 'begin text edit' },
+      { t: 'Write', p: 'write', s: 'Click the page.', f: 'begin text edit' },
       { t: 'New note', p: 'note', at: ['New note'], f: 'create lecture' },
-      { t: 'New course', p: 'courses', at: ['New note ▾', 'Course'], s: 'Drag a note to move it.', f: 'folder organize rename sort' },
+      { t: 'New course', p: 'courses', at: ['New note ▾', 'Course'], f: 'folder organize rename sort' },
       { t: 'Ask', p: 'ask', k: ['⌘', 'J'], f: 'ai chat explain question claude' },
       { t: 'Read a PDF', p: 'beside', at: ['Reading'], f: 'slides book' },
       { t: 'Recall', p: 'recall', at: ['Recall'], f: 'study review exam' },
       { t: 'Find', p: 'find', k: ['⌘', 'F'], f: 'search replace' },
       { t: 'All other tools', p: 'more', at: ['⋯'], f: 'menu settings more' }] },
     { id: 'math', name: 'Math', pic: 'sym', cards: [
-      { t: 'Start or end math', h: say('$ … $'), w: '$', f: 'formula equation inline latex dollar mk' },
-      { t: 'Large equation', h: say('$$ … $$'), w: '$$', f: 'display numbered dm' },
+      { t: 'Math', h: say('$ … $'), f: 'formula equation inline latex dollar mk' },
+      { t: 'Large equation', h: say('$$ … $$'), f: 'display numbered dm' },
       { t: 'All symbols', p: 'sym', k: ['⌘', ';'], f: 'palette greek letters' },
-      { t: 'Next empty place', h: say('<i class="slot"></i><u></u><i class="slot on"></i>'), k: ['Tab'], f: 'jump step out placeholder' },
+      { t: 'Next gap', h: say('<i class="slot"></i><u></u><i class="slot on"></i>'), k: ['Tab'], f: 'jump step out placeholder' },
       { t: 'Fraction', m: '\\frac{a+b}{2}', w: '(a+b)/2', f: 'divide over' },
       { t: 'Subscript, power', m: 'x_i^2', w: 'x_i^2', f: 'index exponent superscript squared' },
       { t: 'Root', m: '\\sqrt{n}', w: 'sqrt(n)', f: 'square' },
@@ -102,90 +103,90 @@ window.NBHelp = (function () {
       { t: 'Distribution', m: 'X \\sim N(\\mu, \\sigma^2)', w: 'X ~ N(mu, sigma^2)', f: 'normal distributed as' },
       { t: 'Compare', m: 'x \\ge 0,\\ a \\ne b', w: 'x >= 0, a != b', f: 'less greater equal inequality not' },
       { t: 'Sets', m: 'x \\in \\mathbb{R}', w: 'x in RR', f: 'real numbers element union' },
-      { t: 'Matrix', m: '\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}', w: 'pmat22', s: 'Then type a space.', f: 'vector array mat23 grid' },
+      { t: 'Matrix', m: '\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}', w: 'pmat22 ␣', f: 'vector array mat23 grid' },
       { t: 'Say it in words', m: '\\mathbb{E}[X \\mid Y]', w: 'expected value of X given Y', f: 'english natural language' },
-      { t: 'Undo automatic math', h: say('<span>x<sub>1</sub></span><u>→</u>x_1'), k: ['⌫'], f: 'backspace auto stop words' }] },
+      { t: 'Undo auto math', h: say('<span>x<sub>1</sub></span><u>→</u>x_1'), k: ['⌫'], f: 'backspace auto stop words' }] },
     { id: 'blocks', name: 'Blocks', pic: 'block', cards: [
       { t: 'All blocks', p: 'slash', w: '/', f: 'insert menu type kinds' },
-      { t: 'Definition', h: box('def', 'Definition 1'), w: 'def:' },
-      { t: 'Theorem', h: box('thm', 'Theorem 1'), w: 'thm:', f: 'prop: lem: cor: proposition lemma corollary result' },
-      { t: 'Proof', h: box('rmk', 'Proof'), w: 'pf:' },
-      { t: 'Example', h: box('ex', 'Example 1'), w: 'ex:', f: 'exercise:' },
-      { t: 'Remark', h: box('rmk', 'Remark'), w: 'rmk:', f: 'intu: motiv: intuition motivation' },
-      { t: 'Warning', h: box('warn', 'Watch out'), w: 'warn:', f: 'fix: correction error' },
-      { t: 'Question for teacher', h: '<span class="hb" style="--c:var(--ask);--b:var(--ask-soft)"><b>Question</b><i></i></span>', w: 'ask:' },
-      { t: 'Heading', h: '<span class="hh">Heading</span>', w: '#', s: 'Use ## and ### for smaller headings.', f: 'title section outline h1 h2 h3' },
-      { t: 'Table', h: '<span class="htab"><i></i><i></i><i></i><i></i><i></i><i></i></span>', w: '|', f: 'grid rows columns' },
+      { t: 'Definition', h: box('def', 'Definition 1'), v: 1, w: 'def:' },
+      { t: 'Theorem', h: box('thm', 'Theorem 1'), v: 1, w: 'thm:', f: 'prop: lem: cor: proposition lemma corollary result' },
+      { t: 'Proof', h: box('rmk', 'Proof'), v: 1, w: 'pf:' },
+      { t: 'Example', h: box('ex', 'Example 1'), v: 1, w: 'ex:', f: 'exercise:' },
+      { t: 'Remark', h: box('rmk', 'Remark'), v: 1, w: 'rmk:', f: 'intu: motiv: intuition motivation' },
+      { t: 'Warning', h: box('warn', 'Watch out'), v: 1, w: 'warn:', f: 'fix: correction error' },
+      { t: 'Question for teacher', h: '<span class="hb" style="--c:var(--ask);--b:var(--ask-soft)"><b>Question</b></span>', v: 1, w: 'ask:' },
+      { t: 'Heading', h: '<span class="hh">Heading</span>', v: 1, w: '#  ##  ###', f: 'title section outline h1 h2 h3' },
+      { t: 'Table', h: '<span class="htab"><i></i><i></i><i></i><i></i><i></i><i></i></span>', v: 1, w: '|', f: 'grid rows columns' },
       { t: 'Drawing', p: 'pen', w: 'draw:', f: 'sketch diagram shapes arrows ink' },
-      { t: 'Code', h: '<code class="hcode"><b>def</b> f(x):</code>', w: '```python', f: 'program r' },
-      { t: 'Line', h: '<span class="hrule"></span>', w: '---', f: 'divider separator' }] },
+      { t: 'Code', h: '<code class="hcode"><b>def</b> f(x):</code>', v: 1, w: '```python', f: 'program r' },
+      { t: 'Line', h: '<span class="hrule"></span>', v: 1, w: '---', f: 'divider separator' }] },
     { id: 'text', name: 'Text', pic: 'hl', cards: [
-      { t: 'Bold', h: '<b class="big">bold</b>', k: ['⌘', 'B'], w: '*bold*', f: 'strong' },
-      { t: 'Italic', h: '<em class="big">italic</em>', k: ['⌘', 'I'], w: '_italic_', f: 'emphasis' },
-      { t: 'Underline', h: '<u class="big">line</u>', k: ['⌘', 'U'], w: '__line__' },
-      { t: 'Highlight', h: '<mark class="big hlm">key idea</mark>', k: ['⌘', '⇧', 'H'], w: '==key idea==', f: 'colour color yellow green' },
-      { t: 'List', h: '<span class="hli">one<br>two</span>', w: '- one', f: 'bullet numbered 1. checklist todo []' },
-      { t: 'Superscript', h: '<span class="big">x<sup>2</sup></span>', k: ['⌘', '.'], f: 'power raise' },
-      { t: 'Subscript', h: '<span class="big">x<sub>1</sub></span>', k: ['⌘', ','], f: 'lower index' },
-      { t: 'Link to a theorem', p: 'link', w: 'Theorem 3', s: 'You can also type @.', f: 'reference cite equation eq def section §' },
+      { t: 'Bold', h: '<b class="big">bold</b>', v: 1, k: ['⌘', 'B'], w: '*…*', f: 'strong' },
+      { t: 'Italic', h: '<em class="big">italic</em>', v: 1, k: ['⌘', 'I'], w: '_…_', f: 'emphasis' },
+      { t: 'Underline', h: '<u class="big">underline</u>', v: 1, k: ['⌘', 'U'], w: '__…__' },
+      { t: 'Highlight', h: '<mark class="big hlm">highlight</mark>', v: 1, k: ['⌘', '⇧', 'H'], w: '==…==', f: 'colour color yellow green' },
+      { t: 'List', h: '<span class="hli">one<br>two</span>', v: 1, w: '- one', f: 'bullet numbered 1. checklist todo []' },
+      { t: 'Superscript', h: '<span class="big">x<sup>2</sup></span>', v: 1, k: ['⌘', '.'], f: 'power raise' },
+      { t: 'Subscript', h: '<span class="big">x<sub>1</sub></span>', v: 1, k: ['⌘', ','], f: 'lower index' },
+      { t: 'Link', p: 'link', w: '@  Theorem 3', f: 'reference cite equation eq def section §' },
       { t: 'Comment', p: 'comment', k: ['⌘', '⇧', 'M'], f: 'margin note reply' },
       { t: 'Mark a block', p: 'mark', k: ['⌘', '⇧', 'K'], f: 'to-do todo important check star exam ask error' },
-      { t: 'Open details', p: 'details', s: 'Click a name.', f: 'proof example hidden fold show aside' }] },
+      { t: 'Open details', p: 'details', k: ['click'], f: 'proof example hidden fold show aside' }] },
     { id: 'move', name: 'Move', pic: 'move', cards: [
-      { t: 'Move a block', p: 'drag', s: 'Drag the handle on the left.', f: 'reorder' },
-      { t: 'Move with keys', p: 'move', k: ['⌥', '↑↓'], f: 'reorder up down' },
-      { t: 'Select more blocks', p: 'select', k: ['⇧', 'click'], f: 'range several multiple' },
-      { t: 'Select all', p: 'select', k: ['⌘', 'A'], s: 'In a block, do this two times.', f: 'everything' },
-      { t: 'Copy a block', p: 'copy', k: ['⌘', 'C'], f: 'cut paste' },
+      { t: 'Move', p: 'drag', s: 'Drag ⠿', f: 'reorder' },
+      { t: 'Move', p: 'move', k: ['⌥', '↑↓'], f: 'reorder up down' },
+      { t: 'Select more', p: 'select', k: ['⇧', 'click'], f: 'range several multiple' },
+      { t: 'Select all', p: 'select', k: ['⌘', 'A', 'A'], f: 'everything' },
+      { t: 'Copy', p: 'copy', k: ['⌘', 'C'], f: 'cut paste' },
       { t: 'Duplicate', p: 'copy', k: ['⌘', 'D'], f: 'repeat' },
-      { t: 'Block menu', p: 'menu', s: 'Right-click a block.', f: 'turn into change type convert' },
-      { t: 'New block below', p: 'block', k: ['⌘', '↵'], f: 'enter insert' }] },
+      { t: 'Block menu', p: 'menu', k: ['right-click'], f: 'turn into change type convert' },
+      { t: 'New block', p: 'block', k: ['⌘', '↵'], f: 'enter insert' }] },
     { id: 'pen', name: 'Pen', pic: 'pen', cards: [
-      { t: 'Paper note', p: 'pen', at: ['New note ▾', 'Handwritten note'], f: 'handwriting stylus apple pencil ipad draw' },
-      { t: 'Erase by scribbling', p: 'scrub', s: 'Go back and forth over it with the pen.', f: 'eraser rub out delete cross scratch' },
-      { t: 'Change the eraser', p: 'rub', s: 'Click the eraser two times.', f: 'part stroke size highlighter only' },
-      { t: 'Change a pen', p: 'pens', s: 'Click the pen in use again.', f: 'colour color thickness width saved three' },
-      { t: 'Undo with two fingers', p: 'tap2', s: 'Tap the page.', f: 'touch ipad gesture' },
-      { t: 'Neat shapes', p: 'snap', s: 'Draw it. Hold still at the end.', f: 'triangle arrow line circle box diamond straight' },
-      { t: 'Ask about handwriting', p: 'circle', s: 'Circle it with the lasso. Click the bubble.', f: 'lasso claude comment question' },
-      { t: 'Add a page', p: 'addpage', s: 'Point at a page number. Click ＋.', f: 'new page' },
-      { t: 'Full screen', p: 'full', s: 'Click the corner arrows.', f: 'large ipad window' },
-      { t: 'Change to typed notes', p: 'typed', s: 'Right-click the note. Your pages stay.', at: ['Convert to typed notes'], f: 'convert handwriting recognize ocr' },
+      { t: 'Handwritten note', p: 'pen', at: ['New note ▾'], f: 'handwriting stylus apple pencil ipad draw' },
+      { t: 'Erase', p: 'scrub', s: 'Scribble on it.', f: 'eraser rub out delete cross scratch' },
+      { t: 'Eraser options', p: 'rub', s: 'Click it 2×.', f: 'part stroke size highlighter only' },
+      { t: 'Pen options', p: 'pens', s: 'Click it again.', f: 'colour color thickness width saved three' },
+      { t: 'Undo', p: 'tap2', s: '2-finger tap.', f: 'touch ipad gesture' },
+      { t: 'Neat shapes', p: 'snap', s: 'Draw. Hold still.', f: 'triangle arrow line circle box diamond straight' },
+      { t: 'Ask about ink', p: 'circle', s: 'Circle it. Click the bubble.', f: 'lasso claude comment question' },
+      { t: 'Add a page', p: 'addpage', at: ['Page number', '＋'], f: 'new page' },
+      { t: 'Full screen', p: 'full', s: 'Corner arrows.', f: 'large ipad window' },
+      { t: 'Convert to typed notes', p: 'typed', k: ['right-click'], f: 'convert handwriting recognize ocr' },
       { t: 'Scratch paper', p: 'scratch', at: ['⋯', 'Scratch'], f: 'rough work beside' }] },
     { id: 'read', name: 'PDFs', pic: 'drop', cards: [
-      { t: 'Add a PDF', p: 'drop', s: 'Drag the file to the page.', f: 'upload reading slides book' },
+      { t: 'Add a PDF', p: 'drop', s: 'Drag it in.', f: 'upload reading slides book' },
       { t: 'Read beside notes', p: 'beside', at: ['Reading'], f: 'side panel split' },
-      { t: 'Highlight', p: 'hl', s: 'Select words. Click Highlight.', f: 'mark annotate' },
-      { t: 'Quote in notes', p: 'quote', s: 'The page number goes back to the PDF.', f: 'cite copy page link' },
-      { t: 'Use a figure', p: 'area', s: 'Drag a box around it.', f: 'picture formula screenshot crop ask' }] },
+      { t: 'Highlight', p: 'hl', s: 'Select words.', f: 'mark annotate' },
+      { t: 'Quote in notes', p: 'quote', s: 'Select words.', f: 'cite copy page link' },
+      { t: 'Use a figure', p: 'area', s: 'Drag a box.', f: 'picture formula screenshot crop ask' }] },
     { id: 'ask', name: 'Claude', pic: 'ask', cards: [
-      { t: 'Ask about words', p: 'ask', k: ['⌘', 'J'], s: 'Select the words first.', f: 'explain ai question chat' },
-      { t: 'Lost here', p: 'lost', s: 'Right-click the block. Read it again after class.', at: ['Lost here'], f: 'confused later' },
+      { t: 'Ask about words', p: 'ask', s: 'Select.', k: ['⌘', 'J'], f: 'explain ai question chat' },
+      { t: 'Lost here', p: 'lost', k: ['right-click'], f: 'confused later' },
       { t: 'Clean up notes', p: 'tidy', at: ['⋯', 'Claude'], f: 'fix summarize outline write tidy' },
       { t: 'Make a visual', p: 'visual', at: ['⋯', 'Claude'], f: 'picture animation diagram plot graph' },
-      { web: 1, t: 'Connect an AI', p: 'key', at: ['⋯', 'Settings'], s: 'The steps are there. All other tools work without it.', f: 'api key openai gpt harvard anthropic cost money' }] },
+      { web: 1, t: 'Connect an AI', p: 'key', at: ['⋯', 'Settings'], f: 'api key openai gpt harvard anthropic cost money' }] },
     { id: 'recall', name: 'Recall', pic: 'recall', cards: [
-      { t: 'Make cards', p: 'pick', at: ['Recall'], s: 'Select the important ideas.', f: 'study sheet flashcards suggest' },
-      { t: 'Use your words', p: 'write', s: 'Write one line on each card.', f: 'summary cue check my line' },
-      { t: 'Test me', p: 'test', h2: '<kbd>Space</kbd> show <kbd>1</kbd> no <kbd>2</kbd> yes', f: 'quiz answers knew it not yet space' },
-      { t: 'Full course', p: 'all', s: 'See the cards of all lectures.', f: 'exam print all of a course' },
-      { t: 'After class', p: 'after', at: ['After class'], s: 'See your questions and marks.', f: 'todo lost review got it' }] },
+      { t: 'Make cards', p: 'pick', at: ['Recall'], f: 'study sheet flashcards suggest' },
+      { t: 'Use your words', p: 'write', s: 'One line each.', f: 'summary cue check my line' },
+      { t: 'Test me', p: 'test', h2: '<kbd>Space</kbd> <kbd>1</kbd>✗ <kbd>2</kbd>✓', f: 'quiz answers knew it not yet space' },
+      { t: 'Full course', p: 'all', at: ['Recall', 'All of …'], f: 'exam print all of a course' },
+      { t: 'After class', p: 'after', at: ['After class'], f: 'todo lost review got it' }] },
     { id: 'save', name: 'Save', pic: 'saved', cards: [
-      { t: 'Automatic', p: 'saved', s: 'Notes stay in this browser. Keep a copy.', f: 'save storage where are my notes lost missing' },
-      { web: 1, t: 'Back up to Drive', p: 'drive', at: ['⋯', 'Settings'], s: 'Do this first.', f: 'google backup cloud blocked sign in pop-up' },
-      { web: 1, t: 'Use a second device', p: 'twodev', at: ['⋯', 'Settings', 'Load from Drive'], f: 'ipad phone sync another computer' },
+      { t: 'Automatic', p: 'saved', s: 'In this browser only.', f: 'save storage where are my notes lost missing' },
+      { web: 1, t: 'Back up to Drive', p: 'drive', at: ['⋯', 'Settings'], f: 'google backup cloud blocked sign in pop-up' },
+      { web: 1, t: 'Load on a second device', p: 'twodev', at: ['⋯', 'Settings'], f: 'ipad phone sync another computer' },
       { t: 'Save to a file', p: 'file', at: ['⋯', 'Settings'], f: 'backup zip restore export' },
       { t: 'PDF', p: 'pdf', at: ['⋯', 'Export'], f: 'print share send download' },
       { t: 'LaTeX', p: 'tex', at: ['⋯', 'Export'], f: 'overleaf homework hand in tex' },
-      { t: 'Import LaTeX', p: 'tex', at: ['New note ▾', 'Import LaTeX'], f: 'open tex file problem set' },
+      { t: 'Import LaTeX', p: 'tex', at: ['New note ▾'], f: 'open tex file problem set' },
       { t: 'Old versions', p: 'clock', at: ['⋯', 'Versions'], f: 'old version restore undo' },
-      { t: 'Private', p: 'lock', s: 'There is no account. Ask sends your notes to your AI.', f: 'privacy account server security data' },
-      { web: 1, t: 'Put it on an iPad', p: 'home', at: ['Share', 'Add to Home Screen'], f: 'app install phone' }] },
+      { t: 'Private', p: 'lock', s: 'AI tools send notes.', f: 'privacy account server security data' },
+      { web: 1, t: 'Use on iPad', p: 'home', at: ['Share', 'Home Screen'], f: 'app install phone' }] },
     { id: 'keys', name: 'Keys', pic: 'keys', cards: [
       { t: 'Undo', p: 'undo', k: ['⌘', 'Z'], f: 'back mistake' }, { t: 'Redo', p: 'redo', k: ['⌘', '⇧', 'Z'] },
       { t: 'Hide the note list', p: 'side', k: ['⌘', '\\'], f: 'sidebar show' }, { t: 'Close the block', p: 'out', k: ['Esc'], f: 'leave stop editing' },
       { t: 'Open Help', p: 'ask', k: ['?'], f: 'shortcuts' },
-      ...['Ask', 'Find', 'New block below', 'All symbols', 'Bold', 'Italic', 'Underline', 'Highlight', 'Comment', 'Mark a block', 'Move with keys', 'Select all', 'Duplicate'].map(t => ({ same: t }))] }];
+      ...['Ask', 'Find', 'New block', 'All symbols', 'Bold', 'Italic', 'Underline', 'Highlight', 'Comment', 'Mark a block', 'Select all', 'Duplicate'].map(t => ({ same: t }))] }];
   PIC.redo = '<g transform="matrix(-1 0 0 1 96 0)">' + PIC.undo + '</g>';
   PIC.keys = R(14, 12, 30, 28, '', 6) + R(52, 12, 30, 28, 'f', 6) + T(29, 31, mac ? '⌘' : '⌃', 't b') + T(67, 31, 'J', 't b');
   let art = window.__art; try { art = art || window.parent.__art; } catch (e) {} // the claude.ai edition has no Drive and needs no key
@@ -193,14 +194,14 @@ window.NBHelp = (function () {
   const every = TOPICS.flatMap(x => x.cards).filter(c => !c.same), find1 = t => every.find(c => c.t === t);
   for (const x of TOPICS) x.cards = x.cards.map(c => c.same ? find1(c.same) : c);
 
-  const math = t => { try { return window.katex.renderToString(t, { throwOnError: false, displayMode: true }); } catch (e) { return esc(t); } };
+  const math = t => { try { return window.katex.renderToString(t, { throwOnError: false, displayMode: false }); } catch (e) { return esc(t); } };
   const keys = k => '<span class="hk">' + k.map(x => '<kbd>' + esc(KEYS[x] || x) + '</kbd>').join('') + '</span>';
   const only = c => c.at && c.at.length === 1 && c.at[0] === c.t; // the button says it all
   function card(c) {
     const pic = c.m ? '<span class="hm">' + math(c.m) + '</span>' : c.h || svg(PIC[c.p]);
-    return '<li class="hc' + (c.m ? ' ism' : '') + '"><div class="hp">' + pic + '</div>' + (only(c) ? '' : '<b class="ht">' + esc(c.t) + '</b>') +
-      (c.k ? keys(c.k) : '') + (c.w ? '<code class="hw">' + esc(c.w) + '</code>' : '') + (c.at ? '<span class="hat">' + c.at.map(a => '<span>' + esc(a) + '</span>').join('<i>›</i>') + '</span>' : '') +
-      (c.h2 ? '<span class="hk">' + c.h2 + '</span>' : '') + (c.s ? '<span class="hs">' + esc(c.s) + '</span>' : '') + '</li>';
+    return '<li class="hc' + (c.m || c.v ? ' says' : '') + '"><div class="hp">' + pic + '</div><div class="hd">' + (only(c) ? '' : '<b class="ht">' + esc(c.t) + '</b>') +
+      (c.s ? '<span class="hs">' + esc(c.s) + '</span>' : '') + (c.k ? keys(c.k) : '') + (c.w ? '<code class="hw">' + esc(c.w) + '</code>' : '') + (c.at ? '<span class="hat">' + c.at.map(a => '<span>' + esc(a) + '</span>').join('<i>›</i>') + '</span>' : '') +
+      (c.h2 ? '<span class="hk">' + c.h2 + '</span>' : '') + '</div></li>';
   }
   // every word you type must start a word of the card (its name counts most, then its keys and typing, then the hidden words)
   function search(q) {
@@ -225,7 +226,7 @@ window.NBHelp = (function () {
     const list = el.querySelector('.hcards'), inp = el.querySelector('.hq'), tabs = [...el.querySelectorAll('[data-h]')];
     const paint = () => {
       const L = q.trim() ? search(q) : TOPICS.find(x => x.id === last).cards;
-      list.innerHTML = L.length ? L.map(card).join('') : '<li class="hnone">' + svg(PIC.find) + 'No result. Use a different word.</li>'; list.scrollTop = 0; list.classList.toggle('many', L.length > 12); list.classList.toggle('konly', !q.trim() && last === 'keys');
+      list.innerHTML = L.length ? L.map(card).join('') : '<li class="hnone">' + svg(PIC.find) + 'No result</li>'; list.scrollTop = 0; list.classList.toggle('konly', !q.trim() && last === 'keys');
       for (const b of tabs) { const on = !q.trim() && b.dataset.h === last; b.setAttribute('aria-selected', on); b.tabIndex = on || (q.trim() && b === tabs[0]) ? 0 : -1; }
     };
     const pick = id => { last = id; q = inp.value = ''; paint(); if (o.hash) { try { history.replaceState(null, '', '#' + id); } catch (e) {} } };
