@@ -56,7 +56,8 @@ window.NBTidy = function (H) {
     for (const id of ids) { const b = state.blocks.get(id); if (!b || state.editing === id || b.type !== 'p' || (b.aside && b.aside.by === 'claude')) continue; const L = plan(b); if (!L) continue; const h = hash(b.text); if (S.get(id) === h) continue; S.set(id, h); todo.push([b, L]); }
     if (!todo.length) return live ? 0 : join(S); if (!live && Store.saveVersion) Store.saveVersion(state.docId, 'Before results were put into sections', H.ordered()).catch(() => {});
     lsSet(KEY, JSON.stringify([...S].slice(-600))); const kinds = [];
-    change('put into sections', todo.map(x => x[0].id), () => { const made = [];
+    const does = live ? change : (label, ids, fn) => fn(); // (on opening it is not your own step: Ctrl+Z is for what you did, and Versions has the note as it was)
+    does('put into sections', todo.map(x => x[0].id), () => { const made = [];
       for (const [b, L] of todo) {
         const cs = b.comments || [], at = state.order.indexOf(b.id), nx = state.blocks.get(state.order[at + 1]), step = ((nx ? nx.pos : b.pos + 1024) - b.pos) / L.length, share = L.map(() => []);
         for (const c of cs) { const q = squash(c.quote).slice(0, 60), i = q ? L.findIndex(x => squash(x.text).includes(q)) : -1; share[Math.max(0, i)].push(c); } // each thread goes with the words it is about
@@ -73,10 +74,9 @@ window.NBTidy = function (H) {
     const L = H.ordered(), todo = []; for (let i = 0; i < L.length; i++) { const x = pieces(L, i); if (!x || (!x.aside.length && !(x.join && x.parts.some(more)))) continue; const key = 'j' + x.proof.id, h = hash([x.proof].concat(x.parts, x.aside).map(b => b.id + b.text).join()); if (S.get(key) === h) continue; S.set(key, h);
       if (x.join && x.parts.some(b => L.some(o => (o.text || '').includes('@[' + b.id)))) x.join = false; if (x.join || x.aside.length) todo.push(x); }
     if (!todo.length) return 0; lsSet(KEY, JSON.stringify([...S].slice(-600))); if (!quiet && Store.saveVersion) Store.saveVersion(state.docId, 'Before proofs were joined up', L).catch(() => {});
-    change('join up the proof', todo.flatMap(x => [x.proof].concat(x.parts, x.aside).map(b => b.id)), () => {
-      for (const x of todo) { const p = x.proof;
-        if (x.join) { for (const b of x.parts) { p.text = glue(String(p.text || '').trim(), String(b.text || '').trim()); if ((b.comments || []).length) p.comments = (p.comments || []).concat(b.comments); state.blocks.delete(b.id); Store.deleteBlock(state.docId, b.id); } p.updated = now(); Store.saveBlock(state.docId, p, 0); }
-        else { const z = L[L.indexOf(x.parts[x.parts.length - 1]) + 1], a = x.parts[x.parts.length - 1].pos, step = ((z ? z.pos : a + 1024) - a) / (x.aside.length + 1); x.aside.forEach((b, i) => { b.pos = a + step * (i + 1); Store.saveBlock(state.docId, b, 0); }); } } });
+    for (const x of todo) { const p = x.proof;
+      if (x.join) { for (const b of x.parts) { p.text = glue(String(p.text || '').trim(), String(b.text || '').trim()); if ((b.comments || []).length) p.comments = (p.comments || []).concat(b.comments); state.blocks.delete(b.id); Store.deleteBlock(state.docId, b.id); } p.updated = now(); Store.saveBlock(state.docId, p, 0); }
+      else { const z = L[L.indexOf(x.parts[x.parts.length - 1]) + 1], a = x.parts[x.parts.length - 1].pos, step = ((z ? z.pos : a + 1024) - a) / (x.aside.length + 1); x.aside.forEach((b, i) => { b.pos = a + step * (i + 1); Store.saveBlock(state.docId, b, 0); }); } }
     sortOrder(); for (const x of todo) { const s = document.querySelector('#b-' + CSS.escape(x.proof.id) + '>.slot'); if (s) s.innerHTML = ''; } renderAll(); return todo.length;
   }
   return { run, left: id => run([id], true), all: () => run(state.order.slice()) };

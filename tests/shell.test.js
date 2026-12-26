@@ -27,6 +27,11 @@ T('first visit: one starter note, no dialog', async g => {
   await g.locator('#starter button').last().click(); await g.wait(); assert(!await g.locator('#starter').isVisible());
   await g.reload(); await g.wait(1200); assert(!await g.locator('#starter').isVisible(), 'stays dismissed');
 });
+T('a title’s name typed over: the lines under it stay as they are', async g => {
+  for (const [t, to] of [['Lecture 3 — Multivariate Normal — conditionals', 'Lecture 3b — Multivariate Normal — conditionals'], ['Lecture 4 — Normal — Fri 11/21/25 — more (copy)', 'Lecture 4b — Normal — Fri 11/21/25 — more (copy)']]) {
+    await g.click('#newNoteBtn'); await g.wait(400); await g.locator('#dtshow:not([hidden]) b, #dtitle:not(.asleep)').first().click(); await g.keys('Control+a'); await g.keyboard.type(t); await g.keys('Enter'); await g.wait();
+    await g.click('#dtshow b'); await g.keys('End'); await g.keyboard.type('b'); await g.wait(); assert.equal(await g.inputValue('#dtitle'), to); await g.keys('Backspace'); assert.equal(await g.inputValue('#dtitle'), t); await g.keys('Enter'); }
+});
 T('notes and courses: create, move, rename, reorder, trash', async g => {
   await g.course('Stat 210'); await g.keyboard.type('one'); await g.course('Math 55'); await g.keyboard.type('two'); await g.click('#newNoteBtn'); await g.wait(400); await g.keyboard.type('three');
   let s = await g.side(); assert.deepEqual(s['Math 55'], ['Lecture 2', 'Lecture 1']); assert.deepEqual(s['Stat 210'], ['Lecture 1']);
@@ -221,6 +226,13 @@ T('a comment: Enter saves, Esc and a reload keep the words, an empty one is neve
   await box(); const h = () => g.evaluate(() => [...document.querySelectorAll('textarea[data-ctext]')].find(x => x.offsetParent).offsetHeight), h0 = await h(); await g.keyboard.type('one'); assert.equal(await h(), h0, 'the box keeps its height'); await g.keys('Escape'); assert.deepEqual(await words(), ['one']); await g.keys('Escape');
   await box(); await g.keys('Escape'); assert.deepEqual(await words(), ['one']); await box(); await g.keyboard.type('two'); await g.keys('Enter'); assert.deepEqual(await words(), ['one', 'two']); await g.keys('Escape');
   await box(); await g.wait(900); await g.reload(); await g.wait(1200); assert.deepEqual(await words(), ['one', 'two']); await box(); await g.keyboard.type('three'); await g.wait(900); await g.reload(); await g.wait(1200); assert.deepEqual(await words(), ['one', 'two', 'three']);
+});
+T('a deleted comment comes back with Ctrl+Z, or with the message’s Undo, once', async g => {
+  await g.note('The mean converges.', 'Second.'); await g.select(0, 4, 8); await g.click('#fmtbar [data-f=comment]'); await g.wait(); await g.keyboard.type('of what?'); await g.keys('Control+Enter', 'Escape');
+  const n = () => g.evaluate(() => [[...__nb.state.blocks.values()].flatMap(b => (b.comments || []).map(c => c.text)).join(), document.querySelectorAll('#blocks .cmta').length, [...document.querySelectorAll('.cmk')].filter(x => x.offsetParent).length].join()), was = await n(); assert.match(was, /^of what\?,1,1$/);
+  const del = async () => { if (!await g.locator('.cmt [data-c=tools]:visible').count()) await g.click('.cmk'); await g.wait(); await g.locator('.cmt [data-c=tools]:visible').first().click(); await g.menu(/^Delete/); await g.wait(); assert.equal(await n(), ',0,0'); };
+  await del(); await g.keys('Control+z'); assert.equal(await n(), was); assert.match(await g.innerText('.toast'), /delete comment/); await g.keys('Control+Shift+z'); assert.equal(await n(), ',0,0'); await g.keys('Control+z'); assert.equal(await n(), was);
+  await del(); await g.click('.toast button'); await g.wait(); assert.equal(await n(), was); assert(await g.evaluate(() => !__nb.state.undo.some(e => e.label === 'delete comment')), 'not left as a step');
 });
 T('a heading moves with its section, in one step', async g => {
   await g.note('# A', 'a', '## In A', 'x', '# B', 'b'); const o = async () => (await kinds(g)).map(x => x.split(':')[1]).join(), was = 'A,a,In A,x,B,b'; assert.equal(await o(), was);
