@@ -69,9 +69,10 @@ function onInkRegion(bid, r, more) {
   if (freshCmts) freshCmts.add(c.id); state.editingCmt = c.id; state.activeCmt = c.id; state.cmtBorn = performance.now();
   refreshCmtCards(b);
 }
+const inArea = (r, q) => q.x + q.w / 2 >= r.x && q.x + q.w / 2 <= r.x + r.w && q.y + q.h / 2 >= r.y && q.y + q.h / 2 <= r.y + r.h; // an area holds what has its middle in it
 // what an area comment was about is gone (boxes: the ink just taken away): the comment goes with it → [[place, comment]] for undo
 function dropCmts(b, boxes) {
-  const ink = b.ink; if (!(b.comments || []).some(c => c.region) || ink.img) return null; const x = Ink.ix(ink), mid = (r, q) => q.x + q.w / 2 >= r.x && q.x + q.w / 2 <= r.x + r.w && q.y + q.h / 2 >= r.y && q.y + q.h / 2 <= r.y + r.h;
+  const ink = b.ink, mid = inArea; if (!(b.comments || []).some(c => c.region) || ink.img) return null;
   const left = (k, r) => !!k && (k.img || (k.shapes || []).some(s => mid(r, Ink.bboxOf(s, k))) || Ink.ix(k).query(r.x, r.y, r.x + r.w, r.y + r.h).some(s => mid(r, s._ib)));
   const out = []; b.comments.forEach((c, i) => { if (c.region && boxes.some(q => mid(c.region, q)) && !left(ink, c.region) && !(c.more || []).some(m => { const o = state.blocks.get(m.b); return left(o && o.ink, m.region); })) out.push([i, c]); });
   if (!out.length) return null; const ids = new Set(out.map(o => o[1].id)); b.comments = b.comments.filter(c => !ids.has(c.id)); if (ids.has(state.editingCmt)) state.editingCmt = null; if (ids.has(state.activeCmt)) state.activeCmt = null; refreshCmtCards(b); return out;
@@ -964,7 +965,14 @@ const Ink = {
     };
     const inBox = (q, g, pad) => g && q[0] >= g.x - pad && q[0] <= g.x + g.w + pad && q[1] >= g.y - pad && q[1] <= g.y + g.h + pad;
     ctl.cancel = () => { if (!act) return; if (act.k === 'stroke') { act = null; state.inkActive = false; liveClear(); ctl.temp = null; ctl.repaint(); } else end(null); };
-    const begin = () => snap([id]), shapesText = (ink) => JSON.stringify(Scratch.clean(ink.shapes)), rubbed = (ink) => { if (ink.shapes.length || act.sh) ctl.repaintSoon(); else ctl.repaintPart(); };
+    // an area comment goes along when everything in its area is moved or resized. begin: what each area holds; ride: put the areas where `to` sends them
+    const areas = () => { const b = B(), ink = b && b.ink; return !ink || Ink.ext[id] ? [] : (b.comments || []).filter(c => c.region && !(c.more || []).length).map(c => { const r = c.region; return { cid: c.id, r: Object.assign({}, r), of: ink.shapes.filter(s => inArea(r, Ink.bboxOf(s, ink))).concat(Ink.ix(ink).query(r.x, r.y, r.x + r.w, r.y + r.h).filter(s => inArea(r, s._ib))) }; }).filter(a => a.of.length); };
+    const ride = (items, to) => { const b = B(); for (const a of ctl.areas || []) { if (!a.of.every(s => items.includes(s))) continue; const c = (b.comments || []).find(x => x.id === a.cid); if (!c) continue;
+      const p = to(a.r.x, a.r.y), q = to(a.r.x + a.r.w, a.r.y + a.r.h), n = c.region = { x: Math.round(Math.min(p[0], q[0])), y: Math.round(Math.min(p[1], q[1])), w: Math.max(8, Math.round(Math.abs(q[0] - p[0]))), h: Math.max(8, Math.round(Math.abs(q[1] - p[1]))) }, d = box.querySelector('.cbox[data-cid="' + a.cid + '"]'), W = b.ink.w || 1000, H = b.ink.h || 420;
+      if (d) Object.assign(d.style, { left: n.x / W * 100 + '%', top: n.y / H * 100 + '%', width: n.w / W * 100 + '%', height: n.h / H * 100 + '%' }); } };
+    const slide = (items, dx, dy) => ride(items, (x, y) => [x + dx, y + dy]), span = o => BOXY.has(o.t) ? [o.x, o.y, o.w || 0, o.h || 0] : [Math.min(o.x1, o.x2), Math.min(o.y1, o.y2), Math.abs(o.x2 - o.x1), Math.abs(o.y2 - o.y1)];
+    const stretch = (it, g) => { const a = span(Object.assign({ t: it.t }, g)), n = span(it), f = i => a[i + 2] > 1 && n[i + 2] ? n[i + 2] / a[i + 2] : 1; ride([it], (x, y) => [n[0] + (x - a[0]) * f(0), n[1] + (y - a[1]) * f(1)]); };
+    const begin = () => { const m = snap([id]); ctl.areas = areas(); return m; }, shapesText = (ink) => JSON.stringify(Scratch.clean(ink.shapes)), rubbed = (ink) => { if (ink.shapes.length || act.sh) ctl.repaintSoon(); else ctl.repaintPart(); };
     // typing in a shape happens right inside it (like Google Drawings): no box, same font, centred where the text will sit
     const editLabel = (s, before, initial) => {
       if (ctl.label) commitLabel();
@@ -1079,7 +1087,7 @@ const Ink = {
         ctl.repaintSoon(); return;
       }
       if (act.k === 'cells') { const cs = Ink.cellSel(ctl); if (cs) { const c = Ink.cellAt(cs.s, q[0], q[1]); if (c[0] !== cs.b[0] || c[1] !== cs.b[1]) { cs.b = c; ctl.repaintSoon(); } } return; }
-      if (act.k === 'move') { const dx = q[0] - act.x0, dy = q[1] - act.y0; if (Math.abs(dx) + Math.abs(dy) > 1) act.moved = true; act.items.forEach((it, i) => moveTo(it, act.g[i], dx, dy, false)); ctl.repaintSoon(); return; }
+      if (act.k === 'move') { const dx = q[0] - act.x0, dy = q[1] - act.y0; if (Math.abs(dx) + Math.abs(dy) > 1) act.moved = true; act.items.forEach((it, i) => moveTo(it, act.g[i], dx, dy, false)); slide(act.items, dx, dy); ctl.repaintSoon(); return; }
       if (act.k === 'resize') {
         const it = act.it, g = act.g;
         if (BOXY.has(it.t)) {
@@ -1127,8 +1135,8 @@ const Ink = {
         add(s); ctl.sel = new Set([s]); if (a.pt === 'pen') { ctl._tmpSel = true; Ink.setTool(Ink.lastInk || 'pen'); } else Ink.setTool('select'); ctl.repaint(); ctl.save('add shape', a.before); Ink.syncBars(); return;
       }
       if (a.k === 'cells') { Ink.syncBars(); return; }
-      if (a.k === 'move') { ctl.hide = null; if (!a.moved && a.cell) ctl.cs = { s: a.items[0], a: a.cell, b: a.cell }; const q = e ? P(e) : [a.x0, a.y0]; if (a.moved) a.items.forEach((it, i) => moveTo(it, a.g[i], q[0] - a.x0, q[1] - a.y0, true)); ctl.repaint(); if (a.moved) ctl.save('move', a.before); return; }
-      if (a.k === 'scale') { ctl.hide = null; if (a.sx) a.items.forEach((it, i) => scaleTo(it, a.g[i], a.opp[0], a.opp[1], a.sx, a.sy, true)); ctl.repaint(); if (a.sx) ctl.save('resize', a.before); return; }
+      if (a.k === 'move') { ctl.hide = null; if (!a.moved && a.cell) ctl.cs = { s: a.items[0], a: a.cell, b: a.cell }; const q = e ? P(e) : [a.x0, a.y0]; if (a.moved) { a.items.forEach((it, i) => moveTo(it, a.g[i], q[0] - a.x0, q[1] - a.y0, true)); slide(a.items, q[0] - a.x0, q[1] - a.y0); } ctl.repaint(); if (a.moved) { ctl.save('move', a.before); layoutCmts(); } return; }
+      if (a.k === 'scale') { ctl.hide = null; if (a.sx) { a.items.forEach((it, i) => scaleTo(it, a.g[i], a.opp[0], a.opp[1], a.sx, a.sy, true)); ride(a.items, (x, y) => [a.opp[0] + (x - a.opp[0]) * a.sx, a.opp[1] + (y - a.opp[1]) * a.sy]); } ctl.repaint(); if (a.sx) { ctl.save('resize', a.before); layoutCmts(); } return; }
       if (a.k === 'lasso') { ctl._tmpSel = !!a.barrel || (ctl._tmpSel && !['select', 'lasso'].includes(Ink.tool));
         const L = ctl.lasso || []; ctl.lasso = null;
         let lb = null; if (L.length >= 8) { lb = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < L.length; i += 2) lb = [Math.min(lb[0], L[i]), Math.min(lb[1], L[i + 1]), Math.max(lb[2], L[i]), Math.max(lb[3], L[i + 1])]; }
@@ -1138,7 +1146,7 @@ const Ink = {
         }
         ctl.repaint(); Ink.syncBars(); return;
       }
-      if (a.k === 'resize') { const it = a.it; if (LINEY.has(it.t)) { const end1 = Ink.boxAt(ink, it.x1, it.y1, it, 12), end2 = Ink.boxAt(ink, it.x2, it.y2, it, 12); if (a.i === 0 && end1 && end1.id !== it.a2) Ink.bindEnd(it, 1, end1, it.x1, it.y1); if (a.i === 1 && end2 && end2.id !== it.a1) Ink.bindEnd(it, 2, end2, it.x2, it.y2); } ctl.repaint(); ctl.save('resize', a.before); return; }
+      if (a.k === 'resize') { const it = a.it; if (LINEY.has(it.t)) { const end1 = Ink.boxAt(ink, it.x1, it.y1, it, 12), end2 = Ink.boxAt(ink, it.x2, it.y2, it, 12); if (a.i === 0 && end1 && end1.id !== it.a2) Ink.bindEnd(it, 1, end1, it.x1, it.y1); if (a.i === 1 && end2 && end2.id !== it.a1) Ink.bindEnd(it, 2, end2, it.x2, it.y2); } if (a.i !== 2 || BOXY.has(it.t)) stretch(it, a.g); ctl.repaint(); ctl.save('resize', a.before); layoutCmts(); return; }
       if (a.k === 'cbox') {
         const m = ctl.marquee; ctl.marquee = null; ctl.repaint(); if (typeof inkRegionLive === 'function') inkRegionLive(null);
         // on handwritten pages the box may run on over the next page(s): it is split per page, the first page holds the comment
@@ -1189,7 +1197,7 @@ const Ink = {
       if (mod && k === 'z') { stop(); if (scr) Scratch.undo(e.shiftKey ? 1 : -1); else if (e.shiftKey) redo(); else undo(); return; }
       if (mod && k === 'y') { stop(); if (scr) Scratch.undo(1); else redo(); return; }
       if (e.key === 'Enter' && ctl.sel.size === 1) { const it = [...ctl.sel][0]; if (it.id) { stop(); editLabel(it); } return; }
-      if (e.key.startsWith('Arrow') && ctl.sel.size) { stop(); const d = e.shiftKey ? 10 : 2; const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0; const before = begin(); for (const it of ctl.sel) moveTo(it, geom(it), dx, dy, true); ctl.repaint(); ctl.save('nudge', before); return; }
+      if (e.key.startsWith('Arrow') && ctl.sel.size) { stop(); const d = e.shiftKey ? 10 : 2; const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0; const before = begin(); for (const it of ctl.sel) moveTo(it, geom(it), dx, dy, true); slide([...ctl.sel], dx, dy); ctl.repaint(); ctl.save('nudge', before); layoutCmts(); return; }
       if (ctl.label && !mod && e.key.length === 1) { stop(); ctl.label.ed.focus(); RT.insert(ctl.label.ed, e.key); return; }
       if (!mod && !e.altKey && e.key.length === 1 && ctl.sel.size === 1) { const it = [...ctl.sel][0]; if (it.id && !(shpGeo(it) || {}).notext) { stop(); editLabel(it, null, e.key); return; } }
       if (!mod && !e.altKey && INK_KEYS[k]) { stop(); Ink.setTool(INK_KEYS[k]); return; }
