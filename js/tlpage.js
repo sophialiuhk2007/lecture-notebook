@@ -32,7 +32,9 @@ window.NBTlPage = (() => {
     };
     const dot = (x, y, r) => Array.from({ length: 8 }, (_, i) => [x + r * 1.08 * Math.cos(i * Math.PI / 4), y + r * 1.08 * Math.sin(i * Math.PI / 4)]);
     const name = (s) => s.id ? 'shape:' + s.id : ids.get(s);
-    me.sync = (ink, k, sel) => { if (!me.api || !me.api.editor) return; me.api.zoom(k); me.api.sync(names(ink), make, [...sel].map(name).filter(Boolean)); };
+    // while the page changes size its picture is stretched with it, and drawn sharp at the new size by the next sync()
+    me.stretch = (w) => { if (!me.w || !w) return; const f = w / me.w; Object.assign(el.style, { inset: 'auto', left: 0, top: 0, width: me.w + 'px', height: me.h + 'px', transformOrigin: '0 0', transform: 'scale(' + f + ')' }); };
+    me.sync = (ink, k, sel) => { if (!me.api || !me.api.editor) return; el.removeAttribute('style'); me.w = box.clientWidth; me.h = box.clientHeight; me.api.zoom(k); me.api.sync(names(ink), make, [...sel].map(name).filter(Boolean)); };
     me.item = (id) => items.get(id);
     me.adopt = (id, s) => { ids.set(s, id); items.set(id, s); was.push([id, rev(s)]); me.api.adopt(id, rev(s)); };
     me.close = () => { open.delete(me); if (me.api) me.api.destroy(); el.remove(); if (box._tl === me) box._tl = null; };
