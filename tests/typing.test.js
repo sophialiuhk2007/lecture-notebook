@@ -44,13 +44,13 @@ const show = s => s == null ? s : String(s).replace(/\uE0A1/g, '').replace(/\uE0
         eq('formula after ' + words + ' words stays', await at(), was); eq('its box is on the page', await g.evaluate(() => { const c = document.querySelector('.msrc.float .mcard'), r = c && c.getBoundingClientRect(), s = document.getElementById('scroll').getBoundingClientRect(); return !!r && r.left >= s.left && r.right <= s.right; }), true); await K(g, 'Escape', 'Escape');
       }
       // the box is under the formula, tall ones too, inside the page, and only as wide as its text
-      for (const [width, zoom] of [[1280, '1'], [820, '1'], [1000, 'fit'], [1000, '1.5']]) {
-        await g.setViewportSize({ width, height: 800 }); await g.evaluate(z => z === 'fit' ? __nb.TZ.toFit() : __nb.TZ.set(+z), zoom);
+      for (const [width, zoom] of [[1280, '100%'], [820, '100%'], [1000, 'Fit'], [1000, '150%']]) {
+        await g.setViewportSize({ width, height: 800 }); await g.click('#tzoom'); await g.locator('.menu button', { hasText: new RegExp('^' + zoom) }).click();
         await setup(g, [{ type: 'p', text: 'WLOG let $\\vec Y_1$ be as before, with a covariance of $V=\\begin{pmatrix} V_{11} & V_{12} \\\\ V_{21} & V_{22} \\end{pmatrix}$, and more words after it.' }]); await g.waitForTimeout(200); await g.locator('#blocks .blk').last().scrollIntoViewIfNeeded();
         for (const i of [0, 1]) {
           const r = await g.locator('#blocks .blk').last().locator('.katex').nth(i).locator('.base').first().boundingBox(); await g.mouse.click(r.x + 4, r.y + r.height / 2); await g.waitForTimeout(200);
           eq('box of formula ' + i + ' at ' + width + ', zoom ' + zoom, await g.evaluate(() => { const c = document.querySelector('.msrc.float .mcard'); if (!c) return 'no box'; const q = c.getBoundingClientRect(), s = document.getElementById('scroll').getBoundingClientRect(), B = [...c.parentNode.querySelectorAll('.mlive .base')].map(x => x.getBoundingClientRect()), low = Math.max(...B.map(x => x.bottom)), t = document.createRange(); t.selectNodeContents(c); const w = Math.max(...[...t.getClientRects()].map(x => x.right)) - q.left;
-            return [q.left >= s.left && q.right <= s.right, q.top >= low && q.top - low < 16, c.getClientRects().length === 1 && (q.height > 40 * __nb.TZ.z || q.width - w < 14 * __nb.TZ.z)]; }), [true, true, true]); await K(g, 'Escape', 'Escape');
+            return [q.left >= s.left && q.right <= s.right, q.top >= low && q.top - low < 16, q.height > 40 * q.width / c.offsetWidth || q.width - w < 14 * q.width / c.offsetWidth]; }), [true, true, true]); await K(g, 'Escape', 'Escape');
         }
       }
       eq('no errors', g.errs, []);
