@@ -62,4 +62,5 @@ body.inkfull .dtshow{display:none}
 @media (pointer:coarse){.ol a{padding-block:8px}.docitem{padding-block:8px}}
 @media (prefers-reduced-motion:reduce){.bartitle{transition:none}}
 @media print{.dtshow{display:none!important}textarea.dtitle.asleep{position:static;width:100%;height:auto;min-height:1.2em;opacity:1;white-space:normal}}
-#dcourse:not(:placeholder-shown){min-width:0}
+#dcourse:not(:placeholder-shown){min-width:0}#dcourse::-webkit-calendar-picker-indicator{display:none!important}
+.docitem .hw{width:13px;height:13px;margin-right:4px;vertical-align:-2px}

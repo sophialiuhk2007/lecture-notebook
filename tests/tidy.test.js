@@ -13,6 +13,7 @@ function kit(g) {
     await g.evaluate(L => { const { state: s, Store } = window.__nb, z = s.order[0], base = s.blocks.get(z); L.forEach((l, i) => { const [k, title, text] = l.includes('|') ? l.split('|') : ['p', '', l], b = Object.assign({}, base, { id: i ? 'zz' + i : z, pos: (i + 1) * 1024, text }, /^(p|h1|math)$/.test(k) ? { type: k } : { type: 'box', kind: k, title }); s.blocks.set(b.id, b); Store.saveBlock(s.docId, b, 0); }); }, lines);
     await g.wait(700); await g.again(); };
   g.again = async () => { await g.reload(); await g.waitForSelector('#blocks .blk'); await g.wait(700); };
+  g.before = async () => { await g.click('#barMore'); await g.locator('.menu button', { hasText: /^Versions/ }).click(); await g.locator('.vrow', { hasText: 'Before tidying' }).first().locator('[data-v=restore]').click(); await g.wait(700); }; // the note as it was before it was tidied
   g.seen = () => g.$$eval('#blocks .blk .slot', L => L.filter(x => x.offsetHeight).map(x => x.innerText.replace(/[\u200b\s]+/g, ' ').trim()).filter(Boolean));
   g.rows = () => g.$$eval('.xfbar', L => L.filter(x => x.offsetHeight).map(b => [...b.children].map(x => x.innerText.replace(/\s+/g, ' ').trim() + (x.getAttribute('aria-expanded') === 'true' ? ' (open)' : '')).join(' | ')));
   return g;
@@ -30,22 +31,23 @@ T('labels: what becomes a box, and what stays a sentence', async () => {
 });
 const LONG = ['thm|Ducks|All ducks float.', 'It is enough to show one duck.\n\n*Proof.* _Step 1._ Take a duck, so', 'rmk|Your question|Why one?', '$ a = b $\nSo it floats. $\\square$', 'h1||Geese', 'Geese are next.'];
 T('a proof in the middle of a paragraph, over several blocks, is one shut section; a question in it comes after it', async g => {
-  await g.note(LONG); assert.deepEqual(await g.rows(), ['Proof | Remark · Your question']); assert.equal((await g.seen()).length, 4); assert.match(await g.innerText('.toast'), /proof section/);
+  await g.note(LONG); assert.deepEqual(await g.rows(), ['Proof | Remark · Your question']); assert.equal((await g.seen()).length, 4); assert.equal(await g.locator('.toast').count(), 0, 'nothing is said when a note opens');
   await g.click('.xfbtn'); await g.wait(); const s = await g.seen(); assert.equal(s.length, 5); assert.match(s[2], /^Step 1.*so.*it floats/); assert(!s[2].includes('∎')); assert.equal(await g.evaluate(() => { const s = window.__nb.state; return s.blocks.get(s.order[2]).text; }), '_Step 1._ Take a duck, so\n$ a = b $\nSo it floats. $\\square$');
   await g.again(); assert.deepEqual(await g.rows(), ['Proof | Remark · Your question']); assert.equal(await g.locator('.toast').count(), 0, 'done once'); assert.equal(await g.locator('#blocks .blk').count(), 6);
 });
-T('a proof cut in two by an earlier version is joined; one with a numbered equation keeps it, and undo takes one press', async g => {
+T('a proof cut in two by an earlier version is joined; one with a numbered equation keeps it; it is not an undo step, and Versions has the note as it was', async g => {
   const kinds = () => g.evaluate(() => window.__nb.state.order.map(i => window.__nb.state.blocks.get(i)).map(b => b.kind || b.type));
   await g.note(['a', 'b', 'c', 'proof||Take a duck, so', 'rmk|Q|Why?', 'proof|continued|$ a = b $ holds. $\\square$', 'd']); assert.deepEqual(await kinds(), ['p', 'p', 'p', 'proof', 'rmk', 'p']);
   await g.note(['a', 'b', 'c', '*Proof.* Take a duck, so', 'rmk|Q|Why?', 'math||a = b', 'which floats. $\\square$', 'd']); assert.deepEqual(await kinds(), ['p', 'p', 'p', 'proof', 'math', 'p', 'rmk', 'p']); assert.deepEqual(await g.rows(), ['Proof | Remark · Q']);
-  await g.locator('.toast button').click(); await g.wait(500); assert.deepEqual(await kinds(), ['p', 'p', 'p', 'p', 'rmk', 'math', 'p', 'p']);
+  await g.keys('Control+z', 'Control+z'); await g.wait(500); assert.deepEqual(await kinds(), ['p', 'p', 'p', 'proof', 'math', 'p', 'rmk', 'p']);
+  await g.before(); assert.deepEqual(await kinds(), ['p', 'p', 'p', 'p', 'rmk', 'math', 'p', 'p']);
 });
-T('comments go with their words; undo puts it all back, for good', async g => {
-  await g.note(LONG.slice(0, 2)); await g.locator('.toast button, .toast a, .toast .lnk').first().click(); await g.wait(700); const all = () => g.evaluate(() => window.__nb.state.order.map(i => window.__nb.state.blocks.get(i)).map(b => [b.kind || b.type, (b.comments || []).length])); assert.deepEqual(await all(), [['thm', 0], ['p', 0]]);
+T('comments go with their words; the version before puts it all back, for good', async g => {
+  await g.note(LONG.slice(0, 2)); await g.before(); const all = () => g.evaluate(() => window.__nb.state.order.map(i => window.__nb.state.blocks.get(i)).map(b => [b.kind || b.type, (b.comments || []).length])); assert.deepEqual(await all(), [['thm', 0], ['p', 0]]);
   await g.evaluate(() => { const { state: s, Store } = window.__nb, b = s.blocks.get(s.order[1]); b.text += ' it is done.'; b.comments = [{ id: 'c1', quote: 'Take a duck', text: 'which?', who: 'me', created: '2026-01-01T00:00:00Z' }]; Store.saveBlock(s.docId, b, 0); }); await g.wait(700); await g.again(); assert.deepEqual(await all(), [['thm', 0], ['p', 0], ['proof', 1]]);
 });
 T('a proof you just wrote gets its box and stays open until you come back', async g => {
-  await g.note(['Ducks.', 'Ponds.', 'Reeds.']); await g.locator('.view', { hasText: 'Reeds' }).click(); await g.keys('Control+End', 'Control+Enter'); await g.keyboard.type('Theorem 1 (Float). Every duck floats on water.'); await g.keys('Control+Enter'); await g.keyboard.type('Proof. We looked at all of them.'); await g.keys('Escape', 'Escape'); await g.wait(400);
+  await g.note(['Ducks.', 'Ponds.', 'Reeds.']); await g.locator('.view', { hasText: 'Reeds' }).click(); await g.keys('Control+End', 'Control+Enter'); await g.keyboard.type('Theorem 1 (Float). Every duck floats on water.'); await g.keys('Control+Enter'); await g.keyboard.type('Proof. We looked at all of them, one after the other, on every pond that we could find.'); await g.keys('Escape', 'Escape'); await g.wait(400);
   assert.deepEqual(await g.evaluate(() => window.__nb.state.order.slice(-2).map(i => window.__nb.state.blocks.get(i).kind)), ['thm', 'proof']); assert.match((await g.seen()).pop(), /We looked at all/); await g.wait(700); await g.again(); assert.deepEqual(await g.rows(), ['Proof']);
 });
 T('a proof that ends with its own sign has one sign', async g => { await g.note(['a', 'b', 'c', 'proof||So. $\\square$', 'proof||So.']); assert.deepEqual(await g.$$eval('.bx.k-proof', L => L.map(x => x.querySelectorAll('.qed').length)), [0, 1]); });

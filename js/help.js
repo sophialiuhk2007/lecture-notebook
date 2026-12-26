@@ -51,7 +51,7 @@ window.NBHelp = (function () {
       { t: 'All tools', p: 'more', f: 'menu settings export find help versions' }], rows: [] },
     { id: 'math', name: 'Math', rows: [
       { t: 'Math', w: '$…$', m: 'x^2', f: 'formula equation inline latex dollar start end mk' },
-      { t: 'Large equation', w: '$$…$$', m: '\\textstyle\\sum x_i\\quad\\small(1)', f: 'display numbered dm' },
+      { t: 'Large equation', w: '$$ ␣', m: '\\textstyle\\sum x_i\\quad\\small(1)', f: 'display numbered dm' },
       { t: 'All symbols', k: ['⌘', ';'], h: '<span class="hsym">∑ θ ∞ ⚡\uFE0E</span>', f: 'palette greek letters shortcuts quick forms list xsq 3rt sq sr rt cb invs' },
       { t: 'Next gap', k: ['Tab'], h: '<span class="hsym"><i class="slot"></i> → <i class="slot on"></i></span>', f: 'jump step out placeholder empty place' },
       { t: 'Fraction', m: '\\frac{a+b}{2}', w: '(a+b)/2', f: 'divide over' },
@@ -119,7 +119,7 @@ window.NBHelp = (function () {
     { id: 'more', name: 'More', rows: [
       { t: 'PDF, LaTeX', at: ['⋯', 'Export'], f: 'print share send download overleaf homework hand in tex' },
       { t: 'Clean up, visuals', at: ['⋯', 'Claude'], f: 'fix summarize outline write tidy picture animation diagram plot graph' },
-      { t: 'Save to a file', at: SET, f: 'backup zip restore export copy' },
+      { t: 'Save file', at: SET, f: 'backup zip restore export copy' },
       { web: 1, t: 'Back up to Drive', at: SET, f: 'google backup cloud blocked sign in pop-up load second device sync ipad phone' },
       { web: 1, t: 'Connect an AI', at: SET, f: 'api key openai gpt harvard anthropic claude cost money' },
       { t: 'Old versions', at: ['⋯', 'Versions'], f: 'old version restore undo history' },
@@ -133,6 +133,8 @@ window.NBHelp = (function () {
       { t: 'Move', k: ['⌥', '↑↓'], f: 'reorder up down block' }, { t: 'Select more', k: ['⇧', 'click'], f: 'range several multiple blocks' },
       { t: 'Select all', k: ['⌘', 'A', 'A'], f: 'everything' }, { t: 'Duplicate', k: ['⌘', 'D'], f: 'repeat copy' }] }];
   let art = window.__art; try { art = art || window.parent.__art; } catch (e) {}
+  const phone = matchMedia('(hover:none)').matches; // no keys there, so none are shown
+  if (phone) for (const x of TOPICS) { for (const c of x.figs || []) { if (c.p === 'menu') c.k = ['⋯']; else delete c.k; } x.rows = x.rows.filter(c => !c.k); } if (phone) TOPICS.pop();
   for (const x of TOPICS) { x.rows = x.rows.filter(c => !(c.web && art)); for (const c of [...(x.figs || []), ...x.rows]) c.in = x; }
   const every = TOPICS.flatMap(x => [...(x.figs || []), ...x.rows]).filter((c, i, L) => L.findIndex(d => d.t === c.t) === i);
 

@@ -189,7 +189,8 @@ hr.div{border:0;border-top:1px solid var(--line);margin:14px auto;width:72px}
 .preview{position:fixed;z-index:70;width:min(420px,calc(100vw - 32px));max-height:min(360px,calc(100vh - 32px));overflow:auto;overscroll-behavior:contain;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:10px 14px;cursor:pointer}
 .preview{padding:14px 18px;border-radius:12px}.preview .view{font-size:16.5px;line-height:1.6}
 .preview .ptag{font:11px var(--f-ui);color:var(--muted);margin-bottom:4px}
-.backbtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:65;background:var(--ink);color:var(--paper);border:0;border-radius:99px;padding:8px 16px;cursor:pointer;box-shadow:var(--shadow);font-size:13px}
+.backbtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:65;background:var(--ink);color:var(--paper);border:0;border-radius:99px;padding:8px 16px;cursor:pointer;box-shadow:var(--shadow);font-size:13px;white-space:nowrap}
+@media (max-width:1000px){body:has(.body.withpanel) .backbtn,body:has(.modal) .backbtn{display:none}}
 /* popups */
 .pop{position:fixed;z-index:70;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px;max-width:min(380px,calc(100vw - 24px))}
 .modal{position:fixed;inset:0;background:rgba(10,14,18,.55);z-index:80;display:grid;place-items:center;padding:16px}
@@ -227,13 +228,14 @@ body:not(.pz) #paper{zoom:var(--tz,1)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .m-star{color:#E6C25A}}
 .blk.sel{background:transparent;box-shadow:none}
 .blk.sel::before{content:"";position:absolute;left:-10px;top:4px;bottom:4px;width:3px;border-radius:2px;background:var(--accent)}
-.blk.found .view{outline:1px dashed color-mix(in srgb,var(--ask) 60%,transparent);outline-offset:3px;border-radius:3px}
+.blk.found:not(:has(.findhit,.findmath)) .view{outline:1px dashed color-mix(in srgb,var(--ask) 60%,transparent);outline-offset:3px;border-radius:3px}
 mark.findhit{background:#FFE58A;color:#111;border-radius:2px}
 mark.findhit.cur{background:#FF9F43}
 .katex-display>.katex.findmath{display:inline-block}.katex.findmath{background:#FFE58A;border-radius:3px;box-shadow:0 0 0 2px #FFE58A}.katex.findmath.cur{background:#FF9F43;box-shadow:0 0 0 2px #FF9F43}
 .hidden-by-view{display:none!important}
 .findbar{position:sticky;top:0;z-index:20;display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--panel);border-bottom:1px solid var(--line);padding:6px max(12px,env(safe-area-inset-right,0px)) 6px max(12px,env(safe-area-inset-left,0px))}
 .findbar input{border:1px solid var(--line);background:var(--panel-2);border-radius:7px;padding:5px 9px;font-size:13px;width:200px}
+.findbar.mini{flex-wrap:nowrap}.findbar.mini #findIn{flex:0 1 200px;min-width:0}.findbar.mini :is(#fCase,#replIn,#fRepl,#fReplAll){display:none}
 .fcount{font-size:12px;color:var(--muted);min-width:60px}
 /* table grid editor */
 .tgrid{overflow-x:auto}
@@ -283,6 +285,8 @@ mark.findhit.cur{background:#FF9F43}
 .drawbox .cbox.cai{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent)}
 .drawbox .cbox.on,.drawbox .cbox.sel{border-style:solid;background:color-mix(in srgb,var(--note) 16%,transparent)}
 .drawbox .cbox.res{opacity:.5}
+.cbk{position:absolute;right:-10px;top:-10px;width:20px;height:20px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:var(--note);color:var(--paper,#fff);cursor:pointer;pointer-events:auto}.cbox.cai .cbk{background:var(--accent)}.cbk::before{content:"";position:absolute;inset:-8px}.cbk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media print{.cbk{display:none}}
+body.inkdoc .blk-page:has(.cbk)>.cmk{display:none} /* (the area has its own mark) */
 .drawbox .cbox.cnext{border-bottom-style:none;border-bottom-left-radius:0;border-bottom-right-radius:0}.drawbox .cbox.cont{border-top-style:none;border-top-left-radius:0;border-top-right-radius:0}
 #cboxlive{position:fixed;z-index:65;border:2px dashed var(--note);border-radius:4px;background:color-mix(in srgb,var(--note) 7%,transparent);pointer-events:none}
 .selbub{position:fixed;z-index:75;display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:3px}
@@ -315,13 +319,14 @@ mark.findhit.cur{background:#FF9F43}
 .codeed .ip-code{height:100%!important;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--code-ink)}
 .codeed .ip-code::placeholder{-webkit-text-fill-color:var(--muted)}
 .codeb .lang select{border:1px solid var(--line);border-radius:5px;background:var(--panel);font-size:11px;padding:1px 4px}
+@media (max-width:760px){.codeb .lang{position:static;justify-content:flex-end;padding:5px 40px 0 10px}.codeb .lang select{height:26px;flex:none;width:auto;max-width:130px}}
 .imgwrap{position:relative}
-.imgbar{position:absolute;top:6px;right:6px;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;background:color-mix(in srgb,var(--panel) 92%,transparent);padding:4px;border-radius:8px;box-shadow:var(--shadow)}
+.imgbar{position:absolute;bottom:calc(100% + 3px);right:0;z-index:4;display:flex;gap:4px;background:var(--panel);padding:3px;border-radius:8px;box-shadow:var(--shadow)}
 .imgbar .btn.on,.inkbar .btn.on{border-color:var(--accent);color:var(--accent)}
 .tgrid .tx{border:0!important}
-.tbar{position:absolute;right:0;top:-34px;z-index:4;display:flex;gap:4px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px;box-shadow:var(--shadow)}
+.tbar .ib{height:26px;min-width:28px;padding:0 5px}.tbar{position:absolute;left:0;top:calc(100% + 3px);z-index:4;display:flex;gap:4px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px;box-shadow:var(--shadow)}
 .tedit td:focus-within,.tedit th:focus-within{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 45%,transparent)}
-.tedit .rt.empty{min-width:3ch}.tedit .rt .rtp{margin:0}
+.tedit .rt.empty{min-width:3ch}.tedit:not(:has(tr:last-child .rt:not(.empty))) .rt{min-width:64px}.tedit:not(:has(tr:last-child .rt:not(.empty))) td{border-bottom:1px solid var(--line-2)!important}.tedit .rt .rtp{margin:0}
 /* asides */
 .blk.aside{border:0;background:var(--k-rmk-soft);border-radius:12px;padding:10px 16px;margin:6px -16px}
 .blk.aside.editing,.blk.aside.sel{background:var(--note-soft)!important}
@@ -331,7 +336,6 @@ mark.findhit.cur{background:#FF9F43}
 .asidechip{display:inline-flex;align-items:center;gap:8px;color:var(--note);height:21px;font:500 11.5px var(--f-ui)}
 .asidechip .lnk{font-size:11.5px;color:inherit;text-decoration:underline;opacity:0;transition:opacity .12s}.blk:hover .asidechip .lnk,.blk.editing .asidechip .lnk,.asidechip .lnk:focus-visible{opacity:1}@media (hover:none){.asidechip .lnk{opacity:1}}
 
-.blk .view .bx.k-outline ol>li:not(.task)::before{content:counter(ostep);right:auto;white-space:normal}
 /* handwriting */
 .inked{display:flex;flex-direction:column;gap:6px}
 .inkbar{position:sticky;top:0;z-index:6;display:flex;gap:4px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 6px}
@@ -411,10 +415,11 @@ canvas.inkview{display:block;border:1px solid var(--line-2);border-radius:6px;ma
 body.inkdoc .blk-page .gut,body.inkdoc .blk-page .tools{display:none}
 .blk-page{margin:0 0 18px}
 /* handwritten notes: zoom + full page */
-body.inkdoc #blocks{height:var(--pvh,70vh);overflow:auto;overscroll-behavior:contain;margin:0 -6px;padding:0 6px;border-radius:4px}
-body.inkdoc .blk-page{width:calc(var(--pz,1) * 100%);margin:0 auto 18px}
-body.inkdoc .cmts{overflow:hidden;overflow:clip;overflow-clip-margin:10px}
-.inkdocbar .fsonly{display:none}body.inkfull .inkdocbar span.fsonly{display:contents}body:not(.inkfull) .inkmore .fsonly{display:none}
+/* one scroll for the whole note; zoomed in, the sheet is wider than the window and scrolls sideways too */
+body.inkdoc.pz .sheet{grid-template-columns:var(--pgw)!important;justify-content:safe center;width:max-content;min-width:100%;box-sizing:border-box}body.inkdoc.inkfull.pz:not(.nocmts) .sheet{grid-template-columns:var(--pgw) 250px!important}
+.inkdocbar:not(.inhdr){left:0;width:var(--pgb)}
+body.inkdoc .blk-page{width:calc(min(1,var(--pz,1)) * 100%);margin:0 auto 18px}
+.inkdocbar span.fsonly{display:none}body.inkfull .inkdocbar span.fsonly{display:contents}body:not(.inkfull) .inkmore .fsonly{display:none}
 /* the browser's real full screen: the system shows its own bar when the pointer / pen nears the top edge (macOS menu bar,
    "exit full screen", iPad's ✕) and it takes the clicks meant for the tools — keep the tools below that strip */
 body.inkfull.fsapi .sheet{padding-top:max(44px,calc(env(safe-area-inset-top,0px) + 30px))}
@@ -425,8 +430,9 @@ body.inkfull .sheet{padding:8px 12px 16px;gap:0 16px;grid-template-columns:minma
 .zgrp{display:inline-flex;align-items:center;gap:0}.zgrp .zl{min-width:52px;padding:0 4px;font-variant-numeric:tabular-nums}
 :is(.inkbar,.inkpop):not([data-tool="hl"]) .sw.hlc{display:none}:is(.inkbar,.inkpop)[data-tool="hl"] .sw.inkc{display:none}
 :is(.inkbar,.inkpop) .sw.hlc:not(.on){border-color:color-mix(in srgb,var(--ink) 18%,transparent)}
-.pdfx{width:min(440px,calc(100vw - 48px))}.pdfx .pxr{display:grid;grid-template-columns:96px 1fr auto;gap:8px;align-items:center;margin:6px 0;font-size:13px}.pdfx .pxr select,.pdfx .pxr input{width:100%}.pdfx .pxc{display:block;margin:6px 0 0 104px}.pdfx .pxst{min-height:18px;margin-top:8px}
-@media (max-width:520px){.pdfx .pxr{grid-template-columns:1fr}.pdfx .pxc{margin-left:0}}
+.pdfx{width:min(440px,calc(100vw - 48px))}.pdfx .pxr{display:grid;grid-template-columns:96px 1fr auto;gap:8px;align-items:center;margin:6px 0;font-size:13px}.pdfx .pxr select,.pdfx .pxr input{width:100%}.pdfx .pxr:not(:has(small)){grid-template-columns:96px 1fr}.pdfx .pxr input{box-sizing:border-box;height:28px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:13px var(--f-ui)}.pdfx .pxk{display:flex;gap:18px;margin:8px 0 8px 104px;font-size:13px}.pdfx>b+.pxk{margin-left:0}.pdfx .pxp summary{cursor:pointer;color:var(--muted);font-size:13px}:is(.pdfx,.texim) .pxf{display:flex;gap:8px;align-items:center;margin-top:12px}.pdfx .pxst{flex:1}
+.texim{width:min(460px,calc(100vw - 48px))}.texim textarea{width:100%;box-sizing:border-box;height:150px;resize:vertical;margin:8px 0;padding:8px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);color:var(--ink);font:13px var(--f-mono)}.texim label{display:block;margin:4px 0;font-size:13px}.texim .btn.go:disabled{opacity:.45}.texim .tprev{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media (max-width:520px){.pdfx .pxr:nth-child(n){grid-template-columns:1fr}.pdfx .pxk{margin-left:0}}
 .blk-page .drawbox.page{border:1px solid var(--line);border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .pgno{position:relative;text-align:center;font:500 11px var(--f-ui);color:var(--muted);margin-top:4px;min-height:22px;line-height:22px}
 .pgact{position:absolute;right:0;top:0;display:inline-flex;gap:2px;opacity:0;transition:opacity .12s}
@@ -445,7 +451,8 @@ body.inkfull .sheet{padding:8px 12px 16px;gap:0 16px;grid-template-columns:minma
 .body.withpanel{grid-template-columns:260px minmax(0,1fr) var(--rpw,min(460px,40vw))}
 .body.sidehidden{grid-template-columns:minmax(0,1fr)}.body.sidehidden>.side{display:none}.body.sidehidden.withpanel{grid-template-columns:minmax(0,1fr) var(--rpw,min(460px,40vw))}
 .fts{margin-top:8px;border-top:1px solid var(--line-2);padding-top:6px}.fts-h{font:600 11px var(--f-ui);color:var(--muted);padding:2px 6px 4px}
-.fts-hit{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:4px 6px;cursor:pointer;color:var(--ink)}.fts-hit:hover{background:var(--panel-2)}.fts-hit b{display:block;font:500 12px var(--f-ui);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fts-hit span{display:block;font-size:12.5px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.fts-hit mark{background:var(--hl-yellow,#fde68a);color:inherit;border-radius:2px}
+.fts-d{display:flex;gap:6px;padding:6px 6px 1px;font:600 12px var(--f-ui)}.fts-d b{flex:1;min-width:0;font:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fts-d i{font:12px var(--f-ui);color:var(--muted)}.fts-more{color:var(--muted)!important;font:12px var(--f-ui)}
+.fts-hit{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:4px 6px;cursor:pointer;color:var(--ink)}.fts-hit:hover{background:var(--panel-2)}.fts-hit>b{display:block;font:500 12px var(--f-ui);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fts-hit>span{display:block;font-size:12.5px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.fts-hit mark{background:var(--hl-yellow,#fde68a);color:inherit;border-radius:2px}
 .wsm .mbox{width:min(760px,94vw)}.ws .wsl{display:block;margin:0 0 10px;font-size:13px}.ws .wsl textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);padding:7px 9px;font:14px/1.45 var(--f-ui);color:var(--ink);resize:vertical}
 .ws .wsl.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.ws .wsl input[type=number]{width:64px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:3px 5px;color:var(--ink)}.ws .wsl select{border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:3px 5px;color:var(--ink)}
 .ws .after{max-height:52vh;overflow:auto;border:1px solid var(--line-2);border-radius:8px;padding:10px;margin-top:4px}
@@ -477,7 +484,7 @@ body.rsdrag,body.rsdrag *{cursor:ns-resize!important;user-select:none!important}
 .bx.k-outline ol>li{overflow-wrap:anywhere;min-width:0}.bx.k-outline ol>li a.ref{white-space:normal;overflow-wrap:anywhere}
 .drawbox .dl-b{overflow-wrap:break-word}
 .snbar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex:0 0 auto}.snpick{flex:1;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--ink);padding:4px 6px;font:13px var(--f-ui)}
-.snpage{flex:1;overflow:auto;min-height:0;padding:10px;background:var(--bg,var(--panel))}.paper.sn{padding:18px 20px 40px;box-shadow:none}.sntitle{font:700 20px/1.25 var(--f-body);margin:0 0 12px;color:var(--ink)}
+.snpage{flex:1;overflow:auto;min-height:0;padding:10px;background:var(--bg,var(--panel))}.paper.sn{padding:18px 20px 40px;box-shadow:none}
 .sn .blk{padding:2px 0}.sn .blk.aside{opacity:.95}.sn .drawbox{width:100%}.sn .blk.snflash{background:color-mix(in srgb,var(--accent) 12%,transparent);transition:background .3s}
 .rbody:has(> .snpage){overflow:hidden}
 body.nocmts .cmts{display:none!important}body.nocmts .cmtinline{display:none!important}body.nocmts .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz,1)))!important}body.nocmts.tzfix:not(.pz) .sheet{grid-template-columns:calc(var(--pw) * var(--tz))!important}
@@ -508,8 +515,7 @@ body.scrfull :is(.help,.cflbar,.fullbanner){z-index:984}body.scrfull .modal{z-in
 .msg .mrow{display:flex;gap:10px;margin-top:4px;flex-wrap:wrap}
 /* the chat works like the Zotero Agent panel: a header with New chat / History / settings, chips for what goes with a message */
 .chead{display:flex;align-items:center;gap:4px;padding:5px 8px 5px 10px;border-bottom:1px solid var(--line);min-height:34px;box-sizing:border-box}
-.chead .ctitle{font:600 13px var(--f-ui);background:none;border:0;padding:3px 5px;border-radius:6px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:72%;text-align:left}
-.chead button.ctitle{cursor:text}.chead button.ctitle:hover{background:var(--panel-2)}
+.chead .ctitle{font:600 13px var(--f-ui);background:none;border:0;padding:3px 5px;border-radius:6px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;text-align:left}
 .chead .ib{padding:2px 7px;min-width:28px}
 .cren{font:600 13px var(--f-ui);border:1px solid var(--accent);border-radius:6px;padding:3px 6px;background:var(--panel);color:var(--ink);flex:1;min-width:0}
 .cchips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.cchips[hidden]{display:none}
@@ -595,24 +601,28 @@ body.inkdoc header.bar{flex-wrap:nowrap}
 .inkdocbar.inhdr{position:static;margin:0;flex:0 0 auto;z-index:auto}
 .inkdocbar.inhdr .inkbar{background:none;border:0;box-shadow:none;padding:0}
 .inkdocbar .imwrap{position:relative}
-.inkmore{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;gap:2px}
+.inkmore{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px;display:flex;flex-direction:column;gap:2px}
 .inkmore[hidden]{display:none}
 /* handwritten notes: messages sit at the top, out of the way of the writing hand, and never catch the pen (only their buttons are clickable) */
 body.inkdoc .toast,body.inkdoc.hasSelbar .toast{top:calc(56px + env(safe-area-inset-top,0px));bottom:auto;-webkit-user-select:none;user-select:none}
-body.inkdoc #blocks{box-sizing:border-box}
 body.inkdoc .sheet{padding-bottom:12px}body.inkdoc .paper{padding-bottom:14px}
 /* full screen on a phone: no room for the comments column (or the ▭ comment tool that needs it) */
-@media (max-width:600px){body.inkfull .sheet{grid-template-columns:minmax(0,1fr)!important}body.inkfull .cmts{display:none!important}body.inkfull .inkdocbar [data-it="cbox"],body.inkfull .inkdocbar [data-pa="cmts"]{display:none}}
+@media (max-width:600px){body.inkdoc.inkfull.pz:not(.nocmts) .sheet{grid-template-columns:var(--pgw)!important}body.inkfull .cmts{display:none!important}body.inkfull .inkdocbar [data-it="cbox"],body.inkfull .inkdocbar [data-pa="cmts"]{display:none}}
 /* full screen on a phone: one row of tools that scrolls sideways (not three rows covering the page) */
 @media (max-width:600px){body.inkfull .inkdocbar .inkbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}body.inkfull .inkdocbar .inkbar::-webkit-scrollbar{display:none}body.inkfull .inkdocbar .inkbar>*{flex:0 0 auto}body.inkfull .inkdocbar{margin-bottom:6px}body.inkfull .sheet{padding:4px 4px 8px}body.inkfull .paper{padding:4px 6px 8px}}
 @media (max-width:1100px){.inkdocbar:not(.inhdr) .inkbar .ib{min-width:25px;padding:3px 3px}.inkdocbar:not(.inhdr) .inkbar .sw{width:18px;height:18px}.inkdocbar:not(.inhdr) .inkbar .vsep{margin:0 1px}}
-.inkmore .imz{display:flex;justify-content:center;align-items:center;gap:4px}
-.inkmore .img{display:grid;grid-template-columns:repeat(6,66px);gap:2px}
-.inkmore .imt{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0 4px;border:0;border-radius:7px;background:none;color:var(--ink);font:10.5px/1.15 var(--f-ui);text-align:center;white-space:nowrap;letter-spacing:-.01em;cursor:pointer;position:relative}
-.inkmore .imt:hover{background:var(--panel-2)}.inkmore .imt:has(:checked){background:color-mix(in srgb,var(--accent) 15%,transparent)}.inkmore .imt:has(:focus-visible){outline:2px solid var(--accent)}
-.inkmore .imt input{position:absolute;opacity:0;pointer-events:none}
+@media (pointer:coarse){.inkdocbar:not(.inhdr) .inkbar .ib{min-width:36px;height:36px} /* room for a finger; the colours are tapped around their edge too */
+  .inkdocbar:not(.inhdr) .inkbar .sw.inkpen{position:relative;width:24px;height:24px;margin-inline:3px}.inkdocbar:not(.inhdr) .inkbar .sw.inkpen::before{content:"";position:absolute;inset:-8px -6px}}
+.inkmore .imz{display:flex;align-items:center;gap:1px}.inkmore .imz .imt{padding:3px 0}.inkmore .imz svg{width:26px;margin:0 2px}.inkmore .imz .btn{padding:3px 5px;min-width:24px;font-size:12px}
+.inkmore .img{display:grid;grid-template-columns:repeat(4,53px);gap:1px}.inkmore .img .imt{gap:1px;padding:3px 0;font-size:10px}.inkmore .img svg{width:32px;height:22px}
+.imt{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0 4px;border:0;border-radius:7px;background:none;color:var(--ink);font:10.5px/1.15 var(--f-ui);text-align:center;white-space:nowrap;letter-spacing:-.01em;cursor:pointer;position:relative}
+.imt:hover{background:var(--panel-2)}.imt:has(:checked){background:color-mix(in srgb,var(--accent) 15%,transparent)}.imt:has(:focus-visible){outline:2px solid var(--accent)}
+.imt input{position:absolute;opacity:0;pointer-events:none}
 .imt svg .q{opacity:.5}.imt svg .a{stroke:var(--accent)}.imt svg .w{stroke:#c0392b}.imt svg text{font:700 6.5px var(--f-ui);text-anchor:middle;fill:currentColor;stroke:none}
-@media (max-width:400px){.inkmore .img{grid-template-columns:repeat(4,1fr)}}
+/* Convert to typed notes: three pictures, the model, one button */
+.cvask{width:min(300px,calc(100vw - 48px));font:13px var(--f-ui)}.cvask .cvh,.cvask .cvf{display:flex;align-items:center;gap:6px}.cvask .cvh b{flex:1}
+.cvask .cvm{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:8px 0 10px}.cvask .imt{font-size:12px;gap:4px;padding:8px 0 7px}.cvask .imt svg{width:60px;height:42px}
+.cvask .cvold{display:flex;align-items:center;gap:6px;margin:0 0 10px}.cvask .aimodel{gap:2px!important}.cvask .aimodel label{font-size:0}.cvask .aimodel{flex:0 1 auto;min-width:0}.cvask .btn.go{flex:none}.cvask .aimodel select[data-aim=model]{width:112px}.cvask .cvh .btn{border-color:transparent;padding:3px 7px}.cvask .aimodel select{border-color:transparent;background:none;color:var(--muted);padding:0 2px}
 
 /* scratch paper filling the window */
 body.scrfull .rpanel .rscr{position:fixed;inset:0;z-index:950;background:var(--panel);display:flex!important;flex:none;height:auto;max-height:none}
@@ -699,3 +709,23 @@ body.scrfull .rpanel .rscr .rhead{padding-left:14px}
 /* a long formula goes on in the next line between two terms (the <wbr>s of eqBreaks, js/app.js), instead of being cut off at the edge */
 .katex-display:has(wbr) .katex-html{white-space:nowrap}.katex-display:has(wbr) .base{margin-block:.06em}
 #recall .katex-display wbr{display:none} /* (a recall card shrinks its formula to one line instead) */
+
+/* the notes drawer hangs under the top bar: the button that opens it also closes it (js/menus.js) */
+@media (max-width:900px){.side,.side.open+.sidedim,.sidedim.hold{top:var(--barh,0px)}.side{padding-top:0}}
+@media (max-width:1100px){.body.withpanel :is(.side,.side.open+.sidedim){top:var(--barh,0px)}}
+/* a note with nothing in it says so until you write */
+@media screen{#blocks>.blk-p:first-child:not(.editing):not(:has(~.blk)) .view>.ph:only-child::after{content:"Write here, or type / for a heading, box or equation"}}
+@media screen and (pointer:coarse){#blocks>.blk-p:first-child:not(.editing):not(:has(~.blk)) .view>.ph:only-child::after{content:"Write here"}}
+/* touch: room for a finger, with nothing drawn larger */
+@media screen and (pointer:coarse){
+  .xfbar .xfbtn{align-items:center}
+  .dmeta #dcourse{height:22px;padding-block:0 2px}:root .dmeta #dcourse:not(:focus){font-size:13px}
+  .dmeta .lnk{padding:9px 0;margin:-9px 0}
+  .topf button{min-width:32px;height:36px}body.fmtdock .topf{visibility:hidden} /* (the bar above the keyboard has these) */
+  .cmk::before{inset:-9px -8px}
+  .pgact{gap:16px}.pgb{min-width:36px;height:36px;margin:-4px 0 -10px}
+  #recall :is(.rc-act,.rv-add) .lnk{padding:9px 0;margin:-9px 0}
+  #recall .rc-more{min-width:36px;height:36px;padding:0;margin-top:-6px}
+  .inkdocbar:not(.inhdr) .inkbar .sw.inkpen{position:relative;width:24px;height:24px;margin-inline:3px}.inkdocbar:not(.inhdr) .inkbar .sw.inkpen::before{content:"";position:absolute;inset:-8px -6px}
+  .scr .inkbar{gap:2px;padding-inline:4px}.scr .inkbar .vsep{margin-inline:1px}
+}

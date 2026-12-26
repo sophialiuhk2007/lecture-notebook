@@ -23,6 +23,16 @@ T('build from the notes, no AI', async g => {
   await g.reload(); await g.ready(); await g.go('l1', 'recall'); assert.equal(await txt(g, '.rc:nth-child(2) .rc-line'), 'u diffuses');
   assert.equal(await g.evaluate(() => window.NB.state.blocks.get('d1').text.includes('u_{xx}')), true, 'the notes stay as they were');
 });
+T('a line typed just before a reload is kept', async g => {
+  await build(g); await g.click('#recall .rc:nth-child(1) [data-f=line]'); await g.keyboard.type('gamma line'); await g.reload(); await g.ready(); assert.equal((await g.sheet()).cards[0].line, 'gamma line');
+});
+T('suggested cards have names of their own, with their formulas whole', async g => {
+  const D = F.docs(), T0 = D['docs/l3'].created, put = (id, type, text, pos) => { D['docs/l3/blocks/' + id] = { id, type, text, pos, created: T0 }; };
+  put('q1', 'math', 'a = b', 90001); put('q2', 'p', 'So the wave speed $c_0$ is given by:', 90002); put('q3', 'math', 'c = d', 90003); put('q4', 'math', 'e = f', 90004); put('q5', 'p', 'A sequence $M_n$ of _one_ kind.', 90005); D['docs/l3/blocks/q5'].marks = { star: true };
+  await g.seed(D); await g.go('l3', 'recall'); const L = await g.$$eval('#recall [data-pick]', L => L.map(x => { const c = x.closest('li').querySelector('.pk-c').cloneNode(true); c.querySelectorAll('.katex-html').forEach(k => k.remove()); return [c.textContent.replace(/\s+/g, ' ').trim(), x.checked]; }));
+  assert.equal(new Set(L.map(x => x[0])).size, L.length, JSON.stringify(L)); assert(L.some(([c, on]) => /^So the wave speed .*is given by$/.test(c) && !on), JSON.stringify(L)); assert(L.some(([c, on]) => c === 'Waves (3)' && !on), JSON.stringify(L));
+  assert(await g.$$eval('#recall .pk-c msub', L => L.some(x => x.textContent === 'Mn')), 'M_n keeps its subscript');
+});
 T('build with Claude; wording is not mine until I take it', async g => {
   g.ai = () => '```json\n' + PICKS + '\n```'; await g.go('l1', 'recall'); await g.click('[data-a=suggest]'); await g.waitForSelector('#recall .rv-pick:has-text("Claude picked")');
   assert(!/\\text\{undefined/.test(g.asked[0]) && g.asked[0].length < 4000 && /\bp1\b/.test(g.asked[0]));

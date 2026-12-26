@@ -18,16 +18,16 @@ function kit(g) {
   return g;
 }
 
-const NOTE = ['h1||Ducks', 'def|Duck|A bird that quacks.', 'intu||If it quacks, it is one.', 'warn||Geese honk instead.', 'Ducks float on ponds.', '**Proof.** Every duck was seen floating.', 'They also swim.'];
+const NOTE = ['h1||Ducks', 'def|Duck|A bird that quacks.', 'intu||If it quacks, it is one.', 'warn||Geese honk instead.', 'Ducks float on ponds.', '**Proof.** Every duck was seen floating, again and again, on each of the ponds we looked at.', 'They also swim.'];
 
 T('support is shut in a reopened note, open when just written', async g => {
-  await g.note(NOTE); assert.deepEqual(await g.rows(), ['Intuition | Watch out · Geese honk instead.', 'Proof']); assert.equal((await g.seen()).length, 4);
+  await g.note(NOTE); assert.deepEqual(await g.rows(), ['Intuition · If it quacks, it is one. | Watch out · Geese honk instead.', 'Proof']); assert.equal((await g.seen()).length, 4);
   await g.locator('.view', { hasText: 'also swim' }).click(); await g.keys('Control+End', 'Control+Enter'); await g.keyboard.type('intuition: Webbed feet.'); await g.keys('Escape', 'Escape'); assert.match((await g.seen()).pop(), /^Intuition.*Webbed feet/); assert.equal((await g.rows()).length, 2);
   await g.wait(700); await g.again(); assert.equal((await g.rows()).length, 3);
 });
 T('a button opens only its own block, under the row; again shuts it', async g => {
   await g.note(NOTE); const b = g.locator('.xfbtn', { hasText: 'Watch out' });
-  await b.click(); await g.wait(); assert.deepEqual((await g.rows())[0], 'Intuition | Watch out · Geese honk instead. (open)'); assert.match((await g.seen())[2], /Geese honk/); assert.equal((await g.seen()).length, 5);
+  await b.click(); await g.wait(); assert.deepEqual((await g.rows())[0], 'Intuition · If it quacks, it is one. | Watch out · Geese honk instead. (open)'); assert.match((await g.seen())[2], /Geese honk/); assert.equal((await g.seen()).length, 5);
   assert(await b.evaluate(x => x === document.activeElement), 'keeps the focus'); await g.keys('Enter'); assert.equal((await g.seen()).length, 4);
 });
 T('Show details opens all of it and is remembered', async g => {
@@ -40,16 +40,27 @@ T('arrow keys pass a shut row; nothing is lost at its edge', async g => {
   await g.locator('.view', { hasText: 'also swim' }).click(); await g.keys('Control+Home', 'Backspace'); assert.deepEqual((await g.rows())[1], 'Proof (open)'); assert.equal((await g.seen()).length, 5); assert.equal(await g.locator('#blocks .blk').count(), 7);
 });
 T('find and a jump open what they lead to', async g => {
-  await g.note([...NOTE, 'ex|Mallard|Green head.', 'The end.']); await g.keys('Control+f'); await g.keyboard.type('honk'); await g.wait(500); assert((await g.seen()).some(x => /Geese honk/.test(x))); await g.keys('Escape');
+  await g.note([...NOTE, 'ex|Mallard|Green head.', 'The end.']); await g.keys('Control+f'); await g.keyboard.type('honk'); await g.wait(300); assert(!(await g.seen()).some(x => /Geese honk/.test(x)), 'typing opens nothing'); await g.keys('Enter'); await g.wait(500); assert((await g.seen()).some(x => /Geese honk/.test(x))); await g.keys('Escape');
   assert.equal(await g.locator('#noteBody [data-jump]', { hasText: 'Mallard' }).count(), 0); /* the outline lists only sections and statements */ await g.evaluate(() => { const S = window.__nb.state; window.NB.jumpTo([...S.blocks.values()].find(b => b.title === 'Mallard').id); }); await g.wait(500); assert((await g.seen()).some(x => /Green head/.test(x)));
 });
 T('never a page of rows; a block can be kept open', async g => {
-  await g.note(['h1||Only this', 'ex|One|A lone example.', 'h1||More', 'Text one.', 'rmk||A side remark.', 'Text two.', 'Text three.']); assert.deepEqual(await g.rows(), ['Remark']); assert((await g.seen()).some(x => /lone example/.test(x)));
-  await g.click('.xfbtn'); await g.wait(); await g.locator('.view', { hasText: 'side remark' }).click({ button: 'right' }); await g.locator('.menu button', { hasText: 'Set aside' }).first().click(); await g.wait(); await g.locator('.menu button', { hasText: 'Always keep open' }).click(); await g.wait(700);
+  await g.note(['h1||Only this', 'ex|One|A lone example.', 'h1||More', 'Text one.', 'rmk||A side remark.', 'Text two.', 'Text three.']); assert.deepEqual(await g.rows(), ['Remark · A side remark.']); assert((await g.seen()).some(x => /lone example/.test(x)));
+  await g.click('.xfbtn'); await g.wait(); await g.locator('.view', { hasText: 'side remark' }).click({ button: 'right' }); await g.locator('.menu button', { hasText: 'Set aside' }).first().click(); await g.wait(); await g.locator('.menu button', { hasText: 'Keep open' }).click(); await g.wait(700);
   await g.again(); assert.deepEqual(await g.rows(), []); assert((await g.seen()).some(x => /side remark/.test(x)));
 });
 T('paper and LaTeX have everything', async g => {
   await g.note(NOTE); const tex = await g.evaluate(() => { const r = window.__nb.docLatex(); return typeof r === 'string' ? r : JSON.stringify(r); }); for (const w of ['quacks, it is one', 'Geese honk', 'seen floating']) assert(tex.includes(w), w); await g.emulateMedia({ media: 'print' }); assert.equal((await g.seen()).length, 7); assert.deepEqual(await g.rows(), []);
+});
+T('a proof of one line stands open in one line; a longer one is shut', async g => {
+  await g.note(['h1||Ducks', 'Ducks float.', 'proof||Expand and add.', 'They swim.', 'proof||' + 'Take a duck and look at it for a while. '.repeat(3), 'They quack.']); assert.deepEqual(await g.rows(), ['Proof']); assert((await g.seen()).some(x => /^Proof\. Expand and add/.test(x)));
+  assert.equal(await g.evaluate(() => { const b = document.querySelector('.xf-line .bx'), a = b.querySelector('.bh').getBoundingClientRect(), c = b.querySelector('.bb').getBoundingClientRect(); return a.top < c.bottom && c.top < a.bottom; }), true);
+});
+T('After class: a line being written is kept over a reload; “why” names its place; Explain opens its card', async g => {
+  await g.note(['h1||Ducks', 'All ducks float.', 'Geese $\\alpha$ honk ' + 'and $\\beta$ '.repeat(40), 'The end.']); await g.evaluate(() => { const S = window.__nb.state, L = [...S.blocks.values()], a = L.find(b => /float/.test(b.text)), b = L.find(b => /honk/.test(b.text)), t = new Date().toISOString();
+    a.comments = [{ id: 'c1', quote: 'ducks float', text: 'why', ask: 1, who: 'me', created: t }]; b.comments = [{ id: 'c2', quote: b.text, text: '', who: 'me', created: t, lost: t }]; for (const x of [a, b]) window.__nb.Store.saveBlock(S.docId, x, 0); }); await g.again(); await g.click('#tQs');
+  const txt = await g.$$eval('.acq', L => L.map(x => { x = x.cloneNode(true); x.querySelectorAll('.katex').forEach(k => k.remove()); return x.textContent; })); assert(txt.includes('ducks float'), JSON.stringify(txt)); assert(!/[$\\]/.test(txt.join('')), JSON.stringify(txt));
+  await g.click('.ac >> nth=0 >> [data-ac=got]'); await g.keyboard.type('my line'); await g.again(); await g.click('#tQs'); await g.click('.ac >> nth=0 >> [data-ac=got]'); assert.equal(await g.inputValue('[data-acline]'), 'my line'); await g.keys('Escape');
+  await g.click('.ac >> nth=0 >> [data-ac=explain]'); await g.wait(600); assert.equal(await g.locator('.cmt.sel[data-cid="c2"]').count() > 0, true);
 });
 T('After class: lost places, questions and marks in one list; each ends as a line of your own', async g => {
   await g.note(['h1||Ducks', 'All ducks float.', 'Geese honk.', 'The end.']);

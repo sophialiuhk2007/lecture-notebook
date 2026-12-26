@@ -24,14 +24,14 @@ Three jobs, in the order you need them: **write** during the lecture, **ask** ab
 
 Both live in **⋯ → Settings** and take about a minute.
 
-- **Google Drive:** press **Connect Google Drive** and sign in. Your notes back up to a *Lecture Notebook backups* folder in your own Drive; on another device, connect the same account and **Load from Drive**. The app can see only the files it creates.
+- **Google Drive:** press **Connect Drive** and sign in. Your notes back up to a *Lecture Notebook backups* folder in your own Drive; on another device, connect the same account and **Load from Drive**. The app can see only the files it creates.
 - **AI:** pick Claude, OpenAI or Harvard OpenAI, paste a key, press **Connect**. Settings lists the steps for getting a key from each. Harvard affiliates can use the free *OpenAI for Community Developers* allowance from the [HUIT API Portal](https://portal.apis.huit.harvard.edu/) (paste the app’s **Key**, not the Secret). A claude.ai or ChatGPT subscription can’t be used by other websites; their APIs are billed separately.
 
 Everything else works without either.
 
 ## Where your notes are kept
 
-In your browser, on your device. There’s no server storing them. Clearing the site’s data deletes them, so keep Drive backup on or use **⋯ → Settings → Save to a file** now and then. It saves a .zip (several parts for a big notebook); **Restore from a file**, in the same place, brings it into any browser (pick all the parts at once), including one made in the claude.ai version of the notebook.
+In your browser, on your device. There’s no server storing them. Clearing the site’s data deletes them, so keep Drive backup on or use **⋯ → Settings → Save file** now and then. It saves a .zip (several parts for a big notebook); **Restore file**, in the same place, brings it into any browser (pick all the parts at once), including one made in the claude.ai version of the notebook.
 
 On iPad: Share → **Add to Home Screen** opens it full screen like an app.
 

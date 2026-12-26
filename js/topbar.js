@@ -31,7 +31,7 @@ function updateDocStat() {
 // the note a first visit opens with: one line over it that starts your own
 function starterBar() {
   const m = state.docs.get(state.docId), el = $('starter'), on = !!(m && m.starter && !lsGet('nb.starterDone')); el.hidden = !on;
-  if (on && !el.firstChild) { el.innerHTML = '<span>When you have had a look around, start your own.</span><button class="btn go" data-st="new">New note</button><button class="ib" data-st="x" aria-label="Dismiss" title="Dismiss">✕</button>'; el.onclick = e => { const k = e.target.closest('[data-st]'); if (!k) return; lsSet('nb.starterDone', '1'); starterBar(); if (k.dataset.st === 'new') newDoc(''); }; }
+  if (on && !el.firstChild) { el.innerHTML = '<button class="btn go" data-st="new">New note</button><button class="ib" data-st="x" aria-label="Dismiss" title="Dismiss">✕</button>'; el.onclick = e => { const k = e.target.closest('[data-st]'); if (!k) return; lsSet('nb.starterDone', '1'); starterBar(); if (k.dataset.st === 'new') newDoc(''); }; }
 }
 // a long title in parts, for showing only (the stored title never changes): "My notes · Lecture 34 — Fri 11/21/25 · Characters; …" is
 // { name: 'Lecture 34', topic: 'Characters; …', date: 'Fri 11/21/25', lead: 'My notes', tag: '' }; null when there is nothing to split
@@ -66,7 +66,8 @@ function titleRest(sp) { const h = titleHides(sp); return [h.lead ? '' : sp.lead
 function titleJoin(E, name, rest) {
   const { t, sp } = E, h = titleHides(sp); if (name === E.name && rest === E.rest) return t;
   const at = t.indexOf(E.name), k = E.rest ? t.indexOf(E.rest, at + E.name.length) : -1;
-  if (rest === E.rest || k >= 0) { const end = k < 0 ? t.length : k, mid = t.slice(at + E.name.length, end), tail = k < 0 ? '' : t.slice(k + E.rest.length); return (t.slice(0, at) + name + (rest ? mid + rest : mid.replace(/\s*[·—–]\s*$/, '')) + tail).replace(/^\s*[·—–]\s*/, '').trim(); }
+  if (rest === E.rest) return (t.slice(0, at) + name + t.slice(at + E.name.length)).replace(/^\s*[·—–]\s*/, '').trim(); // (only the name: all after it stays as it is)
+  if (k >= 0) { const mid = t.slice(at + E.name.length, k), tail = t.slice(k + E.rest.length); return (t.slice(0, at) + name + (rest ? mid + rest : mid.replace(/\s*[·—–]\s*$/, '')) + tail).replace(/^\s*[·—–]\s*/, '').trim(); }
   let lead = h.lead ? sp.lead : '', tag = '', r = rest;
   if (sp.lead && !h.lead && (r + ' · ').startsWith(sp.lead + ' · ')) { lead = sp.lead; r = r.slice(lead.length).replace(/^ · /, ''); }
   if (sp.tag && (' · ' + r).endsWith(' · ' + sp.tag)) { tag = sp.tag; r = r.slice(0, -tag.length).replace(/ · $/, ''); }
@@ -109,12 +110,12 @@ const TopBar = {
     const el = $('topf'), off = lsGet('nb.topf') === '0'; el.hidden = host.isInkDoc() || !state.docId; el.classList.toggle('shut', off);
     const svg = d => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + d + '</svg>', on = k => { try { return state.editing && document.queryCommandState(k) ? ' aria-pressed="true"' : ''; } catch (e) { return ''; } };
     const B = (f, h, t, x) => '<button data-t="' + f + '" title="' + t + '" aria-label="' + t.replace(/ \(.*/, '') + '"' + (x || '') + '>' + h + '</button>', b = state.blocks.get(this.ids()[0]), T = b && TYPES.find(x => x[0] === (b.type === 'box' ? 'box:' + b.kind : b.type)), name = !T ? 'Text' : T[0] === 'box:ask' ? 'Question' : T[0] === 'ink' ? 'Drawing' : T[1];
-    const h = off ? B('fold', 'Aa', 'Show the formatting buttons', ' aria-expanded="false"') :
+    const h = off ? B('fold', svg('<path d="m6 4 4 4-4 4"/>'), 'Show the formatting buttons', ' aria-expanded="false"') :
       B('undo', svg('<path d="M5 4 2 7l3 3"/><path d="M2 7h7.5a3.5 3.5 0 0 1 0 7H7"/>'), 'Undo (' + host.KEY + 'Z)') + B('redo', svg('<path d="m11 4 3 3-3 3"/><path d="M14 7H6.5a3.5 3.5 0 0 0 0 7H9"/>'), 'Redo (' + host.KEY + host.SHIFT + 'Z)') + '<i></i>' +
       B('type', '<span>' + esc(name) + '</span>' + svg('<path d="m5 6.5 3 3 3-3"/>'), 'Kind of block', ' class="ty" aria-haspopup="true"') + '<i></i>' +
       B('bold', '<b>B</b>', 'Bold (' + host.KEY + 'B)', on('bold')) + B('italic', '<em>I</em>', 'Italic (' + host.KEY + 'I)', on('italic')) + B('underline', '<u>U</u>', 'Underline (' + host.KEY + 'U)', on('underline')) + B('hl', '<span class="hlsw" style="background:var(--hl-' + state.hlColor + ')">a</span>', 'Highlight (' + host.KEY + host.SHIFT + 'H)') + B('math', '<em class="fx">fx</em>', 'Formula (' + host.KEY + host.SHIFT + 'E)') + '<i></i>' +
       B('ul', svg('<path d="M6 4h8M6 8h8M6 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/>'), 'Bulleted list (' + host.KEY + host.SHIFT + '8)', ' class="wide"') + B('task', svg('<path d="m2 4.5 1.3 1.3L5.500 3M2 11l1.300 1.300 2.200-2.800M8.500 4.500H14M8.500 11H14"/>'), 'Checklist (' + host.KEY + host.SHIFT + '9)', ' class="wide"') +
-      B('comment', svg('<path d="M2.5 3h11v8H8l-3 2.5V11H2.5z"/>'), 'Comment (' + host.KEY + host.SHIFT + 'M)', ' class="wide"') + B('insert', svg('<path d="M8 3v10M3 8h10"/>'), 'Insert a block', ' aria-haspopup="true"') + B('more', svg('<path d="M3.500 8h.01M8 8h.01M12.500 8h.01" stroke-width="2"/>'), 'More formatting', ' aria-haspopup="true"') + B('fold', svg('<path d="m10 4-4 4 4 4"/>'), 'Hide these buttons', ' class="fold" aria-expanded="true"');
+      B('comment', svg('<path d="M2.5 3h11v8H8l-3 2.5V11H2.5z"/>'), 'Comment (' + host.KEY + host.SHIFT + 'M)', ' class="wide"') + B('insert', svg('<path d="M8 3v10M3 8h10"/>'), 'Insert a block', ' aria-haspopup="true"') + B('more', 'Aa', 'More formatting', ' aria-haspopup="true"') + B('fold', svg('<path d="m10 4-4 4 4 4"/>'), 'Hide these buttons', ' class="fold" aria-expanded="true"');
     if (el._h !== h) { const k = el.contains(document.activeElement) && document.activeElement.dataset.t; el.innerHTML = h; el._h = h; if (k) { const x = el.querySelector('[data-t="' + k + '"]'); if (x) x.focus(); } }
   },
   press(k, b) {

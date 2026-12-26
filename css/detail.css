@@ -19,7 +19,7 @@
 /* a proof that runs on over more blocks: its end sign is at the end */
 .xf-more .bx.k-proof .qed{display:none}
 /* one open section under its own button: the name is not said twice */
-@media screen{.blk.xf-first.xf-open:not(.editing):has(>.xfbar):not(:has(>.xfbar>.xfbtn[aria-expanded=true]~.xfbtn[aria-expanded=true])) .bx.k-proof>.bh{display:none}}
+@media screen{.blk.xf-first.xf-open:not(.editing):has(>.xfbar):not(:has(>.xfbar>.xfbtn[aria-expanded=true]~.xfbtn[aria-expanded=true])) .bx>.bh{display:none}.xfbtn[aria-expanded=true] .xft{max-width:none;white-space:pre-wrap}}
 @media screen and (pointer:coarse){.xfbtn{min-height:36px}}
 @media (prefers-reduced-motion:reduce){.xfbtn::before{transition:none}}
 /* after class: what is left to sort out in this note */
@@ -33,3 +33,5 @@
 .ac textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--ink);padding:5px 7px;font:13px/1.4 var(--f-ui);resize:vertical}
 .ach{border-top:1px solid var(--line);margin:6px 2px}
 #noteBody .qrow{gap:12px;margin-top:4px}#noteBody .qrow button{width:auto;flex:none;padding:2px 0;text-align:left}#noteBody .qrow .btn{padding:4px 11px}
+/* a proof of one line that is not shut: its name and its words share the line */
+@media screen{.blk.xf-line:not(.editing) .bx.k-proof{display:flex;align-items:baseline;gap:8px}.blk.xf-line:not(.editing) .bx.k-proof>:not(.bh){flex:1;min-width:0}}

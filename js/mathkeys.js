@@ -24,7 +24,9 @@ function matrix(kind, r, c) { const row = (first) => Array.from({ length: c }, (
   return kind === 'pmat' ? 'mat(' + rows.join('; ') + ')' : '[[' + rows.join('], [') + ']]'; }
 
 function expand(before, after, mine) {
-  const c = before.slice(-1), b = before.slice(0, -1); after = after || ''; let m; if (!c || inWords(b) || (c === '"')) return null;
+  const c = before.slice(-1), b = before.slice(0, -1); after = after || ''; let m; if (!c || c === '"') return null;
+  if ((c === '}' || !inWords(b)) && SHUT.includes(c) && !/\\$|\\(?:left|right|middle|[bB]igg?[lrm]?)$/.test(b) && (after[0] === c || (c !== '}' && /[)\]]/.test(after[0] || ''))) && depth(before) + depth(after) < 0) return put(0, '', 1); // the bracket is already there: step over it ( (a, b] too; the } of \text{…} as well )
+  if (inWords(b)) return null;
   // ;a → α. Not in f(x;t), where the semicolon is one
   if (/[A-Za-z]/.test(c) && /;$/.test(b) && GREEK[c] && !(/[A-Za-z0-9)\]}α-ωΑ-Ω];$/.test(b) && depth(b) > 0)) return put(2, GREEK[c]);
   if ((m = before.match(/([α-ωΑ-Ω])(hat|bar|tilde)$/))) return put(m[0].length, m[2] + '(' + m[1] + ')'); // θhat
@@ -36,7 +38,6 @@ function expand(before, after, mine) {
     if (mine && (m = b.match(/(?:^|[^A-Za-z0-9\\])([A-Za-z][A-Za-z0-9]*)$/)) && Object.prototype.hasOwnProperty.call(mine, m[1])) return put(m[1].length + 1, mine[m[1]]);
     return null; }
   if (PAIR[c]) { if (/\\$/.test(b) || /\\(?:left|right|middle|[bB]igg?[lrm]?)$/.test(b)) return null; return !after || /^[\s)\]},;:=<>+*\/^_|$-]/.test(after) ? put(0, CARET + PAIR[c]) : null; }
-  if (SHUT.includes(c) && !/\\$|\\(?:left|right|middle|[bB]igg?[lrm]?)$/.test(b) && SHUT.includes(after[0] || ' ') && depth(before) + depth(after) < 0) return put(0, '', 1); // the bracket is already there: step over it ( (a, b] too )
   return null;
 }
 const loose = (x) => { let d = 0; for (const c of x.replace(/^[-−]/, '~')) { if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; else if (!d && /[\s+*/=<>~-]/.test(c)) return true; } return false; };

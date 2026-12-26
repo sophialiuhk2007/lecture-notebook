@@ -25,13 +25,13 @@ function setSide(t) { state.side = t; $('tOutline').setAttribute('aria-selected'
 function foldNoteSide(on) { $('sideNote').classList.toggle('folded', on); $('sideNoteFold').setAttribute('aria-expanded', !on); $('sideNoteFold').setAttribute('aria-label', on ? 'Unfold' : 'Fold'); if (!on) olRoom(); } // (starts folded, in index.html; its height is measured while it shows)
 $('tOutline').onclick = () => setSide('outline'); $('tQs').onclick = () => setSide('qs');
 $('sideNoteFold').onclick = () => foldNoteSide(!$('sideNote').classList.contains('folded'));
-$('docSearch').addEventListener('input', () => renderSide());
-$('docSearch').addEventListener('keydown', e => { if (e.key === 'Escape' && $('docSearch').value) { e.preventDefault(); e.stopPropagation(); $('docSearch').value = ''; renderSide(); } });
+$('docSearch').addEventListener('input', () => { $('sideNote').classList.toggle('searching', !!$('docSearch').value.trim()); renderSide(); });
+$('docSearch').addEventListener('keydown', e => { if (e.key === 'Escape' && $('docSearch').value) { e.preventDefault(); e.stopPropagation(); $('docSearch').value = ''; $('sideNote').classList.remove('searching'); renderSide(); } });
 $('newNoteBtn').onclick = () => { const tg = newTarget(); newDoc(tg.course, { section: tg.section }); };
 $('newMoreBtn').onclick = e => openMenu(e.currentTarget, [
-  { html: 'Handwritten note<small>pages for a pen</small>', fn: () => { const tg = newTarget(); newDoc(tg.course, { section: tg.section, ink: true }); } },
+  { html: 'Handwritten note', fn: () => { const tg = newTarget(); newDoc(tg.course, { section: tg.section, ink: true }); } },
   { html: 'Course', fn: newCourse },
-  { sep: 1 }, { html: 'Import LaTeX<small>.tex file or pasted</small>', fn: () => importTex() }]);
+  { sep: 1 }, { html: 'Import LaTeX', fn: () => importTex() }]);
 function newCourse() {
   const host = $('sideBody'), row = document.createElement('div'), slot = document.createElement('span'); row.className = 'newcourse'; row.append(slot); host.prepend(row); host.scrollTop = 0;
   inlineInput(slot, '', v => makeFolder(v)); row.querySelector('input').placeholder = 'Course name';
@@ -52,10 +52,10 @@ function sortCourses(names) {
   const o = courseOrder(), at = g => { const i = o.indexOf(g); return i < 0 ? 1e6 : i; };
   return names.sort((a, b) => a === 'No course' ? 1 : b === 'No course' ? -1 : at(a) - at(b) || a.localeCompare(b, undefined, { numeric: true }));
 }
-function moveCourse(g, to) { // to: -1 / 1 for one step, or the course it goes in front of ('' = the end)
-  const names = sortCourses([...new Set([...state.docs.values()].filter(d => !d.trashed && d.course).map(d => d.course))]); const i = names.indexOf(g); if (i < 0) return;
+function moveCourse(g, to) { // to: -1 / 1 for one step, or the course it is dropped on: in front of it going up, after it going down ('' = the end)
+  const names = sortCourses([...new Set([...state.docs.values()].filter(d => !d.trashed && d.course).map(d => d.course))]); const i = names.indexOf(g), down = names.indexOf(to) > i; if (i < 0) return;
   names.splice(i, 1);
-  if (typeof to === 'number') names.splice(Math.max(0, Math.min(names.length, i + to)), 0, g); else { const j = names.indexOf(to); names.splice(j < 0 ? names.length : j, 0, g); }
+  if (typeof to === 'number') names.splice(Math.max(0, Math.min(names.length, i + to)), 0, g); else { const j = names.indexOf(to); names.splice(j < 0 ? names.length : j + down, 0, g); }
   lsSet('nb.courseOrder', JSON.stringify(names)); renderSide();
 }
 // the day a note was made; left out when the title already says it
@@ -66,17 +66,18 @@ function noteDay(d) {
   return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : (t.getFullYear() === new Date().getFullYear() ? dtf('md', { month: 'short', day: 'numeric' }) : dtf('my', { month: 'short', year: 'numeric' })).format(t);
 }
 const TWIST = '<svg class="tw" viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg>';
+const keptOpen = new Set(); // courses and sections you left by pressing a note in the list: they stay open, so nothing moves under the pointer
 let sideQ = '', sideTop = 0; // the search in the list now, and where the list was before it
 function renderSide() {
   const host = $('sideBody'); if (!host) return;
   $('courseList').innerHTML = courseNames().map(c => '<option value="' + esc(c) + '">').join(''); barTitle();
   renderNoteSide();
   if (state.sideDrag || host.querySelector('.inlinein')) return; // a drag, or a name being typed: the list is redrawn when it is done
-  const q = $('docSearch').value.trim().toLowerCase();
-  const docs = liveDocs().filter(d => !q || ((d.title || '') + ' ' + (d.course || '')).toLowerCase().includes(q));
+  const q = fold($('docSearch').value.trim());
+  const docs = liveDocs().filter(d => !q || fold((d.title || '') + ' ' + (d.course || '')).includes(q));
   const groups = new Map();
   for (const d of docs) { const g = d.course || 'No course'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(d); }
-  for (const f of folderDocs()) { const g = f.course || 'No course'; if (!groups.has(g) && (!q || (g + ' ' + (f.section || '')).toLowerCase().includes(q))) groups.set(g, []); } // empty courses
+  for (const f of folderDocs()) { const g = f.course || 'No course'; if (!groups.has(g) && (!q || fold(g + ' ' + (f.section || '')).includes(q))) groups.set(g, []); } // empty courses
   if (q) for (const d of liveDocs()) { const g = d.course || 'No course'; if (!groups.has(g) && sideReadMatch(g, q)) groups.set(g, []); } // a course whose readings match
   const ae0 = document.activeElement, refocus = ae0 && host.contains(ae0) ? sideKey(ae0) : null;
   let h = '';
@@ -84,13 +85,13 @@ function renderSide() {
   const rowOf = (d) => {
     const sp = splitTitle(d.title) || { name: d.title || 'Untitled', topic: '', date: '', tag: '' }, hint = sp.topic || sp.tag;
     const day = noteDay(d) || sp.date.replace(/^[a-z]+\.?,?\s+(?=\d|[a-z]{3})/i, '').replace(/^(\d+[\/.]\d+)[\/.]\d+$/, '$1');
-    return '<div class="docrow" draggable="true" data-doc="' + esc(d.id) + '"' + (d.id === state.docId && !H.Panel.page ? ' aria-current="true"' : '') + '><button class="docitem" data-open="' + esc(d.id) + '" title="' + esc((d.title || 'Untitled') + (d.updated ? '\nEdited ' + fmtDate(d.updated) : '')) + '"><b>' + esc(sp.name) + '</b><span>' + esc([d.kind === 'ink' ? 'Handwritten' : '', day].filter(Boolean).join(' · ')) + '</span>' + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</button><button class="more" data-dm="' + esc(d.id) + '" aria-label="Note options">⋯</button></div>';
+    return '<div class="docrow" draggable="true" data-doc="' + esc(d.id) + '"' + (d.id === state.docId && !H.Panel.page ? ' aria-current="true"' : '') + '><button class="docitem" data-open="' + esc(d.id) + '" title="' + esc((d.title || 'Untitled') + (d.updated ? '\nEdited ' + fmtDate(d.updated) : '')) + '"><b>' + esc(sp.name) + '</b><span>' + (d.kind === 'ink' ? '<svg class="hw" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" role="img" aria-label="Handwritten"><path d="m3 13 .8-3.200L10.800 2.800l2.400 2.400L6.200 12.200z"/></svg>' : '') + esc(day) + '</span>' + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</button><button class="more" data-dm="' + esc(d.id) + '" aria-label="Note options">⋯</button></div>';
   };
   const curDoc = state.docs.get(state.docId) || {};
   const none = (g, sec) => q ? '' : '<button class="fempty" data-first="' + esc(g) + '"' + (sec ? ' data-sec="' + esc(sec) + '"' : '') + '>Add the first note</button>';
   for (const g of names) {
     const list = groups.get(g).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
-    const curCourse = (curDoc.course || 'No course'); const closed = !q && (state.closed[g] !== undefined ? state.closed[g] : (g !== curCourse && names.length > 1));
+    const curCourse = (curDoc.course || 'No course'); const closed = !q && (state.closed[g] !== undefined ? state.closed[g] : (g !== curCourse && names.length > 1 && !keptOpen.has(g)));
     h += '<div class="folder" data-course="' + esc(g) + '"><div class="fhead' + (closed ? ' closed' : '') + '" data-course="' + esc(g) + '"' + (g === 'No course' ? '' : ' draggable="true"') + ' tabindex="0" role="button" aria-expanded="' + !closed + '">' + TWIST + '<b>' + esc(g) + '</b><span class="n">' + list.length + '</span><button data-fa="new" title="New note in ' + esc(g) + '" aria-label="New note in ' + esc(g) + '">+</button><button data-fa="menu" title="Course options" aria-label="Course options">⋯</button></div>' +
       (closed ? '' : (() => {
         // sections inside a course (like OneNote): notes without a section first, then each section with its notes
@@ -98,7 +99,7 @@ function renderSide() {
         const secs = [...new Set(list.filter(d => d.section).map(d => d.section).concat(q ? [] : folderDocs().filter(f => (f.course || 'No course') === g && f.section).map(f => f.section)))].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
         for (const sname of secs) {
           const sl = list.filter(d => d.section === sname); const key = '§' + g + '/' + sname;
-          const sc = !q && (state.closed[key] !== undefined ? state.closed[key] : !(curDoc.section === sname && curCourse === g));
+          const sc = !q && (state.closed[key] !== undefined ? state.closed[key] : !(curDoc.section === sname && curCourse === g) && !keptOpen.has(key));
           out += '<div class="sec" data-course="' + esc(g) + '" data-sec="' + esc(sname) + '"><div class="shead' + (sc ? ' closed' : '') + '" data-course="' + esc(g) + '" data-sec="' + esc(sname) + '" tabindex="0" role="button" aria-expanded="' + !sc + '">' + TWIST + '<b>' + esc(sname) + '</b><span class="n">' + sl.length + '</span><button data-sa="new" title="New note in ' + esc(sname) + '" aria-label="New note in ' + esc(sname) + '">+</button><button data-sa="menu" title="Section options" aria-label="Section options">⋯</button></div>' + (sc ? '' : '<div class="secbody">' + (sl.map(rowOf).join('') || none(g, sname)) + '</div>') + '</div>';
         }
         return (out + sideReadRows(g, q)) || none(g);
@@ -117,7 +118,7 @@ function renderSide() {
   if (q !== sideQ) { host.scrollTop = q ? 0 : sideTop; sideQ = q; }
   if (SS.size) host.querySelectorAll('.docrow[data-doc]').forEach(r => r.classList.toggle('msel', SS.has(r.dataset.doc)));
   if (refocus && !host.contains(document.activeElement)) { const x = host.querySelector(refocus); if (x) x.focus({ preventScroll: true }); }
-  if (q.length >= 2) Search.schedule($('docSearch').value.trim());
+  if (q.length >= 2) Search.schedule($('docSearch').value.trim()); // (counted after folding: σ is a word)
 }
 // ---- after class: what to sort out in the open note. Places you were lost and questions you asked, each closed by one line in your own words
 // (it goes to the Recall sheet), then the marks you made
@@ -125,13 +126,15 @@ const SVG = (d, w) => '<svg viewBox="0 0 18 18" width="' + (w || 16) + '" height
 const PIC = { lost: SVG('<circle cx="9" cy="9" r="6.500"/><path d="M7.200 7.300a1.900 1.900 0 1 1 2.600 1.800c-.6.300-.8.600-.8 1.200M9 12.600v.01"/>'), asked: SVG('<path d="M3 3.500h12v8.500H8.500l-3 2.700V12H3z"/>'), answered: SVG('<path d="M3 3.500h12v8.500H8.500l-3 2.700V12H3z"/><path d="m6.500 7.800 1.800 1.700 3.200-3.300"/>'),
   got: SVG('<path d="m3.500 9.500 3.700 3.700 7.300-8"/>'), ai: SVG('<path d="M9 2.500 10.600 7.400 15.500 9l-4.900 1.600L9 15.500 7.400 10.600 2.500 9l4.900-1.600z"/>'), del: SVG('<path d="m5 5 8 8M13 5l-8 8"/>') };
 const icb = (attr, ic, name) => '<button class="ib" ' + attr + ' title="' + name + '" aria-label="' + name + '">' + ic + '</button>';
-let acAt = null; const acText = {}; // the one being closed, and what is typed there
+let acAt = null; const acText = JSON.parse(lsGet('nb.ac') || '{}'), acKeep = () => lsSet('nb.ac', Object.keys(acText).length ? JSON.stringify(acText) : ''); // the one being closed, and what is typed there
 function openThreads() { const lost = [], asked = []; for (const b of ordered()) for (const c of b.comments || []) if (!c.resolved) { if (c.lost) lost.push([b, c]); else if (H.Ask.isThread(c)) asked.push([b, c]); } return lost.concat(asked); }
+const cutText = (s, n) => { let o = ''; for (const w of String(s).match(/\$\$[^$]+\$\$|[^\s$]*\$[^$]+\$[^\s$]*|\S+/g) || []) { if (o.length > n) return o + '…'; o += (o && ' ') + w; } return o; }; // (never through a formula)
 function acRow([b, c]) {
-  const t = H.Ask.turns(c), l = t[t.length - 1], done = l && !l.me && !l.bad, mode = c.mode && H.Ask.MODES[c.mode], q = c.lost ? c.quote || c.text : c.text || c.quote || (mode && mode.label);
+  const t = H.Ask.turns(c), l = t[t.length - 1], done = l && !l.me && !l.bad, mode = c.mode && H.Ask.MODES[c.mode], here = String(b.title || b.text || '').split('\n').find(x => x.trim()) || '',
+    q = c.lost ? c.quote || c.text : (c.text || '').trim().split(/\s+/).length > 2 ? c.text : c.quote || here || c.text || (mode && mode.label); // (“why?” alone does not say which place)
   const body = acAt === c.id ? '<textarea data-acline="1" rows="2" aria-label="In your own words" placeholder="In your own words">' + esc(acText[c.id] || '') + '</textarea><div class="qrow"><button class="btn go" data-ac="save" title="Add to Recall">Add</button><button class="lnk muted" data-ac="skip" title="Close without a line">Skip</button></div>' : '';
   const kind = (c.lost ? 'Lost here' : 'You asked') + (done ? ' · answered' : ''), btns = acAt === c.id ? '' : '<span class="acb">' + (done ? '' : icb('data-ac="explain"', PIC.ai, c.lost && !t.length ? 'Explain' : 'Ask again')) + icb('data-ac="got"', PIC.got, 'Got it') + '</span>';
-  return '<div class="ac" data-acid="' + esc(c.id) + '" data-acb="' + esc(b.id) + '"><div class="acl"><span class="ack' + (c.lost ? ' lost' : '') + '" role="img" aria-label="' + kind + '" title="' + kind + '">' + (done ? PIC.answered : c.lost ? PIC.lost : PIC.asked) + '</span><div class="acq" role="button" tabindex="0" data-ac="show" title="Show in notes">' + (inlineHtml(String(q || plain(b.title || b.text || '') || 'This block').slice(0, 200))) + '</div>' + btns + '</div>' + body + '</div>';
+  return '<div class="ac" data-acid="' + esc(c.id) + '" data-acb="' + esc(b.id) + '"><div class="acl"><span class="ack' + (c.lost ? ' lost' : '') + '" role="img" aria-label="' + kind + '" title="' + kind + '">' + (done ? PIC.answered : c.lost ? PIC.lost : PIC.asked) + '</span><div class="acq" role="button" tabindex="0" data-ac="show" title="Show in notes">' + inlineHtml(cutText(String(q || here || 'This block').replace(/==(\{[a-z]+\})?|\?\?/g, ''), 200)) + '</div>' + btns + '</div>' + body + '</div>';
 }
 function acClose(b, c) {
   const doc = state.docId, set = v => { const bb = state.docId === doc && state.blocks.get(b.id), cc = bb && (bb.comments || []).find(x => x.id === c.id); if (!cc) return; cc.resolved = v; Store.saveBlock(doc, bb, 0); refreshCmtCards(bb); renderNoteSide(); };
@@ -141,10 +144,10 @@ function acClick(e) {
   const k = e.target.closest('[data-ac]'), row = k && k.closest('.ac'); if (!row) return false; const b = state.blocks.get(row.dataset.acb), c = b && (b.comments || []).find(x => x.id === row.dataset.acid); if (!c) return true;
   const to = k.dataset.ac;
   if (to === 'got') { acAt = c.id; renderNoteSide(); const ta = $('noteBody').querySelector('[data-acline]'); if (ta) ta.focus(); }
-  else if (to === 'show') { jumpTo(b.id); $('side').classList.remove('open'); }
-  else if (to === 'explain') { jumpTo(b.id); $('side').classList.remove('open'); const w = H.Ask.waiting(c)[0]; H.Ask.askIn(H.Ask.onBlock(b.id, c.id), '', w ? '' : 'explain'); }
-  else if (to === 'skip') { delete acText[c.id]; toast('Done with that one', 'Undo', acClose(b, c)); }
-  else if (to === 'save') { const v = (acText[c.id] || '').trim(), ta = row.querySelector('textarea'); if (!v) { ta.focus(); return true; } delete acText[c.id]; acClose(b, c); window.RecallView.addLine(state.docId, b.id, v, { mine: true }); }
+  else if (to === 'show') { jumpTo(b.id, true); $('side').classList.remove('open'); H.openCmt(c.id); }
+  else if (to === 'explain') { jumpTo(b.id, true); $('side').classList.remove('open'); const w = H.Ask.waiting(c)[0]; H.Ask.askIn(H.Ask.onBlock(b.id, c.id), '', w ? '' : 'explain'); H.openCmt(c.id); }
+  else if (to === 'skip') { delete acText[c.id]; acKeep(); toast('Done with that one', 'Undo', acClose(b, c)); }
+  else if (to === 'save') { const v = (acText[c.id] || '').trim(), ta = row.querySelector('textarea'); if (!v) { ta.focus(); return true; } delete acText[c.id]; acKeep(); acClose(b, c); window.RecallView.addLine(state.docId, b.id, v, { mine: true }); }
   return true;
 }
 document.addEventListener('ask:change', () => renderNoteSide());
@@ -175,7 +178,7 @@ function renderNoteSide() {
   h += shown.length ? '<div class="mlist">' + shown.map(x => {
     const snip = x.inline || plain(x.b.title ? x.b.title + ': ' + (x.b.text || '') : x.b.text || (state.nums[x.b.id] || {}).label || '');
     const key = x.key || x.k;
-    return '<div class="mi' + (x.m.done ? ' done' : '') + '" data-mb="' + x.b.id + '" data-mk="' + esc(key) + '" data-inline="' + (x.key ? 1 : 0) + '"><input type="checkbox" data-mdone="1"' + (x.m.done ? ' checked' : '') + ' aria-label="Done" title="Done"><div class="mt"><span class="mk m-' + x.k + '" style="cursor:default">' + esc(MARKS[x.k].label) + '</span> <span class="hint">' + esc(/^[“"]/.test((state.nums[x.b.id] || {}).label || '') ? '' : (state.nums[x.b.id] || {}).label || '') + '</span><div class="snip" data-mjump="1" role="button" tabindex="0" title="Show in notes">' + inlineHtml(snip.slice(0, 160) || '…') + '</div>' +
+    return '<div class="mi' + (x.m.done ? ' done' : '') + '" data-mb="' + x.b.id + '" data-mk="' + esc(key) + '" data-inline="' + (x.key ? 1 : 0) + '"><input type="checkbox" data-mdone="1"' + (x.m.done ? ' checked' : '') + ' aria-label="Done" title="Done"><div class="mt"><span class="mk m-' + x.k + '" style="cursor:default">' + esc(MARKS[x.k].label) + '</span> <span class="hint">' + esc(x.b.kind === 'ask' || /^[“"]/.test((state.nums[x.b.id] || {}).label || '') ? '' : (state.nums[x.b.id] || {}).label || '') + '</span><div class="snip" data-mjump="1" role="button" tabindex="0" title="Show in notes">' + inlineHtml(snip.slice(0, 160) || '…') + '</div>' +
       '<textarea data-mnote="1" rows="1" placeholder="' + (x.k === 'ask' ? 'The answer' : 'Note') + '">' + esc(x.m.note || '') + '</textarea>' + (x.m.ai ? '<div class="maians view"><b class="maih">Claude</b> ' + claudeHtml(x.m.ai) + '</div>' : '') + '</div><span class="acb">' + (x.k === 'ask' || x.k === 'check' || x.k === 'error' ? icb('data-mai="1"', PIC.ai, 'Ask Claude') : '') + (!x.key && !x.box ? icb('data-mrm="1"', PIC.del, 'Remove') : '') + '</span></div>';
   }).join('') + '</div>' : todo.length ? '' : '<div class="empty acdone" role="img" aria-label="Nothing left to sort out" title="Nothing left to sort out">' + SVG('<circle cx="9" cy="9" r="7"/><path d="m5.800 9.300 2.200 2.200 4.300-4.700"/>', 34) + '</div>';
   if (host._h !== h) { const y = host.scrollTop; host._h = h; host.innerHTML = h; host.scrollTop = y; } $('sideNote').style.removeProperty('--olh');
@@ -203,7 +206,7 @@ const SideReads = {
   set(key, rs) { this.m.set(key, rs); renderSide(); }
 };
 // does any reading of course g match the search q? (decides whether a course with no matching notes is listed while searching)
-function sideReadMatch(g, q) { return SideReads.get(g).some(r => r.kind !== 'link' && (r.title || '').toLowerCase().includes(q)); }
+function sideReadMatch(g, q) { return SideReads.get(g).some(r => r.kind !== 'link' && fold(r.title).includes(q)); }
 // a selector that finds the same row / header again after the list is redrawn (keeps keyboard focus)
 function sideKey(el) {
   const E = v => '"' + CSS.escape(v) + '"';
@@ -248,7 +251,7 @@ function olHere() {
 }
 { let raf = 0; $('scroll').addEventListener('scroll', () => { if (state.side !== 'outline' || raf) return; raf = requestAnimationFrame(() => { raf = 0; olHere(); }); }, { passive: true }); }
 function sideReadRows(g, q) {
-  const rs = SideReads.get(g).filter(r => r.kind !== 'link' && (!q || (r.title || '').toLowerCase().includes(q))); if (!rs.length) return '';
+  const rs = SideReads.get(g).filter(r => r.kind !== 'link' && (!q || fold(r.title).includes(q))); if (!rs.length) return '';
   const cur = H.Panel.reader && H.Panel.reader.r && H.Panel.reader.r.id;
   return rs.map(r => '<div class="docrow rdrow" data-read="' + esc(r.id) + '"' + (r.id === cur ? ' aria-current="true"' : '') + '><button class="docitem" data-sread="' + esc(r.id) + '" data-scourse="' + esc(g) + '" title="Open “' + esc(r.title) + '” in the reader"><b>' + esc(r.title || 'Reading') + '</b><span>PDF' + (r.pages ? ' · ' + r.pages + ' p.' : '') + '</span></button><button class="more" data-srm="' + esc(r.id) + '" data-scourse="' + esc(g) + '" aria-label="Reading options">⋯</button></div>').join('');
 }
@@ -284,16 +287,21 @@ function fmtShort(s) { if (!s) return ''; const d = new Date(s), n = new Date();
 function fmtDate(s) { if (!s) return ''; const d = new Date(s); if (isNaN(d)) return 'Invalid Date, Invalid Date'; return dtf('md', { month: 'short', day: 'numeric' }).format(d) + ', ' + dtf('t', { hour: 'numeric', minute: '2-digit' }).format(d); }
 function inlineInput(anchor, value, cb) {
   const inp = document.createElement('input'); inp.className = 'inlinein'; inp.value = value || '';
-  anchor.replaceWith(inp); inp.focus(); inp.select();
+  anchor.replaceWith(inp); inp.focus(); inp.select(); inp.scrollLeft = 0;
   let done = false; const fin = (ok) => { if (done) return; done = true; const v = inp.value.trim(); inp.remove(); if (ok && v) cb(v); renderSide(); };
   inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); });
   inp.addEventListener('blur', () => fin(true));
 }
 // bulk moves for several selected notes
 // where notes can go: another course, or a section of the one they are in
+function moveTo(docs, c, sec) {
+  const put = L => { const ds = []; for (const [id, c, s] of L) { const d = state.docs.get(id); if (!d) continue; d.course = c; if (s) d.section = s; else delete d.section; if (id === state.docId) $('dcourse').value = c; ds.push(d); } Store.saveDocs(ds); renderSide(); H.Panel.onDocChange(); };
+  const was = docs.map(d => [d.id, d.course || '', d.section]), t = docs[0].title || 'Untitled'; state.sideSel.clear(); put(docs.map(d => [d.id, c, sec]));
+  toast('Moved ' + (docs.length > 1 ? docs.length + ' notes' : (splitTitle(t) || { name: t }).name) + ' to ' + (sec || c || 'No course'), 'Undo', () => put(was));
+}
 function moveItems(docs, row) {
   const course = docs[0].course || '', same = docs.every(d => (d.course || '') === course);
-  const go = (c, sec) => { for (const d of docs) { d.course = c; if (sec) d.section = sec; else delete d.section; if (d.id === state.docId) $('dcourse').value = c; } Store.saveDocs(docs); state.sideSel.clear(); renderSide(); H.Panel.onDocChange(); toast('Moved ' + (docs.length > 1 ? docs.length + ' notes' : '“' + (docs[0].title || 'Untitled') + '”') + ' to ' + (sec || c || 'No course')); };
+  const go = (c, sec) => moveTo(docs, c, sec);
   const ask = cb => { const it = row && row.isConnected && row.querySelector('.docitem'), slot = it || $('sideBody').insertBefore(document.createElement('span'), $('sideBody').firstChild); inlineInput(slot, '', cb); };
   const others = sortCourses(courseNames().filter(c => !same || c !== course)), secs = same ? sectionNames(course).filter(x => !docs.every(d => d.section === x)) : [];
   return (others.length ? [{ head: 'Course' }] : []).concat(others.map(c => ({ html: esc(c), fn: () => go(c, '') })),
@@ -323,7 +331,7 @@ $('sideBody').addEventListener('click', e => {
   if (rowSel && state.sideSel.size) { state.sideSel.clear(); state.sideAnchor = rowSel.dataset.open; } else if (rowSel) state.sideAnchor = rowSel.dataset.open;
   const f1 = t.closest('[data-first]'); if (f1) { newDoc(f1.dataset.first === 'No course' ? '' : f1.dataset.first, { section: f1.dataset.sec || '' }); return; }
   if (t.closest('#emptyTrash')) { const tr = [...state.docs.values()].filter(d => d.trashed && !d.folder); toast('Delete ' + tr.length + ' note' + (tr.length > 1 ? 's' : '') + ' forever?', 'Delete', () => tr.forEach(d => purgeDoc(d.id))); return; }
-  const op = t.closest('[data-open]'); if (op) { openDoc(op.dataset.open); return; }
+  const op = t.closest('[data-open]'); if (op) { const m = state.docs.get(state.docId), g = m && (m.course || 'No course'); if (g && !$('docSearch').value.trim()) { keptOpen.add(g); if (m.section) keptOpen.add('§' + g + '/' + m.section); } openDoc(op.dataset.open); return; }
   const rs = t.closest('[data-restore]'); if (rs) { restoreDoc(rs.dataset.restore); return; }
   const pg = t.closest('[data-purge]'); if (pg) { const m = state.docs.get(pg.dataset.purge); toast('Delete “' + ((m && m.title) || 'Untitled') + '” forever?', 'Delete', () => purgeDoc(pg.dataset.purge)); return; }
   const dm = t.closest('[data-dm]');
@@ -334,7 +342,7 @@ $('sideBody').addEventListener('click', e => {
       { html: 'Rename', fn: () => inlineInput(row.querySelector('.docitem'), m.title, v => { m.title = v; Store.saveDoc(m); if (id === state.docId) $('dtitle').value = v; }) },
       { html: 'Move to', sub: () => moveItems([m], row) },
       { html: 'Duplicate', fn: () => duplicateDoc(id) },
-      { html: 'Open beside this note', fn: () => H.SideNote.show(id) }]
+      { html: 'Open beside', fn: () => H.SideNote.show(id) }]
       .concat(m.kind === 'ink' ? [{ html: 'Convert to typed notes', fn: () => { if (state.docId !== id) openDoc(id); setTimeout(convertInkDoc, 400); } }] : [],
         m.typed && state.docs.get(m.typed) ? [{ html: 'Open typed version', fn: () => openDoc(m.typed) }] : m.from && state.docs.get(m.from) ? [{ html: 'Open handwritten original', fn: () => openDoc(m.from) }] : [],
         [{ sep: 1 }, { html: 'Move to Trash', danger: 1, fn: () => trashDoc(id) }]));
@@ -372,7 +380,9 @@ $('sideBody').addEventListener('click', e => {
     // a second click on the same course renames it (each click redraws the list, so the browser sees no double-click)
     const L = state.lastFold; state.lastFold = { g, t: Date.now() };
     if (L && L.g === g && Date.now() - L.t < 400 && g !== '__trash') { state.lastFold = null; state.closed[g] = !L.open; renderSide(); const el = $('sideBody').querySelector('.fhead[data-course="' + CSS.escape(g) + '"] b'); if (el) inlineInput(el, g === 'No course' ? '' : g, v => renameCourse(g, v)); return; }
-    state.lastFold.open = !fh.classList.contains('closed'); state.closed[g] = !fh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); foldHere(sideKey(fh)); return;
+    state.lastFold.open = !fh.classList.contains('closed'); state.closed[g] = !fh.classList.contains('closed'); lsSet('nb.closed', JSON.stringify(state.closed)); foldHere(sideKey(fh));
+    if (g === '__trash' && !state.closed[g]) { const f = $('sideBody').querySelector('.folder.trash').getBoundingClientRect(), h = $('sideBody').getBoundingClientRect(); if (f.bottom > h.bottom) $('sideBody').scrollTop += Math.min(f.bottom - h.bottom, f.top - h.top); } // (the last row: what it opens would be out of sight)
+    return;
   }
 });
 $('noteBody').addEventListener('click', e => {
@@ -405,28 +415,28 @@ $('noteBody').addEventListener('change', e => {
   const b = state.blocks.get(mi.dataset.mb); change('mark done', [b.id], () => { markState(b, mi).done = e.target.checked; Store.saveBlock(state.docId, b, 0); }); renderAll();
 });
 $('noteBody').addEventListener('input', e => {
-  if (e.target.matches('[data-acline]')) { acText[acAt] = e.target.value; return; }
+  if (e.target.matches('[data-acline]')) { if (e.target.value.trim()) acText[acAt] = e.target.value; else delete acText[acAt]; acKeep(); return; }
   const mi = e.target.closest('.mi'); if (!mi || !e.target.matches('[data-mnote]')) return;
   const b = state.blocks.get(mi.dataset.mb); markState(b, mi).note = e.target.value;
   Store.saveBlock(state.docId, b, 800); const el = $('b-' + b.id); if (el) el.querySelector('.slot').dataset.sig = '';
   clearTimeout(state.qaT); state.qaT = setTimeout(() => { if (b.id !== state.editing) renderBlock(b); }, 900);
 });
 // drag notes onto any part of a course or section; drag a course heading to reorder courses
-{ const side = $('sideBody'), NOTE = 'text/x-nbdoc', CRS = 'text/x-nbcourse'; const clear = () => side.querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
+{ const side = $('sideBody'), NOTE = 'text/x-nbdoc', CRS = 'text/x-nbcourse'; let crsOf = null; const clear = () => side.querySelectorAll('.drop').forEach(x => x.classList.remove('drop', 'crs', 'dn'));
   const spot = e => { const ty = [...e.dataTransfer.types], f = e.target.closest('.folder:not(.trash)'); return !f ? null : ty.includes(NOTE) ? e.target.closest('.sec') || f : ty.includes(CRS) ? f : null; };
   side.addEventListener('dragstart', e => {
     const r = e.target.closest('.docrow[draggable]'), fh = e.target.closest('.fhead[draggable]');
-    if (r) e.dataTransfer.setData(NOTE, (state.sideSel.has(r.dataset.doc) ? [...state.sideSel] : [r.dataset.doc]).join(',')); else if (fh) e.dataTransfer.setData(CRS, fh.dataset.course); else return;
+    if (r) e.dataTransfer.setData(NOTE, (state.sideSel.has(r.dataset.doc) ? [...state.sideSel] : [r.dataset.doc]).join(',')); else if (fh) e.dataTransfer.setData(CRS, fh.dataset.course); else return; crsOf = r ? null : fh.closest('.folder');
     e.dataTransfer.effectAllowed = 'move'; state.sideDrag = 1; // (saving in the background must not redraw the list under the pointer: that ends the drag)
   });
-  side.addEventListener('dragover', e => { const f = spot(e); if (!f) return; e.preventDefault(); if (!f.classList.contains('drop')) { clear(); f.classList.add('drop'); } });
+  side.addEventListener('dragover', e => { const f = spot(e); if (!f) return; e.preventDefault(); if (!f.classList.contains('drop')) { clear(); f.classList.add('drop'); if (crsOf) { f.classList.add('crs'); f.classList.toggle('dn', f.dataset.course !== 'No course' && !!(crsOf.compareDocumentPosition(f) & 4)); } } });
   side.addEventListener('dragleave', e => { if (!side.contains(e.relatedTarget)) clear(); });
   const over = () => { clear(); if (state.sideDrag) { state.sideDrag = 0; renderSide(); } }; document.addEventListener('dragend', over);
   side.addEventListener('drop', e => {
     const f = spot(e); state.sideDrag = 0; clear(); if (!f) { renderSide(); return; } e.preventDefault(); e.stopPropagation(); const c = f.dataset.course === 'No course' ? '' : f.dataset.course;
     const crs = e.dataTransfer.getData(CRS); if (crs) { if (crs !== f.dataset.course) moveCourse(crs, c); renderSide(); return; }
     const ds = e.dataTransfer.getData(NOTE).split(',').map(id => state.docs.get(id)).filter(d => d && ((d.course || '') !== c || (d.section || '') !== (f.dataset.sec || ''))); if (!ds.length) { renderSide(); return; }
-    ds.forEach(d => moveDocToCourse(d.id, c, f.dataset.sec || '')); state.sideSel.clear(); renderSide(); toast('Moved ' + (ds.length > 1 ? ds.length + ' notes' : '“' + (ds[0].title || 'Untitled') + '”') + ' to ' + (f.dataset.sec || c || 'No course'));
+    moveTo(ds, c, f.dataset.sec || '');
   }); }
 // right-click a note or a course: its ⋯ menu
 $('sideBody').addEventListener('contextmenu', e => { const r = e.target.closest('.docrow,.fhead,.shead'), m = r && !e.target.closest('input') && r.querySelector('.more,[data-fa="menu"],[data-sa="menu"]'); if (m) { e.preventDefault(); m.click(); } });
@@ -456,37 +466,53 @@ function openMarkChip(chip, bid) {
     { html: 'Remove mark', fn: () => toggleMark([bid], k) }]);
 }
 // ---------------------------------------------------------------- search inside every note (sidebar search box)
+// what is searched, and the words searched for, in one spelling: small letters, plain dashes and quotes, no accents, Greek letters by name
+const GREEK = {}; 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma sigma tau upsilon phi chi psi omega'.split(' ').forEach((w, i) => { GREEK[String.fromCharCode(945 + i)] = w; }); Object.assign(GREEK, { 'ϵ': 'epsilon', 'ϑ': 'theta', 'ϕ': 'phi', 'µ': 'mu' });
+function fold(s) { s = String(s || '').toLowerCase(); return /[^\0-\x7f]/.test(s) ? s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[‐-―−]/g, '-').replace(/[‘’ʼ′]/g, "'").replace(/[“”]/g, '"').replace(/[α-ωϵϑϕµ]/g, c => GREEK[c]) : s; }
 const Search = {
-  idx: new Map(), timer: null, seq: 0,
-  text(b) {
-    const parts = [b.title || '', b.text || '', b.type === 'table' ? rowsOf(b).map(r => r.join(' ')).join(' ') : '', b.img && b.img.cap || '', b.ink && b.ink.cap || '', b.ink && b.ink.text || '', (b.ink && b.ink.shapes || []).map(s => s.txt || '').join(' '), (b.comments || []).map(c => (c.text || '') + ' ' + (c.replies || []).map(r => r.text).join(' ')).join(' ')];
+  idx: new Map(), timer: null, seq: 0, more: new Set(), moreQ: '',
+  src(b) {
+    const parts = [b.title || '', b.type === 'math' && b.text ? '$' + H.mathBlockTex(b.text).replace(/\s+/g, ' ') + '$' : b.text || '', b.type === 'table' ? rowsOf(b).map(r => r.join(' ')).join(' ') : '', b.img && b.img.cap || '', b.ink && b.ink.cap || '', b.ink && b.ink.text || '', (b.ink && b.ink.shapes || []).map(s => s.txt || '').join(' '), (b.comments || []).map(c => (c.text || '') + ' ' + (c.replies || []).map(r => r.text).join(' ')).join(' ')];
     if (b.type === 'box' && KINDS[b.kind]) parts.unshift(KINDS[b.kind].label);
-    return parts.join(' ').replace(/@\[[^\]]+\]/g, ' ').replace(/\\(?:mathcal|mathbb|mathrm|operatorname|text)\{([^}]*)\}/g, '$1').replace(/\\([a-zA-Z]+)/g, ' $1 ').replace(/[{}$*_=?`^]/g, ' ').replace(/\s+/g, ' ').trim();
+    return parts.join(' ').replace(/@\[[^\]]+\]/g, ' ');
   },
+  text(s) { return s.replace(/\\(?:mathcal|mathbb|mathrm|operatorname|text)\{([^}]*)\}/g, '$1').replace(/\\([a-zA-Z]+)/g, ' $1 ').replace(/[{}$*_=?`^]/g, ' ').replace(/\s+/g, ' ').trim(); },
+  key(s) { return fold(this.text(s)).replace(/ -(?=\w)/g, '-'); },
+  entry(b, label) { const s = this.src(b); return { id: b.id, s, f: this.key(s), label }; }, // s: as written, f: to look in (“$\sigma$-field” is sigma-field)
   async ensure() {
     for (const d of liveDocs()) {
-      if (d.id === state.docId && state.loadedDoc) { this.idx.set(d.id, { updated: null, blocks: ordered().map(b => ({ id: b.id, t: this.text(b), label: (state.nums[b.id] || {}).label || '' })) }); continue; }
-      const c = this.idx.get(d.id); if (c && c.updated === d.updated) continue;
-      try { const blocks = (await Store.blocksOf(d.id)).sort((a, b) => a.pos - b.pos); this.idx.set(d.id, { updated: d.updated, blocks: blocks.map(b => ({ id: b.id, t: this.text(b), label: '' })) }); } catch (e) {}
+      if (d.id === state.docId && state.loadedDoc) { this.idx.set(d.id, { updated: null, blocks: ordered().map(b => this.entry(b, (state.nums[b.id] || {}).label || '')) }); continue; }
+      const c = this.idx.get(d.id); if (c && c.updated === d.updated && !Store.touched[d.id]) continue;
+      try { const blocks = (await Store.blocksOf(d.id)).sort((a, b) => a.pos - b.pos); this.idx.set(d.id, { updated: d.updated, blocks: blocks.map(b => this.entry(b, '')) }); } catch (e) {}
     }
   },
   schedule(q) { clearTimeout(this.timer); this.timer = setTimeout(() => this.show(q), 180); },
   async show(q) {
     const my = ++this.seq; await this.ensure(); if (my !== this.seq) return;
     const host = $('ftsHits'); if (!host) return;
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean); const hits = [];
+    const words = fold(q).split(/\s+/).filter(Boolean); const hits = [];
     for (const d of liveDocs()) {
       const e = this.idx.get(d.id); if (!e) continue;
-      for (const b of e.blocks) { const low = b.t.toLowerCase(); if (words.every(w => low.includes(w))) { const i = low.indexOf(words[0]); hits.push({ d, b, i }); if (hits.length > 80) break; } }
+      for (const b of e.blocks) if (words.every(w => b.f.includes(w))) hits.push({ d, b });
     }
     if (!hits.length) { host.innerHTML = '<div class="hint fts-none">Nothing inside your notes matches “' + esc(q) + '”.</div>'; return; }
-    const snip = (t, i) => { // find the words in the plain text first, then escape each piece (a word like "amp" or "lt" can't break the HTML)
-      const a = Math.max(0, i - 40), e = Math.min(t.length, i + 80), s = t.slice(a, e), low = s.toLowerCase(); const R = [];
+    const mark = s => { // a word, with what was looked for marked in it (escaped piece by piece: "amp" or "lt" can't break the HTML)
+      const low = fold(s), R = []; if (low.length !== s.length) return words.some(w => low.includes(w)) ? '<mark>' + esc(s) + '</mark>' : esc(s);
       for (const w of words) for (let k = low.indexOf(w); k >= 0; k = low.indexOf(w, k + w.length)) R.push([k, k + w.length]);
-      R.sort((x, y) => x[0] - y[0]); let h = a ? '…' : '', p = 0;
+      R.sort((x, y) => x[0] - y[0]); let h = '', p = 0;
       for (const [x, y] of R) { if (y <= p) continue; const x0 = Math.max(x, p); h += esc(s.slice(p, x0)) + '<mark>' + esc(s.slice(x0, y)) + '</mark>'; p = y; }
-      return h + esc(s.slice(p)) + (e < t.length ? '…' : ''); };
-    host.innerHTML = '<div class="fts-h">Inside notes · ' + hits.length + (hits.length > 80 ? '+' : '') + '</div>' + hits.slice(0, 80).map((h, k) => '<button class="fts-hit" data-fts="' + k + '"><b>' + esc((h.d.course ? h.d.course + ' · ' : '') + (h.d.title || 'Untitled')) + (h.b.label ? ' · ' + esc(h.b.label) : '') + '</b><span>' + snip(h.b.t, h.i) + '</span></button>').join('');
+      return h + esc(s.slice(p)); };
+    // the words around the first one found; formulas are drawn, and never cut
+    const snip = h => {
+      const T = (h.b.s.match(/\$\$[^$]+\$\$|[^\s$]*\$[^$]+\$[^\s$]*|\S+/g) || []).map(t => { const m = /\$[^$]+\$/.test(t); return { t: m ? t.replace(/^[*_=]+|[*_=]+$/g, '').replace(/\$\$/g, '$') : t.replace(/[*`$]|==(\{\w+\})?|\?\?|^_+|_+$/g, ''), m, f: this.key(t) }; }).filter(x => x.t);
+      let i = -1; for (const w of words) if (i < 0) i = T.findIndex(x => x.f.includes(w)); if (i >= 0 && !T[i].m) h.w = T[i].t.replace(/^\W+|\W+$/g, ''); i = Math.max(0, i);
+      let a = i, e = i + 1; for (let n = 0; a > 0 && (n += T[a - 1].f.length + 1) < 40;) a--; for (let n = 0; e < T.length && (n += T[e].f.length + 1) < 80;) e++;
+      return (a ? '… ' : '') + T.slice(a, e).map(x => { if (!x.m) return mark(x.t); const k = inlineHtml(x.t); return /katex-error/.test(k) ? mark(this.text(x.t)) : words.some(w => x.f.includes(w)) ? '<mark>' + k + '</mark>' : k; }).join(' ') + (e < T.length ? ' …' : ''); };
+    // one heading for each note with its count, its first three places, and the rest on a press
+    if (this.moreQ !== q) { this.moreQ = q; this.more.clear(); } const n = new Map(); for (const h of hits) n.set(h.d.id, (n.get(h.d.id) || 0) + 1); let at = '', k0 = 0;
+    host.innerHTML = '<div class="fts-h">Inside notes · ' + hits.length + '</div>' + hits.map((h, k) => { const id = h.d.id, t = h.d.title || 'Untitled', N = n.get(id); let o = ''; if (id !== at) { at = id; k0 = k; o = '<div class="fts-d" title="' + esc(t) + '"><b>' + esc((h.d.course ? h.d.course + ' · ' : '') + (splitTitle(t) || { name: t }).name) + '</b><i>' + N + '</i></div>'; }
+      if (k - k0 > 2 && N > 4 && !this.more.has(id)) return k - k0 === 3 ? '<button class="fts-hit fts-more" data-ftm="' + esc(id) + '" data-k="' + k + '">' + (N - 3) + ' more</button>' : '';
+      return o + '<button class="fts-hit" data-fts="' + k + '">' + (h.b.label ? '<b>' + esc(h.b.label) + '</b>' : '') + '<span>' + snip(h) + '</span></button>'; }).join('');
     host._hits = hits; host._q = q;
   },
   async go(h, q) {
@@ -494,7 +520,7 @@ const Search = {
     for (let i = 0; i < 40 && !state.blocks.has(h.b.id); i++) await new Promise(r => setTimeout(r, 75));
     if (!state.blocks.has(h.b.id)) return;
     jumpTo(h.b.id); $('side').classList.remove('open');
-    setTimeout(() => { $('findIn').value = q.split(/\s+/)[0]; openFind(h.b.id); }, 120);
+    setTimeout(() => { $('findIn').value = h.w || q.split(/\s+/)[0]; openFind(h.b.id); }, 120);
   }
 };
 // keyboard: ↓ from the search box into the list, ↑/↓ between rows and headers, ←/→ fold / unfold, Enter opens, Esc clears a selection
@@ -515,7 +541,8 @@ $('sideBody').addEventListener('keydown', e => {
   else if (e.key === 'ArrowRight') { if (head && shut) { e.preventDefault(); el.click(); } else if (head) go(n[i + 1]); }
   else if (e.key === 'Escape') { if (state.sideSel.size) { state.sideSel.clear(); renderSide(); } else $('docSearch').focus(); }
 });
-$('sideBody').addEventListener('click', e => { const b = e.target.closest('[data-fts]'); if (!b) return; const host = $('ftsHits'); const h = host && host._hits && host._hits[+b.dataset.fts]; if (h) Search.go(h, host._q); }, true);
+$('sideBody').addEventListener('click', e => { const m = e.target.closest('[data-ftm]'); if (m) { Search.more.add(m.dataset.ftm); Search.show($('ftsHits')._q).then(() => { const x = $('sideBody').querySelector('[data-fts="' + m.dataset.k + '"]'); if (x) x.focus({ preventScroll: true }); }); return; }
+  const b = e.target.closest('[data-fts]'); if (!b) return; const host = $('ftsHits'); const h = host && host._hits && host._hits[+b.dataset.fts]; if (h) Search.go(h, host._q); }, true);
 // collapse / show the notes list (button at the top left, or Ctrl+\)
 function toggleSide() {
   if (getComputedStyle($('side')).position === 'fixed') { $('side').classList.toggle('open'); return; } // a drawer: a narrow window, or a medium one with a panel open (css/app.css)
@@ -555,7 +582,8 @@ const Extras = {
     const n = state.nums[b.id] || {}, K = KINDS[b.kind] || {}, pf = this.proofName(b);
     if (pf) return { k: /\n\s*[*_]+Proof\b/.test(b.text) ? 'Proofs' : pf, t: '' };
     if (b.kind === 'proof' && /^of\b/i.test(b.title || '')) return { k: 'Proof ' + plain(b.title), t: '' };
-    if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', src: b.title && plain(b.title) !== K.label ? b.title : '', t: b.title && plain(b.title) !== K.label ? plain(b.title) : b.kind === 'warn' || b.kind === 'fix' ? this.words(b.text, 6) : '' };
+    if (b.kind === 'read' && b.pg && b.text) return { k: '“' + this.words(b.text, 6) + '”', t: (/pp?\. [\d–]+$/.exec(b.title || '') || [''])[0] }; // quoted from a PDF
+    if (b.type === 'box') return { k: ((K.num || K.own) && n.label) || K.label || 'Box', src: b.title && plain(b.title) !== K.label ? b.title : '', t: b.title && plain(b.title) !== K.label ? plain(b.title) : b.kind !== 'proof' ? this.words(String(b.text || '').trim().split('\n')[0], 6) : '' };
     if (/^h[123]$/.test(b.type)) return { k: plain(b.text), t: '' };
     if (b.type === 'widget') return { k: 'Interactive', t: this.words(b.ask, 6) };
     if (b.type === 'ink' || b.type === 'image') return { k: n.label || 'Figure', t: plain((b.ink || b.img || {}).cap || '') };
@@ -563,7 +591,7 @@ const Extras = {
   },
   compute(list) {
     if (this.doc !== state.docId) { this.doc = state.docId; this.st.clear(); this.core.clear(); this.fresh.clear(); }
-    this.map = new Map(); this.any = false; if (state.view === 'results' || state.view === 'marked' || isInkDoc()) return;
+    this.map = new Map(); this.line = null; this.any = false; if (state.view === 'results' || state.view === 'marked' || isInkDoc()) return;
     // 1. what each block is; a block that was in the flow and turns into support while you write stays there
     const L = []; let sec = null, S = { core: 0, all: 0 };
     for (const b of list) {
@@ -595,10 +623,13 @@ const Extras = {
       if (!it || it.id !== key) { it = Object.assign({ id: key, ids: [], warn: x.w !== 'sec' && x.b.type === 'box' && (x.b.kind === 'warn' || x.b.kind === 'fix') }, this.name(x.b)); g.items.push(it); if (!it.t && g.items.some(o => o !== it && o.k === it.k && !o.t)) it.t = this.words(x.b.text, 5); }
       it.ids.push(x.b.id); g.ids.push(x.b.id); this.map.set(x.b.id, { g, it, i: g.ids.length - 1 });
     }
+    // a proof of one line, alone in its row, is as short as its button: it is just shown, with its name in the same line
+    this.line = new Set();
+    for (const [id, x] of this.map) { const b = state.blocks.get(id), t = b.text || ''; if (x.g.ids.length === 1 && b.extra !== true && (b.kind === 'proof' || this.proofName(b)) && t.trim() && t.length < 70 && !/\n|\$\$/.test(t) && !(b.title || '')) { this.map.delete(id); if (b.kind === 'proof') this.line.add(id); } }
   },
   isOpen(it) { return !!this.st.get(it.id) || it.ids.includes(state.editing); },
   shut(b) { const x = b && this.map.get(b.id); return !!x && !this.isOpen(x.it); },
-  cls(b) { const x = this.map.get(b.id); if (!x) return ''; return ' xf' + (x.i === 0 ? ' xf-first' : '') + (x.it.id === b.id && x.it.ids.length > 1 ? ' xf-more' : '') + (this.isOpen(x.it) ? ' xf-open' : ' xf-shut'); },
+  cls(b) { const x = this.map.get(b.id); if (!x) return this.line && this.line.has(b.id) ? ' xf-line' : ''; return ' xf' + (x.i === 0 ? ' xf-first' : '') + (x.it.id === b.id && x.it.ids.length > 1 ? ' xf-more' : '') + (this.isOpen(x.it) ? ' xf-open' : ' xf-shut'); },
   bar(el, b) {
     const x = this.map.get(b.id); let bar = el.querySelector(':scope > .xfbar');
     if (!x || x.i !== 0) { if (bar) bar.remove(); return; }
@@ -620,8 +651,8 @@ const Extras = {
   toggleAll() { if (state.editing) stopEdit(); lsSet('nb.extras', this.on() ? 'show' : 'hide'); const q = $('xfAll').getBoundingClientRect(), S = $('scroll').getBoundingClientRect(); Place.hold(() => { this.st.clear(); this.fresh.clear(); this.core.clear(); renderAll(); }, q.bottom > S.top && q.top < S.bottom ? () => $('xfAll') : null); },
   menuItem(ids) {
     const bs = ids.map(id => state.blocks.get(id)).filter(Boolean), folded = bs.some(b => b.extra !== false && (this.map.has(b.id) || this.support(b)));
-    return folded ? { html: 'Always keep open<small>not shut away with the details</small>', fn: () => { change('keep open', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
-      : { html: 'Shut away with the details<small>one named button in the flow</small>', fn: () => { change('shut away', ids, () => bs.forEach(b => { b.extra = true; this.fresh.delete(b.id); this.core.delete(b.id); this.st.delete(b.id); Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
+    return folded ? { html: 'Keep open', fn: () => { change('keep open', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
+      : { html: 'Fold', fn: () => { change('shut away', ids, () => bs.forEach(b => { b.extra = true; this.fresh.delete(b.id); this.core.delete(b.id); this.st.delete(b.id); Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
   }
 };
 $('xfAll').onclick = () => Extras.toggleAll();

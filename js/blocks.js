@@ -48,10 +48,10 @@ function posAfter(id) {
 function renumber() { ordered().forEach((b, k) => { b.pos = (k + 1) * 1024; Store.saveBlock(state.docId, b, 300); }); }
 function insertAfter(id, type, extra, edit) {
   if (!state.docId) return null;
+  if (edit !== false && state.editing) H.stopEdit(); // (what was typed is an undo step of its own, before this one)
   const b = newBlock(type, extra); b.pos = posAfter(id);
   if (state.asideMode && !b.aside) b.aside = { t: now() };
-  state.blocks.set(b.id, b); sortOrder();
-  record('add block', { [b.id]: null }, [b.id]);
+  change('add block', [], () => { state.blocks.set(b.id, b); return [b.id]; }); sortOrder();
   H.Extras.fresh.add(b.id);
   Store.saveBlock(state.docId, b, 0);
   renderAll();
@@ -72,30 +72,34 @@ function deleteBlocks(ids, label) {
   if (label !== 'delete empty block') toast(ids.length > 1 ? ids.length + ' blocks deleted' : 'Block deleted', 'Undo', undo);
   return prevId !== ids[0] ? prevId : null;
 }
+// a heading moves with its section: everything up to the next heading of its level or above
+const level = id => { const m = /^h([123])$/.exec((state.blocks.get(id) || {}).type); return m ? +m[1] : 0; };
+function sectionOf(id) { const l = level(id), i = state.order.indexOf(id); let j = i + 1; if (l) while (state.order[j] && !(level(state.order[j]) && level(state.order[j]) <= l)) j++; return state.order.slice(i, j); }
 function moveBlocks(ids, dir) {
-  const sorted = state.order.filter(x => ids.includes(x)); if (!sorted.length) return;
+  const l = ids.length === 1 ? level(ids[0]) : 0, sorted = l ? sectionOf(ids[0]) : state.order.filter(x => ids.includes(x)); if (!sorted.length) return;
   const first = state.order.indexOf(sorted[0]), last = state.order.indexOf(sorted[sorted.length - 1]);
-  const j = dir < 0 ? first - 1 : last + 1; if (j < 0 || j >= state.order.length) return;
-  const other = state.blocks.get(state.order[j]);
-  change('move', sorted.concat([other.id]), () => {
+  let j = dir < 0 ? first - 1 : last + 1; if (j < 0 || j >= state.order.length) return;
+  if (l) { const top = k => level(state.order[k]) && level(state.order[k]) <= l; if (dir > 0) while (state.order[j + 1] && !top(j + 1)) j++; else { let k = j; while (k >= 0 && !top(k)) k--; if (k >= 0) j = k; } } // past the whole section beside it
+  const other = (dir < 0 ? state.order.slice(j, first) : state.order.slice(last + 1, j + 1)).map(x => state.blocks.get(x));
+  change('move', sorted.concat(other.map(b => b.id)), () => {
     const sel = sorted.map(x => state.blocks.get(x));
-    const ps = sel.map(b => b.pos).concat([other.pos]).sort((a, b) => a - b);
-    const seq = dir < 0 ? sel.concat([other]) : [other].concat(sel);
+    const ps = sel.concat(other).map(b => b.pos).sort((a, b) => a - b);
+    const seq = dir < 0 ? sel.concat(other) : other.concat(sel);
     seq.forEach((b, k) => { b.pos = ps[k]; Store.saveBlock(state.docId, b, 0); });
   });
   sortOrder(); renderAll();
-  if (state.editing) H.focusField(state.editing, {});
+  if (state.editing) H.focusField(state.editing, {}); else if (l) showEl($('b-' + ids[0]));
 }
 // ---------------------------------------------------------------- drag ⠿ to move blocks (v165)
 let blkDrag = null, blkDragEnd = 0;
 function blkDropTargets(d) { return [...$('blocks').children].filter(el => el.classList.contains('blk') && el.dataset.id && !d.set.has(el.dataset.id) && el.offsetParent && el.offsetHeight); }
 function blkDragStart(d) {
   if (state.editing) H.stopEdit();
-  d.ids = state.sel.has(d.id) && state.sel.size > 1 ? selIds() : [d.id]; d.set = new Set(d.ids); d.on = true;
+  d.ids = state.sel.has(d.id) && state.sel.size > 1 ? selIds() : sectionOf(d.id); d.sec = level(d.id) && !(state.sel.has(d.id) && state.sel.size > 1); d.set = new Set(d.ids); d.on = true;
   d.ids.forEach(id => { const el = $('b-' + id); if (el) el.classList.add('dragsrc'); });
   document.body.classList.add('blkdragging');
   d.line = document.createElement('div'); d.line.className = 'blkdrop'; d.line.hidden = true; document.body.appendChild(d.line);
-  d.tag = document.createElement('div'); d.tag.className = 'blkdragtag'; d.tag.textContent = d.ids.length > 1 ? d.ids.length + ' blocks' : ((state.nums[d.id] || {}).label || 'Move block'); document.body.appendChild(d.tag);
+  d.tag = document.createElement('div'); d.tag.className = 'blkdragtag'; d.tag.textContent = d.ids.length > 1 && !d.sec ? d.ids.length + ' blocks' : (/^(p|code|table|widget)$/.test(state.blocks.get(d.id).type) ? '' : (state.nums[d.id] || {}).label) || fromName(state.blocks.get(d.id)); document.body.appendChild(d.tag);
   try { d.h.setPointerCapture(d.pid); } catch (e) {}
   // keep scrolling while the pointer rests near the top / bottom edge
   d.timer = setInterval(() => { const sc = $('scroll'); if (!sc || d.cy == null) return; const r = sc.getBoundingClientRect(), m = 56;
@@ -132,7 +136,7 @@ function blkDragFinish(d, commit) {
       Store.saveBlock(state.docId, bl, 0); });
   });
   sortOrder(); renderAll();
-  if (k > 1) setSel(d.ids);
+  if (k > 1 && !d.sec) setSel(d.ids);
   d.ids.forEach(id => { const el = $('b-' + id); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } });
 }
 document.addEventListener('pointerdown', e => {
@@ -151,10 +155,15 @@ document.addEventListener('keydown', e => { const d = blkDrag; if (d && d.on && 
 // the click that ends a drag doesn't also select the block
 document.addEventListener('click', e => { if (Date.now() - blkDragEnd < 400 && e.target.closest && e.target.closest('[data-g="handle"]')) { e.stopPropagation(); e.preventDefault(); } }, true);
 function convertBlocks(ids, type) {
+  const made = [], add = (b, text, before) => { const i = state.order.indexOf(b.id), nb = newBlock('p', { text }); nb.pos = !before ? posAfter(b.id) : i > 0 ? posAfter(state.order[i - 1]) : b.pos - 1024; if (b.aside) nb.aside = clone(b.aside); state.blocks.set(nb.id, nb); Store.saveBlock(state.docId, nb, 0); made.push(nb.id); };
   change('turn into', ids, () => {
     for (const id of ids) {
       const b = state.blocks.get(id); if (!b) continue;
-      const from = b.type;
+      const from = b.type, m = from === 'p' && !b.title && TITLE_FIRST.has(type.slice(4)) && /^\*([^*\n]+)\*[ ]*\n([\s\S]*)$/.exec(b.text || ''); if (m) { b.title = m[1]; b.text = m[2]; }
+      // a box's name stays on the page: it becomes the heading, or a bold first line
+      let name = from === 'box' && !type.startsWith('box:') && (b.title || '').trim();
+      if (name) { if (b.kind === 'proof') name = 'Proof ' + (/^of\b/i.test(name) ? name : /^@\[[^\]]+\]$/.test(name) ? 'of ' + name : '(' + name + ')'); delete b.title; const bold = name.includes('*') ? name : '*' + name + '*', rest = (b.text || '').trim();
+        if (type === 'p') b.text = bold + (rest ? '\n' + b.text : ''); else if (/^h[123]$/.test(type)) { b.text = name; if (rest) add(b, rest); } else add(b, bold, true); }
       if (type === 'math' && from !== 'math' && b.text) b.text = textToEq(b.text);
       else if (from === 'math' && type !== 'math' && b.text) b.text = eqToText(b.text);
       if (type.startsWith('box:')) { b.type = 'box'; b.kind = type.slice(4); } else { b.type = type; }
@@ -165,7 +174,9 @@ function convertBlocks(ids, type) {
       b.updated = now(); Store.saveBlock(state.docId, b, 0);
       const el = $('b-' + id); if (el) el.querySelector('.slot').innerHTML = '';
     }
+    return made;
   });
+  if (made.length) sortOrder();
   const one = ids.length === 1 ? state.blocks.get(ids[0]) : null;
   if (one && state.editing === one.id) { renderAll(); state.editing = null; H.startEdit(one.id, one.type === 'box' && !one.title && TITLE_FIRST.has(one.kind) ? { field: 'title' } : {}); }
   else renderAll();
@@ -342,25 +353,29 @@ function openFind(focusId) {
   if (typeof focusId !== 'string') { try { if (ae && ae.setSelectionRange && typeof ae.value === 'string' && ae.selectionEnd > ae.selectionStart && ae.closest('#blocks')) sel = ae.value.slice(ae.selectionStart, ae.selectionEnd); else if (window.getSelection) sel = getSelection().toString(); } catch (e) {} }
   if ($('findbar').hidden || state.editing) state.find.ret = state.editing ? { id: state.editing, caret: state.field && RT.is(state.field) ? state.field.selectionStart : null } : (ae && ae !== document.body && !ae.closest('#findbar') ? { el: ae } : null);
   if (state.editing) H.stopEdit();
-  const fb = $('findbar'); fb.hidden = false; fb.style.marginBottom = -fb.offsetHeight + 'px'; const f = $('findIn'); f.focus({ preventScroll: true }); // over the page: it doesn't push the text down
+  const fb = $('findbar'); fb.hidden = false; fb.classList.toggle('mini', typeof focusId === 'string'); fb.style.marginBottom = -fb.offsetHeight + 'px'; const f = $('findIn'); f.focus({ preventScroll: true }); // over the page: it doesn't push the text down
   if (sel && sel.trim() && sel.length < 60 && !/\n/.test(sel)) { f.value = sel.trim(); } f.select();
   runFind();
   // opened from a search result: start at the match in that block, not the first one in the notes
-  if (typeof focusId === 'string') { const i = state.find.hits.findIndex(x => x.id === focusId); if (i >= 0) { state.find.i = i; $('fcount').textContent = (i + 1) + ' of ' + state.find.hits.length; showFindCur(); } }
+  if (typeof focusId === 'string') { const i = state.find.hits.findIndex(x => x.id === focusId); if (i >= 0) { state.find.i = i; $('fcount').textContent = (i + 1) + ' of ' + state.find.hits.length; showFindCur(true); } }
 }
 function closeFind() {
   const ret = state.find.ret; state.find.ret = null; const ae = document.activeElement;
   if (ret && (!ae || ae === document.body || ae.closest('#findbar'))) setTimeout(() => { if (ret.id && state.blocks.has(ret.id) && !state.editing) H.startEdit(ret.id, ret.caret != null ? { caret: ret.caret } : {}); else if (ret.el && ret.el.isConnected) ret.el.focus({ preventScroll: true }); }, 0); // back where you were
   closeFind0();
 }
-function closeFind0() { $('findbar').hidden = true; state.find.q = ''; state.find.hits = []; document.querySelectorAll('.blk.found').forEach(b => b.classList.remove('found')); document.querySelectorAll('mark.findhit').forEach(m => m.replaceWith(document.createTextNode(m.textContent))); document.querySelectorAll('.katex.findmath').forEach(k => k.classList.remove('findmath', 'cur')); }
+// the words whole again: the next letter is looked for in unbroken text
+function unmark() { const P = new Set(); document.querySelectorAll('mark.findhit').forEach(m => { P.add(m.parentNode); m.replaceWith(document.createTextNode(m.textContent)); }); P.forEach(p => p.normalize()); }
+const findOpen = new Set(); // details opened to show a match; they shut again with Find, except the one you stopped at
+function closeFind0() { const cur = state.find.hits[state.find.i], E = H.Extras, at = cur && E.map.get(cur.id), L = [...findOpen].filter(k => E.st.get(k) && !(at && at.it.id === k)), el = L.length && cur && $('b-' + cur.id), y = el && el.getBoundingClientRect().top; findOpen.clear();
+  $('findbar').hidden = true; state.find.q = ''; state.find.hits = []; document.querySelectorAll('.blk.found').forEach(b => b.classList.remove('found')); unmark(); if (L.length) { L.forEach(k => E.st.delete(k)); renderAll(); if (el) $('scroll').scrollTop += el.getBoundingClientRect().top - y; } document.querySelectorAll('.katex.findmath').forEach(k => k.classList.remove('findmath', 'cur')); }
 function fieldsOf(b) { const lab = (v) => v.replace(/@\[([^\]]+)\]/g, (m, id) => (state.nums[id] || {}).label || m); const f = [['text', lab(b.text || '')], ['title', lab(b.title || '')]]; if (b.img) f.push(['cap', b.img.cap || '']); if (b.ink) f.push(['inkcap', b.ink.cap || '']); if (b.rows) b.rows.forEach((r, i) => r.forEach((c, j) => f.push(['cell:' + i + ',' + j, c || '']))); return f; }
 // the first match at or after what is on the screen, not the first one in the note
 function findFrom(hits) { const t = $('scroll').getBoundingClientRect().top + 40, i = hits.findIndex(h => { const e = $('b-' + h.id), x = e && (e.offsetHeight ? e : null); return x && x.getBoundingClientRect().bottom > t; }); return Math.max(0, i); }
 function runFind(keep) {
   const q = $('findIn').value; state.find.q = q; const cs = state.find.cs;
   document.querySelectorAll('.blk.found').forEach(b => b.classList.remove('found'));
-  document.querySelectorAll('mark.findhit').forEach(m => m.replaceWith(document.createTextNode(m.textContent))); document.querySelectorAll('.katex.findmath').forEach(k => k.classList.remove('findmath', 'cur'));
+  unmark(); document.querySelectorAll('.katex.findmath').forEach(k => k.classList.remove('findmath', 'cur'));
   const hits = [];
   if (q) for (const b of ordered()) for (const [fld, val] of fieldsOf(b)) { const hay = cs ? val : val.toLowerCase(), nd = cs ? q : q.toLowerCase(); let i = hay.indexOf(nd); while (i >= 0) { hits.push({ id: b.id, fld, i }); i = hay.indexOf(nd, i + nd.length); } }
   state.find.hits = hits; if (!keep || state.find.i >= hits.length) state.find.i = hits.length ? findFrom(hits) : -1;
@@ -395,19 +410,19 @@ function markText(root, q, cs) {
     frag.appendChild(document.createTextNode(t.slice(last))); n.replaceWith(frag);
   }
 }
-function showFindCur() {
+function showFindCur(open) { // open: a match in shut details opens them (Enter and the arrows, not every letter typed)
   document.querySelectorAll('mark.findhit.cur,.katex.findmath.cur').forEach(m => m.classList.remove('cur'));
   const h = state.find.hits[state.find.i]; if (!h) return;
   const el = $('b-' + h.id); if (!el) return;
   if (el.classList.contains('hidden-by-view')) { setView('all'); return; }
-  if (H.Extras.reveal(h.id)) return; // (opening it draws the page and comes back here)
+  const x = H.Extras.map.get(h.id); if (x && !H.Extras.isOpen(x.it)) { if (open) { findOpen.add(x.it.id); H.Extras.reveal(h.id); } else { const r = document.querySelector('[data-xf="' + CSS.escape(x.it.id) + '"]'); if (r) showEl(r); } return; } // (opening it draws the page and comes back here)
   if (h.mel && h.mel.isConnected) { h.mel.classList.add('cur'); showEl(h.mel); return; }
   const before = state.find.hits.slice(0, state.find.i).filter(x => x.id === h.id && !x.mel).length;
   const ms = el.querySelectorAll('mark.findhit'); const m = ms[Math.min(before, ms.length - 1)];
   if (m) m.classList.add('cur');
   showEl(m || el);
 }
-function stepFind(d) { const n = state.find.hits.length; if (!n) return; state.find.i = (state.find.i + d + n) % n; $('fcount').textContent = (state.find.i + 1) + ' of ' + n; showFindCur(); }
+function stepFind(d) { const n = state.find.hits.length; if (!n) return; const x = H.Extras.map.get(state.find.hits[state.find.i].id); if (!x || H.Extras.isOpen(x.it)) state.find.i = (state.find.i + d + n) % n; $('fcount').textContent = (state.find.i + 1) + ' of ' + n; showFindCur(true); }
 function replaceIn(b, fld, i, len, rep) {
   // i is where the match is in the text as find sees it — with each @[id] shown as its label ("Theorem 3"): map it back to the stored text
   // (a match inside a label is left alone); the replacement goes in literally ("$x$" stays "$x$")
@@ -447,9 +462,31 @@ function tableAction(b, btn) {
     if (a === 'delcol' && nc > 1 && cj >= 0) rows = rows.map(r => { r.splice(cj, 1); return r; });
     b.rows = rows; delete b.text; Store.saveBlock(state.docId, b, 0);
   });
-  const el = $('b-' + b.id); el.querySelector('.slot').innerHTML = ''; renderBlock(b);
-  if (a === 'addcol') H.focusField(b.id, { field: '0,' + (rowsOf(b)[0].length - 1) });
+  const at = (state.field && state.field.dataset.cell || '0,0').split(',').map(Number), el = $('b-' + b.id); el.querySelector('.slot').innerHTML = ''; renderBlock(b); // the caret stays in the table
+  if (state.editing === b.id) { const R = rowsOf(b).length - 1, C = Math.max(...rowsOf(b).map(r => r.length)) - 1; H.focusField(b.id, { field: a === 'addcol' ? '0,' + C : (a === 'addrow' ? R : Math.min(at[0], R)) + ',' + Math.min(at[1], C) }); }
 }
+
+// Markdown rows: "a | b |" and Enter in a cell of an empty row fills that row; copied rows (or spreadsheet cells) make a table
+document.addEventListener('keydown', e => {
+  const cell = e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing && !document.querySelector('.pop.ac') && e.target.closest && e.target.closest('#blocks [data-cell$=",0"]'), t = cell && String(cell.value || '').replace(/[\u200b\uFEFF]/g, '').trim(); if (!t || !/\|$/.test(t)) return;
+  const b = state.blocks.get(cell.closest('.blk').dataset.id), i = +cell.dataset.cell.split(',')[0], rows = rowsOf(b).map(r => r.slice()); if (rows[i].slice(1).some(c => String(c).trim())) return;
+  e.preventDefault(); e.stopPropagation(); const r = parseTable(t.startsWith('|') ? t : '| ' + t)[0], to = r ? i + 1 : i; rows[i] = r || ['']; if (!rows[to]) rows.push(['']); const n = Math.max(...rows.map(x => x.length)); rows.forEach(x => { while (x.length < n) x.push(''); });
+  change('edit table', [b.id], () => { b.rows = rows; delete b.text; Store.saveBlock(state.docId, b, 0); }); $('b-' + b.id).querySelector('.slot').innerHTML = ''; renderBlock(b); H.focusField(b.id, { field: to + ',0' });
+}, true);
+// cells copied from a spreadsheet: lines that all hold the same number of tabs → rows, or null
+function tabRows(t) { const l = String(t || '').replace(/\r/g, '').replace(/\n+$/, '').split('\n'), n = l[0].split('\t').length; return n > 1 && l.every(x => x.split('\t').length === n) && !l.every(x => x[0] === '\t') ? l.map(x => x.split('\t').map(c => c.trim())) : null; }
+window.addEventListener('paste', e => { // …into a table: from that cell on
+  const cd = e.clipboardData, cell = cd && e.target.closest && e.target.closest('#blocks [data-cell]'), b = cell && state.blocks.get(state.editing); if (!b || !b.id || RT.clipMarkup(cd) != null || RT.isBlockClip(cd)) return; const add = tabRows(cd.getData('text/plain')); if (!add) return;
+  e.preventDefault(); e.stopImmediatePropagation(); const [i, j] = cell.dataset.cell.split(',').map(Number), rows = rowsOf(b).map(r => r.slice()), n = Math.max(j + add[0].length, ...rows.map(r => r.length)); while (rows.length < i + add.length) rows.push([]);
+  rows.forEach(r => { while (r.length < n) r.push(''); }); add.forEach((r, k) => r.forEach((c, q) => { rows[i + k][j + q] = c; }));
+  change('paste', [b.id], () => { b.rows = rows; delete b.text; Store.saveBlock(state.docId, b, 0); }); $('b-' + b.id).querySelector('.slot').innerHTML = ''; renderBlock(b); H.focusField(b.id, { field: (i + add.length - 1) + ',' + (j + add[0].length - 1) });
+}, true);
+window.addEventListener('paste', e => {
+  const cd = e.clipboardData, rt = e.target.closest && e.target.closest('#blocks .rt[data-field="text"]'), b = rt && state.blocks.get(state.editing); if (!cd || !b || !/^(p|box)$/.test(b.type) || RT.clipMarkup(cd) != null || RT.isBlockClip(cd)) return;
+  const l = (cd.getData('text/plain') || '').split('\n').filter(x => x.trim()); if (l.length < 2) return; const rows = l.every(x => /^\s*\|.*\|\s*$/.test(x)) ? parseTable(l.join('\n')) : tabRows(cd.getData('text/plain')); if (!rows) return; const n = Math.max(...rows.map(r => r.length)); if (!rows.length) return; rows.forEach(r => { while (r.length < n) r.push(''); });
+  e.preventDefault(); e.stopImmediatePropagation(); const empty = b.type === 'p' && !String(rt.value || '').trim(); H.stopEdit(); if (!empty) { insertAfter(b.id, 'table', { rows }); return; }
+  change('paste', [b.id], () => { b.type = 'table'; b.rows = rows; b.text = ''; Store.saveBlock(state.docId, b, 0); }); $('b-' + b.id).querySelector('.slot').innerHTML = ''; renderAll(); H.startEdit(b.id, { field: '0,0' });
+}, true);
 
 // ---------------------------------------------------------------- images
 $('fileIn').addEventListener('change', async () => {
@@ -506,6 +543,7 @@ document.addEventListener('drop', e => {
   const b = insertAfter(blk ? blk.dataset.id : state.order[state.order.length - 1], 'image', { img: { w: 75 } }, false); putImage(b.id, f);
 });
 function openCrop(id) {
+  if (state.editing) H.stopEdit(); // (the crop is one step)
   const b = state.blocks.get(id); if (!b || !b.img) return;
   const src = b.img.orig ? BLOB(b.img.orig) : (b.img.origData || b.img.data);
   const m = document.createElement('div'); m.className = 'modal';
@@ -523,14 +561,15 @@ function openCrop(id) {
     const x = e.target.closest('[data-x]'); if (!x) return;
     if (x.dataset.x === 'cancel') { m.remove(); return; }
     const before = snap([id]);
-    if (x.dataset.x === 'reset') { b.img = Object.assign({}, b.img, { asset: b.img.orig || b.img.asset, data: b.img.origData || b.img.data, crop: null }); Store.saveBlock(state.docId, b, 0); record('uncrop', before, [id]); m.remove(); $('b-' + id).querySelector('.slot').innerHTML = ''; renderAll(); return; }
+    if (x.dataset.x === 'reset') { b.img = Object.assign({}, b.img, { asset: b.img.orig || b.img.asset, data: b.img.origData || b.img.data, crop: null, w: Math.min(100, Math.round(b.img.w0 || b.img.w || 100)) }); Store.saveBlock(state.docId, b, 0); record('uncrop', before, [id]); m.remove(); $('b-' + id).querySelector('.slot').innerHTML = ''; renderAll(); return; }
     x.disabled = true; x.textContent = 'Cropping…';
     try {
       const k = img.naturalWidth / img.clientWidth; const cr = [rect.x * k, rect.y * k, rect.w * k, rect.h * k].map(Math.round);
       const cv = document.createElement('canvas'); cv.width = cr[2]; cv.height = cr[3]; cv.getContext('2d').drawImage(img, cr[0], cr[1], cr[2], cr[3], 0, 0, cr[2], cr[3]);
       const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
       const stored = await storeImage(blob);
-      b.img = Object.assign({}, b.img, { asset: stored.asset || null, data: stored.data || null, crop: cr });
+      const was = b.img.crop, w1 = b.img.w || 100, wide = (w, c) => Math.min(100, Math.max(20, Math.round(w * c[2] / img.naturalWidth))), w0 = !was ? w1 : b.img.w0 && wide(b.img.w0, was) === w1 ? b.img.w0 : w1 * img.naturalWidth / was[2]; // what is kept stays the size it was (w0: the whole picture at that size)
+      b.img = Object.assign({}, b.img, { asset: stored.asset || null, data: stored.data || null, crop: cr, w0, w: wide(w0, cr) });
       if (!b.img.orig && !b.img.origData) b.img.origData = src.startsWith('data:') ? src : null;
       Store.saveBlock(state.docId, b, 0); record('crop', before, [id]); m.remove(); $('b-' + id).querySelector('.slot').innerHTML = ''; renderAll();
     } catch (err) { x.disabled = false; x.textContent = 'Crop'; toast('Couldn’t crop this image'); }
@@ -554,7 +593,7 @@ function combineBlocks(ids, kind) {
 // what app.js may use of this file
 return {
   newBlock, posAfter, insertAfter, dropBlock, deleteBlocks, moveBlocks, convertBlocks, canBeComment, fromColor, fromName, blocksToComments, commentToBlock,
-  duplicateBlocks, setSel, clearSel, selIds, renderSelbar, copyBlocks, pasteCatcher, clipBlocks, pasteBlocks, VIEWS, setView, openFind, runFind, stepFind, tableAction,
+  duplicateBlocks, setSel, clearSel, selIds, renderSelbar, copyBlocks, pasteCatcher, clipBlocks, pasteBlocks, VIEWS, setView, openFind, closeFind, runFind, stepFind, tableAction,
   normalizeImage, storeImage, putImage, openCrop, combineBlocks
 };
 };

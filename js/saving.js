@@ -17,7 +17,7 @@ const { toast, openMenu, modal } = H;
 const { ordered, sortOrder } = H;
 // notes and blocks
 const { viewHtml, renderAll, openDoc } = H;
-// drawing, made later, so read when needed: H.INK_CHUNK, H.chunkSig
+// drawing, made later, so read when needed: H.INK_CHUNK, H.chunkSig, H.Ink
 // courses, notes and outline, made later, so read when needed: H.hash, H.renderSide, H.fmtDate
 // export, made later, so read when needed: H.saveFile
 // Claude, made later, so read when needed: H.StudyDB
@@ -206,6 +206,7 @@ const Store = {
     if (!Array.isArray(sig)) return sig !== undefined && sig === H.chunkSig(part); if (sig.length !== part.length) return false;
     for (let i = 0; i < part.length; i++) { const a = sig[i], b = part[i]; if (a.z !== b.z || a.c !== b.c || a.w !== b.w || a.t !== b.t || a.q !== b.q || a.p || b.p) return false; } return true;
   },
+  stored(b) { const l = b.comments, on = c => c.text || c.ask || c.lost || (c.replies || []).length || !H.freshCmts.has(c.id); return l && !l.every(on) ? Object.assign({}, b, { comments: l.filter(on) }) : b; }, // without a comment that has just been started
   saveBlock(docId, b, delay) {
     const key = docId + '/' + b.id;
     clearTimeout(this.timers[key]);
@@ -217,7 +218,7 @@ const Store = {
           const step = () => { if (state.inkActive || b.ink.strokes !== S || S.length !== n) { this.timers[key] = setTimeout(go, 400); return; } const t = performance.now(); let r; do r = w.next(); while (!r.done && performance.now() - t < 5); if (r.done) { delete this.timers[key]; touchDoc(docId); } else this.timers[key] = setTimeout(step, 0); };
           this.timers[key] = setTimeout(step, 0); return; }
         this.saveDb(docId, b, key); touchDoc(docId); return; }
-      const body = clone(b); const d = this.local.docs[docId]; if (d) { d.blocks[b.id] = body; this.persist(); }
+      const body = clone(this.stored(b)); const d = this.local.docs[docId]; if (d) { d.blocks[b.id] = body; this.persist(); }
       touchDoc(docId);
     };
     if (delay) { setSave('busy'); this.timers[key] = setTimeout(go, delay); } else go();
@@ -226,6 +227,7 @@ const Store = {
   // A drawing with many strokes is split into chunks of about INK_CHUNK strokes; a save writes only the chunks that changed. A stroke stays in
   // its chunk (_c), so rubbing one out rewrites that chunk and not all the later ones. Yields between chunks; nothing is marked saved until the end.
   *saveSteps(docId, b, key) {
+    b = this.stored(b);
     const S = (b.ink && b.ink.strokes) || []; const old = this.nx[key] || 0, sig = this.csig[key] || (this.csig[key] = []), writes = [], parts = [[]], due = [];
     if (S.length <= H.INK_CHUNK) { parts[0] = S; for (const s of S) if (s._c) s._c = 0; }
     else { let c = 0, n = 0, size = 0; // strokes in chunk c so far, and their text; a stored record holds at most 256 KB
@@ -289,8 +291,8 @@ const Store = {
   flushAll() { this.leaving = true; try { this.flushNow(); } finally { this.leaving = false; } },
   flushNow() { for (const k of Object.keys(this.timers)) { clearTimeout(this.timers[k]); delete this.timers[k]; const [d, b] = k.split('/'); const blk = state.blocks.get(b); if (blk && d === state.docId) this.saveBlock(d, blk, 0); } }
 };
-let touchT = null;
-function touchDoc(docId) { if (state.noTouch || Store.quiet) return; /* review/study state is not an edit: the note keeps its place in Recent */ clearTimeout(touchT); touchT = setTimeout(() => { const m = state.docs.get(docId); if (m) { m.updated = now(); Store.saveDoc(m); } }, 4000); }
+const touchT = Store.touched = {}; // one for each note: writing in a second note must not drop the first one's
+function touchDoc(docId) { if (state.noTouch || Store.quiet) return; /* review/study state is not an edit: the note keeps its place in Recent */ clearTimeout(touchT[docId]); touchT[docId] = setTimeout(() => { delete touchT[docId]; const m = state.docs.get(docId); if (m) { m.updated = now(); Store.saveDoc(m); } }, 4000); }
 function setSave(kind, msg) {
   const el = $('saveState');
   if (kind === 'busy') { el.className = 'savest'; el.textContent = 'Saving…'; return; }
@@ -603,13 +605,13 @@ const Drive = {
     return j;
   },
   async openLoad() {
-    const m = modal('<div style="width:min(620px,calc(100vw - 48px))"><div style="display:flex;align-items:center;gap:8px"><b>Load from Google Drive</b><span class="grow"></span><button class="btn" data-x="cancel">Close</button></div><p class="hint">Backups in “' + DRIVE_FOLDER + '”. A note you add or restore stays in sync with its Drive copy (changes made in another browser come here, yours go there); “Load as a copy” makes a separate note. Loading never deletes anything: a note you already have is saved to its Version history before it’s replaced.</p><div class="drlist"><span class="hint">Looking in your Drive…</span></div></div>');
+    const m = modal('<div style="width:min(620px,calc(100vw - 48px))"><div style="display:flex;align-items:center;gap:8px"><b>Load from Google Drive</b><span class="grow"></span><button class="btn" data-x="cancel">Close</button></div><p class="hint">Backups in “' + DRIVE_FOLDER + '”. A note you add or restore stays in sync with its Drive copy (changes made in another browser come here, yours go there); “Load as a copy” makes a separate note. Loading never deletes anything: a note you already have is saved to its Versions before it’s replaced.</p><div class="drlist"><span class="hint">Looking in your Drive…</span></div></div>');
     let files = [];
     try { files = await this.list(); } catch (e) { m.querySelector('.drlist').innerHTML = '<p class="hint" style="color:var(--k-warn)">' + esc(this.errText(e)) + '</p>'; return; }
     const missing = files.filter(f => !this.localFor(f));
     const theirs = files.filter(f => { const id = this.localFor(f); return id && !this.cfg.files[id]; }); // here, but this browser never backed it up or loaded it
     const nAll = missing.length + theirs.length;
-    m.querySelector('.drlist').innerHTML = files.length ? (nAll > 1 || theirs.length ? '<div style="margin:0 0 8px"><button class="btn go" data-dl="all">Bring back all ' + nAll + ' note' + (nAll > 1 ? 's' : '') + ' from Drive</button>' + (theirs.length ? '<p class="hint" style="margin:6px 0 0">' + theirs.length + ' of them ' + (theirs.length > 1 ? 'are' : 'is') + ' also here in a different copy (e.g. a demo note); the copy here is saved to Version history first.</p>' : '') + '</div>' : '') +
+    m.querySelector('.drlist').innerHTML = files.length ? (nAll > 1 || theirs.length ? '<div style="margin:0 0 8px"><button class="btn go" data-dl="all">Bring back all ' + nAll + ' note' + (nAll > 1 ? 's' : '') + ' from Drive</button>' + (theirs.length ? '<p class="hint" style="margin:6px 0 0">' + theirs.length + ' of them ' + (theirs.length > 1 ? 'are' : 'is') + ' also here in a different copy (e.g. a demo note); the copy here is saved to Versions first.</p>' : '') + '</div>' : '') +
       files.map((f, k) => { const loc = this.localFor(f); return '<div class="vrow"><b>' + esc(String(f.title || '').replace(/( \[[\w-]{6}\])?\.notebook\.json$/, '')) + '</b><span class="hint">' + esc(H.fmtDate(f.modifiedTime)) + (loc ? (this.cfg.files[loc] ? ' · you have this note' : ' · a different copy is here') : '') + '</span><span class="grow"></span>' + (loc ? '<button class="btn" data-dl="copy" data-k="' + k + '">Load as a copy</button><button class="btn go" data-dl="replace" data-k="' + k + '">Restore this version</button>' : '<button class="btn go" data-dl="add" data-k="' + k + '">Add to my notes</button>') + '</div>'; }).join('')
       : '<p class="hint">No backups found yet. Turn on “Back up automatically” or click “Back up now”.</p>';
     m.addEventListener('click', async e => {
@@ -617,7 +619,7 @@ const Drive = {
       try {
         if (a.dataset.dl === 'all') { let n = 0; for (const f of missing) { await this.importBackup(await this.fetchBackup(f.id), 'add', f.id); n++; } for (const f of theirs) { await this.importBackup(await this.fetchBackup(f.id), 'replace', f.id); n++; } m.remove(); toast('Brought back ' + n + ' note' + (n > 1 ? 's' : '') + ' from Google Drive'); return; }
         const f = files[+a.dataset.k]; const j = await this.fetchBackup(f.id); const id = await this.importBackup(j, a.dataset.dl, f.id); m.remove(); openDoc(id);
-        toast(a.dataset.dl === 'replace' ? 'Restored from Google Drive — your previous version is in Version history' : 'Loaded from Google Drive');
+        toast(a.dataset.dl === 'replace' ? 'Restored from Google Drive — your previous version is in Versions' : 'Loaded from Google Drive');
       } catch (er) { a.disabled = false; a.textContent = old; toast(er && er.code ? this.errText(er) : 'That file couldn’t be loaded (' + ((er && er.message) || 'error') + ')'); }
     });
   },
@@ -672,10 +674,10 @@ window.__nbDrive = Drive; // the web edition's Settings turns backups on/off and
 setInterval(() => Drive.render(), 60000);
 async function openVersions() {
   if (!state.docId) return;
-  const m = modal('<div class="verlist"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>Version history</b><span class="grow"></span><button class="btn" data-v="save">Save a version now</button><button class="btn" data-x="cancel">Close</button></div><div class="vrows"><span class="hint">Loading…</span></div></div>');
+  const m = modal('<div class="verlist"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>Versions</b><span class="grow"></span><button class="btn" data-v="save">Save</button><button class="ib" data-x="cancel" aria-label="Close" title="Close">✕</button></div><div class="vrows"><span class="hint">Loading…</span></div></div>');
   const draw = async () => {
     let vs = []; try { vs = await Store.versions(state.docId); } catch (e) {}
-    m.querySelector('.vrows').innerHTML = vs.length ? vs.map(v => '<div class="vrow"><b>' + esc(v.label) + '</b><span class="hint">' + esc(H.fmtDate(v.created)) + ' · ' + v.blocks.length + ' blocks</span><span class="grow"></span><button class="btn" data-v="peek" data-id="' + v.id + '">Preview</button><button class="btn go" data-v="restore" data-id="' + v.id + '">Restore</button></div>').join('') : '<p class="hint">No saved versions yet.</p>';
+    m.querySelector('.vrows').innerHTML = vs.length ? vs.map(v => '<div class="vrow"><b>' + esc(v.label) + '</b><span class="hint">' + esc(H.fmtDate(v.created)) + ' · ' + v.blocks.length + ' blocks</span><span class="grow"></span><button class="btn" data-v="peek" data-id="' + v.id + '">Preview</button><button class="btn" data-v="restore" data-id="' + v.id + '">Restore</button></div>').join('') : '<p class="hint">No saved versions yet.</p>';
     m._vs = vs;
   };
   draw();
@@ -683,7 +685,7 @@ async function openVersions() {
     const a = e.target.closest('[data-v]'); if (!a) return;
     if (a.dataset.v === 'save') { await Store.saveVersion(state.docId, 'Saved by you', ordered()); draw(); toast('Version saved'); return; }
     const v = (m._vs || []).find(x => x.id === a.dataset.id); if (!v) return;
-    if (a.dataset.v === 'peek') { const w = modal('<div style="max-width:760px"><b>' + esc(v.label) + '</b> <span class="hint">' + esc(H.fmtDate(v.created)) + '</span><div class="paper" style="margin-top:10px;padding:20px 26px">' + v.blocks.sort((x, y) => x.pos - y.pos).map(b => '<div class="view" style="margin-bottom:6px">' + viewHtml(b) + '</div>').join('') + '</div><div style="text-align:right;margin-top:8px"><button class="btn" data-x="cancel">Close</button></div></div>'); return; }
+    if (a.dataset.v === 'peek') { const L = v.blocks.sort((x, y) => x.pos - y.pos), w = modal('<div style="max-width:760px"><b>' + esc(v.label) + '</b> <span class="hint">' + esc(H.fmtDate(v.created)) + '</span><div class="paper" style="margin-top:10px;padding:20px 26px">' + L.map(b => '<div class="view" style="margin-bottom:6px">' + viewHtml(b) + '</div>').join('') + '</div><div style="text-align:right;margin-top:8px"><button class="btn" data-x="cancel">Close</button></div></div>'); w.querySelectorAll('.paper>.view').forEach((el, i) => { const bx = el.querySelector('.drawbox'); if (bx && L[i].ink) H.Ink.paint(bx, clone(L[i].ink)); }); return; }
     if (a.dataset.v === 'restore') {
       await Store.saveVersion(state.docId, 'Before restoring an older version', ordered());
       const before = snap([...state.blocks.keys()]);
@@ -723,7 +725,7 @@ async function backupNotebookFile() {
   const notesList = await col('docs'); let read = 0;
   await pool(notesList, 6, async ([id, mm]) => {
     if (mm) docs['docs/' + id] = mm;
-    const subs = await Promise.all(['blocks', 'inkx', 'chat', 'study'].map(sub => col('docs/' + id + '/' + sub).then(r => [sub, r])));
+    const subs = await Promise.all(['blocks', 'inkx', 'chat', 'study', 'versions'].map(sub => col('docs/' + id + '/' + sub).then(r => [sub, r])));
     for (const [sub, rows] of subs) for (const [k, v] of rows) if (v != null) docs['docs/' + id + '/' + sub + '/' + k] = v;
     read++; say('Reading your notes: ' + read + ' of ' + notesList.length + '…'); bar(read / Math.max(1, notesList.length));
   });
@@ -735,16 +737,16 @@ async function backupNotebookFile() {
   bar(null);
   const notes = Object.keys(docs).filter(k => /^docs\/[^/]+$/.test(k)).length;
   // ---- the pictures and PDFs the notes and readings use (stored files have 32-character ids), with their sizes and types
-  const ids = [...new Set((JSON.stringify(docs).match(/"[0-9a-f]{32}"/g) || []).map(x => x.slice(1, -1)))];
+  const idsIn = o => [...new Set((JSON.stringify(o).match(/"[0-9a-f]{32}"/g) || []).map(x => x.slice(1, -1)))], inUse = new Set(idsIn(Object.fromEntries(Object.entries(docs).filter(([k]) => !k.includes('/versions/')))));
   const info = {};
   if (Store.assets && Store.assets.list) { try { const L = await Store.assets.list(); for (const a of (L && L.assets) || []) info[a.id] = { size: a.sizeBytes, type: a.contentType }; } catch (e) {} }
+  const ids = idsIn(docs).filter(id => inUse.has(id) || info[id]); // (an old version may show a picture that is gone)
   const known = ids.filter(id => info[id]);
   const all = known.reduce((a, id) => a + info[id].size, 0), pdf = known.filter(id => info[id].type === 'application/pdf').reduce((a, id) => a + info[id].size, 0);
   const sized = known.length === ids.length && ids.length > 0;
-  say(pl(notes, 'note') + ', ' + pl(ids.length, 'picture') + ' and PDFs' + (sized ? ' (' + MB(all) + ')' : '') + '. What should the backup include?');
+  say(pl(notes, 'note') + ', ' + pl(ids.length, 'picture') + ' and PDFs');
   const parts = (n) => Math.max(1, Math.ceil(n / PART));
-  ch.innerHTML = '<button class="btn go" data-bk="all" style="text-align:left;padding:8px 12px">Everything<br><small style="opacity:.85">notes, handwriting, pictures and course PDFs' + (sized ? ' · ' + MB(all) + (parts(all) > 1 ? ' in about ' + parts(all) + ' .zip files' : '') : ' · big notebooks are saved as several .zip files') + '</small></button>' +
-    '<button class="btn" data-bk="nopdf" style="text-align:left;padding:8px 12px">Without the PDFs<br><small class="hint">notes, handwriting and pictures' + (sized ? ' · ' + MB(all - pdf) : '') + ' — quicker; add the readings again later</small></button>';
+  ch.innerHTML = '<button class="btn go" data-bk="all">Everything' + (sized ? ' · ' + MB(all) + (parts(all) > 1 ? ', about ' + parts(all) + ' files' : '') : '') + '</button><button class="btn" data-bk="nopdf">Without PDFs' + (sized ? ' · ' + MB(all - pdf) : '') + '</button>';
   const mode = await new Promise(res => { ch.addEventListener('click', e => { const b = e.target.closest('[data-bk]'); if (b) res(b.dataset.bk); }); m.querySelector('[data-x="cancel"]').addEventListener('click', () => res(null)); });
   if (!mode || gone()) return;
   ch.innerHTML = '';
@@ -811,10 +813,11 @@ async function backupNotebookFile() {
   if (!m.isConnected) return;
   if (!saved.length) { say('Nothing was saved.'); }
   else say((stop ? 'Stopped after ' : 'Done: ') + pl(saved.length, 'file') + ' saved, with ' + pl(notes, 'note') + ' and ' + files + ' pictures/PDFs' + (failed ? ' (' + failed + ' couldn’t be downloaded and are missing)' : '') + '.');
-  if (saved.length) ch.innerHTML = '<div class="hint">' + saved.map(esc).join('<br>') + '</div><div class="hint" style="margin-top:4px">To open them on the website: <b>⋯ › Settings › Restore from a file</b>, and pick ' + (saved.length > 1 ? '<b>all ' + saved.length + ' files at once</b>' : 'this file') + '.</div>';
+  if (saved.length) ch.innerHTML = '<div class="hint">' + saved.map(esc).join('<br>') + '</div><div class="hint" style="margin-top:4px">To open them on the website: <b>⋯ › Settings › Restore file</b>, and pick ' + (saved.length > 1 ? '<b>all ' + saved.length + ' files at once</b>' : 'this file') + '.</div>';
   const c = m.querySelector('[data-x="cancel"]'); c.textContent = 'Close'; c.removeAttribute('data-x'); c.onclick = () => m.remove();
 }
 window.__nbBackupFile = backupNotebookFile;
+window.__nbFlush = async () => { Store.flushAll(); await Promise.all(Object.values(Store.chains)); return !Object.keys(Store.failed).length; }; // before a restore: everything typed is stored
 
 // what app.js may use of this file
 return {

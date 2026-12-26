@@ -61,22 +61,34 @@ function inkEditing() { const eb = state.editing && state.blocks.get(state.editi
 function repaintInk() { for (const c of Object.values(Ink.ctl)) { if (!document.body.contains(c.box)) { delete Ink.ctl[c.id]; continue; } c.sel.clear(); c.repaint(); } Ink.syncBars(); }
 
 // ---------------------------------------------------------------- comments on an area of a drawing / printout page
-function onInkRegion(bid, r, more) {
+function onInkRegion(bid, r, more, about) {
   inkDropEmptyCmt(); const b = state.blocks.get(bid); if (!b) return;
   const c = { id: uid('c'), quote: '', region: r, text: '', who: 'me', created: now() };
   if (more && more.length) c.more = more.map(x => ({ b: x.b, region: x.region })); // the rest of the box, on the following page(s)
-  b.comments = (b.comments || []).concat([c]); Store.saveBlock(state.docId, b, 0);
-  if (freshCmts) freshCmts.add(c.id); state.editingCmt = c.id; state.activeCmt = c.id; state.cmtBorn = performance.now();
+  else if (b.ink && !b.ink.img) keepAbout(c, about || aboutOf(c, b.ink));
+  freshCmts.add(c.id); b.comments = (b.comments || []).concat([c]); // (not saved until something is written in it)
+  state.editingCmt = c.id; state.activeCmt = c.id; state.cmtBorn = performance.now();
   refreshCmtCards(b);
 }
+const inArea = (r, q) => q.x + q.w / 2 >= r.x && q.x + q.w / 2 <= r.x + r.w && q.y + q.h / 2 >= r.y && q.y + q.h / 2 <= r.y + r.h; // an area holds what has its middle in it
+// what an area comment is about: the strokes and shapes in its area when it was made. c.of keeps their keys (a shape's id, a stroke's
+// fingerprint), so that ink written there later is not part of it. A comment from before this has no c.of: all that is in its area counts
+const inkKey = (s) => s.id || (strokeHash(s) >>> 0).toString(36) + '.' + (s.z || '').length;
+const keepAbout = (c, items) => { if (items.length && items.length <= 3000) c.of = items.map(inkKey); else delete c.of; };
+function aboutOf(c, ink) {
+  const r = c.region, of = c.of && new Set(c.of), near = Ink.ix(ink).query(r.x, r.y, r.x + r.w, r.y + r.h);
+  return of ? ink.shapes.filter(s => of.has(s.id)).concat(near.filter(s => of.has(inkKey(s)))) : ink.shapes.filter(s => inArea(r, Ink.bboxOf(s, ink))).concat(near.filter(s => inArea(r, s._ib)));
+}
+function boxOfAll(items, ink) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const s of items) { const b = Ink.bboxOf(s, ink); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); } return [x0, y0, x1, y1]; }
 // what an area comment was about is gone (boxes: the ink just taken away): the comment goes with it → [[place, comment]] for undo
 function dropCmts(b, boxes) {
-  const ink = b.ink; if (!(b.comments || []).some(c => c.region) || ink.img) return null; const x = Ink.ix(ink), mid = (r, q) => q.x + q.w / 2 >= r.x && q.x + q.w / 2 <= r.x + r.w && q.y + q.h / 2 >= r.y && q.y + q.h / 2 <= r.y + r.h;
+  const ink = b.ink, mid = inArea; if (!(b.comments || []).some(c => c.region) || ink.img) return null;
   const left = (k, r) => !!k && (k.img || (k.shapes || []).some(s => mid(r, Ink.bboxOf(s, k))) || Ink.ix(k).query(r.x, r.y, r.x + r.w, r.y + r.h).some(s => mid(r, s._ib)));
-  const out = []; b.comments.forEach((c, i) => { if (c.region && boxes.some(q => mid(c.region, q)) && !left(ink, c.region) && !(c.more || []).some(m => { const o = state.blocks.get(m.b); return left(o && o.ink, m.region); })) out.push([i, c]); });
+  const out = []; b.comments.forEach((c, i) => { if (c.region && boxes.some(q => mid(c.region, q)) && !(c.of ? aboutOf(c, ink).length : left(ink, c.region)) && !(c.more || []).some(m => { const o = state.blocks.get(m.b); return left(o && o.ink, m.region); })) out.push([i, c]); });
   if (!out.length) return null; const ids = new Set(out.map(o => o[1].id)); b.comments = b.comments.filter(c => !ids.has(c.id)); if (ids.has(state.editingCmt)) state.editingCmt = null; if (ids.has(state.activeCmt)) state.activeCmt = null; refreshCmtCards(b); return out;
 }
 function backCmts(b, l) { b.comments = (b.comments || []).slice(); for (const [i, c] of l) if (!b.comments.some(x => x.id === c.id)) b.comments.splice(Math.min(i, b.comments.length), 0, c); refreshCmtCards(b); }
+const CBK_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M3.600 2.800h8.800a1.600 1.600 0 0 1 1.600 1.600v5a1.600 1.600 0 0 1-1.600 1.600H8.200L5 13.600V11H3.600A1.600 1.600 0 0 1 2 9.400v-5a1.600 1.600 0 0 1 1.600-1.600z"/></svg>';
 function markRegions(el, b) {
   if (!el || !b || !b.ink) return;
   const box = el.querySelector('.drawbox'); if (!box) return;
@@ -87,6 +99,7 @@ function markRegions(el, b) {
     const d = document.createElement('div'); d.className = 'cmta cbox' + (c.who === 'claude' ? ' cai' : '') + (c.resolved ? ' res' : '') + (state.activeCmt === c.id ? ' sel' : '') + (cls || '');
     d.dataset.cid = c.id; d.dataset.cb = owner;
     d.style.left = (r.x / W * 100) + '%'; d.style.top = (r.y / H * 100) + '%'; d.style.width = (r.w / W * 100) + '%'; d.style.height = (r.h / H * 100) + '%';
+    if (!/ cont/.test(cls || '')) { const k = document.createElement('button'); k.type = 'button'; k.className = 'cbk'; k.title = 'Open this comment'; k.setAttribute('aria-label', 'Open this comment'); k.innerHTML = CBK_SVG; d.appendChild(k); } // opens it with any tool in hand
     bx.appendChild(d);
   };
   const shown = c => c.region && !(c.resolved && !state.showResolved);
@@ -128,7 +141,7 @@ function inkRegionLive(ctl, e) {
     if (!ov) { ov = document.createElement('div'); ov.id = 'cboxlive'; document.body.appendChild(ov); } ov.hidden = false;
     Object.assign(ov.style, { left: Math.min(ax, e.clientX) + 'px', top: Math.min(ay, e.clientY) + 'px', width: Math.abs(e.clientX - ax) + 'px', height: Math.abs(e.clientY - ay) + 'px' });
   }
-  const sc = $('blocks'), sr = sc.getBoundingClientRect(); const v = e.clientY > Math.min(sr.bottom, window.innerHeight) - 36 ? 14 : e.clientY < sr.top + 36 ? -14 : 0;
+  const sc = $('scroll'), sr = sc.getBoundingClientRect(); const v = e.clientY > Math.min(sr.bottom, window.innerHeight) - 36 ? 14 : e.clientY < sr.top + 36 ? -14 : 0;
   clearInterval(inkRegionLive.t); inkRegionLive.t = 0;
   if (v) { const last = { clientX: e.clientX, clientY: e.clientY }; inkRegionLive.t = setInterval(() => { if (!ctl.marquee) { clearInterval(inkRegionLive.t); return; } const t0 = sc.scrollTop; sc.scrollTop += v; if (sc.scrollTop === t0) return; const p = ctl.box.getBoundingClientRect(); ctl.marquee[2] = (last.clientX - p.left) / k; ctl.marquee[3] = (last.clientY - p.top) / k; ctl.repaintSoon(); inkRegionLive(ctl, last); }, 30); }
 }
@@ -508,7 +521,7 @@ const Ink = {
   // pages far off-screen give their canvas memory back (lets you zoom in on long notebooks)
   watchVis(box) {
     if (!('IntersectionObserver' in window)) return;
-    if (!Ink._vio) Ink._vio = new IntersectionObserver(es => { for (const e of es) { const bx = e.target; bx._vis = e.isIntersecting; if (!bx._vis && !bx._stale && !(Ink.active && Ink.active.box === bx)) { const cv = bx.querySelector('canvas'); const b = inkB(bx.dataset.ink); if (cv && cv.width > 1 && b) Ink.paint(bx, Ink.data(b)); continue; } /* perf: a page far off screen gives its canvas memory back */ if (bx._vis && bx._stale) { bx._stale = false; const id = bx.dataset.ink; const b = inkB(id); if (!b) continue; const c = Ink.ctl[id]; if (c && c.box === bx) c.repaint(); else Ink.paint(bx, Ink.data(b)); } } }, { root: typeof inkScroller === 'function' ? inkScroller() : document.getElementById('scroll'), rootMargin: '1600px 1600px' });
+    if (!Ink._vio) Ink._vio = new IntersectionObserver(es => { for (const e of es) { const bx = e.target; bx._vis = e.isIntersecting; if (!bx._vis && !bx._stale && !(Ink.active && Ink.active.box === bx)) { const cv = bx.querySelector('canvas'); const b = inkB(bx.dataset.ink); if (cv && cv.width > 1 && b) Ink.paint(bx, Ink.data(b)); continue; } /* perf: a page far off screen gives its canvas memory back */ if (bx._vis && bx._stale) { bx._stale = false; const id = bx.dataset.ink; const b = inkB(id); if (!b) continue; const c = Ink.ctl[id]; if (c && c.box === bx) c.repaint(); else Ink.paint(bx, Ink.data(b)); } } }, { root: $('scroll'), rootMargin: '1600px 1600px' });
     if (!box._watched) { box._watched = true; Ink._vio.observe(box); }
   },
   groupHandles(g) { return [[g.x, g.y], [g.x + g.w, g.y], [g.x + g.w, g.y + g.h], [g.x, g.y + g.h]]; },
@@ -606,7 +619,7 @@ const Ink = {
     clearTimeout(ctl._qz); ctl._qz = setTimeout(() => { ctl._qz = 0; ctl.repaint(); }, 170);
   },
   flushScale(ctl) { if (ctl && ctl._qz) { clearTimeout(ctl._qz); ctl._qz = 0; ctl.repaint(); } },
-  scroller(box) { return box.closest('.scrpad') || (box.closest('.blk-page') && $('blocks')) || $('scroll'); },
+  scroller(box) { return box.closest('.scrpad') || $('scroll'); },
   // which part of the board to draw: everything for normal sizes; for a big board the visible area plus ¾ of a screen around it
   region(box, cssW, cssH) {
     const all = { ox: 0, oy: 0, rw: cssW, rh: cssH, cssW, cssH };
@@ -962,7 +975,12 @@ const Ink = {
     };
     const inBox = (q, g, pad) => g && q[0] >= g.x - pad && q[0] <= g.x + g.w + pad && q[1] >= g.y - pad && q[1] <= g.y + g.h + pad;
     ctl.cancel = () => { if (!act) return; if (act.k === 'stroke') { act = null; state.inkActive = false; liveClear(); ctl.temp = null; ctl.repaint(); } else end(null); };
-    const begin = () => snap([id]), shapesText = (ink) => JSON.stringify(Scratch.clean(ink.shapes)), rubbed = (ink) => { if (ink.shapes.length || act.sh) ctl.repaintSoon(); else ctl.repaintPart(); };
+    // an area always lies around what its comment is about. begin: the room there is on each side of it; fit: the same room around where it is now
+    const areas = () => { const b = B(), ink = b && b.ink; return !ink || ink.img || Ink.ext[id] ? [] : (b.comments || []).filter(c => c.region && !(c.more || []).length).map(c => { const of = aboutOf(c, ink), q = boxOfAll(of, ink), r = c.region; return { cid: c.id, of, pad: [q[0] - r.x, q[1] - r.y, r.x + r.w - q[2], r.y + r.h - q[3]].map(v => Math.max(4, v)) }; }).filter(a => a.of.length); };
+    const fit = (items, done) => { const b = B(), on = new Set(items); for (const a of ctl.areas || []) { if (!a.of.some(s => on.has(s))) continue; const c = (b.comments || []).find(x => x.id === a.cid); if (!c) continue;
+      const q = boxOfAll(a.of, b.ink), x = Math.round(q[0] - a.pad[0]), y = Math.round(q[1] - a.pad[1]), n = c.region = { x, y, w: Math.round(q[2] + a.pad[2]) - x, h: Math.round(q[3] + a.pad[3]) - y }, d = box.querySelector('.cbox[data-cid="' + a.cid + '"]'), W = b.ink.w || 1000, H = b.ink.h || 420; if (done) keepAbout(c, a.of);
+      if (d) Object.assign(d.style, { left: n.x / W * 100 + '%', top: n.y / H * 100 + '%', width: n.w / W * 100 + '%', height: n.h / H * 100 + '%' }); } };
+    const begin = () => { const m = snap([id]); ctl.areas = areas(); return m; }, shapesText = (ink) => JSON.stringify(Scratch.clean(ink.shapes)), rubbed = (ink) => { if (ink.shapes.length || act.sh) ctl.repaintSoon(); else ctl.repaintPart(); };
     // typing in a shape happens right inside it (like Google Drawings): no box, same font, centred where the text will sit
     const editLabel = (s, before, initial) => {
       if (ctl.label) commitLabel();
@@ -1061,7 +1079,7 @@ const Ink = {
     box.addEventListener('pointerdown', e => { if (act && act.pid == null) act.pid = e.pointerId; if (act && !act.pt) act.pt = e.pointerType; });
     box.addEventListener('pointermove', e => {
       if (!act || (act.pid != null && e.pointerId !== act.pid)) return;
-      if (act.k === 'pan') { if (e.pointerType === 'touch') { const sc = box.closest('.scrpad') || (mode === 'page' && typeof inkScroller === 'function' ? inkScroller() : $('scroll')); sc.scrollBy(act.x - e.clientX, act.y - e.clientY); act.x = e.clientX; act.y = e.clientY; } return; }
+      if (act.k === 'pan') { if (e.pointerType === 'touch') { const sc = box.closest('.scrpad') || $('scroll'); sc.scrollBy(act.x - e.clientX, act.y - e.clientY); act.x = e.clientX; act.y = e.clientY; } return; }
       if (act.k === 'stroke' && !act.snap) { const far = act.raw ? act.far : strokeMove(e); act.far = false; if (!act.raw) tipFill(); delegate(e); if (far && act.s.t === 'pen' && snapOn()) armHold(); return; }
       const q = P(e); const ink = I(); const k = box._k || 1;
       if (act.k === 'erase') { // a fast swipe: every coalesced position, and the path between them in half-eraser steps, so no stroke is skipped
@@ -1077,7 +1095,7 @@ const Ink = {
         ctl.repaintSoon(); return;
       }
       if (act.k === 'cells') { const cs = Ink.cellSel(ctl); if (cs) { const c = Ink.cellAt(cs.s, q[0], q[1]); if (c[0] !== cs.b[0] || c[1] !== cs.b[1]) { cs.b = c; ctl.repaintSoon(); } } return; }
-      if (act.k === 'move') { const dx = q[0] - act.x0, dy = q[1] - act.y0; if (Math.abs(dx) + Math.abs(dy) > 1) act.moved = true; act.items.forEach((it, i) => moveTo(it, act.g[i], dx, dy, false)); ctl.repaintSoon(); return; }
+      if (act.k === 'move') { const dx = q[0] - act.x0, dy = q[1] - act.y0; if (Math.abs(dx) + Math.abs(dy) > 1) act.moved = true; act.items.forEach((it, i) => moveTo(it, act.g[i], dx, dy, false)); fit(act.items); ctl.repaintSoon(); return; }
       if (act.k === 'resize') {
         const it = act.it, g = act.g;
         if (BOXY.has(it.t)) {
@@ -1085,7 +1103,7 @@ const Ink = {
           else { const opp = [[g.x + g.w, g.y + g.h], [g.x, g.y + g.h], [g.x, g.y], [g.x + g.w, g.y]][act.i]; it.x = Math.min(opp[0], q[0]); it.y = Math.min(opp[1], q[1]); it.w = Math.max(8, Math.abs(q[0] - opp[0])); it.h = Math.max(8, Math.abs(q[1] - opp[1])); }
         } else if (act.i === 2) { if (it.style !== 'elbow') { if (act.b0 == null) act.b0 = it.bend || 0; it.style = 'curve'; const g2 = Ink.lineGeo(Object.assign({}, it, { bend: 0 }), Ink.shapeMap(ink)); const pj = (pt) => (pt[0] - g2.m[0]) * g2.n[0] + (pt[1] - g2.m[1]) * g2.n[1]; it.bend = act.b0 + pj(q) - pj(act.q0 || q); if (Math.abs(it.bend) < 4) { delete it.style; delete it.bend; } } }
         else { if (act.i === 0) { it.x1 = q[0]; it.y1 = q[1]; } else { it.x2 = q[0]; it.y2 = q[1]; } }
-        ctl.repaintSoon(); return;
+        fit([it]); ctl.repaintSoon(); return;
       }
       if (act.k === 'marquee' || act.k === 'cbox') { ctl.marquee[2] = q[0]; ctl.marquee[3] = q[1]; ctl.repaintSoon(); if (act.k === 'cbox' && mode === 'page' && typeof inkRegionLive === 'function') inkRegionLive(ctl, e); }
       if (act.k === 'lasso') { const L = ctl.lasso; if (Math.hypot(q[0] - L[L.length - 2], q[1] - L[L.length - 1]) > 2 / k) { L.push(q[0], q[1]); ctl.repaintSoon(); } }
@@ -1102,6 +1120,7 @@ const Ink = {
         // the pieces left go last, so undo and redo find them; a stroke gone comes back at its old place
         const x = Ink.ix(ink), add = [...a.ch.add]; for (const s of add) { x.remove(s); x.push(s); }
         const rm = a.ch.rm.sort((p, q) => p._o - q._o).map(s => [x.place(s), s]), sh = a.sh ? shapesText(ink) : '', op = {}; if (rm.length) op.rm = rm; if (add.length) { op.add = add; op.at = 1e9; } if (sh !== a.sh) op.sh = [a.sh, sh];
+        if (!Ink.ext[id] && add.length) { const cut = new Set(a.ch.rm.map(inkKey)); for (const c of B().comments || []) if (c.of && c.of.some(k => cut.has(k))) c.of = c.of.concat(add.filter(s => inArea(c.region, s._ib)).map(inkKey)); } // (what is left of a stroke still belongs to its comment)
         if (!Ink.ext[id]) op.cm = dropCmts(B(), a.ch.rm.map(s => s._ib).concat(op.sh ? goneShapes(JSON.parse(op.sh[0]), ink.shapes) : []));
         if (rm.length || op.sh) { ctl.save(); recordInk('erase', id, op); }
         if (Ink.rub.back && a.ch.rm.length && Ink.tool === 'erase') Ink.setTool(Ink.lastInk || 'pen');
@@ -1125,8 +1144,8 @@ const Ink = {
         add(s); ctl.sel = new Set([s]); if (a.pt === 'pen') { ctl._tmpSel = true; Ink.setTool(Ink.lastInk || 'pen'); } else Ink.setTool('select'); ctl.repaint(); ctl.save('add shape', a.before); Ink.syncBars(); return;
       }
       if (a.k === 'cells') { Ink.syncBars(); return; }
-      if (a.k === 'move') { ctl.hide = null; if (!a.moved && a.cell) ctl.cs = { s: a.items[0], a: a.cell, b: a.cell }; const q = e ? P(e) : [a.x0, a.y0]; if (a.moved) a.items.forEach((it, i) => moveTo(it, a.g[i], q[0] - a.x0, q[1] - a.y0, true)); ctl.repaint(); if (a.moved) ctl.save('move', a.before); return; }
-      if (a.k === 'scale') { ctl.hide = null; if (a.sx) a.items.forEach((it, i) => scaleTo(it, a.g[i], a.opp[0], a.opp[1], a.sx, a.sy, true)); ctl.repaint(); if (a.sx) ctl.save('resize', a.before); return; }
+      if (a.k === 'move') { ctl.hide = null; if (!a.moved && a.cell) ctl.cs = { s: a.items[0], a: a.cell, b: a.cell }; const q = e ? P(e) : [a.x0, a.y0]; if (a.moved) { a.items.forEach((it, i) => moveTo(it, a.g[i], q[0] - a.x0, q[1] - a.y0, true)); fit(a.items, true); } ctl.repaint(); if (a.moved) { ctl.save('move', a.before); layoutCmts(); } return; }
+      if (a.k === 'scale') { ctl.hide = null; if (a.sx) { a.items.forEach((it, i) => scaleTo(it, a.g[i], a.opp[0], a.opp[1], a.sx, a.sy, true)); fit(a.items, true); } ctl.repaint(); if (a.sx) { ctl.save('resize', a.before); layoutCmts(); } return; }
       if (a.k === 'lasso') { ctl._tmpSel = !!a.barrel || (ctl._tmpSel && !['select', 'lasso'].includes(Ink.tool));
         const L = ctl.lasso || []; ctl.lasso = null;
         let lb = null; if (L.length >= 8) { lb = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < L.length; i += 2) lb = [Math.min(lb[0], L[i]), Math.min(lb[1], L[i + 1]), Math.max(lb[2], L[i]), Math.max(lb[3], L[i + 1])]; }
@@ -1136,7 +1155,7 @@ const Ink = {
         }
         ctl.repaint(); Ink.syncBars(); return;
       }
-      if (a.k === 'resize') { const it = a.it; if (LINEY.has(it.t)) { const end1 = Ink.boxAt(ink, it.x1, it.y1, it, 12), end2 = Ink.boxAt(ink, it.x2, it.y2, it, 12); if (a.i === 0 && end1 && end1.id !== it.a2) Ink.bindEnd(it, 1, end1, it.x1, it.y1); if (a.i === 1 && end2 && end2.id !== it.a1) Ink.bindEnd(it, 2, end2, it.x2, it.y2); } ctl.repaint(); ctl.save('resize', a.before); return; }
+      if (a.k === 'resize') { const it = a.it; if (LINEY.has(it.t)) { const end1 = Ink.boxAt(ink, it.x1, it.y1, it, 12), end2 = Ink.boxAt(ink, it.x2, it.y2, it, 12); if (a.i === 0 && end1 && end1.id !== it.a2) Ink.bindEnd(it, 1, end1, it.x1, it.y1); if (a.i === 1 && end2 && end2.id !== it.a1) Ink.bindEnd(it, 2, end2, it.x2, it.y2); } fit([it], true); ctl.repaint(); ctl.save('resize', a.before); layoutCmts(); return; }
       if (a.k === 'cbox') {
         const m = ctl.marquee; ctl.marquee = null; ctl.repaint(); if (typeof inkRegionLive === 'function') inkRegionLive(null);
         // on handwritten pages the box may run on over the next page(s): it is split per page, the first page holds the comment
@@ -1187,7 +1206,7 @@ const Ink = {
       if (mod && k === 'z') { stop(); if (scr) Scratch.undo(e.shiftKey ? 1 : -1); else if (e.shiftKey) redo(); else undo(); return; }
       if (mod && k === 'y') { stop(); if (scr) Scratch.undo(1); else redo(); return; }
       if (e.key === 'Enter' && ctl.sel.size === 1) { const it = [...ctl.sel][0]; if (it.id) { stop(); editLabel(it); } return; }
-      if (e.key.startsWith('Arrow') && ctl.sel.size) { stop(); const d = e.shiftKey ? 10 : 2; const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0; const before = begin(); for (const it of ctl.sel) moveTo(it, geom(it), dx, dy, true); ctl.repaint(); ctl.save('nudge', before); return; }
+      if (e.key.startsWith('Arrow') && ctl.sel.size) { stop(); const d = e.shiftKey ? 10 : 2; const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0; const before = begin(); for (const it of ctl.sel) moveTo(it, geom(it), dx, dy, true); fit([...ctl.sel], true); ctl.repaint(); ctl.save('nudge', before); layoutCmts(); return; }
       if (ctl.label && !mod && e.key.length === 1) { stop(); ctl.label.ed.focus(); RT.insert(ctl.label.ed, e.key); return; }
       if (!mod && !e.altKey && e.key.length === 1 && ctl.sel.size === 1) { const it = [...ctl.sel][0]; if (it.id && !(shpGeo(it) || {}).notext) { stop(); editLabel(it, null, e.key); return; } }
       if (!mod && !e.altKey && INK_KEYS[k]) { stop(); Ink.setTool(INK_KEYS[k]); return; }
@@ -1233,8 +1252,8 @@ const Ink = {
       if (withSel && k === 'style') { const before = snap([ctl.id]); for (const it of ctl.sel) if (it.id && LINEY.has(it.t)) { if (!it.style) { it.style = 'curve'; const L = Math.hypot((it.x2 || 0) - (it.x1 || 0), (it.y2 || 0) - (it.y1 || 0)); it.bend = it.bend || -Math.max(30, 0.22 * L); } else if (it.style === 'curve') it.style = 'elbow'; else { delete it.style; delete it.bend; } } ctl.repaint(); ctl.save('line style', before); }
       if (withSel && k === 'asksel') { // what you circled, as a comment on that part of the page: it can be asked about like any other
         const ink = Ink.data(inkB(ctl.id)); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const it of ctl.sel) { const b = Ink.bboxOf(it, ink); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
-        x0 = Math.max(0, x0 - 8); y0 = Math.max(0, y0 - 8); x1 = Math.min(ink.w || 1000, x1 + 8); y1 = Math.min(ink.h || 420, y1 + 8); ctl.sel.clear(); ctl.repaint(); Ink.syncBars();
-        onInkRegion(ctl.id, { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) }); return; }
+        x0 = Math.max(0, x0 - 8); y0 = Math.max(0, y0 - 8); x1 = Math.min(ink.w || 1000, x1 + 8); y1 = Math.min(ink.h || 420, y1 + 8); const items = [...ctl.sel]; ctl.sel.clear(); ctl.repaint(); Ink.syncBars();
+        onInkRegion(ctl.id, { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) }, null, items); return; }
       if (withSel && k === 'del') Ink.delSel(ctl);
       if (withSel && (k === 'copy' || k === 'cut') && Ink.cellSel(ctl)) { const cs = Ink.cellSel(ctl); const t = Ink.cellsTsv(cs); try { navigator.clipboard.writeText(t); } catch (x) {} Ink.cellClip = t; if (k === 'cut') { const before = snap([ctl.id]); for (let i = cs.r0; i <= cs.r1; i++) for (let j = cs.c0; j <= cs.c1; j++) cs.s.cells[i][j] = ''; ctl.repaint(); ctl.save('cut cells', before); } toast(k === 'cut' ? 'Cut' : 'Copied'); ctl.box.focus({ preventScroll: true }); }
       else if (withSel && (k === 'copy' || k === 'cut')) Ink.copySel(ctl, k === 'cut');
@@ -1351,7 +1370,7 @@ function deletePages(ids) {
 function rangeText(nums) { const out = []; for (let i = 0; i < nums.length; i++) { let j = i; while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++; out.push(j > i ? nums[i] + '–' + nums[j] : String(nums[i])); i = j; } return out.join(', '); }
 // the page you're looking at: the one covering the middle of the page area
 function pageInView() {
-  const pages = ordered().filter(x => x.type === 'page'); const vp = $('blocks'); if (!vp || !pages.length) return 0;
+  const pages = ordered().filter(x => x.type === 'page'); const vp = $('scroll'); if (!vp || !pages.length) return 0;
   const r = vp.getBoundingClientRect(); const my = r.top + Math.min(r.height, window.innerHeight - r.top) / 2; let best = 0, bd = Infinity;
   pages.forEach((p, i) => { const e = $('b-' + p.id); if (!e) return; const q = e.getBoundingClientRect(); const d = my < q.top ? q.top - my : my > q.bottom ? my - q.bottom : 0; if (d < bd) { bd = d; best = i; } });
   return best;
@@ -1387,12 +1406,13 @@ function renderPage(el, b) {
     if (c && typeof INK_CUR !== 'undefined') requestAnimationFrame(() => { if (c.box.isConnected) INK_CUR.apply(c.box); });
   } else { const c = Ink.ctl[b.id]; if (c && c.box === slot.querySelector('.drawbox')) c.repaint(); else Ink.paint(slot.querySelector('.drawbox'), Ink.data(b)); const pn = slot.querySelector('.pgn'); if (pn) pn.textContent = i + 1; slot.querySelectorAll('.pgb').forEach(x => x.setAttribute('aria-label', (x.dataset.pg === 'del' ? 'Delete page ' : 'Add a page after page ') + (i + 1))); }
 }
-// the pictures of the ⋯ menu: what each thing does to the page
+// the pictures of the ⋯ menu and of “Convert to typed notes”: what each thing does to the page
 const MPIC = (() => { const i = (d) => '<svg viewBox="0 0 40 28" width="40" height="28" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>', p = (x, c) => '<path' + (c ? ' class="' + c + '"' : '') + ' d="' + x + '"/>';
   const page = (x) => '<rect x="' + x + '" y="3" width="17" height="22" rx="2"/>', to = p('M19 14h5M22 11.500l2.500 2.500-2.500 2.500', 'q'), scr = (x) => p('M' + x + ' 11c2-4 4-3 3 0s0 4 2 1 3-3 3 0', 'a'), pen = p('M23 19l1-4 9-9 3 3-9 9z', 'a'), pdf = page(6) + '<text x="14.500" y="16.500">PDF</text>';
   const all = { lines: page(11.5) + p('M12 9h16M12 14h16M12 19h16', 'q'), grid: page(11.5) + p('M12 9h16M12 14h16M12 19h16M16 3.500v21M20 3.500v21M24 3.500v21', 'q'), plain: page(11.5),
     pen: p('M3 22c3-5 5-5 5-1s3 2 5 0', 'a') + p('M12 17l1-4 7-7 3 3-7 7z') + p('M31 5v18M28 8l3-3 3 3M28 20l3 3 3-3', 'q'), neat: p('M4 15c-1-6 4-9 7-8s6 5 4 9-7 6-9 3', 'q') + to + '<circle cx="32" cy="14" r="6" class="a"/>',
     convert: p('M3 17c2-7 5-7 4-1s2 3 4-1 4-3 4 1', 'q') + to + p('M27 8h10M32 8v12M30 20h4', 'a'), add: page(11.5) + p('M20 10v8M16 14h8', 'a'), clear: '<rect x="1.500" y="4" width="15" height="20" rx="2"/>' + scr(5) + to + '<rect x="27" y="4" width="12" height="20" rx="2"/>', delpg: page(11.5) + p('M16.500 10.500l7 7M23.500 10.500l-7 7', 'w'),
+    study: page(11.5) + p('M15 8h7', 'a') + p('M18 13h7M18 17h7M18 21h5', 'q') + p('M15.300 13h.01M15.300 17h.01M15.300 21h.01', 'a') + p('M33 3v6M30 6h6', 'a'), fix: page(11.5) + p('M15 8h10M15 19h10', 'q') + p('M15 13.500h5', 'w') + p('M22 13.500l1.500 1.500 3-4', 'a'), exact: scr(3) + p('M18 12h5M18 16h5', 'q') + p('M28 20l4-12 4 12M29.500 16h5'),
     pdf: pdf + pen, export: pdf + p('M31 7v12M27 15l4 4 4-4M26 23h10', 'a'), typed: page(11.5) + p('M16 9h8M20 9v9', 'a'), cmts: p('M8 5h24v14H19l-5 5v-5H8z') + p('M13 10h14M13 14h9', 'q') }; for (const k in all) all[k] = i(all[k]); return all; })();
 // rub out everything on a page (a PDF page keeps the PDF)
 function clearPage(id) {
@@ -1407,17 +1427,15 @@ function inkDocBar() {
   if (!isInkDoc()) { placeInkBar(); return; }
   const z = Math.round((typeof PZ !== 'undefined' ? PZ.z : 1) * 100);
   const typed = m.typed && state.docs.get(m.typed) && !state.docs.get(m.typed).trashed;
-  // one slim row: drawing tools + full page + "⋯" (everything you set once per page lives in the menu)
+  // one slim row: drawing tools + full page + the page button (everything you set once per page lives in the menu)
   const pb = (k, ic, t, x) => '<button class="btn ib' + (x && x.on ? ' on' : '') + '" data-pa="' + k + '" title="' + t + '" aria-label="' + t.replace(/ \(.*$/, '') + '"' + (x && x.a || '') + '>' + ic + '</button>', I = NBH.Panel.IC, tile = (k, l, t, c) => '<button class="imt' + (c ? ' ' + c : '') + '" data-pa="' + k + '" title="' + t + '">' + MPIC[k] + l + '</button>';
   bar.innerHTML = '<div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="page"><span class="fsonly">' + pb('undo', I.undo, 'Undo (⌘Z)') + pb('redo', I.redo, 'Redo (⇧⌘Z)') + '<span class="vsep"></span></span>' + Ink.toolsHtml() + '<span class="vsep"></span>' + Ink.toolBtn('cbox', 'Comment on an area: drag a box around it') +
     pb('full', I.big, PZ.full ? 'Leave full screen (Esc)' : 'Full screen (Esc to leave)', { on: PZ.full }) +
-    '<span class="imwrap"><button class="btn ib" data-pa="more" title="Paper, pages, zoom and more" aria-label="Paper, pages, zoom and more" aria-haspopup="true">⋯</button><div class="inkmore" hidden>' +
-      '<div class="imz"><button class="btn ib" data-pa="zo" title="Zoom out (⌘−)" aria-label="Zoom out">−</button><button class="btn zl" data-pa="zfit" title="Back to 100% (⌘0)">' + z + '%</button><button class="btn ib" data-pa="zi" title="Zoom in (⌘+)" aria-label="Zoom in">+</button></div><div class="img">' +
-      [['lines', 'Lined'], ['grid', 'Grid'], ['plain', 'Blank']].map(([v, l]) => '<label class="imt" title="' + l + ' paper"><input type="radio" name="inkbg" data-pa="bg" value="' + v + '"' + ((m.bg || 'lines') === v ? ' checked' : '') + '>' + MPIC[v] + l + '</label>').join('') +
-      '<label class="imt" title="Only the pen writes; a finger scrolls"><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '>' + MPIC.pen + 'Pen only</label>' +
-      '<label class="imt" title="Draw a shape, hold still: it turns neat"><input type="checkbox" data-ia="snap"' + (Ink.snapPages ? ' checked' : '') + '>' + MPIC.neat + 'Neat shapes</label>' +
-      tile('convert', 'Type up', 'Claude types your pages into a new note') + tile('add', 'Add', 'Add a page') + tile('clear', 'Clear', 'Clear this page (you can undo)') + tile('delpg', 'Delete', 'Delete pages (you can undo)') + tile('pdf', 'Write on PDF', 'Put in a PDF to write on') + tile('export', 'Save PDF', 'Save the pages as a PDF') +
-      (typed ? tile('typed', 'Typed note', 'Open the typed version') : '') + tile('cmts', 'Comments', document.body.classList.contains('nocmts') ? 'Show comments' : 'Hide comments', 'fsonly') + '</div>' +
+    '<span class="imwrap"><button class="btn ib" data-pa="more" title="Paper, pages, zoom and more" aria-label="Paper, pages, zoom and more" aria-haspopup="true"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 1.800h6l3 3v9.400h-9zM9.500 1.800v3h3M5.800 8h4.400M5.800 10.800h4.400"/></svg></button><div class="inkmore" hidden>' +
+      '<div class="imz">' + [['lines', 'Lined'], ['grid', 'Grid'], ['plain', 'Blank']].map(([v, l]) => '<label class="imt" title="' + l + ' paper"><input type="radio" name="inkbg" data-pa="bg" value="' + v + '" aria-label="' + l + ' paper"' + ((m.bg || 'lines') === v ? ' checked' : '') + '>' + MPIC[v] + '</label>').join('') + '<span class="grow"></span><button class="btn ib" data-pa="zo" title="Zoom out (⌘−)" aria-label="Zoom out">−</button><button class="btn zl" data-pa="zfit" title="Back to 100% (⌘0)">' + z + '%</button><button class="btn ib" data-pa="zi" title="Zoom in (⌘+)" aria-label="Zoom in">+</button></div><div class="img"><label class="imt" title="Only the pen writes; a finger scrolls"><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '>' + MPIC.pen + 'Pen only</label>' +
+      '<label class="imt" title="Draw a shape, hold still: it turns neat"><input type="checkbox" data-ia="snap"' + (Ink.snapPages ? ' checked' : '') + '>' + MPIC.neat + 'Neat</label>' +
+      tile('convert', 'Type up', 'Claude types your pages into a new note') + tile('add', 'Add', 'Add a page') + tile('clear', 'Clear', 'Clear this page (you can undo)') + tile('delpg', 'Delete', 'Delete pages (you can undo)') + tile('pdf', 'Add PDF', 'Put in a PDF to write on') + tile('export', 'Save PDF', 'Save the pages as a PDF') +
+      (typed ? tile('typed', 'Typed', 'Open the typed version') : '') + tile('cmts', 'Comments', document.body.classList.contains('nocmts') ? 'Show comments' : 'Hide comments', 'fsonly') + '</div>' +
     '</div></span></div>';
   placeInkBar();
 }
@@ -1475,14 +1493,13 @@ async function convertInkDoc() {
   const old = src.typed ? state.docs.get(src.typed) : null; const hasOld = !!(old && !old.trashed);
   // first: how Claude should do it (model, and whether to fix mistakes or type it word for word)
   const opt = await new Promise(res => {
-    const d = modal('<div class="pdfx cvask"><b>Convert to typed notes</b>' +
-      '<div style="font-size:13.5px"><b>How</b>' + NBH.INK_MODES.map(([v, l, h]) => '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="radio" name="cvmode" value="' + v + '"' + (inkMode() === v ? ' checked' : '') + ' style="margin-top:3px"><span><b>' + l + '</b><br><span class="hint">' + h + '</span></span></label>').join('') + '</div>' +
-      (hasOld ? '<div style="margin:12px 0 0;font-size:13.5px"><b>You already have a typed version</b> (“' + esc(old.title || '') + '”)<label style="display:flex;gap:8px;margin-top:4px"><input type="radio" name="cvre" value="replace" checked> Replace it — the old one is kept in its version history</label><label style="display:flex;gap:8px;margin-top:2px"><input type="radio" name="cvre" value="copy"> Make a separate copy</label></div>' : '') +
-      '<div style="margin:12px 0 4px">' + aiModelPicker() + '</div>' +
-      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" data-x="cancel">Cancel</button><button class="btn go" data-cv="go">Convert</button></div></div>');
+    const d = modal('<div class="cvask"><div class="cvh"><b>Convert to typed notes</b><button class="btn ib" data-x="cancel" title="Cancel (Esc)" aria-label="Cancel">✕</button></div>' +
+      '<div class="cvm" role="radiogroup" aria-label="How">' + NBH.INK_MODES.map(([v, l, h]) => '<label class="imt" title="' + esc(NBH.cap1(h)) + '"><input type="radio" name="cvmode" value="' + v + '"' + (inkMode() === v ? ' checked' : '') + '>' + MPIC[v] + l + '</label>').join('') + '</div>' +
+      (hasOld ? '<label class="cvold" title="“' + esc(old.title || '') + '” is replaced otherwise; its version history keeps it"><input type="checkbox" name="cvre"> Keep the old typed note too</label>' : '') +
+      '<div class="cvf">' + aiModelPicker() + '<span class="grow"></span><button class="btn go" data-cv="go">Convert</button></div></div>');
     let done = false; const fin = v => { if (done) return; done = true; clearInterval(w); res(v); };
     const w = setInterval(() => { if (!d.isConnected) fin(null); }, 250);
-    d.querySelector('[data-cv="go"]').addEventListener('click', () => { const mm = d.querySelector('input[name="cvmode"]:checked'); const fix = mm ? mm.value : inkMode(); setInkMode(fix); const pref = aiModelRead(d); const re = d.querySelector('input[name="cvre"]:checked'); d.remove(); fin({ fix, pref, replace: hasOld && (!re || re.value === 'replace') }); });
+    d.querySelector('[data-cv="go"]').addEventListener('click', () => { const mm = d.querySelector('input[name="cvmode"]:checked'); const fix = mm ? mm.value : inkMode(); setInkMode(fix); const pref = aiModelRead(d); const both = d.querySelector('input[name="cvre"]:checked'); d.remove(); fin({ fix, pref, replace: hasOld && !both }); });
     setTimeout(() => { const g = d.querySelector('[data-cv="go"]'); if (g) g.focus(); }, 0);
   });
   if (!opt) return;
@@ -1566,35 +1583,28 @@ async function convertInkDoc() {
 }
 
 // ---------------------------------------------------------------- handwritten notes: zoom, full page, PDF export
-// pages zoom inside their own viewport; the white sheet (title, toolbar) stays put
-function inkScroller() { return isInkDoc() ? $('blocks') : $('scroll'); }
 // perf: before the visibility watcher has reported, a notebook page far off screen isn't drawn (it is, once it scrolls near)
-function inkFarOff(box) { if (!('IntersectionObserver' in window) || !box.closest('.blk-page')) return false; const sc = inkScroller(); if (!sc) return false; const r = box.getBoundingClientRect(), R = sc.getBoundingClientRect(); return r.bottom < R.top - 1600 || r.top > R.bottom + 1600 || r.right < R.left - 1600 || r.left > R.right + 1600; }
+function inkFarOff(box) { if (!('IntersectionObserver' in window) || !box.closest('.blk-page')) return false; const sc = $('scroll'); if (!sc) return false; const r = box.getBoundingClientRect(), R = sc.getBoundingClientRect(); return r.bottom < R.top - 1600 || r.top > R.bottom + 1600 || r.right < R.left - 1600 || r.left > R.right + 1600; }
 var PZ = {
   z: Math.max(0.5, Math.min(3, +(lsGet('nb.pgzoom') || 1) || 1)), full: false, raf: 0, pend: null,
+  // the note scrolls as one piece, title and pages, like a typed note; zoomed in, the sheet itself gets wider
   layout() {
-    const bd = document.body; const ink = isInkDoc();
-    bd.classList.toggle('inkfull', ink && PZ.full); bd.classList.toggle('pz', ink);
-    bd.style.setProperty('--pz', String(PZ.z));
-    if (!ink) return;
-    const sc = $('scroll'), bl = $('blocks'); const sr = sc.getBoundingClientRect(); const top = bl.getBoundingClientRect().top - sr.top + sc.scrollTop; // where the pages start inside the sheet
-    const vh = Math.min(sc.clientHeight, window.innerHeight - Math.max(0, sr.top)); const pp = $('paper'), sh = $('sheet');
-    const below = pp && sh ? Math.max(0, Math.min(120, pp.getBoundingClientRect().bottom - bl.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(sh).paddingBottom) || 0))) : 16; // the sheet's own margin under the pages
-    bd.style.setProperty('--pvh', Math.max(320, Math.floor(vh - top - below)) + 'px');
+    const bd = document.body, ink = isInkDoc(); bd.classList.toggle('inkfull', ink && PZ.full); bd.classList.toggle('pz', ink); bd.style.setProperty('--pz', String(PZ.z)); if (!ink) return;
+    const px = (e, ...k) => { const s = getComputedStyle(e); return k.reduce((n, x) => n + (parseFloat(s[x]) || 0), 0); }, sh = $('sheet'), side = PZ.full ? $('cmts').offsetWidth : 0;
+    const room = $('scroll').clientWidth - px(sh, 'paddingLeft', 'paddingRight') - (side ? side + px(sh, 'columnGap') : 0), w = Math.max(200, PZ.full ? room : Math.min(parseFloat(getComputedStyle(bd).getPropertyValue('--col')) || 840, room));
+    bd.style.setProperty('--pgw', w * Math.max(1, PZ.z) + 'px'); bd.style.setProperty('--pgb', w - px($('paper'), 'paddingLeft', 'paddingRight') + 'px'); // the sheet; the room for the tools above it
   },
   quick() { let w = 0; for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && c.box && c.box.isConnected) { if (c.label) c.commitLabel(); if (!w) w = c.box.clientWidth; Ink.quickScale(c, w); } } },
   repaint() { for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && document.body.contains(c.box)) { if (c.label) c.commitLabel(); c.repaint(); } } },
   label() { const l = document.querySelector('#inkdocbar [data-pa="zfit"]'); if (l) l.textContent = Math.round(PZ.z * 100) + '%'; const f = document.querySelector('#inkdocbar [data-pa="full"]'); if (f) { f.classList.toggle('on', PZ.full); f.title = PZ.full ? 'Leave full screen (Esc)' : 'Full screen — the pages fill the window (Esc to leave)'; } },
   // zoom keeping the point under (cx, cy) in place
   zoomAt(z, cx, cy) {
-    z = Math.max(0.5, Math.min(3, z)); const vp = $('blocks'); const r0 = vp.getBoundingClientRect();
-    if (cx == null) { cx = r0.left + vp.clientWidth / 2; cy = r0.top + Math.min(vp.clientHeight, window.innerHeight - r0.top) / 3; }
+    z = Math.max(0.5, Math.min(3, z)); const vp = $('scroll'), r0 = vp.getBoundingClientRect(); if (cx == null) { cx = r0.left + vp.clientWidth / 2; cy = r0.top + vp.clientHeight / 3; }
     PZ.pend = { z, cx, cy }; if (PZ.raf) return;
     PZ.raf = requestAnimationFrame(() => {
-      PZ.raf = 0; const p = PZ.pend; if (!p) return; PZ.pend = null;
-      const r = vp.getBoundingClientRect(); const ax = vp.scrollLeft + p.cx - r.left, ay = vp.scrollTop + p.cy - r.top; const sw = vp.scrollWidth || 1, sh = vp.scrollHeight || 1;
-      PZ.z = p.z; lsSet('nb.pgzoom', String(PZ.z)); PZ.layout(); PZ.quick(); PZ.label();
-      vp.scrollLeft = ax * vp.scrollWidth / sw - (p.cx - r.left); vp.scrollTop = ay * vp.scrollHeight / sh - (p.cy - r.top);
+      PZ.raf = 0; const p = PZ.pend; if (!p) return; PZ.pend = null; const pages = ordered().filter(x => x.type === 'page').map(x => $('b-' + x.id)).filter(Boolean), el = pages.find(e => e.getBoundingClientRect().bottom >= p.cy) || pages[pages.length - 1], q = el && el.getBoundingClientRect();
+      PZ.z = p.z; lsSet('nb.pgzoom', String(PZ.z)); PZ.layout(); PZ.quick(); PZ.label(); if (!el) return;
+      const n = el.getBoundingClientRect(), s = n.width / (q.width || 1); vp.scrollLeft += n.left + (p.cx - q.left) * s - p.cx; vp.scrollTop += n.top + (p.cy > q.top ? (p.cy - q.top) * s : p.cy - q.top) - p.cy;
     });
   },
   // full screen: the pages fill the window (top bar, notes list and comments hidden; the drawing tools stay). Uses the browser's
@@ -1603,14 +1613,13 @@ var PZ = {
     // (full screen keeps the comments column: area comments and their cards work there too)
     PZ.full = on; if (on) PZ.enterFs(); else PZ.exitFs(); placeInkBar(); PZ.layout(); PZ.repaint(); PZ.label(); PZ.restore(at); window.dispatchEvent(new Event('resize')); requestAnimationFrame(() => { PZ.layout(); PZ.restore(at); if (typeof layoutCmts === 'function') layoutCmts(); }); },
   // the page you're on and how far down it you are, so a change of layout (full screen, window size) doesn't lose your place
-  anchor() { const bl = $('blocks'); const pages = ordered().filter(x => x.type === 'page'); const p = pages[pageInView()]; const el = p && $('b-' + p.id); if (!bl || !el) return null; const r = bl.getBoundingClientRect(), q = el.getBoundingClientRect(); return { id: p.id, f: (r.top - q.top) / (q.height || 1), x: bl.scrollWidth > bl.clientWidth ? (bl.scrollLeft + bl.clientWidth / 2) / bl.scrollWidth : null }; },
-  restore(a) { const bl = $('blocks'), el = a && $('b-' + a.id); if (!bl || !el) return; const r = bl.getBoundingClientRect(), q = el.getBoundingClientRect(); bl.scrollTop += q.top + a.f * q.height - r.top; if (a.x != null) bl.scrollLeft = a.x * bl.scrollWidth - bl.clientWidth / 2; },
+  anchor() { const bl = $('scroll'); const pages = ordered().filter(x => x.type === 'page'); const p = pages[pageInView()]; const el = p && $('b-' + p.id); if (!bl || !el) return null; const r = bl.getBoundingClientRect(), q = el.getBoundingClientRect(); return { id: p.id, f: (r.top - q.top) / (q.height || 1), x: bl.scrollWidth > bl.clientWidth ? (bl.scrollLeft + bl.clientWidth / 2) / bl.scrollWidth : null }; },
+  restore(a) { const bl = $('scroll'), el = a && $('b-' + a.id); if (!bl || !el) return; const r = bl.getBoundingClientRect(), q = el.getBoundingClientRect(); bl.scrollTop += q.top + a.f * q.height - r.top; if (a.x != null) bl.scrollLeft = a.x * bl.scrollWidth - bl.clientWidth / 2; },
   fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; },
   enterFs() { const de = document.documentElement; if (PZ.fsEl()) return; try { const r = de.requestFullscreen ? de.requestFullscreen({ navigationUI: 'hide' }) : de.webkitRequestFullscreen ? de.webkitRequestFullscreen() : null; if (r && r.catch) r.catch(() => {}); } catch (e) {} },
   exitFs() { if (!PZ.fsEl()) return; try { const r = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen ? document.webkitExitFullscreen() : null; if (r && r.catch) r.catch(() => {}); } catch (e) {} },
   sync() { if (!isInkDoc() && PZ.full) { PZ.full = false; PZ.exitFs(); } PZ.layout(); PZ.label(); if (typeof NBH.TZ !== 'undefined') NBH.TZ.apply(); if (isInkDoc()) requestAnimationFrame(() => PZ.layout()); }
 };
-let pzCmt = 0; $('blocks').addEventListener('scroll', () => { if (!isInkDoc() || pzCmt) return; pzCmt = requestAnimationFrame(() => { pzCmt = 0; if (typeof layoutCmts === 'function') layoutCmts(); }); }, { passive: true });
 $('scroll').addEventListener('wheel', e => { if (!isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); const d = Math.max(-20, Math.min(20, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1))); PZ.zoomAt((PZ.pend ? PZ.pend.z : PZ.z) * Math.exp(-d * 0.01), e.clientX, e.clientY); }, { passive: false });
 let pzG = 1; $('scroll').addEventListener('gesturestart', e => { if (!isInkDoc()) return; e.preventDefault(); pzG = PZ.z; });
 $('scroll').addEventListener('gesturechange', e => { if (!isInkDoc()) return; e.preventDefault(); PZ.zoomAt(pzG * e.scale, e.clientX, e.clientY); });
@@ -1633,7 +1642,7 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('pointermove', e => {
   if (!pzPinch || !pzT.has(e.pointerId)) return; pzT.set(e.pointerId, [e.clientX, e.clientY]); e.stopPropagation();
   const [a, b] = [...pzT.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const sc = inkScroller(); sc.scrollLeft -= m[0] - pzPinch.m[0]; sc.scrollTop -= m[1] - pzPinch.m[1]; pzPinch.m = m;
+  const sc = $('scroll'); sc.scrollLeft -= m[0] - pzPinch.m[0]; sc.scrollTop -= m[1] - pzPinch.m[1]; pzPinch.m = m;
   PZ.zoomAt(pzPinch.z0 * d / pzPinch.d0, m[0], m[1]);
 }, true);
 const pzUp = e => { if (!pzT.has(e.pointerId)) return; pzT.delete(e.pointerId); if (pzT.size < 2) pzPinch = null; };
@@ -1648,8 +1657,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && PZ.full &&
 const pzFsChange = () => { const on = !!PZ.fsEl(); document.body.classList.toggle('fsapi', on); if (on) PZ.fsApi = true; else if (PZ.fsApi) { PZ.fsApi = false; if (PZ.full) PZ.setFull(false); } if (PZ.full) requestAnimationFrame(() => { PZ.layout(); if (typeof layoutCmts === 'function') layoutCmts(); }); };
 document.addEventListener('fullscreenchange', pzFsChange); document.addEventListener('webkitfullscreenchange', pzFsChange);
 let pzRz; window.addEventListener('resize', () => { if (!isInkDoc()) return; clearTimeout(pzRz); pzRz = setTimeout(() => { PZ.layout(); }, 120); });
-if (typeof ResizeObserver !== 'undefined') { let w0 = 0, raf = 0; new ResizeObserver(() => { const bl = $('blocks'); if (!isInkDoc() || Math.abs(bl.clientWidth - w0) < 2) { w0 = bl.clientWidth; return; } w0 = bl.clientWidth;
-  cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (!isInkDoc()) return; const at = PZ.anchor(); PZ.layout(); PZ.quick(); PZ.restore(at); if (typeof layoutCmts === 'function') layoutCmts(); }); }).observe($('blocks')); }
+if (typeof ResizeObserver !== 'undefined') { let w0 = 0, raf = 0; new ResizeObserver(() => { const bl = $('scroll'); if (!isInkDoc() || Math.abs(bl.clientWidth - w0) < 2) { w0 = bl.clientWidth; return; } w0 = bl.clientWidth;
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (!isInkDoc()) return; const at = PZ.anchor(); PZ.layout(); PZ.quick(); PZ.restore(at); if (typeof layoutCmts === 'function') layoutCmts(); }); }).observe($('scroll')); }
 // an area comment you can't see (full screen hides the comments): drop it if nothing was written in it
 function inkDropEmptyCmt() {
   const cid = state.editingCmt; if (!cid) return; for (const b of state.blocks.values()) { const c = (b.comments || []).find(x => x.id === cid);

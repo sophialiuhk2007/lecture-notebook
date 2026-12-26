@@ -3,8 +3,7 @@
 /* ---------- panel head ---------- */
 .rhead{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 8px;border-bottom:1px solid var(--line-2);min-height:40px;box-sizing:border-box}
 .rhead b{font:500 13px var(--f-ui);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.rhead .seg{flex:none}.rhead .seg button{padding:4px 12px}.rhead .ib{flex:none}
-#rtabs button[aria-selected="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.rhead .ib,#rtools{flex:none}#rtools:not([hidden]){display:flex;gap:4px}
 
 /* ---------- readings of this course ---------- */
 .rdlist .ritem{display:flex;align-items:center;border-radius:8px;gap:6px}
@@ -27,7 +26,7 @@
 .rdbar .rpg{border:1px solid transparent;border-radius:6px;background:var(--panel-2);color:var(--ink);text-align:center;font:13px var(--f-ui)!important;padding:3px 4px;min-width:2.4ch;box-sizing:content-box}.rdbar .rpg:hover{border-color:var(--line)}
 .rdbar .rzs{display:inline-flex;align-items:center}.rdbar .rzs .ib{min-width:26px}.rdbar [data-rd="fit"]{font-size:12px;color:var(--muted);min-width:44px;font-variant-numeric:tabular-nums}
 .rdbar .vsep{flex:none;height:18px}
-@container rdbar (max-width:400px){.rdbar .rzs{display:none}}
+@container rdbar (max-width:440px){.rdbar .rzs{display:none}}
 .rvrow{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
 .rview{flex:1;min-height:0;min-width:0;overflow:hidden;background:var(--desk);position:relative}
 .eplayer{position:fixed;z-index:56;overflow:hidden;background:var(--desk)}.eplayer .epbox{position:absolute;inset:0}.eplayer.pgm{z-index:20;background:transparent}
@@ -45,17 +44,10 @@
 .pdfbub{z-index:991;align-items:center;border-radius:9px}.pdfbub button{white-space:nowrap}.pdfbub>button{display:inline-flex;align-items:center;gap:6px;min-height:28px}.pdfbub svg{width:16px;height:16px}
 .pdfbub .pcol:hover,.pdfbub .pcol{background:var(--c)}.pdfbub .hdot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.14)}
 
-/* ---------- asking about a reading: one line under the pages, the conversation above it when it is open ---------- */
+/* ---------- asking about a reading ---------- */
 .pdfbub .vsep{width:1px;align-self:stretch;margin:4px 2px;background:var(--line)}
-.rdock{flex:none;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line);background:var(--panel)}
-.rdock:not(.open) :is(.chead,.msgs){display:none}.rdock.open{height:min(var(--dkh,300px),70%)}
-.dkgrip{display:none}.dkgrip:has(+.rdock.open){display:block;flex:none;height:9px;margin:-4px 0 -5px;position:relative;z-index:60;cursor:ns-resize;touch-action:none}.dkgrip:hover{background:color-mix(in srgb,var(--accent) 30%,transparent)}
-.rdock.open .dkup{display:none}.rdock .chead{min-height:28px;padding:1px 6px;border-bottom:0}.rdock .msgs{padding:2px 10px 6px;min-height:0}
-.rdock .cin{border-top:0;padding:6px}
-.cbox{position:relative}.cbox .csend{right:5px;bottom:4px;width:24px;height:24px;border-radius:7px}.cbox .dkup{position:absolute;right:33px;bottom:4px}
-.rdock textarea,body.pdfpage #rpanel .cbox textarea{min-height:32px;padding:5px 62px 5px 9px}
+.cbox{position:relative}.cbox .csend{right:5px;bottom:4px;width:24px;height:24px;border-radius:7px}
 body.pdfpage #rpanel :is(.athr,.athgrip){display:none}
-.rdock:not(:focus-within) .cchips.auto,body.pdfpage #rpanel .chat:not(:focus-within) .cchips.auto{display:none}
 .cchips{align-items:center}.cchip img{height:26px;max-width:120px;object-fit:contain;background:#fff;border-radius:3px;margin:2px 4px 2px 0}.cchip:has(img){border-radius:7px;padding-left:4px}
 .cchips .cqm{border:0;background:none;color:var(--accent);font:12px var(--f-ui);padding:2px 5px;border-radius:6px;cursor:pointer}.cqm:hover{background:var(--panel-2)}
 .mq{display:flex;gap:6px;max-width:100%;border:0;background:none;padding:0 0 2px;margin:0;font:12px/1.4 var(--f-ui);color:var(--muted);text-align:left}.mq>span:last-child{flex:none}.mq .mqt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-family:var(--f-body);font-style:italic}
@@ -64,11 +56,27 @@ button.mq{cursor:pointer}button.mq:hover{color:var(--accent)}
 .epglow{position:absolute;z-index:2;pointer-events:none;border-radius:3px;background:color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:0 0 0 1.5px var(--accent)}
 
 /* ---------- comments on a reading ---------- */
-.annpop{position:fixed;z-index:990;width:min(380px,calc(100vw - 16px))}.annpop>.cmt{margin:0;box-shadow:var(--shadow)}
+.annpop{position:fixed;z-index:990;width:min(290px,calc(100vw - 16px))}
+.menu{z-index:991}
+/* small cards: a new one is a single line; at rest a thread is its question and the point of the answer */
+.pcmt{font-size:13px}.cmt.pcmt{padding:6px 9px 5px}.cmt.pcmt.fresh{padding:3px;border-left-width:1px}.cmt.pcmt:not(.inlist)>.cq{display:none}
+.cmt.pcmt .cthr{font:13.5px/1.42 var(--f-body)}.cmt.pcmt .ga{font-size:13.5px}.cmt.pcmt .cdate{display:none}
+.cmt .creply{position:relative}.cmt .creply textarea{display:block}.cmt.pcmt.fresh .creply{margin:0;display:block}.cmt .creply textarea[data-creply],.cmt .creply textarea:is([data-ctext],[data-repedit]),.cmt.pcmt .creply textarea{width:100%;box-sizing:border-box;min-height:28px;padding:4px 34px 4px 8px;font-size:13px;line-height:19px;resize:none;field-sizing:content;max-height:120px}.cmt.pcmt.fresh .creply textarea{padding-right:70px;border-color:transparent;background:transparent;outline:none}
+.cmt .cr2.ci{display:flex;position:absolute;right:3px;bottom:3px;margin:0;gap:2px;align-items:center}.cr2.ci .btn{width:22px;height:22px;padding:0;display:grid;place-items:center;border-radius:6px}.cr2.ci .lnk{font-size:12.5px;padding:0 5px;height:22px}@media (pointer:coarse){.cmt .cr2.ci .btn{width:28px;height:28px;min-height:0}.cmt .cr2.ci .lnk{height:28px;min-height:0}}.cr2.ci svg{width:14px;height:14px}
+/* at rest in the margin: what was asked, and the point */
+.cmt.pcmt.rest{cursor:pointer;padding:5px 9px}.rest :is(.gq,.ga){display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}.rest .gq{-webkit-line-clamp:1;font-size:12.5px;color:var(--ink)}.cmt.pcmt.rest .ga{-webkit-line-clamp:2;font-size:13px;line-height:1.35;color:var(--muted)}.cmt.pcmt.rest .ga{max-height:2.7em}.rest .katex-display{display:inline;margin:0}.rest p{display:inline;margin:0}
+.cmt.pcmt .cthr{overflow:auto;overscroll-behavior:contain}.cmt.pcmt .cb.tap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cmt .ced2{cursor:text;border-radius:4px}.cmt .ced2:hover{background:var(--panel-2)}
+.pcmt .px{position:absolute;right:3px;top:3px;z-index:1;width:22px;height:22px;font-size:11px;background:var(--panel)}.pcmt:has(>.px) .cthr>:first-child{padding-right:20px}.pcmt:has(>.px) .cthr>.creply:first-child{padding:0;margin-right:22px}
+/* its one row of buttons */
+.cmt.pcmt .creply textarea[data-ctext]{min-height:28px;font-weight:500}.cmt.pcmt .cthr>.creply{margin:0 0 5px}@supports (field-sizing:content){.cmt .creply textarea,.cmt.pcmt textarea{height:auto!important}}
+.cmt.pcmt textarea[data-repedit]{field-sizing:content;max-height:200px}
+.cmt .cr{gap:14px;margin-top:5px}.cmt.pcmt .cr .icb{width:24px;margin-right:-4px}
+.epin{position:absolute;z-index:2;width:20px;height:18px;padding:0;border:0;border-radius:5px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 14%,#fff);color:#1f5a60;cursor:pointer;opacity:.85}.epin svg{width:13px;height:13px}.epin:is(:hover,.on){opacity:1;background:var(--accent);color:var(--accent-ink)}.epin.unread::after{content:"";position:absolute;right:-2px;top:-2px;width:7px;height:7px;border-radius:50%;background:var(--ask)}.epin.busy svg{animation:aw 1.2s ease-in-out infinite}
+.epin::before{content:"";position:absolute;inset:-4px}.annpop>.cmt{margin:0;box-shadow:var(--shadow)}
 .reader .rcmts{min-width:0;overflow-y:auto;overscroll-behavior:contain;background:var(--desk);display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));align-content:start;align-items:start;gap:8px;padding:8px;flex:0 0 auto;max-height:40%;border-top:1px solid var(--line)}
 .cmt.pcmt{position:relative;top:auto!important;left:auto;right:auto;transform:none!important;flex:none}.cmt.pcmt.ai-p{border-left-color:var(--accent)}
 .cmt.pcmt .pch{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--muted);margin-bottom:3px;white-space:nowrap;min-width:0}.cmt.pcmt .pch .grow{flex:1}.cmt.pcmt .pch .lnk{font-size:11.5px;padding:0}.cmt.pcmt .pch svg{width:15px;height:15px;display:block}
-.cmt.pcmt .cq{-webkit-line-clamp:3}.cmt.pcmt .cthr{max-height:min(360px,48vh)}.annpop .cmt.pcmt .cthr{max-height:var(--room,360px)}.annpop .cmt.pcmt .cq{-webkit-line-clamp:1}.annpop .cmt .creply{display:block}.annpop .cmt .achips{display:flex}.cmt.pcmt.hot{box-shadow:0 0 0 2px var(--note),var(--shadow)}
+.cmt.pcmt .cq{-webkit-line-clamp:3}.cmt.pcmt .cthr{max-height:min(300px,44vh)}.annpop .cmt.pcmt .cthr{max-height:var(--room,360px)}.annpop .cmt.pcmt .cq{-webkit-line-clamp:1}.annpop .cmt:not(.fresh) .creply,.annpop .cmt.fresh .creply{display:block}.annpop .cmt .achips,.annpop .cmt .cr{display:flex}.cmt.pcmt .cr{display:flex}.cmt.pcmt .creply{display:block}.cmt.pcmt.hot{box-shadow:var(--shadow)}.cmt.pcmt.rest.hot{box-shadow:none;border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
 
 /* ---------- a reading in the main area: in the paper's column, comments in the margin beside their marks ---------- */
 .pgread{position:absolute;inset:0;container:pgr/inline-size}
@@ -92,6 +100,7 @@ body.pdfpage :is(#sheet,#findbar,#tzoom,#outlineFab,#fmt,#cmtTog,#asideBtn,#revi
 
 /* ---------- "p. 12" beside a block: the page of the reading it was written beside ---------- */
 .pgmk{position:absolute;left:calc(100% + 6px);top:5px;border:0;background:none;padding:2px 3px;font:11.5px/1.3 var(--f-ui);color:var(--muted);opacity:.65;cursor:pointer;white-space:nowrap;border-radius:4px;font-variant-numeric:tabular-nums;user-select:none}
+.blk:has(>.cmk)>.pgmk{left:calc(100% + 45px)}@media (max-width:800px){.blk:has(>.cmk)>.pgmk{display:none}}
 .pgmk:hover,.pgmk:focus-visible{opacity:1;color:var(--accent);text-decoration:underline}
 .blk-box>.pgmk,.blk-image>.pgmk{top:9px}
 @media print{.pgmk{display:none}}
