@@ -610,6 +610,8 @@ body.inkdoc .sheet{padding-bottom:12px}body.inkdoc .paper{padding-bottom:14px}
 /* full screen on a phone: one row of tools that scrolls sideways (not three rows covering the page) */
 @media (max-width:600px){body.inkfull .inkdocbar .inkbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}body.inkfull .inkdocbar .inkbar::-webkit-scrollbar{display:none}body.inkfull .inkdocbar .inkbar>*{flex:0 0 auto}body.inkfull .inkdocbar{margin-bottom:6px}body.inkfull .sheet{padding:4px 4px 8px}body.inkfull .paper{padding:4px 6px 8px}}
 @media (max-width:1100px){.inkdocbar:not(.inhdr) .inkbar .ib{min-width:25px;padding:3px 3px}.inkdocbar:not(.inhdr) .inkbar .sw{width:18px;height:18px}.inkdocbar:not(.inhdr) .inkbar .vsep{margin:0 1px}}
+@media (pointer:coarse){.inkdocbar:not(.inhdr) .inkbar .ib{min-width:36px;height:36px} /* room for a finger; the colours are tapped around their edge too */
+  .inkdocbar:not(.inhdr) .inkbar .sw.inkpen{position:relative;width:24px;height:24px;margin-inline:3px}.inkdocbar:not(.inhdr) .inkbar .sw.inkpen::before{content:"";position:absolute;inset:-8px -6px}}
 .inkmore .imz{display:flex;align-items:center;gap:1px}.inkmore .imz .imt{padding:3px 0}.inkmore .imz svg{width:26px;margin:0 2px}.inkmore .imz .btn{padding:3px 5px;min-width:24px;font-size:12px}
 .inkmore .img{display:grid;grid-template-columns:repeat(4,53px);gap:1px}.inkmore .img .imt{gap:1px;padding:3px 0;font-size:10px}.inkmore .img svg{width:32px;height:22px}
 .imt{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0 4px;border:0;border-radius:7px;background:none;color:var(--ink);font:10.5px/1.15 var(--f-ui);text-align:center;white-space:nowrap;letter-spacing:-.01em;cursor:pointer;position:relative}
