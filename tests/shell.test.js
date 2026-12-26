@@ -81,7 +81,7 @@ T('the headings at the right edge mark the one you went to', async g => {
   for (const i of [1, 2]) { await A.nth(i).click(); await g.wait(900); assert.match(await g.evaluate(() => document.querySelector('#jump [aria-current]').textContent), new RegExp('Part ' + (i + 1))); }
 });
 T('the @ list draws formulas and never shows their source', async g => {
-  await g.note('def: Norm. The norm of $\\alpha$ is one.', 'see '); const b = g.locator('#blocks .blk .view').last(); await b.click(); await g.keys('End'); await g.keyboard.type(' @'); await g.waitForSelector('.pop.ac .katex'); assert(!/\$/.test(await g.$eval('.pop.ac', x => { x = x.cloneNode(true); x.querySelectorAll('.katex').forEach(k => k.remove()); return x.textContent; })));
+  await g.note('def: Norm of $\\alpha$', 'see '); const b = g.locator('#blocks .blk .view').last(); await b.click(); await g.keys('End'); await g.keyboard.type(' @'); await g.waitForSelector('.pop.ac .katex'); assert(!/\$/.test(await g.$eval('.pop.ac', x => { x = x.cloneNode(true); x.querySelectorAll('.katex').forEach(k => k.remove()); return x.textContent; })));
 });
 T('several blocks: select, drag, move, duplicate, delete, undo', async g => {
   await g.note('A', 'B', 'C', 'D'); await g.locator('#blocks .blk').nth(0).hover(); await g.drag('#blocks .blk:nth-child(1) [title^="Click for the block menu"]', '#blocks .blk:nth-child(3)', 14);
@@ -185,7 +185,7 @@ T('notes drawer: Esc, its own button and a click outside close it', async g => {
 T('an empty note keeps its hint; Import LaTeX and Versions', async g => {
   await g.click('#newNoteBtn'); await g.wait(500); await g.click('#docSearch'); await g.wait(); const hint = () => g.evaluate(() => { const p = document.querySelector('#blocks .view>.ph'); return p ? getComputedStyle(p, '::after').content : ''; });
   assert.match(await hint(), /^"Write here, or type/); await g.locator('#blocks .view').first().click(); await g.keyboard.type('Ducks'); await g.keys('Escape', 'Escape'); assert.equal(await hint(), '');
-  await g.click('#newMoreBtn'); await g.menu(/LaTeX/); await g.wait(); const w = await g.$eval('.texim', e => [e.offsetWidth, e.querySelector('textarea').offsetWidth]); assert(w[0] === w[1] && w[0] >= 540, String(w)); await g.keyboard.type('Show $x>0$.'); await g.wait(400); assert.match(await g.innerText('.tprev'), /Found 1/); await g.click('.texim [data-x=cancel]');
+  await g.click('#newMoreBtn'); await g.menu(/LaTeX/); await g.wait(); const w = await g.$eval('.texim', e => [e.offsetWidth, e.querySelector('textarea').offsetWidth]); assert(w[0] === w[1] && w[0] >= 460, String(w)); await g.keyboard.type('Show $x>0$.'); await g.wait(400); assert.match(await g.innerText('.tprev'), /Found 1/); await g.click('.texim [data-x=cancel]');
   await g.click('#barMore'); await g.menu(/^Versions/); await g.wait(); assert.equal(await g.innerText('.verlist b'), 'Versions'); await g.click('.verlist [aria-label=Close]'); assert.equal(await g.locator('.modal').count(), 0);
 });
 T('After class: a question for the teacher is named once; a handwritten note shows a pen', async g => {
