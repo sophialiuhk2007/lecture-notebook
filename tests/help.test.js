@@ -20,6 +20,9 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await open(p); for (const [q, t] of [['matrix', 'pmat22'], ['average', 'xhat'], ['shortcut', '⚡'], ['xsq', 'xsq'], ['3rt', '3rt'], ['thm', 'thm:'], ['exam', 'Full course'], ['overleaf', 'LaTeX'], ['handwriting', 'Handwritten note'], ['divide', '(a+b)/2'], ['flashcards', 'Pick'], ['lost', 'Block menu'], ['scribble', 'Erase'], ['backup', 'Save file']]) { await p.fill('#help .hq', q); assert((await p.$$eval('#help .hc, #help .hf', L => L.slice(0, 6).map(x => x.textContent))).some(x => x.includes(t)), q + ' → ' + t); }
     await p.fill('#help .hq', 'zzzz'); assert(await p.isVisible('#help .hnone')); await p.keyboard.press('Escape'); assert.equal(await p.inputValue('#help .hq'), ''); assert(await p.isVisible('#help')); await p.keyboard.press('Escape'); assert(!await p.isVisible('#help'));
   });
+  await T('a phone has no keys, so Help shows none', devices['iPhone 13'], async p => {
+    await open(p); assert.equal(await p.locator('#help [data-h=keys]').count(), 0); for (const t of await p.$$eval('#help [data-h]', L => L.map(x => x.dataset.h))) { await p.click(`#help [data-h=${t}]`); assert.deepEqual((await p.locator('#help kbd').allTextContents()).filter(x => x !== '⋯'), []); assert(await p.locator('#help :is(.hf,.hc)').count(), t); }
+  });
   await T('the math on a card is what the notebook makes of the typing under it', desk, async p => {
     const L = await p.evaluate(() => NBHelp.TOPICS.find(x => x.id === 'math').rows.filter(c => c.m && !c.quick && !/^;|␣|…/.test(c.w)).map(c => [c.w, c.m])); assert(L.length > 7);
     const html = t => p.evaluate(t => katex.renderToString(t, { displayMode: true, output: 'mathml' }).replace(/<annotation[\s\S]*?<\/annotation>|<mspace[^>]*>(<\/mspace>)?|\s+/g, ''), t);

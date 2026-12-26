@@ -83,9 +83,13 @@ body.inkdoc{--col:840px}
 .dmeta input{border:0;background:transparent;padding:2px 6px;margin-left:-6px;border-radius:5px;color:var(--muted);font-size:13px;width:auto;min-width:7em;max-width:100%;field-sizing:content}
 .dmeta input:hover,.dmeta input:focus{background:var(--panel-2)}
 .starter,.viewnote{display:flex;align-items:center;gap:12px;margin:-4px 0 10px;padding:5px 8px 5px 12px;border-radius:9px;background:color-mix(in srgb,var(--accent) 8%,transparent);font-size:13.5px}
-.starter span,.viewnote span{flex:1;min-width:0}
+@media (min-width:901px){.starter{display:none}} /* (New note is in the sidebar) */
+.starter{background:none;padding:0}
+.viewnote span{flex:1;min-width:0}
 body.recallmode :is(#blocks,#spine,#starter,#viewNote,#cmts,#showCmts,#arrows){display:none!important}
 body.recallmode .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz,1)))!important}
+
+#dlink:empty{display:none}
 
 /* ---------- blocks ---------- */
 .blk .gut{position:absolute;left:-50px;top:3px;display:flex;gap:1px;opacity:0;transition:opacity .12s}
@@ -229,16 +233,17 @@ body.fmtdock .toast,body.fmtdock .backbtn{bottom:calc(64px + env(safe-area-inset
   .dtitle{font-size:25px}:is(.view,.ip){font-size:17px;line-height:1.5}.blk-h1 :is(.view,.ip){font-size:22px;margin-top:18px}.blk-h2 :is(.view,.ip){font-size:19px;margin-top:13px}
   .bx{--bxh:0px}:is(.bx.k-def,.bx.k-thm,.bx.k-prop,.bx.k-lem,.bx.k-cor,.bx.k-conj,.bx.k-claim,.bx.k-sum){--bxh:14px}
   .sheet{padding:0 0 120px}.paper{border-width:0 0 1px;border-radius:0;box-shadow:none;padding:12px 20px 36px 20px}
-  .starter{flex-wrap:wrap}.starter span{flex-basis:80%}
   .help{inset:0;width:auto;max-height:none;border:0;border-radius:0}
   .wdlg{padding:0}.wdlg>div{border-radius:0;min-height:100%;padding:16px 18px}.wdlg .g2{grid-template-columns:1fr}
 }
+.fmtbar .phb{display:none}
 /* touch: no hover, so the block you're in shows its menu button at the corner; rows and buttons are finger-sized */
 @media (hover:none){
   .menu .key{display:none}
   .blk .gut{display:none}
   .blk:is(.editing,.sel) .more{display:inline-grid;place-items:center;border:0;background:none;color:var(--muted);width:36px;height:32px;font-size:17px;cursor:pointer}
   .blk .tools{right:-14px;top:-4px}
+  @media (max-width:760px){.fmtbar .phb{display:inline-grid}.fmtdock .blk.editing .more{display:none}} /* (a phone has no room beside the text: ⋯ is in the bar) */
   .fhead>button,.shead>button,.docrow>button.more{display:block;width:34px;height:34px;opacity:.7}.fhead .n,.shead .n{display:none}
 }
 @media (pointer:coarse){

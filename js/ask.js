@@ -261,7 +261,7 @@ window.NBAsk = function (H) {
     if (!editing && !L && !(keep && keep.cid === c.id) && !dr && (gist.editing(c.id) || gist.shows(c))) // the short version: what was unclear, and the reminder
       return '<div class="cmt short' + (ask ? ' ai-c' : '') + (c.lost ? ' lost' : '') + (c.resolved ? ' resolved' : '') + (b.pdf && state.activeCmt === c.id ? ' sel' : '') + '" data-cb="' + esc(b.id) + '" data-cid="' + esc(c.id) + '"' + (c.spine ? ' data-sp="' + esc(c.spine) + '"' : '') + '>' + gist.html(c) + '</div>';
     const box = editing && ask ? '<div class="creply has"><textarea data-ctext="1" rows="1" aria-label="Your question">' + esc(H.drafts['e:' + c.id] != null ? H.drafts['e:' + c.id] : H.showMath(c.text)) + '</textarea><div class="cr2 ci"><button class="btn go" data-c="save"' + says('Ask this instead (Enter)') + '>' + icon('send') + '</button></div></div>'
-      : editing ? '<textarea data-ctext="1" rows="2" placeholder="Write a comment, or a question">' + esc(H.drafts['e:' + c.id] != null ? H.drafts['e:' + c.id] : H.showMath(c.text)) + '</textarea><div class="cbtns"><button class="btn" data-c="cancel">Cancel</button>' + '<button class="btn" data-c="saveask" title="Save it and get an answer">Ask</button>' + '<button class="btn go" data-c="save" title="⌘/Ctrl + Enter">' + 'Comment</button></div>' : '';
+      : editing ? '<textarea data-ctext="1" rows="2" placeholder="Write a comment, or a question">' + esc(H.drafts['e:' + c.id] != null ? H.drafts['e:' + c.id] : H.showMath(c.text)) + '</textarea><div class="cbtns"><button class="btn" data-c="cancel">Cancel</button>' + '<button class="btn" data-c="saveask" title="Save it and get an answer">Ask</button>' + '<button class="btn go" data-c="save" title="Enter">' + 'Comment</button></div>' : '';
     const first = editing ? '' : c.text ? '<div class="cb' + (c.who === 'claude' ? ' claude' : (ask ? ' me' : '') + ' ced2" data-c="edit" title="Press to change it') + '">' + (c.who === 'claude' ? H.claudeHtml : mineHtml)(c.text) + '</div>' : tap && c.ask ? '<div class="cb me tap">' + esc(MODES[c.mode].label) + '</div>' : '';
     const keeping = keep && keep.cid === c.id ? keepHtml() : '';
     const lostRow = c.lost && !t.length && !L ? '<div class="achips"><button data-c="chip" data-mode="explain">Explain</button><button data-c="resolve">Got it</button></div>' : '';
@@ -386,8 +386,9 @@ window.NBAsk = function (H) {
     o = o || {}; if (o.tab) { openTab(o.text); return; }
     const ae = document.activeElement, cd = ae && ae.closest && ae.closest('.cmt'); if (cd && !o.id) { const ta = cd.querySelector('[data-creply]'); if (ta) ta.focus(); return; }
     const t = o.id ? { bid: o.id, quote: o.quote || '', span: o.span } : target(), P = H.Panel;
-    if (!o.id && (!t || P._inPdf) && P.reader && (P.page || P.tab === 'read')) { if (P.page && P.tab === 'chat' && o.toggle) P.close(); else P.ask({ text: o.text }); return; } // (a PDF is what you are looking at)
-    if (!t || document.body.classList.contains('recallmode')) { if (o.toggle && H.Panel.tab === 'chat') H.Panel.close(); else openTab(o.text); return; }
+    if (!o.id && (!t || P._inPdf) && P.reader && (P.page || P.tab === 'read')) { if (P.page && P.tab === 'chat' && o.toggle) P.close(); else if (o.bar && !P.page) openTab(o.text); else P.ask({ text: o.text }); return; } // (a PDF is what you are looking at)
+    const eb = t && !t.quote && !t.near && !t.blocks && state.blocks.get(t.bid), none = eb && /^(p|h\d|box|math)$/.test(eb.type) && !clean([eb.title, eb.text].join(' ')) && !(state.field && clean(state.field.value)); // (an empty line: the whole note)
+    if (!t || none || document.body.classList.contains('recallmode')) { if (o.toggle && H.Panel.tab === 'chat') H.Panel.close(); else openTab(o.text); return; }
     if (o.mode || o.send) { getSelection().removeAllRanges(); ask(t, o.text || '', o.mode); return; }
     if (o.text) draft = o.text; openBox(t);
   }

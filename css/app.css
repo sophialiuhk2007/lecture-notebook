@@ -482,7 +482,7 @@ body.rsdrag,body.rsdrag *{cursor:ns-resize!important;user-select:none!important}
 .bx.k-outline ol>li{overflow-wrap:anywhere;min-width:0}.bx.k-outline ol>li a.ref{white-space:normal;overflow-wrap:anywhere}
 .drawbox .dl-b{overflow-wrap:break-word}
 .snbar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex:0 0 auto}.snpick{flex:1;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--ink);padding:4px 6px;font:13px var(--f-ui)}
-.snpage{flex:1;overflow:auto;min-height:0;padding:10px;background:var(--bg,var(--panel))}.paper.sn{padding:18px 20px 40px;box-shadow:none}.sntitle{font:700 20px/1.25 var(--f-body);margin:0 0 12px;color:var(--ink)}
+.snpage{flex:1;overflow:auto;min-height:0;padding:10px;background:var(--bg,var(--panel))}.paper.sn{padding:18px 20px 40px;box-shadow:none}
 .sn .blk{padding:2px 0}.sn .blk.aside{opacity:.95}.sn .drawbox{width:100%}.sn .blk.snflash{background:color-mix(in srgb,var(--accent) 12%,transparent);transition:background .3s}
 .rbody:has(> .snpage){overflow:hidden}
 body.nocmts .cmts{display:none!important}body.nocmts .cmtinline{display:none!important}body.nocmts .sheet{grid-template-columns:minmax(0,calc(var(--col) * var(--tz,1)))!important}body.nocmts.tzfix:not(.pz) .sheet{grid-template-columns:calc(var(--pw) * var(--tz))!important}
@@ -513,8 +513,7 @@ body.scrfull :is(.help,.cflbar,.fullbanner){z-index:984}body.scrfull .modal{z-in
 .msg .mrow{display:flex;gap:10px;margin-top:4px;flex-wrap:wrap}
 /* the chat works like the Zotero Agent panel: a header with New chat / History / settings, chips for what goes with a message */
 .chead{display:flex;align-items:center;gap:4px;padding:5px 8px 5px 10px;border-bottom:1px solid var(--line);min-height:34px;box-sizing:border-box}
-.chead .ctitle{font:600 13px var(--f-ui);background:none;border:0;padding:3px 5px;border-radius:6px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:72%;text-align:left}
-.chead button.ctitle{cursor:text}.chead button.ctitle:hover{background:var(--panel-2)}
+.chead .ctitle{font:600 13px var(--f-ui);background:none;border:0;padding:3px 5px;border-radius:6px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;text-align:left}
 .chead .ib{padding:2px 7px;min-width:28px}
 .cren{font:600 13px var(--f-ui);border:1px solid var(--accent);border-radius:6px;padding:3px 6px;background:var(--panel);color:var(--ink);flex:1;min-width:0}
 .cchips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.cchips[hidden]{display:none}

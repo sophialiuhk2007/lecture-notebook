@@ -776,10 +776,11 @@ function docLatex(opt) {
 }
 // → true once the file is saved (or handed to the browser's download); false if it was declined or failed
 async function saveFile(name, data) {
+  const said = /_latex\w*\.zip$/.test(name) ? 'LaTeX' : name;
   let dl = null; try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) {}
-  if (dl) { try { await dl.save({ filename: name, data }); toast('Saved ' + name); return true; } catch (e) { if (e && e.code === 'declined') return false; } }
+  if (dl) { try { await dl.save({ filename: name, data }); toast('Saved ' + said); return true; } catch (e) { if (e && e.code === 'declined') return false; } }
   // no download service here (or it failed): the browser's own download
-  try { const blob = data instanceof Blob ? data : new Blob([data]); const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; a.rel = 'noopener'; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); toast('Downloading ' + name); return true; }
+  try { const blob = data instanceof Blob ? data : new Blob([data]); const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; a.rel = 'noopener'; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); toast('Downloading ' + said); return true; }
   catch (e) { toast(/\.zip$/i.test(name) ? 'Couldn’t save the file here — use Copy LaTeX instead.' : /\.pdf$/i.test(name) ? 'Couldn’t save the PDF here.' : 'Couldn’t save the file.'); return false; }
 }
 async function exportZip(opt) {

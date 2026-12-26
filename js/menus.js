@@ -167,7 +167,7 @@ function openInsertMenu(anchor, afterId) {
     host.innerHTML = cellRuns(list, (it, k) => it.cell ? cellHtml(it, k, 'role="option"') : '<button role="option" data-k="' + k + '">' + esc(it.name) + '<small>' + esc(it.hint) + '</small></button>') || '<div class="hint">No match</div>'; show();
   };
   // the one the keys are on, and beside the search box what the one under the pointer is called and what to type for it
-  const say = k => { const it = list[k]; tip.textContent = it && it.cell ? it.name + (it.hint ? '  ' + it.hint : '') : ''; };
+  const say = k => { const it = list[k]; tip.textContent = it && it.cell ? (it.cell === 'i' ? it.name + '  ' : '') + (it.hint || '') : ''; };
   const show = () => { host.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === idx)); say(idx); };
   host.addEventListener('mouseover', e => { const b = e.target.closest('[data-k]'); say(b ? +b.dataset.k : idx); }); host.addEventListener('mouseleave', () => say(idx));
   const pick = k => { const it = list[k]; if (!it) return; shut(); it.fn(); };
@@ -190,7 +190,7 @@ function askHere() { SelBub.hide(); NBH.Ask.open(); }
 function turnItems(ids) {
   const one = ids.length < 2;
   return (one ? [] : [{ html: 'Join into one box', sub: () => ['prob', 'sol', 'proof', 'thm', 'lem', 'claim', 'def', 'ex', 'rmk'].map(k => ({ cell: 'c', html: '<i style="--c:var(--k-' + (DOT[k] || 'rmk') + ')"></i>' + esc(KINDS[k].label), name: KINDS[k].label, fn: () => combineBlocks(ids, k) })) }, { sep: 1 }])
-    .concat(typeCells(t => convertBlocks(ids, t), ['image', 'divider'].concat(one ? [] : ['ink'])), ids.some(canBeComment) ? [{ sep: 1 }, { html: ids.length > 1 ? 'Comments in the margin' : 'Comment in the margin', fn: () => blocksToComments(ids) }] : []);
+    .concat(typeCells(t => convertBlocks(ids, t), ['image', 'divider'].concat(one ? [] : ['ink'])), ids.some(canBeComment) ? [{ sep: 1 }, { html: ids.length > 1 ? 'Comments' : 'Comment', fn: () => blocksToComments(ids) }] : []);
 }
 function openBlockMenu(id, anchor) {
   const b = state.blocks.get(id); const ids = state.sel.has(id) && state.sel.size > 1 ? selIds() : [id];
@@ -198,7 +198,7 @@ function openBlockMenu(id, anchor) {
     tile('ask', 'Ask', KEY + 'J', { fn: askHere }), tile('lost', 'Lost here', '', { fn: () => NBH.Ask.lostHere() }), tile('note', 'Comment', KEY + SHIFT + 'M', { fn: () => addComment(id, '', '', 'me') }),
     tile('mark', 'Mark', KEY + SHIFT + 'K', { sub: () => markItems(ids) }), tile('turn', 'Turn into', '', { sub: () => turnItems(ids) }), tile('spark', 'Claude', 'Explain, tidy, draw', { sub: () => claudeItems(id, ids) })].concat(window.RecallView && window.RecallView.addBlocks ? [tile('cards', 'Recall', 'Add to Recall', { fn: () => window.RecallView.addBlocks(ids) })] : [], [
     tile('dup', 'Copy', '', { sub: () => [{ html: ids.length > 1 ? 'Blocks' : 'Block', fn: () => copyBlocks(ids) }, { html: 'LaTeX', fn: () => NBH.copyText(ids.map(x => NBH.blockLatex(state.blocks.get(x), {})).join('\n\n'), 'LaTeX copied') }].concat(ids.length > 1 ? [] : [{ html: 'A link to this block', fn: () => NBH.copyText('@[' + id + ']', 'Link copied. Paste it in another block.') }]) }),
-    tile('aside', 'Set aside', '', { sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Make it an aside', fn: () => makeAside(ids) }, Extras.menuItem(ids)] }),
+    tile('aside', 'Set aside', '', { sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Aside', fn: () => makeAside(ids) }, Extras.menuItem(ids)] }),
     { cell: 'i', html: PICS.copy, name: 'Duplicate', hint: KEY + 'D', fn: () => duplicateBlocks(ids) }, { cell: 'i', html: PICS.up, name: 'Move up', hint: ALT + '↑', fn: () => moveBlocks(ids, -1) }, { cell: 'i', html: PICS.down, name: 'Move down', hint: ALT + '↓', fn: () => moveBlocks(ids, 1) },
     { cell: 'i', html: PICS.del, name: 'Delete', hint: '⌫', danger: 1, fn: () => deleteBlocks(ids) }]));
 }
@@ -333,7 +333,7 @@ function showItems() {
   const res = cmtCount(true), hid = document.body.classList.contains('nocmts');
   return Object.entries(VIEWS).map(([k, l]) => ({ html: l, on: state.view === k, fn: () => setView(k) }))
     .concat([{ sep: 1 }, { html: 'Comments', on: !hid, fn: () => setCmtsHidden(!hid) }], res || state.showResolved ? [{ html: 'Resolved comments' + (res ? '<small>' + res + '</small>' : ''), on: !!state.showResolved, fn: () => { state.showResolved = !state.showResolved; renderAll(); } }] : [],
-      [{ sep: 1 }, { html: 'Write new blocks as asides', on: !!state.asideMode, fn: toggleAsideMode }]);
+      [{ sep: 1 }, { html: 'New blocks as asides', on: !!state.asideMode, fn: toggleAsideMode }]);
 }
 function moreItems() {
   const typed = !NBH.isInkDoc() && !document.body.classList.contains('pdfpage'), web = window.__web, drive = Drive.mcp && !(Drive.mcp.hidden && Drive.mcp.hidden());

@@ -199,6 +199,7 @@ function countLine(cards) { const w = cards.filter(c => !c.line).length; return 
 function barHtml() {
   const m = N.state.docs.get(V.doc) || {}, many = m.course && N.courseDocs(m.course).filter(d => d.kind !== 'ink').length > 1; const co = V.scope === 'course';
   const cards = co ? V.course.flatMap(x => x.sheet.cards) : V.sheet.cards, due = cards.filter(isDue).length;
+  if (!many && !cards.length) return '';
   return '<div class="rv-bar">' + (many ? '<div class="rv-scope" role="group" aria-label="Which cards"><button data-a="lecture" aria-pressed="' + !co + '">This lecture</button><button data-a="course" aria-pressed="' + co + '">All of ' + esc(m.course) + '</button></div>' : '') +
     '<span class="rv-n">' + (cards.length ? countLine(cards) : '') + '</span><span class="grow"></span>' + (due ? '<button class="lnk rv-due" data-a="due" title="Test just these">' + due + ' to review today</button>' : '') +
     (cards.length ? '<button class="btn go" data-a="test">Test me</button><button class="ib" data-a="more" aria-label="Print, copy and more" title="Print, copy and more">⋯</button>' : '') + '</div>';

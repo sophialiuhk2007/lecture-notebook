@@ -342,21 +342,19 @@
     const theme = ls.get(THEME) || '';
     const d = dialog(
       '<div class="wh"><h3>Settings</h3><button class="x" data-x="close" aria-label="Close">✕</button></div>' +
-      '<section data-sec="ai"><h4>AI ' + status(hasKey, hasKey ? PV.name + (chosenModel(pv) ? ' · ' + escH(chosenModel(pv)) : '') : 'Not connected', 'data-cst') + '</h4>' +
-      '<p>Answers questions and tidies notes.</p>' +
+      '<section data-sec="ai"><h4>AI ' + status(hasKey, hasKey ? 'Connected' : 'Not connected', 'data-cst') + '</h4>' +
       '<div class="prov" role="radiogroup" aria-label="AI provider">' + ['anthropic', 'openai', 'harvard'].map(k => '<label><input type="radio" name="nbprov" value="' + k + '"' + (k === pv ? ' checked' : '') + '>' + (k === 'anthropic' ? 'Claude' : k === 'openai' ? 'OpenAI' : 'Harvard OpenAI') + '</label>').join('') + '</div>' +
       (hasKey ? modelRow + '<details class="sub"><summary>Change the key</summary>' + keyIn + gateway + '<div class="row"><button data-x="rmkey">Disconnect</button><button data-x="savekey">Save key</button></div></details>'
         : '<ol class="steps">' + howTo.map(x => '<li>' + x + '</li>').join('') + '<li>Paste it here. It is kept in this browser and sent only to ' + PV.co + '.</li></ol><div class="keyrow">' + keyIn + '<button class="go" data-x="savekey">Connect</button></div><details class="sub"><summary>Advanced</summary>' + modelRow + gateway + '</details>') +
       '<div class="msg" data-k="cmsg" role="status"></div></section>' +
       '<section data-sec="drive"><h4>Backup ' + status(gOn, gOn ? 'Google Drive' : 'This browser only', 'data-gst') + '</h4>' +
-      '<p>' + (gOn ? 'Your notes are copied to “Lecture Notebook backups” in your Drive.' : 'Drive adds a copy and syncs devices.') + '</p>' +
+      (gOn ? '<p>Your notes are copied to “Lecture Notebook backups” in your Drive.</p>' : '') +
       (cid ? '' : '<p class="msg err">This site has no Google sign-in set up yet. Add a client ID under Advanced.</p>') +
       (gOn ? '<label class="ck"><input type="checkbox" data-k="auto"' + (D && D.cfg && D.cfg.auto ? ' checked' : '') + '> Back up as I write</label>' : '') +
       '<div class="row l">' + (gOn ? '<button data-x="gnow">Back up now</button><button data-x="gload">Load from Drive</button><button data-x="gout">Disconnect</button>' : '<button data-x="gin"' + (cid ? '' : ' disabled') + '>Connect Drive</button>') + '<button data-x="backup">Save file</button><button data-x="restore">Restore file</button></div>' +
       '<div class="msg" data-k="gmsg" role="status"></div>' +
       '<details class="sub"' + (cid ? '' : ' open') + '><summary>Advanced</summary><label>Google client ID<input data-k="cid" placeholder="1234-abc.apps.googleusercontent.com" spellcheck="false" value="' + escH(ls.get(GID)) + '"></label><small>' + (CFG.googleClientId ? 'Leave this empty to use the site’s own.' : 'See “Google Drive” in the README.') + '</small><div class="row"><button data-x="savecid">Save</button></div></details></section>' +
-      '<section data-sec="look"><h4>Appearance</h4><div class="prov" role="radiogroup" aria-label="Appearance">' + [['', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => '<label><input type="radio" name="nbtheme" value="' + k + '"' + (k === theme ? ' checked' : '') + '>' + l + '</label>').join('') + '</div></section>' +
-      '<p class="wf"><a href="guide.html" target="_blank" rel="noopener">User guide</a></p>');
+      '<section data-sec="look"><h4>Appearance</h4><div class="prov" role="radiogroup" aria-label="Appearance">' + [['', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => '<label><input type="radio" name="nbtheme" value="' + k + '"' + (k === theme ? ' checked' : '') + '>' + l + '</label>').join('') + '</div></section>');
     const $q = (k) => d.querySelector('[data-k="' + k + '"]');
     const inp = $q('key'), sel = $q('model'), cmsg = $q('cmsg'), gmsg = $q('gmsg');
     const say = (el, t, cls) => { el.className = 'msg' + (cls ? ' ' + cls : ''); el.textContent = t || ''; };
@@ -535,14 +533,14 @@
     const d1 = 'start-' + hexId().slice(0, 8), key = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘J' : 'Ctrl+J'; // its own id in each browser, so two browsers' copies never count as the same note (Drive backups)
     await put2('docs/' + d1, { id: d1, title: 'Start here', course: '', created: t, updated: t, starter: true });
     const B = [
-      ['p', 'This is a real note, so change anything you like. Three things to try, in the order you will use them.'],
+      ['p', 'Three things to try:'],
       ['h2', 'Write, during the lecture'],
       ['p', '☐ Click this line and type something.\n☐ Put a formula between dollar signs: $\\bar X_n \\to \\mu$.\n☐ On an empty line, press / and pick Definition. Typing def: does the same.'],
       ['box:thm', 'Let $X_1, X_2, \\dots$ be iid with mean $\\mu$ and finite variance. Then for every $\\varepsilon > 0$, $P(|\\bar X_n - \\mu| > \\varepsilon) \\to 0$.', 'Weak law of large numbers'],
       ['h2', 'Ask, when something is unclear'],
-      ['p', '☐ Select “finite variance” in the theorem above and choose Ask (' + key + '). The answer opens beside your note, and you can keep writing.\n☐ Ask needs your own AI account. Connect one under ⋯, Settings.'],
+      ['p', '☐ Select “finite variance” and press Ask' + (matchMedia('(hover:none)').matches ? '' : ' (' + key + ')') + '.\n☐ Ask needs an AI account: ⋯, Settings.'],
       ['h2', 'Recall, after the lecture'],
-      ['p', '☐ Choose Recall at the top of the page. It is a short sheet of this note in your own words: what the theorem says, and why it is true.'],
+      ['p', '☐ Recall, at the top: this note as short cards.'],
     ];
     let pos = 1024; for (const [type, text, title] of B) { const id = 'b' + d1.slice(6) + pos; const b = { id, type: type.startsWith('box:') ? 'box' : type, text, pos, created: t, mv: 2 }; if (type.startsWith('box:')) { b.kind = type.slice(4); b.title = title; } await put2('docs/' + d1 + '/blocks/' + id, b); pos += 1024; }
     try { localStorage.setItem('nb.last', d1); } catch (e) {}

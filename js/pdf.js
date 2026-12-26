@@ -514,10 +514,10 @@ const Panel = {
     press('readBtn', this.tab === 'read'); press('chatBtn', this.tab === 'chat'); if (document.body.classList.toggle('asktab', this.tab === 'chat') !== this._askOn) { this._askOn = this.tab === 'chat'; cmtInlineSync(); } if (this.tab !== 'note') SideNote.stop();
     this.head(); setTimeout(layoutCmts, 50);
   },
-  // the panel's head: Ask | Reading, and what is open when it's neither (or the name of the reading)
+  // the panel's head: what is open (or the name of the reading), and the chat's buttons
   head() {
-    document.querySelectorAll('#rtabs [data-ptab]').forEach(b => { b.setAttribute('aria-selected', String(b.dataset.ptab === this.tab)); b.tabIndex = b.dataset.ptab === this.tab || (b.dataset.ptab === 'chat' && !['chat', 'read'].includes(this.tab)) ? 0 : -1; });
-    const t = this.tab === 'read' ? (this.reader && !this.page ? this.reader.title : this.curCourse()) : { outline: 'Outline', note: 'Side by side' }[this.tab] || ''; $('rtitle').textContent = t; $('rtitle').title = t;
+    const t = this.tab === 'read' ? (this.reader && !this.page ? this.reader.title : this.curCourse() || 'Reading') : { chat: 'Ask', outline: 'Outline', note: 'Beside' }[this.tab] || ''; $('rtitle').textContent = t; $('rtitle').title = t;
+    $('rtools').hidden = this.tab !== 'chat' || this.cview !== 'chat'; if (!$('rtools').firstChild) $('rtools').innerHTML = '<button class="ib" data-cx="new" title="New chat" aria-label="New chat">＋</button><button class="ib" data-cx="hist" title="History" aria-label="History">' + Ask.icon('hist') + '</button><button class="ib" data-cx="prefs" title="Chat settings" aria-label="Chat settings">⚙</button>';
   },
   open(tab, course) {
     if (tab === 'scratch') return this.openScr();
@@ -592,7 +592,7 @@ const Panel = {
     this.renderChat(host, keep);
   },
   renderChat(host, keep) {
-    if (!host) return;
+    if (!host) return; this.head();
     if (this.cview === 'hist') return this.renderHist(host);
     if (this.cview === 'prefs') return this.renderPrefs(host);
     const m0 = $('msgs'); const st0 = keep && m0 ? m0.scrollTop : null;
@@ -605,7 +605,8 @@ const Panel = {
     const atHtml = (x, k) => { const a = x.at; if (!a) return ''; const here = x.rid === rid, w = (a.q ? '<span class="mqt">“' + esc(a.q.slice(0, 160)) + '”</span> ' : a.r ? '<span class="mqt">Area</span> ' : '') + '<span>' + (here || !x.rt ? '' : esc(x.rt) + ', ') + 'p. ' + a.p + '</span>'; return here ? '<button class="mq" data-cx="goat" data-k="' + k + '" title="Show it on the page">' + w + '</button>' : '<div class="mq">' + w + '</div>'; };
     const pages = this.reader && this.reader.pdf ? this.reader.pdf.numPages : 0;
     const linked = (h, x) => x.rid && x.rid === rid && pages ? linkPages(h, x.cites, pages) : h;
-    const userHtml = (x, k) => atHtml(x, k) + (/\$/.test(x.text) ? '<div class="view">' + textHtml(x.text) + '</div>' : esc(x.text).replace(/\n/g, '<br>')) + (x.ctx ? '<div class="mctx">' + x.ctx.map(esc).join(' · ') + '</div>' : '') + boxLink(x);
+    const oneLine = t => { const L = String(t).split(/\n+/).filter(l => l.trim()), s = L.filter(l => l.trim().length < 12).length; return L.length > 4 && s * 2 > L.length ? L.map(l => l.trim()).join(' ') : t; }; // (a formula pasted letter by letter)
+    const userHtml = (x, k) => atHtml(x, k) + (/\$/.test(x.text) ? '<div class="view">' + textHtml(x.text) + '</div>' : esc(oneLine(x.text)).replace(/\n/g, '<br>')) + (x.ctx ? '<div class="mctx">' + x.ctx.map(esc).join(' · ') + '</div>' : '') + boxLink(x);
     const marksHtml = (x, k) => { const miss = x.markMiss ? (x.marks && x.marks.length ? ' · ' + x.markMiss + ' not found' : 'Couldn’t find ' + (x.markMiss > 1 ? 'the passages' : 'the passage') + ' to highlight in the reading.') : '';
       if (!x.marks || !x.marks.length) return miss ? '<div class="mmarks">' + miss + '</div>' : '';
       const here = x.rid === rid && Ann.rid === rid;
@@ -617,10 +618,8 @@ const Panel = {
       (x.saved ? '<button class="icb on" data-cm="opensaved" data-k="' + k + '"' + Ask.says('Saved. Show it in your notes') + '>' + Ask.icon('saved') + '</button>' : '<button class="icb" data-cm="ins" data-k="' + k + '"' + Ask.says('Add the whole answer to your notes') + '>' + Ask.icon('save') + '</button>') +
       '<button class="icb" data-cm="copy" data-k="' + k + '"' + Ask.says('Copy the answer') + '>' + Ask.icon('copy') + '</button>' +
       (k === lastA && !busy ? '<button class="icb" data-cm="retry" data-k="' + k + '"' + Ask.says('Ask the same question again') + '>' + Ask.icon('retry') + '</button>' : '') + '</div>');
-    const head = '<div class="chead">' + (msgs.length && meta ? '<button class="ctitle" data-cx="rename" title="Rename this chat">' + inlineHtml(Chats.title(meta)) + '</button>' : '') +
-      '<span class="grow"></span><button class="ib" data-cx="new" title="New chat" aria-label="New chat">＋</button><button class="ib" data-cx="hist" title="History" aria-label="History">' + Ask.icon('hist') + '</button><button class="ib" data-cx="prefs" title="Chat settings" aria-label="Chat settings">⚙</button>' + '</div>';
     const enter = ChatPrefs.get('enter');
-    const tab = host.id === 'rbody', onPdf = this.page, put = keep && m0 && host.contains(m0) && !host.querySelector('.cren') ? h => patchHtml(host, h) : h => { host.innerHTML = h; }; keepFocus(() => { put('<div class="chat">' + (tab ? '<div class="athr" hidden></div><div class="athgrip" role="separator" aria-orientation="horizontal" aria-label="Resize the list of threads" title="Drag to resize, double-click to reset" tabindex="0"></div>' : '') + head + '<div class="msgs" id="msgs">' + (msgs.length ? msgs.map((x, k) => '<div class="msg ' + x.role + (x.err ? ' err' : '') + '" data-mk="' + k + '">' + (x.role === 'user' ? userHtml(x, k) : '<div class="view">' + (x.err ? esc(x.text) : linked(Ask.answerHtml(Object.assign({}, x, { id: 'm' + x.t, text: x.live ? stripHlTags(x.text) : normClaude(x.text) }), x.live), x)) + '</div>' + ansRow(x, k)) + '</div>').join('') :
+    const tab = host.id === 'rbody', onPdf = this.page, put = keep && m0 && host.contains(m0) && !host.querySelector('.cren') ? h => patchHtml(host, h) : h => { host.innerHTML = h; }; keepFocus(() => { put('<div class="chat">' + (tab ? '<div class="athr" hidden></div><div class="athgrip" role="separator" aria-orientation="horizontal" aria-label="Resize the list of threads" title="Drag to resize, double-click to reset" tabindex="0"></div>' : '') + '<div class="msgs" id="msgs">' + (msgs.length ? msgs.map((x, k) => '<div class="msg ' + x.role + (x.err ? ' err' : '') + '" data-mk="' + k + '">' + (x.role === 'user' ? userHtml(x, k) : '<div class="view">' + (x.err ? esc(x.text) : linked(Ask.answerHtml(Object.assign({}, x, { id: 'm' + x.t, text: x.live ? stripHlTags(x.text) : normClaude(x.text) }), x.live), x)) + '</div>' + ansRow(x, k)) + '</div>').join('') :
       '<div class="achips">' + (onPdf ? [['What is the main idea of this page?', 'idea', 'Main idea'], ['Which terms on this page do I need to know? One line each.', 'line', 'Key terms'], ['Quiz me on this page', 'quiz', 'Quiz me']] : [['What is the main idea here?', 'idea', 'Main idea'], ['What should I review first?', 'retry', 'Review'], ['Quiz me on this note', 'quiz', 'Quiz me']]).map(q => '<button data-q="' + esc(q[0]) + '" title="' + esc(q[0]) + '">' + Ask.icon(q[1]) + q[2] + '</button>').join('') + '</div>') + '</div>' +
       '<div class="cin"><div class="cchips">' + this.chipsHtml() + '</div><div class="cbox"><textarea id="chatIn" rows="' + (onPdf ? 1 : 2) + '" placeholder="' + (onPdf ? 'Ask about this PDF…' : 'Ask about this note…') + '" aria-label="' + (onPdf ? 'Ask about this PDF' : 'Ask about this note') + '" title="Name the slides, the book or a page (e.g. “p. 114”) to have Claude read more of them"></textarea>' + (busy ? '<button class="csend" id="chatStop"' + Ask.says('Stop the answer') + '>' + Ask.icon('stop') + '</button>' : '<button class="csend" id="chatSend"' + Ask.says((this.chk ? 'Check' : 'Ask') + (enter ? ' (Enter)' : isMac ? ' (⌘ Enter)' : ' (Ctrl Enter)')) + '>' + Ask.icon('send') + '</button>') + '</div></div></div>'); if (tab) Ask.paintTab(true); });
     const cc = host.querySelector('.cchips'); if (cc) cc.hidden = !cc.innerHTML;
@@ -704,16 +703,16 @@ const Panel = {
     if (k === 'qm') { this.send(Ask.MODES[el.dataset.mode].label, { mode: el.dataset.mode }); return; }
     if (k === 'goat') { const x = this.chat && this.chat[+el.dataset.k]; if (x && x.at) this.showAt(x.at); return; }
     if (k === 'gomark') { Ann.goBox(el.dataset.bid); return; }
-    const c = k === 'rename' ? this.chat && this.chat._c : Chats.all && Chats.all.get(el.dataset.hk); if (!c) return;
+    const c = Chats.all && Chats.all.get(el.dataset.hk); if (!c) return;
     if (k === 'open') { if (this.chat !== c.msgs && busy()) { toast('Claude is still answering'); return; } this.chat = c.msgs; this.chatDoc = state.docId; this.cview = 'chat'; this.render(); return; }
     if (k === 'hdel') {
       if (c.msgs.some(x => x.live)) { toast('Claude is still answering in that chat'); return; }
       Chats.remove(c); if (this.chat === c.msgs) { const n = Chats.fresh(state.docId); this.chat = n.msgs; this.chatDoc = state.docId; }
       this.render(true); toast('Chat deleted', 'Undo', () => { Chats.save(c); this.render(true); }); return;
     }
-    if (k === 'rename' || k === 'hren') {
+    if (k === 'hren') {
       const inp = document.createElement('input'); inp.className = 'cren'; inp.value = Chats.title(c); inp.setAttribute('aria-label', 'Chat name');
-      if (k === 'rename') el.replaceWith(inp); else { const w = document.createElement('div'); w.className = 'hedit'; w.appendChild(inp); el.closest('.hrow').querySelector('.hopen').replaceWith(w); }
+      const w = document.createElement('div'); w.className = 'hedit'; w.appendChild(inp); el.closest('.hrow').querySelector('.hopen').replaceWith(w);
       inp.focus(); inp.select(); let done = false;
       const fin = ok => { if (done) return; done = true; const v = inp.value.replace(/\s+/g, ' ').trim(); if (ok && v && v !== Chats.title(c)) { c.title = v.slice(0, 120); c.renamed = true; Chats.save(c); } this.render(true); };
       inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); fin(true); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fin(false); } });
@@ -917,7 +916,7 @@ const Panel = {
     return '<div class="rpad rdlist">' + L.map(r => { const link = r.kind === 'link'; const pg = +lsGet('nb.rp.' + r.id) || 0;
       return '<div class="ritem"><button class="docitem" data-r="' + esc(r.id) + '"><b>' + esc(r.title) + '</b><span>' + (r.missing ? 'PDF not here' : esc(link ? r.url.replace(/^https?:\/\//, '') : [pg > 1 ? 'p. ' + pg : '', r.pages ? (pg > 1 ? 'of ' : '') + r.pages + (pg > 1 ? '' : ' pages') : ''].join(' ').trim())) + '</span></button>' +
         (r.missing ? '<button class="btn" data-rup="' + esc(r.id) + '">Add the PDF again</button>' : '') + '<button class="more" data-srm="' + esc(r.id) + '" data-scourse="' + esc(g || 'No course') + '" aria-label="Options for ' + esc(r.title) + '">⋯</button></div>'; }).join('') +
-      '<div class="rdadd' + (L.length ? '' : ' big') + '">' + (L.length ? '' : '<div class="rdpic" aria-hidden="true"></div>') + '<button class="btn' + (L.length ? '' : ' go') + '" id="addPdf">Add a PDF</button><button class="ib" id="addLink" title="Add a web link" aria-label="Add a web link">' + this.IC.link + '</button></div></div>';
+      '<div class="rdadd' + (L.length ? '' : ' big') + '">' + (L.length ? '' : '<div class="rdpic" aria-hidden="true"></div>') + '<button class="btn' + (L.length ? '' : ' go') + '" id="addPdf">Add a PDF</button><button class="btn" id="addLink" title="Add a web link">Link</button></div></div>';
   },
   // a reading picked in the left list opens in the main area, in place of the note; `panel`: in the right panel, beside the note
   async openReading(course, rid, panel, page) {
@@ -1461,11 +1460,9 @@ $('blocks').addEventListener('click', e => { const m = e.target.closest('.pgmk')
   new MutationObserver(sync).observe($('rbody'), { childList: true }); new MutationObserver(sync).observe($('rpanel'), { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] }); addEventListener('resize', sync); }
 $('readBtn').onclick = () => Panel.toggle('read');
-$('chatBtn').onclick = () => Ask.open({ toggle: true });
+$('chatBtn').onclick = () => Ask.open({ toggle: true, bar: true });
 $('chatBtn').addEventListener('mousedown', e => e.preventDefault()); // (the selected words or the caret stay: that is what the question is about)
 $('rclose').onclick = () => Panel.close();
-$('rtabs').addEventListener('click', e => { const b = e.target.closest('[data-ptab]'); if (b && Panel.tab !== b.dataset.ptab) Panel.open(b.dataset.ptab); });
-$('rtabs').addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const o = [...$('rtabs').children].find(b => b.dataset.ptab !== Panel.tab); if (o) { Panel.open(o.dataset.ptab); o.focus(); } });
 $('rclose2').onclick = () => { scrFull(false); Panel.closeScr(); };
 // scratch paper: fill the whole window, or go back to the side panel
 function scrFull(on) {

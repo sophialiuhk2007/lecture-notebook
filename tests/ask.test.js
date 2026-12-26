@@ -58,6 +58,12 @@ const errs = []; let G; // the page in use (SHOT=file.png saves it when a check 
   await g.keyboard.press('Control+j'); await g.keyboard.type('and a second question'); await g.keyboard.press('Enter'); await g.keyboard.type(' plums');
   await answered(g, 3); assert.match(await g.evaluate(() => document.querySelector('.blk.editing').innerText.replace(/\s+/g, ' ')), /Apples oranges melons plums/); assert.equal(await calls(g), 3); ok('typing goes on while two answers are written');
 
+  // ---- in a long text typed with Enter, Ask and Comment are about the line at the caret, and open beside it
+  { const h = await fresh(null); await h.click('#blocks .blk:has-text("Optional extras") .view'); await h.keyboard.press('Control+End'); for (let i = 1; i < 36; i++) { await h.keyboard.press('Enter'); await h.keyboard.type('Line ' + i + ' of it.'); } await h.keyboard.press('Enter'); await h.keyboard.type('Here I am lost.');
+    const near = async s => { const y = await h.evaluate(() => getSelection().getRangeAt(0).getClientRects()[0].top), r = await h.locator(s).boundingBox(); assert.ok(r.y > 0 && r.y < y + 30 && r.y + r.height > y - 60, s + ' at ' + r.y + ', the caret at ' + y); };
+    await h.keyboard.press('Control+j'); assert.equal(await h.textContent('.askbox .cq'), 'Here I am lost.'); await h.keyboard.type('why?'); await h.keyboard.press('Enter'); await answered(h); await h.waitForTimeout(300); await near('#cmtList .cmt.sel'); assert.match((await last(h))[0].t, /They mean these words in it: "Here I am lost\."/);
+    await h.keyboard.press('Enter'); await h.keyboard.type('And here too.'); const y = await h.evaluate(() => getSelection().getRangeAt(0).getClientRects()[0].top); await h.keyboard.press('Control+Shift+m'); await h.waitForSelector('.cmt.active textarea:focus'); const r = await h.locator('.cmt.active').boundingBox(); assert.ok(r.y > 0 && r.y < y + 30 && r.y + r.height > y - 60, 'the comment is at its line'); assert.equal(await h.textContent('.cmt.active .cq'), 'And here too.'); await h.close(); ok('a long text: Ask and Comment are about the line you are in'); }
+
   // ---- undoing the typing keeps the answers
   await g.keyboard.press('Escape'); await g.waitForTimeout(300); await g.mouse.click(1250, 200); await g.click('[data-hist="undo"], #undoBtn').catch(() => g.keyboard.press('Control+z')); await g.waitForTimeout(300);
   assert.ok(!/Apples/.test(await g.textContent('#blocks'))); assert.equal(await answers(g), 3); ok('undo takes back the typing, not the answers');

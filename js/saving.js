@@ -674,7 +674,7 @@ window.__nbDrive = Drive; // the web edition's Settings turns backups on/off and
 setInterval(() => Drive.render(), 60000);
 async function openVersions() {
   if (!state.docId) return;
-  const m = modal('<div class="verlist"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>Versions</b><span class="grow"></span><button class="btn" data-v="save">Save one now</button><button class="ib" data-x="cancel" aria-label="Close" title="Close">✕</button></div><div class="vrows"><span class="hint">Loading…</span></div></div>');
+  const m = modal('<div class="verlist"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>Versions</b><span class="grow"></span><button class="btn" data-v="save">Save</button><button class="ib" data-x="cancel" aria-label="Close" title="Close">✕</button></div><div class="vrows"><span class="hint">Loading…</span></div></div>');
   const draw = async () => {
     let vs = []; try { vs = await Store.versions(state.docId); } catch (e) {}
     m.querySelector('.vrows').innerHTML = vs.length ? vs.map(v => '<div class="vrow"><b>' + esc(v.label) + '</b><span class="hint">' + esc(H.fmtDate(v.created)) + ' · ' + v.blocks.length + ' blocks</span><span class="grow"></span><button class="btn" data-v="peek" data-id="' + v.id + '">Preview</button><button class="btn" data-v="restore" data-id="' + v.id + '">Restore</button></div>').join('') : '<p class="hint">No saved versions yet.</p>';

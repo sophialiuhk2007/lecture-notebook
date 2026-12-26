@@ -821,6 +821,7 @@ $('fmtbar').addEventListener('click', e => {
   const b = e.target.closest('[data-f]'); if (!b) return; const k = b.dataset.f;
   if (k === 'ask') { askHere(); return; }
   if (k === 'more') { openMenu(b, moreFormat()); return; }
+  if (k === 'block') { if (state.editing) H.openBlockMenu(state.editing, b); return; }
   if (k === 'insert') { openInsertMenu(b, state.editing || state.order[state.order.length - 1]); return; }
   format(k); SelBub.soon(0);
 });

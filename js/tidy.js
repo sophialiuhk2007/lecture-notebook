@@ -54,7 +54,7 @@ window.NBTidy = function (H) {
   function run(ids, live) {
     if (!state.docId || !state.loadedDoc) return 0; const S = load(), todo = [];
     for (const id of ids) { const b = state.blocks.get(id); if (!b || state.editing === id || b.type !== 'p' || (b.aside && b.aside.by === 'claude')) continue; const L = plan(b); if (!L) continue; const h = hash(b.text); if (S.get(id) === h) continue; S.set(id, h); todo.push([b, L]); }
-    if (!todo.length) return live ? 0 : join(S); if (!live && Store.saveVersion) Store.saveVersion(state.docId, 'Before results were put into sections', H.ordered()).catch(() => {});
+    if (!todo.length) return live ? 0 : join(S); if (!live && Store.saveVersion) Store.saveVersion(state.docId, 'Before tidying', H.ordered()).catch(() => {});
     lsSet(KEY, JSON.stringify([...S].slice(-600))); const kinds = [];
     change('put into sections', todo.map(x => x[0].id), () => { const made = [];
       for (const [b, L] of todo) {

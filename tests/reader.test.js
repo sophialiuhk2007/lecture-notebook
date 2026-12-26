@@ -194,7 +194,7 @@ const serve = () => new Promise(ok => { const s = http.createServer((q, r) => { 
     const p = await at(g, 0, 100, 97); await g.mouse.click(...p); await g.click('.pdfbub [data-pb=note]'); await g.waitForFunction(([d, b]) => __nb.state.docId === d && document.getElementById('b-' + b), [d, q.id]); await shot(g, 'quoted');
   });
   await test('the Ask tab: the words you selected and the page go with the question', async g => {
-    await ai(g); await note(g); await add(g, F.slides); await ready(g); await words(g); await g.click('[data-ptab=chat]'); await g.waitForSelector('#chatIn'); await g.fill('#chatIn', 'Why?'); await g.keyboard.press('Enter'); const q = await asked(g, 1);
+    await ai(g); await note(g); await add(g, F.slides); await ready(g); await words(g); await g.click('#chatBtn'); await g.waitForSelector('#chatIn'); await g.fill('#chatIn', 'Why?'); await g.keyboard.press('Enter'); const q = await asked(g, 1);
     assert.match(q, /Slutsky lets us replace/); assert.match(q, /Week 3 slides/); await g.waitForFunction(() => /plug in the estimate/.test(document.getElementById('rbody').innerText));
   });
   await test('the main area: same reading and marks, comments beside them, and back', async g => {

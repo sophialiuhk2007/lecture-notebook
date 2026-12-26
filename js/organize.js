@@ -29,9 +29,9 @@ $('docSearch').addEventListener('input', () => renderSide());
 $('docSearch').addEventListener('keydown', e => { if (e.key === 'Escape' && $('docSearch').value) { e.preventDefault(); e.stopPropagation(); $('docSearch').value = ''; renderSide(); } });
 $('newNoteBtn').onclick = () => { const tg = newTarget(); newDoc(tg.course, { section: tg.section }); };
 $('newMoreBtn').onclick = e => openMenu(e.currentTarget, [
-  { html: 'Handwritten note<small>pages for a pen</small>', fn: () => { const tg = newTarget(); newDoc(tg.course, { section: tg.section, ink: true }); } },
+  { html: 'Handwritten note', fn: () => { const tg = newTarget(); newDoc(tg.course, { section: tg.section, ink: true }); } },
   { html: 'Course', fn: newCourse },
-  { sep: 1 }, { html: 'Import LaTeX<small>.tex file or pasted</small>', fn: () => importTex() }]);
+  { sep: 1 }, { html: 'Import LaTeX', fn: () => importTex() }]);
 function newCourse() {
   const host = $('sideBody'), row = document.createElement('div'), slot = document.createElement('span'); row.className = 'newcourse'; row.append(slot); host.prepend(row); host.scrollTop = 0;
   inlineInput(slot, '', v => makeFolder(v)); row.querySelector('input').placeholder = 'Course name';
@@ -637,7 +637,7 @@ const Extras = {
   menuItem(ids) {
     const bs = ids.map(id => state.blocks.get(id)).filter(Boolean), folded = bs.some(b => b.extra !== false && (this.map.has(b.id) || this.support(b)));
     return folded ? { html: 'Keep open', fn: () => { change('keep open', ids, () => bs.forEach(b => { b.extra = false; Store.saveBlock(state.docId, b, 0); })); renderAll(); } }
-      : { html: 'Fold with details', fn: () => { change('shut away', ids, () => bs.forEach(b => { b.extra = true; this.fresh.delete(b.id); this.core.delete(b.id); this.st.delete(b.id); Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
+      : { html: 'Fold', fn: () => { change('shut away', ids, () => bs.forEach(b => { b.extra = true; this.fresh.delete(b.id); this.core.delete(b.id); this.st.delete(b.id); Store.saveBlock(state.docId, b, 0); })); renderAll(); } };
   }
 };
 $('xfAll').onclick = () => Extras.toggleAll();

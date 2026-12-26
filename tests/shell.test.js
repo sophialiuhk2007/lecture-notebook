@@ -23,10 +23,21 @@ function kit(g) {
 }
 
 T('first visit: one starter note, no dialog', async g => {
-  assert.equal(await g.locator('.modal').count(), 0); assert.equal(await g.inputValue('#dtitle'), 'Start here'); assert(await g.locator('#starter').isVisible());
-  await g.locator('#starter button').last().click(); await g.wait(); assert(!await g.locator('#starter').isVisible());
-  await g.reload(); await g.wait(1200); assert(!await g.locator('#starter').isVisible(), 'stays dismissed');
+  assert.equal(await g.locator('.modal').count(), 0); assert.equal(await g.inputValue('#dtitle'), 'Start here'); assert(!await g.locator('#starter').isVisible(), 'New note is in the sidebar');
 });
+T('first visit on a phone: New note over the starter note, until it is dismissed', async g => {
+  assert(await g.locator('#starter [data-st=new]').isVisible()); await g.locator('#starter button').last().tap(); await g.wait(); assert(!await g.locator('#starter').isVisible());
+  await g.reload(); await g.wait(1200); assert(!await g.locator('#starter').isVisible(), 'stays dismissed');
+}, { phone: 1 });
+T('Ask and Reading: from the top bar, one row at the top of the panel; an empty line asks about the note', async g => {
+  await g.note('Alpha'); await g.keys('Control+Enter'); await g.atEnd(); assert.equal(await g.evaluate(() => NB.state.blocks.get(NB.state.editing).text), ''); await g.click('#chatBtn'); await g.wait(400); assert.equal(await g.locator('.askbox').count(), 0); assert(await g.locator('#chatIn').isVisible());
+  assert.deepEqual(await g.$$eval('.rmain .rhead button', L => L.filter(x => x.offsetWidth).map(x => x.getAttribute('aria-label'))), ['New chat', 'History', 'Chat settings', 'Close panel']); assert.equal(await g.locator('.chead').count(), 0);
+  await g.click('#rtools [data-cx=hist]'); assert(await g.locator('.hsearch').isVisible()); assert(!await g.locator('#rtools').isVisible()); await g.click('[data-cx=back]'); assert(await g.locator('#rtools').isVisible());
+  await g.click('#readBtn'); await g.wait(); assert(!await g.locator('#rtools').isVisible()); assert.equal(await g.innerText('#addLink'), 'Link'); await g.click('#chatBtn'); await g.wait(); assert(await g.locator('#chatIn').isVisible());
+});
+T('phone: the block menu is in the bar, not over the text', async g => {
+  await g.locator('#blocks .blk .view').first().tap(); await g.wait(500); assert(!await g.locator('.blk.editing .more').isVisible()); await g.locator('.fmtbar .phb').tap(); await g.wait(); await g.inside('.menu'); assert.match(await g.innerText('.menu'), /Turn into/);
+}, { phone: 1 });
 T('notes and courses: create, move, rename, reorder, trash', async g => {
   await g.course('Stat 210'); await g.keyboard.type('one'); await g.course('Math 55'); await g.keyboard.type('two'); await g.click('#newNoteBtn'); await g.wait(400); await g.keyboard.type('three');
   let s = await g.side(); assert.deepEqual(s['Math 55'], ['Lecture 2', 'Lecture 1']); assert.deepEqual(s['Stat 210'], ['Lecture 1']);
