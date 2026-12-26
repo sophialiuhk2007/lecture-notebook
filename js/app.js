@@ -833,7 +833,7 @@ function renderCmts() {
   let drawn; keepFocus(() => { drawn = setCmtHtml(host, items.map(({ b, c }) => cmtCardM(b, c)).join('')); Ask.paintTab(); });
   updCmtTog(); paintCmtMarks(items);
   layoutCmts();
-  if (state.editingCmt) { const f = document.activeElement; if (!(f && f.matches && f.matches('.cmt textarea') && f.closest('.cmt').dataset.cid === state.editingCmt)) { const ta = [...document.querySelectorAll('.cmt.active textarea[data-ctext]')].find(x => x.offsetParent); if (ta && (drawn || !f || f === document.body)) ta.focus({ preventScroll: true }); } }
+  if (state.editingCmt) { const f = document.activeElement; if (!(f && f.matches && f.matches('.cmt textarea') && f.closest('.cmt').dataset.cid === state.editingCmt)) { const ta = [...document.querySelectorAll('.cmt.active textarea[data-ctext]')].find(x => x.offsetParent); if (ta && (drawn || !f || f === document.body)) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } } }
 }
 // a redraw that changes nothing leaves the cards alone while you select (or are about to select) words in them, so the selection survives
 // (Nov 12: clicking out of a block you were typing in redraws everything 150 ms later, which used to wipe a selection being made in a comment)
@@ -881,7 +881,7 @@ function followCmt(open) {
 }
 // a whole conversation scrolls inside its box: it keeps its place when redrawn, and an answer being written is followed from its question on
 const thrAt = new Map(); document.addEventListener('scroll', e => { const t = e.target; if (t.classList && t.classList.contains('cthr') && t._at) thrAt.set(t.closest('.cmt').dataset.cid, t.scrollTop); }, true);
-function keepThrScroll() { document.querySelectorAll(':is(#cmtList,.cmtinline)>.cmt.sel>.cthr').forEach(t => { const c = t.parentNode.dataset.cid, w = t.querySelector('.astop'), rid = w && w.closest('.rep').dataset.rid; if (t._at && t._rid === rid) return; t._at = 1; t._rid = rid;
+function keepThrScroll() { document.querySelectorAll(':is(#cmtList,.cmtinline)>.cmt.sel>.cthr').forEach(t => { const c = t.parentNode.dataset.cid, w = t.querySelector('.rep .aw,.rep .ph'), rid = w && w.closest('.rep').dataset.rid; if (t._at && t._rid === rid) return; t._at = 1; t._rid = rid;
   if (w && thrAt.get('q' + c) !== rid) { thrAt.set('q' + c, rid); const r = w.closest('.rep'), q = r.previousElementSibling || r; t.scrollTop = q.getBoundingClientRect().top - t.getBoundingClientRect().top + t.scrollTop - 4; thrAt.set(c, t.scrollTop); } else if (thrAt.has(c)) t.scrollTop = thrAt.get(c); }); }
 // without room beside the text, the open thread is a small box over the page at its mark: below it, or above it when there is no room below. It stays on the side it opened on
 let cmtSide = { id: null, up: false };
@@ -950,7 +950,7 @@ async function reviseVisual(b, c, words) {
 }
 document.addEventListener('click', e => {
   const card = e.target.closest('.cmt'); if (!card) return;
-  const act = e.target.closest('[data-c]'); if (!act) return;
+  const act = e.target.closest('[data-c]'); if (!act || (act.matches('.ced2') && String(getSelection()))) return;
   const b = state.blocks.get(card.dataset.cb); if (!b) return;
   const c = (b.comments || []).find(x => x.id === card.dataset.cid); if (!c) return;
   const k = act.dataset.c; if (/^(edit|redit|reply|revise|save|saveask)$/.test(k)) freezeMath(c); const T = Ask.onBlock(b.id, c.id);
@@ -961,9 +961,9 @@ document.addEventListener('click', e => {
   if (k === 'redit' || k === 'rsave' || k === 'rcancel' || k === 'rdel') {
     const rk = act.dataset.rk; const r = repOf(c, rk); if (!r) return;
     if (k === 'redit') { state.editingRep = { cid: c.id, rk }; state.editingCmt = null; }
-    if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const v = ta ? markMath(ta.value.trim(), r.text) : r.text;
+    if (k === 'rsave') { const ta = card.querySelector('.rep[data-rk="' + rk + '"] textarea[data-repedit]'); const was = r.text, v = ta ? markMath(ta.value.trim(), r.text) : r.text;
       if (v) { if (v !== r.text) { r.text = v; r.edited = now(); } } else c.replies = c.replies.filter(x => x !== r);
-      state.editingRep = null; delete cmtDrafts['r:' + c.id + ':' + rk]; Store.saveBlock(state.docId, b, 0); }
+      state.editingRep = null; delete cmtDrafts['r:' + c.id + ':' + rk]; Store.saveBlock(state.docId, b, 0); if (v && v !== was && r.ask) { Ask.again(T, rk); return; } }
     if (k === 'rcancel') { state.editingRep = null; delete cmtDrafts['r:' + c.id + ':' + rk]; }
     if (k === 'rdel') { const at = c.replies.indexOf(r); if (r.who === 'claude') delete (c.replies[at - 1] || c).ask; /* (the question no longer waits for an answer) */ c.replies = c.replies.filter(x => x !== r); if (state.editingRep && state.editingRep.cid === c.id) state.editingRep = null; Store.saveBlock(state.docId, b, 0);
       toast('Reply deleted', 'Undo', () => { const cc = (b.comments || []).find(x => x.id === c.id); if (!cc) return; cc.replies = (cc.replies || []).slice(); cc.replies.splice(Math.min(at, cc.replies.length), 0, r); Store.saveBlock(state.docId, b, 0); refreshCmtCards(b); }); }
@@ -972,7 +972,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (k === 'save' || k === 'saveask' || k === 'cancel' || k === 'edit') delete cmtDrafts['e:' + c.id];
-  if (k === 'save' || k === 'saveask') { const ta = card.querySelector('textarea[data-ctext]'); c.text = ta ? markMath(ta.value.trim(), c.text) : c.text; state.editingCmt = null; freshCmts.delete(c.id); if (k === 'save' && blankCmt(c) && !c.from) b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); if (k === 'saveask') { Ask.askIn(T, ''); return; } }
+  if (k === 'save' || k === 'saveask') { const was = c.text, ta = card.querySelector('textarea[data-ctext]'); c.text = ta ? markMath(ta.value.trim(), c.text) : c.text; state.editingCmt = null; freshCmts.delete(c.id); if (Ask.isThread(c) && c.text && c.text !== was) { Store.saveBlock(state.docId, b, 0); Ask.again(T, ''); return; } if (k === 'save' && blankCmt(c) && !c.from) b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); if (k === 'saveask') { Ask.askIn(T, ''); return; } }
   // Cancel only throws away a comment you just started (never an existing thread, even one with no words of its own)
   if (k === 'cancel') { state.editingCmt = null; if (blankCmt(freshCmts.has(c.id) ? Object.assign({}, c, { text: '' }) : c) && (freshCmts.has(c.id) || c.region)) { b.comments = b.comments.filter(x => x !== c); Store.saveBlock(state.docId, b, 0); } freshCmts.delete(c.id); }
   if (k === 'resolve') { const bid = b.id, cid = c.id, was = !!c.resolved; c.resolved = !was; Store.saveBlock(state.docId, b, 0);
@@ -992,7 +992,7 @@ document.addEventListener('keydown', e => {
   const re = e.target.closest && e.target.closest('.cmt textarea[data-repedit]');
   if (re) { const rk = re.closest('.rep').dataset.rk, cardEl = re.closest('.cmt');
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); cardEl.querySelector('[data-c="rsave"][data-rk="' + rk + '"]').click(); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cardEl.querySelector('[data-c="rcancel"][data-rk="' + rk + '"]').click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); state.editingRep = null; delete cmtDrafts['r:' + cardEl.dataset.cid + ':' + rk]; const [cb] = cmtOfCard(cardEl); if (cb) refreshCmtCards(cb); }
     return; }
   // the reply box and the comment editor are handled below (Enter sends: a reply, or a question in a thread with answers; ⌘/Ctrl+Enter always asks)
 });
@@ -1147,7 +1147,8 @@ document.addEventListener('keydown', e => {
   if (t.matches('textarea[data-creply]') && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const go = card.querySelector('.cr2 .btn.go'); const btn = e.metaKey || e.ctrlKey ? card.querySelector('[data-c="ask"]') : go; if (btn) btn.click(); }
   if (t.matches('textarea[data-ctext]') && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const btn = card.querySelector('[data-c="save"]'); if (btn) btn.click(); }
   if (t.matches('textarea[data-ctext],textarea[data-creply]') && e.key === 'Escape') { e.preventDefault(); e.stopPropagation();
-    if (t.matches('[data-ctext]')) leaveCmt(card);
+    if (t.matches('[data-ctext]') && !card.matches('.pcmt,.ai-c')) leaveCmt(card);
+    else if (t.matches('[data-ctext]')) { const btn = card.querySelector('[data-c="cancel"]'); if (btn) btn.click(); else { const [cb] = cmtOfCard(card); delete cmtDrafts['e:' + card.dataset.cid]; state.editingCmt = null; if (cb) refreshCmtCards(cb); } }
     else { const cid = card.dataset.cid; if (Ask.escape(cid)) { const [cb] = cmtOfCard(card); if (cb) refreshCmtCards(cb); return; } delete cmtDrafts[cid]; document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-creply]').forEach(x => { x.value = ''; x.style.height = ''; const cr = x.closest('.creply'); if (cr) cr.classList.remove('has'); }); t.blur(); layoutCmts(); } }
 });
 document.addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('textarea[data-repedit]')) { cmtDrafts['r:' + t.closest('.cmt').dataset.cid + ':' + t.closest('.rep').dataset.rk] = t.value; return; } if (t.matches && t.matches('textarea[data-creply],textarea[data-ctext]')) { if (t.matches('[data-ctext]')) { const cid = t.closest('.cmt').dataset.cid, h = freshCmts.has(cid) && Ask.find(cid); cmtDrafts['e:' + cid] = t.value; if (h && state.blocks.get(h[0].id) === h[0]) { h[1].text = markMath(t.value.trim()); if (!Store.timers[state.docId + '/' + h[0].id]) Store.saveBlock(state.docId, h[0], 300); } } /* (a reload keeps the words) */ if (t.matches('[data-creply]')) { const cid = t.closest('.cmt').dataset.cid; if (t.value) cmtDrafts[cid] = t.value; else delete cmtDrafts[cid]; t.closest('.creply').classList.toggle('has', !!t.value); document.querySelectorAll('.cmt[data-cid="' + cid + '"] textarea[data-creply]').forEach(x => { if (x !== t) x.value = t.value; }); } t.style.height = 'auto'; t.style.height = (t.matches('[rows="2"]') ? Math.min(320, Math.max(52, t.scrollHeight + 2)) : t.scrollHeight) + 'px'; layoutCmts(); } });
@@ -1291,7 +1292,7 @@ const HlBub = {
     const rng = sel.getRangeAt(0); const ca = rng.commonAncestorContainer; const cae = ca.nodeType === 1 ? ca : ca.parentElement;
     const n = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
     const box = (cae && cae.closest('.cmt .cb, .cmt .rb')) || (n && n.closest('.cmt .cb, .cmt .rb'));
-    if (!box || !box.contains(sel.focusNode) || !box.contains(sel.anchorNode)) return false;
+    if (!box || box.closest('.pcmt') || !box.contains(sel.focusNode) || !box.contains(sel.anchorNode)) return false;
     const q = selSource(rng).trim(); if (!q) return false;
     this.cid = box.closest('.cmt').dataset.cid; this.rk = box.matches('.rb') ? box.closest('.rep').dataset.rk : ''; this.q = q; this.box = box; this.card = box.closest('.cmt');
     return true;

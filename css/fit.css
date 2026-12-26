@@ -6,8 +6,7 @@
 .modal :is(.mbox,.mbox>div)>div:has(>[data-x="cancel"]){position:sticky;top:-14px;bottom:-14px;z-index:3;background:var(--panel);padding-block:6px}
 .wdlg section{padding:12px 0}
 .mbox:focus{outline:none}
-.texim{display:grid;gap:8px}.modal .mbox:has(>.texim){width:min(588px,calc(100vw - 32px));box-sizing:border-box}.modal.wsm .mbox{width:min(760px,calc(100vw - 32px));box-sizing:border-box}.texim :is(.row,.texgo){display:flex;gap:8px;align-items:center}.texgo .tprev{flex:1;min-width:0}
-.texim textarea{width:100%;box-sizing:border-box;border:1px solid var(--line-2);border-radius:8px;background:var(--panel-2);color:var(--ink);padding:8px;font:13px/1.45 var(--f-mono);resize:vertical}
+.modal.wsm .mbox{width:min(760px,calc(100vw - 32px));box-sizing:border-box}
 @media (min-width:860px) and (min-height:420px){
   .wdlg>div:has(>section:nth-of-type(3)):has(details){width:min(900px,100%);display:grid;grid-template-columns:1fr 1fr;column-gap:36px;align-content:start}
   .wdlg>div:has(>section:nth-of-type(3)):has(details)>:is(.wh,.wf){grid-column:1/-1}
