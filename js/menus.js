@@ -192,15 +192,15 @@ function turnItems(ids) {
   return (one ? [] : [{ html: 'Join into one box', sub: () => ['prob', 'sol', 'proof', 'thm', 'lem', 'claim', 'def', 'ex', 'rmk'].map(k => ({ cell: 'c', html: '<i style="--c:var(--k-' + (DOT[k] || 'rmk') + ')"></i>' + esc(KINDS[k].label), name: KINDS[k].label, fn: () => combineBlocks(ids, k) })) }, { sep: 1 }])
     .concat(typeCells(t => convertBlocks(ids, t), ['image', 'divider'].concat(one ? [] : ['ink'])), ids.some(canBeComment) ? [{ sep: 1 }, { html: ids.length > 1 ? 'Comments' : 'Comment', fn: () => blocksToComments(ids) }] : []);
 }
-function openBlockMenu(id, anchor) {
+function openBlockMenu(id, anchor, first) { // first: rows before the rest
   const b = state.blocks.get(id); const ids = state.sel.has(id) && state.sel.size > 1 ? selIds() : [id];
-  openMenu(anchor, [
+  openMenu(anchor, (first || []).concat([
     tile('ask', 'Ask', KEY + 'J', { fn: askHere }), tile('lost', 'Lost here', '', { fn: () => NBH.Ask.lostHere() }), tile('note', 'Comment', KEY + SHIFT + 'M', { fn: () => addComment(id, '', '', 'me') }),
     tile('mark', 'Mark', KEY + SHIFT + 'K', { sub: () => markItems(ids) }), tile('turn', 'Turn into', '', { sub: () => turnItems(ids) }), tile('spark', 'Claude', 'Explain, tidy, draw', { sub: () => claudeItems(id, ids) })].concat(window.RecallView && window.RecallView.addBlocks ? [tile('cards', 'Recall', 'Add to Recall', { fn: () => window.RecallView.addBlocks(ids) })] : [], [
     tile('dup', 'Copy', '', { sub: () => [{ html: ids.length > 1 ? 'Blocks' : 'Block', fn: () => copyBlocks(ids) }, { html: 'LaTeX', fn: () => NBH.copyText(ids.map(x => NBH.blockLatex(state.blocks.get(x), {})).join('\n\n'), 'LaTeX copied') }].concat(ids.length > 1 ? [] : [{ html: 'A link to this block', fn: () => NBH.copyText('@[' + id + ']', 'Link copied. Paste it in another block.') }]) }),
     tile('aside', 'Set aside', '', { sub: () => [b.aside ? { html: 'Merge into the main notes', fn: () => mergeAside(ids) } : { html: 'Aside', fn: () => makeAside(ids) }, Extras.menuItem(ids)] }),
     { cell: 'i', html: PICS.copy, name: 'Duplicate', hint: KEY + 'D', fn: () => duplicateBlocks(ids) }, { cell: 'i', html: PICS.up, name: 'Move up', hint: ALT + '↑', fn: () => moveBlocks(ids, -1) }, { cell: 'i', html: PICS.down, name: 'Move down', hint: ALT + '↓', fn: () => moveBlocks(ids, 1) },
-    { cell: 'i', html: PICS.del, name: 'Delete', hint: '⌫', danger: 1, fn: () => deleteBlocks(ids) }]));
+    { cell: 'i', html: PICS.del, name: 'Delete', hint: '⌫', danger: 1, fn: () => deleteBlocks(ids) }])));
 }
 // what the AI can do with a block (also in its ⋯ menu): ask about it, make something from it, tidy it
 function claudeItems(id, ids) {

@@ -1164,24 +1164,45 @@ function selQuoteFor(id) {
   const sb = selBlock(window.getSelection()); if (!sb || sb.id !== id) return '';
   return selSource(sb.range).trim();
 }
-// the format bar: next to the words you select; on a touch screen it sits above the keyboard while you type
-const COARSE = matchMedia('(pointer:coarse)');
+// the format bar: next to the words you select. While you type on a touch screen it stays away. On a phone the top bar then holds Done, undo, insert and ⋯, with the
+// formatting in ⋯ (#typebar), as in Google Docs; a tablet has it all in the top bar
+const COARSE = matchMedia('(pointer:coarse)'), PHONE = matchMedia('(max-width:860px)');
+// the on-screen keyboard: the page ends above it, so the top bar stays put (else iOS slides the whole page up). In the app the window itself is made shorter (Notebook.swift)
+const Kb = {
+  full: {},
+  fit() {
+    const vv = window.visualViewport; if (!vv || !COARSE.matches) return; const h = vv.height * vv.scale, a = document.activeElement, f = this.full[innerWidth] = Math.max(this.full[innerWidth] || 0, innerHeight, h), was = document.body.classList.contains('kb');
+    const up = f - h > 150 && !!a && (a.isContentEditable || a.matches('input,textarea,math-field')), over = up && vv.scale < 1.02 && document.documentElement.clientHeight - vv.height > 1, app = document.querySelector('.app');
+    document.body.classList.toggle('kb', up); app.style.height = over ? vv.height + 'px' : ''; app.style.top = over ? vv.pageTop + 'px' : '';
+    if (up && !was && state.editing && state.field) requestAnimationFrame(() => showCaret(state.field));
+  }
+};
+if (window.visualViewport) ['resize', 'scroll'].forEach(k => visualViewport.addEventListener(k, () => Kb.fit())); document.addEventListener('focusout', () => setTimeout(() => Kb.fit(), 50));
 const SelBub = {
   t: 0,
   soon(ms) { clearTimeout(this.t); this.t = setTimeout(() => this.check(), ms); },
-  paint(dock, eq) { // eq: in an equation or code only what works there
-    const el = $('fmtbar'); if (dock === undefined) dock = el.classList.contains('dock');
-    const B = (f, h, t, x) => '<button data-f="' + f + '" title="' + t + '" aria-label="' + t.replace(/ \(.*/, '') + '"' + (x || '') + '>' + h + '</button>', on = k => { try { return state.editing && document.queryCommandState(k) ? ' aria-pressed="true"' : ''; } catch (e) { return ''; } };
-    const svg = d => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">' + d + '</svg>';
-    const UR = B('undo', svg('<path d="M5 4 2 7l3 3"/><path d="M2 7h7.5a3.5 3.5 0 0 1 0 7H7"/>'), 'Undo') + B('redo', svg('<path d="m11 4 3 3-3 3"/><path d="M14 7H6.5a3.5 3.5 0 0 0 0 7H9"/>'), 'Redo'), ins = B('insert', svg('<path d="M8 3v10M3 8h10"/>'), 'Insert a block') + B('block', '⋯', 'Block menu', ' class="phb"') + '<i></i>';
-    const h = eq ? ins + (eq === 'eq' ? B('symbols', 'Symbols', 'Symbols', ' class="txt"') + '<i></i>' : '') + UR : (dock ? ins : '') +
-      B('bold', '<b>B</b>', 'Bold (' + KEY + 'B)', on('bold')) + B('italic', '<em>I</em>', 'Italic (' + KEY + 'I)', on('italic')) + B('hl', '<span class="hlsw" style="background:var(--hl-' + state.hlColor + ')">a</span>', 'Highlight (' + KEY + SHIFT + 'H)') + B('math', '<em class="fx">fx</em>', 'Formula (' + KEY + SHIFT + 'E)') +
-      (dock ? B('ul', svg('<path d="M6 4h8M6 8h8M6 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/>'), 'Bulleted list') : '') + '<i></i>' +
-      B('comment', svg('<path d="M2.5 3h11v8H8l-3 2.5V11H2.5z"/>'), 'Comment (' + KEY + SHIFT + 'M)') + B('ask', 'Ask', 'Ask about this (' + KEY + 'J)', ' class="txt"') +
-      (dock ? '<i></i>' + UR : '') + B('more', 'Aa', 'More formatting');
-    if (el._h !== h) { const x = el.scrollLeft; el.innerHTML = h; el._h = h; el.scrollLeft = x; }
+  B: (f, h, t, x) => '<button data-f="' + f + '" title="' + t + '" aria-label="' + t.replace(/ \(.*/, '') + '"' + (x || '') + '>' + h + '</button>',
+  svg: d => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">' + d + '</svg>',
+  on: k => { try { return state.editing && document.queryCommandState(k) ? ' aria-pressed="true"' : ''; } catch (e) { return ''; } },
+  put(el, h) { if (el._h !== h) { el.innerHTML = h; el._h = h; } },
+  paint() {
+    const { B, svg, on } = this;
+    this.put($('fmtbar'), B('bold', '<b>B</b>', 'Bold (' + KEY + 'B)', on('bold')) + B('italic', '<em>I</em>', 'Italic (' + KEY + 'I)', on('italic')) + B('hl', '<span class="hlsw" style="background:var(--hl-' + state.hlColor + ')">a</span>', 'Highlight (' + KEY + SHIFT + 'H)') + B('math', '<em class="fx">fx</em>', 'Formula (' + KEY + SHIFT + 'E)') + '<i></i>' +
+      B('comment', svg('<path d="M2.5 3h11v8H8l-3 2.5V11H2.5z"/>'), 'Comment (' + KEY + SHIFT + 'M)') + B('ask', 'Ask', 'Ask about this (' + KEY + 'J)', ' class="txt"') + B('more', 'Aa', 'More formatting'));
   },
-  hide() { $('fmtbar').hidden = true; document.body.classList.remove('fmtdock'); },
+  // the top bar of a phone while you type
+  typeBar(eq) {
+    const { B, svg } = this;
+    this.put($('typebar'), B('done', svg('<path d="m3 8.5 3.5 3.5L13 4.5"/>'), 'Done') + '<span class="grow"></span>' + B('undo', svg('<path d="M5 4 2 7l3 3"/><path d="M2 7h7.5a3.5 3.5 0 0 1 0 7H7"/>'), 'Undo') + B('redo', svg('<path d="m11 4 3 3-3 3"/><path d="M14 7H6.5a3.5 3.5 0 0 0 0 7H9"/>'), 'Redo') +
+      B('insert', svg('<path d="M8 3v10M3 8h10"/>'), 'Insert a block') + (eq === 'eq' ? B('symbols', 'Symbols', 'Symbols', ' class="txt"') : '') + B('block', '⋯', 'Formatting and more', ' aria-haspopup="true"'));
+  },
+  // the first rows of its ⋯
+  rows() {
+    const { svg, on } = this, f = state.field, R = (k, h, t) => '<button data-r="' + k + '" aria-label="' + t + '"' + on(k) + '>' + h + '</button>', row = h => ({ row: () => '<div class="fmtrow">' + h() + '</div>', act: k => format(k) }); if (!f || !RT.is(f)) return [];
+    return [row(() => R('bold', '<b>B</b>', 'Bold') + R('italic', '<em>I</em>', 'Italic') + R('underline', '<u>U</u>', 'Underline') + R('hl', '<span class="hlsw" style="background:var(--hl-' + state.hlColor + ')">a</span>', 'Highlight') + R('math', '<em class="fx">fx</em>', 'Formula') +
+      R('ul', svg('<path d="M6 4h8M6 8h8M6 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/>'), 'Bulleted list') + R('task', svg('<path d="m2 4.5 1.3 1.3L5.5 3M2 11l1.3 1.3 2.2-2.8M8.5 4.5H14M8.5 11H14"/>'), 'Checklist')), { html: 'More formatting', sub: () => moreFormat() }, { sep: 1 }];
+  },
+  hide() { $('fmtbar').hidden = true; document.body.classList.remove('typing'); },
   // remember which comment / reply and which words are selected
   capture() {
     const sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
@@ -1198,17 +1219,14 @@ const SelBub = {
     if (document.body.classList.contains('pdfpage') || document.querySelector('.modal')) return this.hide();
     const sel = window.getSelection(), some = !!(sel && !sel.isCollapsed && sel.rangeCount);
     const eq = state.editing && f && f === document.activeElement ? (f.dataset.eq ? 'eq' : f.classList.contains('ip-code') ? 'code' : '') : '';
-    if (COARSE.matches && (typing || eq)) { // docked: always there while you type
-      this.paint(true, eq); el.classList.add('dock'); el.hidden = false; document.body.classList.add('fmtdock');
-      const vv = window.visualViewport; el.style.left = ''; el.style.top = ''; el.style.bottom = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px' : ''; return;
-    }
+    if (COARSE.matches && (typing || eq)) { this.typeBar(eq); $('fmtbar').hidden = true; document.body.classList.add('typing'); return; }
     if (!some) return this.hide();
     const n = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
     if (!n || n.closest('.cmt,.ai,.drawbox,math-field')) return this.hide();
     const inside = typing && f.contains(sel.anchorNode) && f.contains(sel.focusNode);
     const list = inside ? [state.editing] : selBlocks(sel).filter(x => x.q && state.editing !== x.id);
     if (!list.length || !sel.toString().replace(/[\s\u200b\uFEFF]/g, '')) return this.hide();
-    el.classList.remove('dock'); document.body.classList.remove('fmtdock'); this.paint(false); el.hidden = false; el.style.bottom = '';
+    document.body.classList.remove('typing'); this.paint(); el.hidden = false;
     const r = sel.getRangeAt(0).getBoundingClientRect(), sc = $('scroll').getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
     if (r.bottom < sc.top || r.top > sc.bottom) { el.hidden = true; return; } // scrolled away
     el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
@@ -1372,7 +1390,7 @@ blocksEl.addEventListener('click', e => {
 });
 // ---------------------------------------------------------------- editor: js/editor.js
 const {
-  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, undoPast, ownLine, typeText, format, codeMarks, markCode, moreFormat, caretRect
+  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, undoPast, ownLine, typeText, format, codeMarks, markCode, moreFormat, caretRect, showCaret
 } = window.NBEditor({
   // small helpers
   esc, now, STY_HEX, clone, isMac, MOD, lsSet, frozen, freezeMath,

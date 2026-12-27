@@ -4,10 +4,39 @@ import CryptoKit
 import UIKit
 import WebKit
 
+/// No bar with arrows and a tick over the keyboard: the notebook's own row of buttons is there, and Done is at the top.
+class NotebookWebView: WKWebView {
+    override var inputAccessoryView: UIView? { nil }
+}
+
 /// The page with the notebook in it, and the plugin below.
 class NotebookViewController: CAPBridgeViewController {
+    override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        NotebookWebView(frame: frame, configuration: configuration)
+    }
+
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(NotebookPlugin())
+        if #available(iOS 17, *) { stayAboveKeyboard() } // (before iOS 17 the page makes room itself: Kb in js/app.js)
+    }
+
+    // The page ends at the top of the keyboard. Otherwise iOS slides the whole page up, with its top bar off the screen.
+    @available(iOS 17, *)
+    private func stayAboveKeyboard() {
+        guard let web = webView else { return }
+        let box = UIView(frame: web.frame)
+        box.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.149, green: 0.141, blue: 0.129, alpha: 1) : .white } // --panel: seen while the keyboard moves
+        view = box
+        web.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(web)
+        box.keyboardLayoutGuide.usesBottomSafeArea = false
+        NSLayoutConstraint.activate([
+            web.topAnchor.constraint(equalTo: box.topAnchor), web.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: box.trailingAnchor), web.bottomAnchor.constraint(equalTo: box.keyboardLayoutGuide.topAnchor)
+        ])
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification, UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
+            NotificationCenter.default.removeObserver(web, name: name, object: nil) // the web view would make room a second time
+        }
     }
 
     // The page's own env(safe-area-inset-*) can stay 0 for seconds after launch, with the top bar under the clock. So the page is told (build.js reads --safe-*).
