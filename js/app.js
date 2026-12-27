@@ -1169,13 +1169,13 @@ function selQuoteFor(id) {
 const COARSE = matchMedia('(pointer:coarse)'), isPhone = () => innerWidth <= 860 || Math.min(screen.width, screen.height) < 600; // (a phone on its side too)
 // the on-screen keyboard: the page ends above it, so the top bar stays put (else iOS slides the whole page up). In the app the window itself is made shorter (Notebook.swift)
 const Kb = {
-  full: {}, w: 0,
+  full: {}, w: 0, h: 0,
   fit() {
     const vv = window.visualViewport; if (!vv || !COARSE.matches) return; const h = vv.height * vv.scale, a = document.activeElement, f = this.full[innerWidth] = Math.max(this.full[innerWidth] || 0, innerHeight, h), was = document.body.classList.contains('kb');
     const up = f - h > 150 && !!a && (a.isContentEditable || a.matches('input,textarea,math-field')), over = up && vv.scale < 1.02 && document.documentElement.clientHeight - vv.height > 1, app = document.querySelector('.app');
     document.body.classList.toggle('kb', up); app.style.height = over ? vv.height + 'px' : ''; app.style.top = over ? vv.pageTop + 'px' : '';
-    const turned = this.w && this.w !== innerWidth; this.w = innerWidth; if (state.editing) SelBub.soon(30);
-    if (((up && !was) || turned) && state.editing && state.field) setTimeout(() => showCaret(state.field), turned ? 250 : 20);
+    const turned = this.w && this.w !== innerWidth, less = this.h - h > 40; this.w = innerWidth; this.h = h; if (state.editing) SelBub.soon(30);
+    if (((up && (!was || less)) || turned) && state.editing && state.field) setTimeout(() => showCaret(state.field), turned ? 250 : 20);
   }
 };
 if (window.visualViewport) ['resize', 'scroll'].forEach(k => visualViewport.addEventListener(k, () => Kb.fit())); document.addEventListener('focusout', () => setTimeout(() => Kb.fit(), 50));
