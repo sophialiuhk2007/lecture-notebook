@@ -120,22 +120,23 @@ window.NBHelp = (function () {
       { t: 'PDF, LaTeX', at: ['⋯', 'Export'], f: 'print share send download overleaf homework hand in tex' },
       { t: 'Clean up, visuals', at: ['⋯', 'Claude'], f: 'fix summarize outline write tidy picture animation diagram plot graph' },
       { t: 'Save file', at: SET, f: 'backup zip restore export copy' },
-      { web: 1, t: 'Back up to Drive', at: SET, f: 'google backup cloud blocked sign in pop-up load second device sync ipad phone' },
+      { web: 1, t: 'Sync with Google', at: SET, f: 'back up to drive backup cloud blocked sign in login gmail pop-up load second device sync ipad phone' },
       { web: 1, t: 'Connect an AI', at: SET, f: 'api key openai gpt harvard anthropic claude cost money' },
       { t: 'Old versions', at: ['⋯', 'Versions'], f: 'old version restore undo history' },
       { t: 'Import LaTeX', at: NEW, f: 'open tex file problem set' },
       { web: 1, t: 'iPad app', at: ['Share', 'Home Screen'], f: 'put add install phone' },
-      { t: 'Notes are saved here', at: ['This browser'], f: 'automatic save storage where are my notes lost missing private privacy account server security data' }] },
+      { t: 'Notes are saved here', at: [window.__web && window.__web.app ? 'This device' : 'This browser'], f: 'automatic save storage where are my notes lost missing private privacy account server security data' }] },
     { id: 'keys', name: 'Keys', rows: [
       { t: 'Undo', k: ['⌘', 'Z'], f: 'back mistake' }, { t: 'Redo', k: ['⌘', '⇧', 'Z'] }, { t: 'Find', k: ['⌘', 'F'], f: 'search replace' },
       { t: 'Ask', k: ['⌘', 'J'] }, { t: 'Note list', k: ['⌘', '\\'], f: 'sidebar show hide' }, { t: 'Help', k: ['?'], f: 'shortcuts' },
       { t: 'Close the block', k: ['Esc'], f: 'leave stop editing' }, { t: 'New block', k: ['⌘', '↵'] },
       { t: 'Move', k: ['⌥', '↑↓'], f: 'reorder up down block' }, { t: 'Select more', k: ['⇧', 'click'], f: 'range several multiple blocks' },
       { t: 'Select all', k: ['⌘', 'A', 'A'], f: 'everything' }, { t: 'Duplicate', k: ['⌘', 'D'], f: 'repeat copy' }] }];
+  const app = !!(window.__web && window.__web.app); // the App Store app: no “add to Home Screen”, no second page
   let art = window.__art; try { art = art || window.parent.__art; } catch (e) {}
   const phone = matchMedia('(hover:none)').matches; // no keys there, so none are shown
   if (phone) for (const x of TOPICS) { for (const c of x.figs || []) { if (c.p === 'menu') c.k = ['⋯']; else delete c.k; } x.rows = x.rows.filter(c => !c.k); } if (phone) TOPICS.pop();
-  for (const x of TOPICS) { x.rows = x.rows.filter(c => !(c.web && art)); for (const c of [...(x.figs || []), ...x.rows]) c.in = x; }
+  for (const x of TOPICS) { x.rows = x.rows.filter(c => !(c.web && art) && !(app && c.t === 'iPad app')); for (const c of [...(x.figs || []), ...x.rows]) c.in = x; }
   const every = TOPICS.flatMap(x => [...(x.figs || []), ...x.rows]).filter((c, i, L) => L.findIndex(d => d.t === c.t) === i);
 
   const math = t => { try { return window.katex.renderToString(t, { throwOnError: false }); } catch (e) { return esc(t); } };
@@ -165,7 +166,7 @@ window.NBHelp = (function () {
     const paint = () => {
       const find = q.trim(), x = TOPICS.find(x => x.id === last), L = find ? search(q) : [], figs = find ? L.filter(c => c.p) : x.figs || [], rows = find ? L.filter(c => !c.p) : x.rows;
       list.innerHTML = (figs.length ? '<ul class="hfigs">' + figs.map(fig).join('') + '</ul>' : '') + (rows.length ? '<ul class="hrows' + (!find && last === 'math' ? ' wide' : '') + '" style="--n:' + Math.ceil(rows.length / 2) + '">' + rows.map(row).join('') + '</ul>' : '') + (find && !L.length ? '<p class="hnone">No result</p>' : '') +
-        (!find && last === 'start' && (o.starter || o.guide && !window.__art) ? '<p class="hfoot">' + (o.starter ? '<button class="hstart">Try it</button>' : '') + (o.guide && !window.__art ? '<a href="guide.html" target="_blank" rel="noopener">Full page</a>' : '') + '</p>' : '');
+        (!find && last === 'start' && (o.starter || o.guide && !app && !window.__art) ? '<p class="hfoot">' + (o.starter ? '<button class="hstart">Try it</button>' : '') + (o.guide && !app && !window.__art ? '<a href="guide.html" target="_blank" rel="noopener">Full page</a>' : '') + '</p>' : '');
       if (list.querySelector('.hstart')) list.querySelector('.hstart').onclick = o.starter;
       list.scrollTop = 0;
       for (const b of tabs) { const on = !find && b.dataset.h === last; b.setAttribute('aria-selected', on); b.tabIndex = on || (find && b === tabs[0]) ? 0 : -1; }

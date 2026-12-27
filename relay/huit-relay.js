@@ -14,6 +14,7 @@
 const ALLOWED_ORIGINS = [
   'https://sophialiuhk2007.github.io',
   'http://localhost:8000',
+  'capacitor://localhost', // the App Store app
 ];
 
 // Harvard's OpenAI products (v1 was retired on 10/1/26).

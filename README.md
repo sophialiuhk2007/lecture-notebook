@@ -18,13 +18,13 @@ Three jobs, in the order you need them: **write** during the lecture, **ask** ab
 - **Recall.** A short sheet per lecture: cues, one line each in your own words, a key formula. Test yourself on it, search or print a whole course.
 - **Export** to PDF or Overleaf-ready LaTeX (including a clean “for handing in” version).
 - **Optional AI help** (Claude, OpenAI, or Harvard’s free OpenAI access): explain a passage, check a proof, build an interactive demo, turn handwriting or PDFs into typed notes.
-- **Optional Google Drive backup** to use your notes on several devices.
+- **Optional Google sign-in** for the same notes on all your devices.
 
 ## Setting up the optional extras
 
 Both live in **⋯ → Settings** and take about a minute.
 
-- **Google Drive:** press **Connect Drive** and sign in. Your notes back up to a *Lecture Notebook backups* folder in your own Drive; on another device, connect the same account and **Load from Drive**. The app can see only the files it creates.
+- **Google:** press **Sign in with Google**. Your notes stay the same on every device you sign in on. They are kept in a *Lecture Notebook backups* folder in your own Drive, and the app sees only the files it creates. Changes arrive within a few minutes while the notebook is open. A note changed in two places at once is kept in both versions; a note in the Trash goes to the Trash everywhere. Course PDFs don't sync. The browser asks you to sign in again now and then: click the cloud.
 - **AI:** pick Claude, OpenAI or Harvard OpenAI, paste a key, press **Connect**. Settings lists the steps for getting a key from each. Harvard affiliates can use the free *OpenAI for Community Developers* allowance from the [HUIT API Portal](https://portal.apis.huit.harvard.edu/) (paste the app’s **Key**, not the Secret). A claude.ai or ChatGPT subscription can’t be used by other websites; their APIs are billed separately.
 
 Everything else works without either.
@@ -85,6 +85,14 @@ Harvard's gateway works from code but doesn't send the CORS headers browsers req
 4. Put its address in [`config.js`](config.js) as `harvardRelay: 'https://huit-relay.<your-subdomain>.workers.dev/comdev'` (or `/direct` for pay-as-you-go). Visitors then only paste their Key. (Without it, each visitor can set a relay under **⋯ → Settings → AI → Harvard OpenAI → Advanced**.)
 
 The relay only forwards chat and model-list requests to Harvard's two OpenAI products, and only for pages from the allowed sites.
+
+### Without a connection
+
+`sw.js` keeps a copy of the site's files as they are used, so the notebook opens offline after a first visit. Online, files always come from the network, so an update shows on the next load.
+
+## The apps
+
+The App Store app is in [`app/`](app/README.md), with the steps for both stores. The Microsoft Store app opens the website, so it updates with it. [`privacy.html`](privacy.html) is the privacy policy both stores ask for: change it when the notebook sends something somewhere new.
 
 ## The pen: tldraw
 

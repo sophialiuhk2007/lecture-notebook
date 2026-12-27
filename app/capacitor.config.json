@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.sophialiuhk2007.lecturenotebook",
+  "appName": "Lecture Notebook",
+  "webDir": "www",
+  "loggingBehavior": "debug",
+  "ios": { "contentInset": "never", "allowsLinkPreview": false }
+}

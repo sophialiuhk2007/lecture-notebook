@@ -14,6 +14,12 @@
   const CFG = window.NB_CONFIG || {};
   const ls = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} } };
   const escH = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // The App Store app (app/) is this same page with a small Swift part, for what a web view can't do itself: saving a file, printing, Google sign-in.
+  const cap = window.Capacitor, native = !!(cap && cap.isNativePlatform && cap.isNativePlatform()), nat = (method, o) => cap.nativePromise('Notebook', method, o || {});
+  W.app = native;
+  if (native) window.print = () => { nat('print').catch(() => {}); };
+  // The website opens without a connection once it has been open with one (sw.js); on localhost only with ?sw, so tests always see the files as they are
+  else if ('serviceWorker' in navigator && (location.protocol === 'https:' || /[?&]sw\b/.test(location.search))) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   let idb = null; const mem = new Map(), kids = new Map(), blobs = new Map(), urls = new Map();
   const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); for (const k in v) if (k !== 'strokes') freeze(v[k]); /* strokes: up to a million, and copied before use */ } return v; };
   const parent = (p) => p.slice(0, p.lastIndexOf('/'));
@@ -75,7 +81,13 @@
 
   // ---------------------------------------------------------------- downloads
   const saveFile = (filename, data, type) => { const b = data instanceof Blob ? data : new Blob([data], { type: type || 'application/octet-stream' }); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = filename || 'download'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
-  const downloads = { async save(r) { saveFile(r.filename, r.data, r.type); return { status: 'saved' }; } };
+  // in the app: handed over in pieces (a backup can be large), then the system's own Save / Share sheet
+  const nativeSave = async (name, data, type) => {
+    const b = data instanceof Blob ? data : new Blob([data], { type: type || 'application/octet-stream' }), N = 3 << 20; let done;
+    for (let i = 0; i === 0 || i < b.size; i += N) done = await nat('save', { name: name || 'download', data: await b64(b.slice(i, i + N)), first: i === 0, last: i + N >= b.size });
+    if (!done || !done.saved) throw { code: 'declined' };
+  };
+  const downloads = { async save(r) { if (native) await nativeSave(r.filename, r.data, r.type); else saveFile(r.filename, r.data, r.type); return { status: 'saved' }; } };
   const b64 = (blob) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
   const fromB64 = (s) => { const bin = atob(s); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
 
@@ -232,10 +244,12 @@
     }
     throw { code: 'upstream_error', message: last && last.body };
   }
+  // the App Store asks for a clear yes before anything is sent to an AI company: once for each
+  const aiOk = async (pv) => { const k = 'nb.web.aiOk.' + pv; if (!native || ls.get(k)) return; if (!await ask('Send to ' + P[pv].co + '? Each time you ask, the notes, pictures and PDFs you ask about go there.', 'Allow')) throw { code: 'declined', webMsg: 'Nothing was sent.' }; ls.set(k, '1'); };
   async function sample(input, o) {
     input = window.AnnCore.explicitTex(input); // formulas typed in short forms go to Claude as LaTeX
     o = o || {};
-    const pv = provider(), key = getKey(pv); if (!key) throw noKey();
+    const pv = provider(), key = getKey(pv); if (!key) throw noKey(); await aiOk(pv);
     const LV = ['low', 'medium', 'high', 'xhigh', 'max'], pref = ls.get(EFF);
     const effort = LV.includes(o.effort) ? o.effort : LV.includes(pref) ? pref : (TIER_EFFORT[o.modelTier] || 'medium');
     return P[pv].oa ? sampleOA(pv, key, input, o, effort) : sampleClaude(key, input, o, effort);
@@ -249,17 +263,20 @@
   // Scope drive.file: the app sees only files it created (its backup folder), nothing else in the visitor's Drive.
   const GID = 'nb.web.gClientId', GTOK = 'nb.web.gTok', GON = 'nb.web.gOn';
   const SCOPE = 'https://www.googleapis.com/auth/drive.file';
-  const clientId = () => ls.get(GID) || CFG.googleClientId || '';
+  const clientId = () => native ? CFG.googleIosClientId || '' : ls.get(GID) || CFG.googleClientId || '';
   let tok = null; try { tok = JSON.parse(ls.get(GTOK) || 'null'); } catch (e) {}
   const tokOk = () => tok && tok.t && Date.now() < tok.exp - 60000;
   let gis = null;
   const loadGis = () => gis || (gis = new Promise((res, rej) => { if (window.google && google.accounts && google.accounts.oauth2) return res(); const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = () => res(); sc.onerror = () => { gis = null; rej({ code: 'server_unavailable', webMsg: 'Couldn’t load Google sign-in — check your connection or ad blocker.' }); }; document.head.appendChild(sc); }));
-  if (clientId() && ls.get(GON)) loadGis().catch(() => {}); // ready before the first click, so the sign-in pop-up isn't blocked
-  const needSignIn = { code: 'approval_required', webMsg: 'Google Drive needs you to sign in again — click “Back up now” in the Drive menu.' };
+  if (!native && clientId() && ls.get(GON)) loadGis().catch(() => {}); // ready before the first click, so the sign-in pop-up isn't blocked
+  const needSignIn = { code: 'approval_required', webMsg: 'Click the cloud to sign in to Google again.' };
   function signIn(interactive) {
     if (tokOk()) return Promise.resolve(tok.t);
     if (!clientId()) return Promise.reject({ code: 'server_not_connected', webMsg: 'Google Drive isn’t set up on this site — see ⋯ › Settings.' });
     const active = interactive || (navigator.userActivation ? navigator.userActivation.isActive : false);
+    if (native) return nat('google', { clientId: clientId(), scope: SCOPE, ask: !!active }).then(r => { // (Google refuses its sign-in page inside an app: the system's own sheet shows it, and later tokens come without asking)
+      tok = { t: r.token, exp: Date.now() + (+r.expires || 3600) * 1000 }; ls.set(GTOK, JSON.stringify(tok)); ls.set(GON, '1'); return tok.t;
+    }, (e) => { throw e && e.code === 'SIGN_IN' ? needSignIn : e && e.code === 'OFFLINE' ? { code: 'server_unavailable', retryable: true, webMsg: 'You’re offline.' } : { code: 'not_granted', webMsg: 'Google Drive access wasn’t granted.' }; });
     if (!active) return Promise.reject(needSignIn); // a sign-in window may only open from a click
     return loadGis().then(() => new Promise((res, rej) => {
       const tc = google.accounts.oauth2.initTokenClient({
@@ -310,6 +327,7 @@
   };
   W.drive = { connected: () => !!ls.get(GON), signIn: () => signIn(true), clientId };
   W.driveDisconnect = async () => {
+    if (native) await nat('googleOut').catch(() => {});
     try { if (tok && tok.t && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(tok.t, () => {}); } catch (e) {}
     tok = null; ls.set(GTOK, ''); ls.set(GON, '');
     const D = window.__nbDrive; if (D && D.cfg) { D.cfg.auto = false; D.cfg.folderId = null; D.cfg.imgFolderId = null; D.cfg.folderUrl = null; D.cfg.files = {}; D.cfg.images = {}; D.saveCfg(); D.status = 'off'; D.render(); }
@@ -330,11 +348,12 @@
   // Settings: AI, backup and appearance on one page
   W.settings = (focus) => {
     const pv = provider(), PV = P[pv], hasKey = !!getKey(pv), D = window.__nbDrive, gOn = !!ls.get(GON), cid = clientId();
-    if (cid) loadGis().catch(() => {}); // loaded before the Connect click, so the sign-in pop-up opens straight from it
+    if (cid && !native) loadGis().catch(() => {}); // loaded before the Connect click, so the sign-in pop-up opens straight from it
     const L = (u, t) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + '</a>';
     const howTo = pv === 'anthropic' ? ['Sign in at ' + L('https://console.anthropic.com/', 'console.anthropic.com') + ' and add a little credit under Billing. A Claude subscription can’t be used here.', 'Under API keys, create a key and copy it.']
       : pv === 'openai' ? ['Sign in at ' + L('https://platform.openai.com/', 'platform.openai.com') + ' and add a little credit under Billing. A ChatGPT subscription can’t be used here.', 'Under API keys, create a secret key and copy it.']
       : ['Sign in to the ' + L('https://portal.apis.huit.harvard.edu/', 'HUIT API Portal') + ' with HarvardKey and register an app with OpenAI for Community Developers (free, $10 a month).', 'Open the app’s API keys and copy the Key, not the Secret.'];
+    if (native) howTo[0] = howTo[0].replace(/ and add a little credit under Billing\..*/, '.'); // (no talk of paying elsewhere in an App Store app)
     const status = (on, t, k) => '<span class="st' + (on ? ' on' : '') + '" ' + k + '>' + t + '</span>';
     const keyIn = '<input data-k="key" type="password" placeholder="' + PV.ph + '" autocomplete="off" spellcheck="false" value="' + (hasKey ? '••••••••••••' : '') + '" aria-label="' + PV.co + ' API key">';
     const gateway = pv === 'harvard' ? '<label>Gateway address<input data-k="hbase" spellcheck="false" placeholder="' + HUIT_DEFAULT + '" value="' + escH(ls.get('nb.web.huitBase')) + '"></label><small>' + (CFG.harvardRelay ? 'Leave this empty unless you use another Harvard product or your own relay.' : 'Harvard doesn’t accept calls from web pages, so paste your relay’s address (see “Harvard relay” in the README).') + '</small>' : '';
@@ -346,16 +365,16 @@
       '<section data-sec="ai"><h4>AI ' + status(hasKey, hasKey ? 'Connected' : 'Not connected', 'data-cst') + '</h4>' +
       '<div class="prov" role="radiogroup" aria-label="AI provider">' + ['anthropic', 'openai', 'harvard'].map(k => '<label><input type="radio" name="nbprov" value="' + k + '"' + (k === pv ? ' checked' : '') + '>' + (k === 'anthropic' ? 'Claude' : k === 'openai' ? 'OpenAI' : 'Harvard OpenAI') + '</label>').join('') + '</div>' +
       (hasKey ? modelRow + '<details class="sub"><summary>Change the key</summary>' + keyIn + gateway + '<div class="row"><button data-x="rmkey">Disconnect</button><button data-x="savekey">Save key</button></div></details>'
-        : '<ol class="steps">' + howTo.map(x => '<li>' + x + '</li>').join('') + '<li>Paste it here. It is kept in this browser and sent only to ' + PV.co + '.</li></ol><div class="keyrow">' + keyIn + '<button class="go" data-x="savekey">Connect</button></div><details class="sub"><summary>Advanced</summary>' + modelRow + gateway + '</details>') +
+        : '<ol class="steps">' + howTo.map(x => '<li>' + x + '</li>').join('') + '<li>Paste it here. It is kept ' + (native ? 'on this device' : 'in this browser') + ' and sent only to ' + PV.co + '.</li></ol><div class="keyrow">' + keyIn + '<button class="go" data-x="savekey">Connect</button></div><details class="sub"><summary>Advanced</summary>' + modelRow + gateway + '</details>') +
       '<div class="msg" data-k="cmsg" role="status"></div></section>' +
-      '<section data-sec="drive"><h4>Backup ' + status(gOn, gOn ? 'Google Drive' : 'This browser only', 'data-gst') + '</h4>' +
-      (gOn ? '' : '<p>Clearing this site’s data deletes your notes.</p>') +
-      (gOn ? '<p>Your notes are copied to “Lecture Notebook backups” in your Drive.</p>' : '') +
-      (cid ? '' : '<p class="msg err">This site has no Google sign-in set up yet. Add a client ID under Advanced.</p>') +
-      (gOn ? '<label class="ck"><input type="checkbox" data-k="auto"' + (D && D.cfg && D.cfg.auto ? ' checked' : '') + '> Back up as I write</label>' : '') +
-      '<div class="row l">' + (gOn ? '<button data-x="gnow">Back up now</button><button data-x="gload">Load from Drive</button><button data-x="gout">Disconnect</button>' : '<button data-x="gin"' + (cid ? '' : ' disabled') + '>Connect Drive</button>') + '<button data-x="backup">Save file</button><button data-x="restore">Restore file</button></div>' +
+      '<section data-sec="drive"><h4>' + (gOn ? 'Sync' : 'Backup') + ' ' + status(gOn, gOn ? 'Google Drive' : native ? 'This device only' : 'This browser only', 'data-gst') + '</h4>' +
+      (gOn ? '' : '<p>' + (cid ? 'With Google, your notes are on all your devices. ' : '') + (native ? 'Deleting the app deletes your notes.' : 'Clearing this site’s data deletes your notes.') + '</p>') +
+      (gOn ? '<p>The same notes on every device you sign in on. They are kept in “Lecture Notebook backups” in your Drive. PDFs don’t sync.</p>' : '') +
+      (cid || native ? '' : '<p class="msg err">This site has no Google sign-in set up yet. Add a client ID under Advanced.</p>') +
+      (gOn ? '<label class="ck"><input type="checkbox" data-k="auto"' + (D && D.cfg && D.cfg.auto ? ' checked' : '') + '> Sync as I write</label>' : '') +
+      '<div class="row l">' + (gOn ? '<button data-x="gnow">Sync now</button><button data-x="gload">Load from Drive</button><button data-x="gout">Sign out</button>' : native && !cid ? '' : '<button data-x="gin"' + (cid ? '' : ' disabled') + '>' + (native ? 'Connect Google Drive' : 'Sign in with Google') + '</button>') + '<button data-x="backup">Save file</button><button data-x="restore">Restore file</button></div>' +
       '<div class="msg" data-k="gmsg" role="status"></div>' +
-      '<details class="sub"' + (cid ? '' : ' open') + '><summary>Advanced</summary><label>Google client ID<input data-k="cid" placeholder="1234-abc.apps.googleusercontent.com" spellcheck="false" value="' + escH(ls.get(GID)) + '"></label><small>' + (CFG.googleClientId ? 'Leave this empty to use the site’s own.' : 'See “Google Drive” in the README.') + '</small><div class="row"><button data-x="savecid">Save</button></div></details></section>' +
+      (native ? '' : '<details class="sub"' + (cid ? '' : ' open') + '><summary>Advanced</summary><label>Google client ID<input data-k="cid" placeholder="1234-abc.apps.googleusercontent.com" spellcheck="false" value="' + escH(ls.get(GID)) + '"></label><small>' + (CFG.googleClientId ? 'Leave this empty to use the site’s own.' : 'See “Google Drive” in the README.') + '</small><div class="row"><button data-x="savecid">Save</button></div></details>') + '</section>' +
       '<section data-sec="look"><h4>Appearance</h4><div class="prov" role="radiogroup" aria-label="Appearance">' + [['', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => '<label><input type="radio" name="nbtheme" value="' + k + '"' + (k === theme ? ' checked' : '') + '>' + l + '</label>').join('') + '</div></section>');
     const $q = (k) => d.querySelector('[data-k="' + k + '"]');
     const inp = $q('key'), sel = $q('model'), cmsg = $q('cmsg'), gmsg = $q('gmsg');

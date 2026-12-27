@@ -3027,7 +3027,7 @@ async function boot() {
     state.docs = new Map(list.filter(d => d && d.id && !PURGING.has(d.id)).map(d => [d.id, JSON.parse(JSON.stringify(d))]));
     if (cur && state.docs.has(cur.id) && (document.activeElement === $('dtitle') || titleTyping())) state.docs.get(cur.id).title = cur.title;
     renderSide();
-    const gone = !first && cur && !cur.trashed && state.docs.get(cur.id); if (gone && gone.trashed) { leaveTrashed(gone); toast('Moved to Trash in another tab', 'Undo', () => { const m = state.docs.get(cur.id); if (!m) return; delete m.trashed; Store.saveDoc(m); renderSide(); openDoc(m.id); }); }
+    const gone = !first && cur && !cur.trashed && state.docs.get(cur.id); if (gone && gone.trashed) { leaveTrashed(gone); toast('Moved to Trash elsewhere', 'Undo', () => { const m = state.docs.get(cur.id); if (!m) return; delete m.trashed; Store.saveDoc(m); renderSide(); openDoc(m.id); }); }
     if (first && !meta.fromCache) {
       first = false;
       const last = lsGet('nb.last'); const live = liveDocs();
