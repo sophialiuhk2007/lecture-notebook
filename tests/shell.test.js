@@ -44,6 +44,8 @@ T('phone, while you type: formatting and the block menu are in the ⋯ at the to
 T('phone: the page ends above the keyboard, and the top bar stays', async g => {
   const kb = (h, y) => g.evaluate(([h, y]) => { const vv = visualViewport, H = document.documentElement.clientHeight; Object.defineProperty(vv, 'height', { value: H - h, configurable: true }); Object.defineProperty(vv, 'pageTop', { value: y, configurable: true }); vv.dispatchEvent(new Event('resize')); }, [h, y]), box = s => g.$eval(s, e => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; });
   await g.locator('#blocks .blk .view').last().tap(); await g.wait(400); await kb(330, 200); await g.wait(400); const H = await g.evaluate(() => innerHeight), a = await box('.app'), b = await box('header.bar'), c = await box('.blk.editing'); assert.deepEqual(a, [200, H - 130]); assert.equal(b[0], 200); assert(c[0] >= b[1] && c[1] <= a[1], 'the line you type in shows');
+  await g.setViewportSize({ width: 912, height: 420 }); await g.wait(500); assert(await g.locator('#typebar [data-f=done]').isVisible(), 'on its side too');
+  await g.setViewportSize({ width: 390, height: 760 }); await g.wait(500);
   await g.tap('#typebar [data-f=done]'); await kb(0, 0); await g.wait(); assert.deepEqual(await box('.app'), [0, H]);
 }, { phone: 1 });
 T('a title’s name typed over: the lines under it stay as they are', async g => {

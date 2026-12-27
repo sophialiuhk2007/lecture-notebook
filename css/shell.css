@@ -188,11 +188,9 @@ body:is(.inkdoc,.recallmode,.inkfull,.scrfull,.pdfpage) #tzoom{display:none}
 .app{position:relative}
 /* a phone, while you type: Done, undo, insert and ⋯ are the top bar */
 .typebar{display:none}
-@media (max-width:860px){
-  body.typing .bar>:not(.typebar,.savest.warn){display:none}body.typing .typebar{display:flex;flex:1;align-items:center;gap:2px}
-  .typebar button{display:grid;place-items:center;min-width:42px;height:38px;border:0;background:none;border-radius:6px;color:var(--ink);font-size:17px;cursor:pointer}
-  .typebar svg{width:18px;height:18px}.typebar .txt,.typebar [data-f=done]{color:var(--accent);font-size:14px;font-weight:600}.typebar [data-f=done] svg{width:22px;height:22px}
-}
+body.slim .bar>:not(.typebar,.savest.warn){display:none}body.slim .typebar{display:flex;flex:1;align-items:center;gap:2px}
+.typebar button{display:grid;place-items:center;min-width:42px;height:38px;border:0;background:none;border-radius:6px;color:var(--ink);font-size:17px;cursor:pointer}
+.typebar svg{width:18px;height:18px}.typebar .txt,.typebar [data-f=done]{color:var(--accent);font-size:14px;font-weight:600}.typebar [data-f=done] svg{width:22px;height:22px}
 body.typing .sheet{padding-bottom:55vh}body.typing #tzoom{display:none}
 .fmtrow{display:flex;justify-content:space-between;width:100%}.fmtrow :is(b,em,u){font-family:var(--f-body);font-size:17px}.fmtrow svg{width:17px;height:17px}.fmtrow .hlsw{flex:none;border-radius:3px;padding:0 5px}.mrowx:has(.fmtrow){padding:0}.menu .fmtrow button{min-width:36px;padding:0;color:var(--ink)}.menu .fmtrow button[aria-pressed=true]{color:var(--accent);background:var(--panel-2)}
 .selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:66;display:flex;gap:2px;align-items:center;width:max-content;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:4px;box-shadow:var(--shadow);max-width:calc(100vw - 16px);overflow-x:auto;scrollbar-width:none}
@@ -250,7 +248,7 @@ body.typing .sheet{padding-bottom:55vh}body.typing #tzoom{display:none}
   .blk .gut{display:none}
   .blk:is(.editing,.sel) .more{display:inline-grid;place-items:center;border:0;background:none;color:var(--muted);width:36px;height:32px;font-size:17px;cursor:pointer}
   .blk .tools{right:-14px;top:-4px}
-  @media (max-width:860px){body.typing .blk.editing .more{display:none}} /* (a phone has no room beside the text: ⋯ is in the bar) */
+  body.slim .blk.editing .more{display:none} /* (a phone has no room beside the text: ⋯ is in the bar) */
   .fhead>button,.shead>button,.docrow>button.more{display:block;width:34px;height:34px;opacity:.7}.fhead .n,.shead .n{display:none}
 }
 @media (pointer:coarse){

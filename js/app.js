@@ -1166,15 +1166,16 @@ function selQuoteFor(id) {
 }
 // the format bar: next to the words you select. While you type on a touch screen it stays away. On a phone the top bar then holds Done, undo, insert and ⋯, with the
 // formatting in ⋯ (#typebar), as in Google Docs; a tablet has it all in the top bar
-const COARSE = matchMedia('(pointer:coarse)'), PHONE = matchMedia('(max-width:860px)');
+const COARSE = matchMedia('(pointer:coarse)'), isPhone = () => innerWidth <= 860 || Math.min(screen.width, screen.height) < 600; // (a phone on its side too)
 // the on-screen keyboard: the page ends above it, so the top bar stays put (else iOS slides the whole page up). In the app the window itself is made shorter (Notebook.swift)
 const Kb = {
-  full: {},
+  full: {}, w: 0,
   fit() {
     const vv = window.visualViewport; if (!vv || !COARSE.matches) return; const h = vv.height * vv.scale, a = document.activeElement, f = this.full[innerWidth] = Math.max(this.full[innerWidth] || 0, innerHeight, h), was = document.body.classList.contains('kb');
     const up = f - h > 150 && !!a && (a.isContentEditable || a.matches('input,textarea,math-field')), over = up && vv.scale < 1.02 && document.documentElement.clientHeight - vv.height > 1, app = document.querySelector('.app');
     document.body.classList.toggle('kb', up); app.style.height = over ? vv.height + 'px' : ''; app.style.top = over ? vv.pageTop + 'px' : '';
-    if (up && !was && state.editing && state.field) requestAnimationFrame(() => showCaret(state.field));
+    const turned = this.w && this.w !== innerWidth; this.w = innerWidth; if (state.editing) SelBub.soon(30);
+    if (((up && !was) || turned) && state.editing && state.field) setTimeout(() => showCaret(state.field), turned ? 250 : 20);
   }
 };
 if (window.visualViewport) ['resize', 'scroll'].forEach(k => visualViewport.addEventListener(k, () => Kb.fit())); document.addEventListener('focusout', () => setTimeout(() => Kb.fit(), 50));
@@ -1202,7 +1203,7 @@ const SelBub = {
     return [row(() => R('bold', '<b>B</b>', 'Bold') + R('italic', '<em>I</em>', 'Italic') + R('underline', '<u>U</u>', 'Underline') + R('hl', '<span class="hlsw" style="background:var(--hl-' + state.hlColor + ')">a</span>', 'Highlight') + R('math', '<em class="fx">fx</em>', 'Formula') +
       R('ul', svg('<path d="M6 4h8M6 8h8M6 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/>'), 'Bulleted list') + R('task', svg('<path d="m2 4.5 1.3 1.3L5.5 3M2 11l1.3 1.3 2.2-2.8M8.5 4.5H14M8.5 11H14"/>'), 'Checklist')), { html: 'More formatting', sub: () => moreFormat() }, { sep: 1 }];
   },
-  hide() { $('fmtbar').hidden = true; document.body.classList.remove('typing'); },
+  hide() { $('fmtbar').hidden = true; document.body.classList.remove('typing', 'slim'); },
   // remember which comment / reply and which words are selected
   capture() {
     const sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
@@ -1219,14 +1220,14 @@ const SelBub = {
     if (document.body.classList.contains('pdfpage') || document.querySelector('.modal')) return this.hide();
     const sel = window.getSelection(), some = !!(sel && !sel.isCollapsed && sel.rangeCount);
     const eq = state.editing && f && f === document.activeElement ? (f.dataset.eq ? 'eq' : f.classList.contains('ip-code') ? 'code' : '') : '';
-    if (COARSE.matches && (typing || eq)) { this.typeBar(eq); $('fmtbar').hidden = true; document.body.classList.add('typing'); return; }
+    if (COARSE.matches && (typing || eq)) { this.typeBar(eq); $('fmtbar').hidden = true; document.body.classList.add('typing'); document.body.classList.toggle('slim', isPhone()); return; }
     if (!some) return this.hide();
     const n = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
     if (!n || n.closest('.cmt,.ai,.drawbox,math-field')) return this.hide();
     const inside = typing && f.contains(sel.anchorNode) && f.contains(sel.focusNode);
     const list = inside ? [state.editing] : selBlocks(sel).filter(x => x.q && state.editing !== x.id);
     if (!list.length || !sel.toString().replace(/[\s\u200b\uFEFF]/g, '')) return this.hide();
-    document.body.classList.remove('typing'); this.paint(); el.hidden = false;
+    document.body.classList.remove('typing', 'slim'); this.paint(); el.hidden = false;
     const r = sel.getRangeAt(0).getBoundingClientRect(), sc = $('scroll').getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
     if (r.bottom < sc.top || r.top > sc.bottom) { el.hidden = true; return; } // scrolled away
     el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';

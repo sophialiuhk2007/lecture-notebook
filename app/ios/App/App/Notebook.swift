@@ -7,6 +7,21 @@ import WebKit
 /// No bar with arrows and a tick over the keyboard: the notebook's own row of buttons is there, and Done is at the top.
 class NotebookWebView: WKWebView {
     override var inputAccessoryView: UIView? { nil }
+
+    // The page's own env(safe-area-inset-*) can stay 0 for seconds after launch, with the top bar under the clock. So the page is told (build.js reads --safe-*).
+    // From the web view itself: its insets come after its controller's, and change with the keyboard.
+    private var told: UIEdgeInsets?
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        let i = safeAreaInsets
+        let js = [("top", i.top), ("right", i.right), ("bottom", i.bottom), ("left", i.left)]
+            .map { "document.documentElement.style.setProperty('--safe-\($0.0)', '\($0.1)px');" }.joined()
+        if told?.top != i.top || told?.left != i.left || told?.right != i.right { // a page still to load (not each time the keyboard moves)
+            told = i
+            configuration.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        evaluateJavaScript(js) // the page that is open
+    }
 }
 
 /// The page with the notebook in it, and the plugin below.
@@ -37,17 +52,6 @@ class NotebookViewController: CAPBridgeViewController {
         for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification, UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
             NotificationCenter.default.removeObserver(web, name: name, object: nil) // the web view would make room a second time
         }
-    }
-
-    // The page's own env(safe-area-inset-*) can stay 0 for seconds after launch, with the top bar under the clock. So the page is told (build.js reads --safe-*).
-    override func viewSafeAreaInsetsDidChange() {
-        super.viewSafeAreaInsetsDidChange()
-        guard let web = webView else { return }
-        let i = web.safeAreaInsets
-        let js = [("top", i.top), ("right", i.right), ("bottom", i.bottom), ("left", i.left)]
-            .map { "document.documentElement.style.setProperty('--safe-\($0.0)', '\($0.1)px');" }.joined()
-        web.configuration.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true)) // a page still to load
-        web.evaluateJavaScript(js) // the page that is open
     }
 
     #if DEBUG
