@@ -859,10 +859,23 @@ const Ink = {
   IC: (() => { const i = d => '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; return {
     select: i('<path d="M5 3.5 15.5 10l-4.6 1.2L8.6 16z"/>'), lasso: i('<path d="M10 3c5 0 8 2.5 7 6-1 3.5-6 4-9.5 3C4 11 2 9 3 6.5 4 4 7 3 10 3Z" stroke-dasharray="2.6 2.400"/><path d="M7 12c-1 2 0 4 2 5"/>'), pen: i('<path d="m13 3.5 3.5 3.5L7.5 16H4v-3.5z"/><path d="m11 5.5 3.5 3.5"/>'),
     hl: i('<path d="M6 12 12 3.5l4 3L10 15z" fill="var(--ihl,#FFE45C)"/><path d="M6 12 4.5 16.5 10 15"/>'), erase: i('<path d="m11.5 4 4.5 4.5-7 7H6.5l-3-3z"/><path d="m7.5 8 4.5 4.5M9 15.5h7"/>'), text: i('<path d="M4.5 5V4h11v1M10 4v12M8 16h4"/>'), tbl: i('<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 8h14M3 12h14M8 4v12"/>'), pic: i('<rect x="3" y="4" width="14" height="12" rx="1.5"/><circle cx="7" cy="8" r="1.3"/><path d="m4 15 4.5-4.5 2.5 2.5 2-2 3.5 3.5"/>'), scrub: i('<path d="M3 13 6 6l2.5 8L11 6l2.5 8L17 6"/>'), rubwhole: i('<path d="M3 13c3-8 5-8 7-3s4 4 7-3" stroke-dasharray="1.5 2.6"/>'), rubpart: i('<path d="M3 13c1.3-3.5 2.5-5.5 3.7-5.8M13.3 11.8c1.3-.6 2.5-2.3 3.7-4.8"/><circle cx="10" cy="10" r="2.6" stroke-width="1"/>'), rubhl: i('<path d="M3.5 10h13" stroke="var(--ihl,#FFE45C)" stroke-width="7" stroke-dasharray="4 3"/><path d="M4 12.5 6.5 7 9 12.5M5 11h3M12 7v5.5h3"/>'), cbox: i('<path d="M4 4.5h12v9H9.5L6 16.5v-3H4z"/>') }; })(),
-  toolBtn(id, title) { return '<button class="btn ib' + (Ink.tool === id ? ' on' : '') + '" data-it="' + id + '" title="' + esc(title) + '" aria-label="' + esc(title.split(' (')[0]) + '">' + Ink.IC[id] + '</button>'; },
+  // tldraw's own icons (vendor/tldraw/LICENSE.md); the lasso, which it does not have, is drawn to match
+  TLIC: (() => { const i = d => '<svg viewBox="0 0 30 30" width="18" height="18" fill="none" aria-hidden="true">' + d + '</svg>'; return {
+    pen: i('<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4.636 23.182 1.599-3.73a.5.5 0 0 1 .106-.157L22.636 3 27 7.364 10.705 23.659a.5.5 0 0 1-.157.106l-3.73 1.599m-2.182-2.182L3 27l3.818-1.636m-2.182-2.182 2.182 2.182"/><path fill="currentColor" d="m3 27 1.714-4L7 25.286z"/>'),
+    hl: i('<path fill="var(--ihl,transparent)" d="m13.1 25.1 13.6-14.7a2 2 0 0 0 0-2.8l-3.3-3.2a2 2 0 0 0-2.8-.1L6 17.900z"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m13.102 25.123 13.593-14.711a2 2 0 0 0-.055-2.771l-3.275-3.276a2 2 0 0 0-2.777-.05L5.983 17.919m7.118 7.205-7.118-7.206m7.118 7.206c-.5-.167-1.8-.586-3-.586s-2.5 1-3 1.5m-1.118-8.12c.167.5.619 1.92.619 3.12s-1 2.5-1.5 3m2 2-1-1-1-1m2 2-1 1L2 27.14l3.103-3.103"/><path fill="currentColor" d="m2 26 2-2 2 2-1 1z"/>'),
+    erase: i('<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6.736 13.66-3.43 3.43a2 2 0 0 0 0 2.828l5.304 5.304a5 5 0 0 0 7.071 0l1.308-1.308M6.736 13.66 17.854 2.543l10.253 10.253L16.99 23.914M6.736 13.66 16.99 23.914"/>'),
+    text: i('<path fill="currentColor" d="M11.509 24a1 1 0 1 0 0 2zm7 2a1 1 0 1 0 0-2zM7 5V4a1 1 0 0 0-1 1zm16 0h1a1 1 0 0 0-1-1zm-1 4a1 1 0 1 0 2 0zM6 9a1 1 0 0 0 2 0zm10 15.5v-19h-2v19zM11.509 26h7v-2h-7zM7 6h16V4H7zm17 3V5h-2v4zM8 9V5H6v4z"/>'),
+    select: i('<path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="m17.072 28.713 4.245-1.935-4.415-9.701 8.037-.355L7.123 1.287v23.55l5.525-5.826z"/>'),
+    pic: i('<path fill="currentColor" fill-rule="evenodd" d="M15 7.398a3.602 3.602 0 1 0 0 7.204 3.602 3.602 0 0 0 0-7.204M13.398 11a1.602 1.602 0 1 1 3.204 0 1.602 1.602 0 0 1-3.204 0" clip-rule="evenodd"/><path fill="currentColor" fill-rule="evenodd" d="M4.5 2h21A2.5 2.5 0 0 1 28 4.5v21a2.5 2.5 0 0 1-2.5 2.5h-21A2.5 2.5 0 0 1 2 25.5v-21A2.5 2.5 0 0 1 4.5 2M26 4.5v14.086l-3.293-3.293a1 1 0 0 0-1.414 0l-5.543 5.543-7.019-7.518a1 1 0 0 0-1.438-.025L4 16.586V4.5a.5.5 0 0 1 .5-.5h21a.5.5 0 0 1 .5.5m-22 21v-6.086l3.975-3.975 7.014 7.513L17.747 26H4.5a.5.5 0 0 1-.5-.5m21.5.5h-5.055l-3.34-3.69L22 17.414l4 4V25.5a.5.5 0 0 1-.5.5" clip-rule="evenodd"/>'),
+    cbox: i('<path stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M8 3C5.79 3 3 4.79 3 7v10c0 2.21 2.79 4 5 4h8l6 6v-6c2.21 0 5-1.79 5-4V7a4 4 0 0 0-4-4z" transform="matrix(-1 0 0 1 30 0)"/>'),
+    undo: i('<path fill="currentColor" fill-rule="evenodd" d="M9.707 4.293a1 1 0 0 1 0 1.414L7.414 8H18a9 9 0 1 1 0 18h-8a1 1 0 1 1 0-2h8a7 7 0 1 0 0-14H7.414l2.293 2.293a1 1 0 0 1-1.414 1.414l-4-4a1 1 0 0 1 0-1.414l4-4a1 1 0 0 1 1.414 0" clip-rule="evenodd"/>'),
+    redo: i('<path fill="currentColor" fill-rule="evenodd" d="M20.293 4.293a1 1 0 0 1 1.414 0l4 4a1 1 0 0 1 0 1.414l-4 4a1 1 0 0 1-1.414-1.414L22.586 10H12a7 7 0 1 0 0 14h8a1 1 0 1 1 0 2h-8a9 9 0 1 1 0-18h10.586l-2.293-2.293a1 1 0 0 1 0-1.414" clip-rule="evenodd"/>'),
+    hand: i('<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.636 16.022c-.19-.723-.38-1.618-.78-2.95-.757-2.49-2.075-4.8-2.723-7.326-.425-1.81 1.12-3.643 3.046-2.969 2.949 1.036 3.868 6.109 4.283 8.678l.152.856c-.203-3.707-.469-6.126 0-9.172.463-2.89 4.888-2.825 5.254.038.189 2.079.19 4.154.19 6.242 0 .437 0 3.082.038 2.797.114-1.256.171-6.07.647-7.498 1.04-3.19 4.893-2.028 5.083.876.157 2.1-.062 4.29-.114 6.394 0 .076-.02.57.038.342.574-1.786.076-6.736 3.187-6.119 1.027.204 2.932 1.59 1.542 6.289-1.96 6.631-4.5 9.498-4.5 16.5h-14c0-5-6.61-8.82-8.5-12.598-.418-.799-.626-1.807-.36-2.53.438-1.123 1.254-1.713 2.568-1.58 2.142.206 3.008 2.032 4.949 3.73"/>'),
+    lasso: i('<path stroke="currentColor" stroke-linecap="round" stroke-width="2" stroke-dasharray="3.500 3.700" d="M9 19.500C5.200 18.200 3 15.700 3 12.800 3 7.900 8.400 4 15 4s12 3.900 12 8.800-5.400 8.800-12 8.800c-1 0-2-.1-2.900-.3"/><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M12 21.300a2.600 2.600 0 1 0-3.800 2.200c1.600.8 1.600 2.500.3 3.500"/>') }; })(),
+  toolBtn(id, title) { return '<button class="btn ib' + (Ink.tool === id ? ' on' : '') + '" data-it="' + id + '" title="' + esc(title) + '" aria-label="' + esc(title.split(' (')[0]) + '">' + (Ink.TLIC[id] || Ink.IC[id]) + '</button>'; },
   putIcon() { const t = Ink.tool, last = Ink.lastPut; return { on: isPutTool(t), html: (isPutTool(t) ? putIcon(t) : putIcon(last)) + '<i class="car">▾</i>' }; },
   dotHtml() { const hl = Ink.tool === 'hl', d = 5 + INK_SIZES.indexOf(Ink.width()) * 4; if (Ink.tool === 'erase') return '<i class="inkdot rub" style="width:' + (Ink.rub.r + 3) + 'px;height:' + (Ink.rub.r + 3) + 'px"></i><i class="car">▾</i>'; return '<i class="inkdot" style="width:' + d + 'px;height:' + d + 'px;background:' + (hl ? Ink.hlColor : Ink.color) + '"></i><i class="car">▾</i>'; },
-  swHtml(n) { const sw = (k, cls, l, cur, name) => l.map((c, i) => (n && i > 2 && k === 'hc') ? '' : '<button class="sw ' + cls + (cur === c ? ' on' : '') + '" data-' + k + '="' + c + '" style="background:' + c + '" title="' + name[i] + '" aria-label="' + name[i] + '"></button>').join('');
+  swHtml(n) { const sw = (k, cls, l, cur, name) => l.map((c, i) => (n && i > 2 && k === 'hc') ? '' : '<button class="sw ' + cls + (cur === c ? ' on' : '') + '" data-' + k + '="' + c + '" style="--hc:' + c + ';background:' + c + '" title="' + name[i] + '" aria-label="' + name[i] + '"></button>').join('');
     return (n ? Ink.pens.map((p, i) => '<button class="sw inkc inkpen' + (Ink.pen === i ? ' on' : '') + '" data-pen="' + i + '" title="Pen ' + (i + 1) + ' · tap again to change its colour or thickness" aria-label="Pen ' + (i + 1) + '">' + Ink.penDot(p) + '</button>').join('') : sw('ic', 'inkc', INK_COLORS, Ink.color, ['Black', 'Grey', 'Blue', 'Red', 'Green', 'Purple', 'Orange'])) + sw('hc', 'hlc', HL_COLORS, Ink.hlColor, ['Yellow', 'Green', 'Pink', 'Blue', 'Orange']); },
   penDot(p) { const d = 5 + INK_SIZES.indexOf(p.w) * 4; return '<i style="width:' + d + 'px;height:' + d + 'px;background:' + esc(p.c) + '"></i>'; },
   toolsHtml() {
@@ -870,9 +883,9 @@ const Ink = {
     return tb('pen', 'Pen (P) · hold still at the end of a stroke to snap it to a line, arrow, box, circle, triangle or diamond') + tb('hl', 'Highlighter (H)') + tb('erase', 'Eraser (E) · tap again for its size and what it rubs out') + tb('lasso', 'Lasso (S) · circle ink to move, resize or recolour it') + tb('select', 'Select and move shapes (V)') +
       '<span class="vsep"></span>' + Ink.swHtml(1) + '<button class="btn ib drop" data-ia="look" title="Change the tool in use" aria-label="Change the tool in use" aria-haspopup="true">' + Ink.dotHtml() + '</button>' +
       '<span class="vsep"></span>' + tb('text', 'Text box (T) · or double-click anywhere') + '<button class="btn ib drop' + (put.on ? ' on' : '') + '" data-ia="shapes" title="Shapes, lines and tables" aria-label="Shapes, lines and tables" aria-haspopup="true">' + put.html + '</button>' +
-      '<button class="btn ib" data-ia="pic" title="Add a picture · or paste or drop one" aria-label="Add a picture">' + Ink.IC.pic + '</button>' +
+      '<button class="btn ib" data-ia="pic" title="Add a picture · or paste or drop one" aria-label="Add a picture">' + Ink.TLIC.pic + '</button>' +
       '<button class="btn ib inkpaste" data-ia="paste" title="Paste what you copied (⌘V)"' + (Ink.clip ? '' : ' hidden') + '>Paste</button>' +
-      (INK_TOUCH ? '<button class="btn ib fingr' + (Ink.penOnly ? '' : ' on') + '" data-ia="finger" aria-pressed="' + !Ink.penOnly + '" title="Draw with finger: when off, a finger scrolls and only the stylus (or mouse) draws" aria-label="Draw with finger">✋</button>' : '');
+      (INK_TOUCH ? '<button class="btn ib fingr' + (Ink.penOnly ? '' : ' on') + '" data-ia="finger" aria-pressed="' + !Ink.penOnly + '" title="Draw with finger: when off, a finger scrolls and only the stylus (or mouse) draws" aria-label="Draw with finger">' + Ink.TLIC.hand + '</button>' : '');
   },
   // colour, thickness and fill, for the tool in use and for what's selected
   lookPop(a, bar, ctlFor) {
@@ -1425,7 +1438,7 @@ function isInkDoc(id) { const m = state.docs.get(id || state.docId); return !!(m
 function newPageBlock() { const m = state.docs.get(state.docId) || {}; return newBlock('page', { ink: { w: 850, h: 1100, bg: m.bg || 'lines', strokes: [], shapes: [] } }); }
 function addPage(afterId, quiet) {
   const b = newPageBlock(); b.pos = posAfter(afterId || state.order[state.order.length - 1]); state.blocks.set(b.id, b); sortOrder(); Store.saveBlock(state.docId, b, 0); record('add page', { [b.id]: null }, [b.id]); renderAll();
-  if (!quiet) { const el = $('b-' + b.id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (!quiet) PZ.go(b.id);
   return b;
 }
 const TRASH_ICO = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.6 6.5v4.5M9.4 6.5v4.5"/></svg>';
@@ -1468,10 +1481,13 @@ function deletePagesDialog() {
 $('blocks').addEventListener('click', e => {
   const btn = e.target.closest('.pgb'); if (!btn) return; e.preventDefault(); e.stopPropagation();
   const el = btn.closest('.blk'); const id = el && el.dataset.id; if (!id) return;
-  if (btn.dataset.pg === 'del') deletePages([id]); else { const nb = addPage(id, true); const ne = $('b-' + nb.id); if (ne) ne.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  if (btn.dataset.pg === 'del') deletePages([id]); else addPage(id);
 }, true);
+// past the last page: a tap, or pulling on, adds a page
+window.NBInkPull({ scroll: $('scroll'), after: $('blocks'), on: isInkDoc, full: () => { const l = ordered().filter(x => x.type === 'page').pop(); return !!l && Ink.has(l.ink); }, finger: () => !Ink.penOnly, add: () => addPage() });
 $('blocks').addEventListener('mousedown', e => { if (e.target.closest('.pgb')) { e.preventDefault(); e.stopPropagation(); } }, true);
 function renderPage(el, b) {
+  if (typeof PZ !== 'undefined') PZ.fit(el);
   const slot = el.querySelector('.slot'); const pages = ordered().filter(x => x.type === 'page'); const i = pages.indexOf(b);
   if (!slot.querySelector('.drawbox')) {
     slot.innerHTML = Ink.boxHtml(b, 'page edit') + '<div class="pgno"><span class="pgn">' + (i + 1) + '</span><span class="pgact"><button type="button" class="pgb" data-pg="add" title="Add a blank page after this one" aria-label="Add a page after page ' + (i + 1) + '">＋</button><button type="button" class="pgb del" data-pg="del" title="Delete this page (you can undo)" aria-label="Delete page ' + (i + 1) + '">' + TRASH_ICO + '</button></span></div>';
@@ -1499,14 +1515,13 @@ function inkDocBar() {
   bar.hidden = !isInkDoc(); document.body.classList.toggle('inkdoc', isInkDoc());
   if (typeof PZ !== 'undefined') PZ.sync();
   if (!isInkDoc()) { placeInkBar(); return; }
-  const z = Math.round((typeof PZ !== 'undefined' ? PZ.z : 1) * 100);
   const typed = m.typed && state.docs.get(m.typed) && !state.docs.get(m.typed).trashed;
   // one slim row: drawing tools + full page + the page button (everything you set once per page lives in the menu)
   const pb = (k, ic, t, x) => '<button class="btn ib' + (x && x.on ? ' on' : '') + '" data-pa="' + k + '" title="' + t + '" aria-label="' + t.replace(/ \(.*$/, '') + '"' + (x && x.a || '') + '>' + ic + '</button>', I = NBH.Panel.IC, tile = (k, l, t, c) => '<button class="imt' + (c ? ' ' + c : '') + '" data-pa="' + k + '" title="' + t + '">' + MPIC[k] + l + '</button>';
-  bar.innerHTML = '<div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="page"><span class="fsonly">' + pb('undo', I.undo, 'Undo (⌘Z)') + pb('redo', I.redo, 'Redo (⇧⌘Z)') + '<span class="vsep"></span></span>' + Ink.toolsHtml() + '<span class="vsep"></span>' + Ink.toolBtn('cbox', 'Comment on an area: drag a box around it') +
+  bar.innerHTML = '<div class="inkbar" data-tool="' + esc(Ink.tool) + '" data-mode="page">' + pb('undo', Ink.TLIC.undo, 'Undo (⌘Z)') + pb('redo', Ink.TLIC.redo, 'Redo (⇧⌘Z)') + '<span class="vsep"></span>' + Ink.toolsHtml() + '<span class="vsep"></span>' + Ink.toolBtn('cbox', 'Comment on an area: drag a box around it') +
     pb('full', I.big, PZ.full ? 'Leave full screen (Esc)' : 'Full screen (Esc to leave)', { on: PZ.full }) +
     '<span class="imwrap"><button class="btn ib" data-pa="more" title="Paper, pages, zoom and more" aria-label="Paper, pages, zoom and more" aria-haspopup="true"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 1.800h6l3 3v9.400h-9zM9.500 1.800v3h3M5.800 8h4.400M5.800 10.800h4.400"/></svg></button><div class="inkmore" hidden>' +
-      '<div class="imz">' + [['lines', 'Lined'], ['grid', 'Grid'], ['plain', 'Blank']].map(([v, l]) => '<label class="imt" title="' + l + ' paper"><input type="radio" name="inkbg" data-pa="bg" value="' + v + '" aria-label="' + l + ' paper"' + ((m.bg || 'lines') === v ? ' checked' : '') + '>' + MPIC[v] + '</label>').join('') + '<span class="grow"></span><button class="btn ib" data-pa="zo" title="Zoom out (⌘−)" aria-label="Zoom out">−</button><button class="btn zl" data-pa="zfit" title="Back to 100% (⌘0)">' + z + '%</button><button class="btn ib" data-pa="zi" title="Zoom in (⌘+)" aria-label="Zoom in">+</button></div><div class="img"><label class="imt" title="Only the pen writes; a finger scrolls"><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '>' + MPIC.pen + 'Pen only</label>' +
+      '<div class="imz">' + [['lines', 'Lined'], ['grid', 'Grid'], ['plain', 'Blank']].map(([v, l]) => '<label class="imt" title="' + l + ' paper"><input type="radio" name="inkbg" data-pa="bg" value="' + v + '" aria-label="' + l + ' paper"' + ((m.bg || 'lines') === v ? ' checked' : '') + '>' + MPIC[v] + '</label>').join('') + '</div><div class="img"><label class="imt" title="Only the pen writes; a finger scrolls"><input type="checkbox" data-ia="penonly"' + (Ink.penOnly ? ' checked' : '') + '>' + MPIC.pen + 'Pen only</label>' +
       '<label class="imt" title="Draw a shape, hold still: it turns neat"><input type="checkbox" data-ia="snap"' + (Ink.snapPages ? ' checked' : '') + '>' + MPIC.neat + 'Neat</label>' +
       tile('convert', 'Type up', 'Claude types your pages into a new note') + tile('add', 'Add', 'Add a page') + tile('clear', 'Clear', 'Clear this page (you can undo)') + tile('delpg', 'Delete', 'Delete pages (you can undo)') + tile('pdf', 'Add PDF', 'Put in a PDF to write on') + tile('export', 'Save PDF', 'Save the pages as a PDF') +
       (typed ? tile('typed', 'Typed', 'Open the typed version') : '') + tile('cmts', 'Comments', document.body.classList.contains('nocmts') ? 'Show comments' : 'Hide comments', 'fsonly') + '</div>' +
@@ -1660,24 +1675,35 @@ async function convertInkDoc() {
 // perf: before the visibility watcher has reported, a notebook page far off screen isn't drawn (it is, once it scrolls near)
 function inkFarOff(box) { if (!('IntersectionObserver' in window) || !box.closest('.blk-page')) return false; const sc = $('scroll'); if (!sc) return false; const r = box.getBoundingClientRect(), R = sc.getBoundingClientRect(); return r.bottom < R.top - 1600 || r.top > R.bottom + 1600 || r.right < R.left - 1600 || r.left > R.right + 1600; }
 var PZ = {
-  z: Math.max(0.5, Math.min(3, +(lsGet('nb.pgzoom') || 1) || 1)), full: false, raf: 0, pend: null,
-  // the note scrolls as one piece, title and pages, like a typed note; zoomed in, the sheet itself gets wider
+  z: 1, doc: null, full: false, raf: 0, pend: null, // z: 1 = the page is as wide as the window lets it, the smallest there is; a note opens like that
+  // the pages scroll as one piece; zoomed in, the sheet itself gets wider
   layout() {
     const bd = document.body, ink = isInkDoc(); bd.classList.toggle('inkfull', ink && PZ.full); bd.classList.toggle('pz', ink); bd.style.setProperty('--pz', String(PZ.z)); if (!ink) return;
     const px = (e, ...k) => { const s = getComputedStyle(e); return k.reduce((n, x) => n + (parseFloat(s[x]) || 0), 0); }, sh = $('sheet'), side = PZ.full ? $('cmts').offsetWidth : 0;
-    const room = $('scroll').clientWidth - px(sh, 'paddingLeft', 'paddingRight') - (side ? side + px(sh, 'columnGap') : 0), w = Math.max(200, PZ.full ? room : Math.min(parseFloat(getComputedStyle(bd).getPropertyValue('--col')) || 840, room));
-    bd.style.setProperty('--pgw', w * Math.max(1, PZ.z) + 'px'); bd.style.setProperty('--pgb', w - px($('paper'), 'paddingLeft', 'paddingRight') + 'px'); // the sheet; the room for the tools above it
+    const sc = $('scroll'), room = Math.max(200, sc.clientWidth - px(sh, 'paddingLeft', 'paddingRight') - (side ? side + px(sh, 'columnGap') : 0)), bar = $('inkdocbar'), over = bar && !bar.classList.contains('inhdr') ? bar.offsetHeight + px(bar, 'marginBottom') : 0;
+    let wide = 0; PZ.room = room; bd.style.setProperty('--pgo', over + 'px');
+    for (const b of ordered()) { const el = b.type === 'page' && $('b-' + b.id); if (el) wide = Math.max(wide, PZ.fit(el)); }
+    bd.style.setProperty('--pgm', (wide || room) + 'px'); bd.style.setProperty('--pgw', Math.max(room, wide) + 'px'); bd.style.setProperty('--pgb', room - px($('paper'), 'paddingLeft', 'paddingRight') + 'px'); PZ.corner(); // the widest page; the sheet; the room for the tools above it
   },
-  quick() { let w = 0; for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && c.box && c.box.isConnected) { if (c.label) c.commitLabel(); if (!w) w = c.box.clientWidth; Ink.quickScale(c, w); } } },
+  // one page, fitted by width; every page passes here when it is put on the screen (renderPage), so also a new one or one that loads late
+  fit(el) { const w = Math.floor(PZ.room || 0) * PZ.z; if (w) el.style.setProperty('--pg1', w + 'px'); return w; },
+  // to a page, once it is laid out (a page just made has no height yet)
+  go(id) { requestAnimationFrame(() => requestAnimationFrame(() => { const el = $('b-' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); })); },
+  quick() { const l = []; for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && c.box && c.box.isConnected) { if (c.label) c.commitLabel(); l.push([c, c.box.clientWidth]); } } for (const [c, w] of l) Ink.quickScale(c, w); },
   repaint() { for (const b of ordered()) if (b.type === 'page') { const c = Ink.ctl[b.id]; if (c && document.body.contains(c.box)) { if (c.label) c.commitLabel(); c.repaint(); } } },
-  label() { const l = document.querySelector('#inkdocbar [data-pa="zfit"]'); if (l) l.textContent = Math.round(PZ.z * 100) + '%'; const f = document.querySelector('#inkdocbar [data-pa="full"]'); if (f) { f.classList.toggle('on', PZ.full); f.title = PZ.full ? 'Leave full screen (Esc)' : 'Full screen — the pages fill the window (Esc to leave)'; } },
+  // zoomed in: how far, in the corner; a click goes back to the page's width
+  corner() {
+    let el = $('pzoom'); if (!el) { el = document.createElement('button'); el.id = 'pzoom'; el.type = 'button'; el.title = 'Fit to width (⌘0)'; el.hidden = true; el.addEventListener('mousedown', e => e.preventDefault()); el.addEventListener('click', () => PZ.zoomAt(1)); document.body.appendChild(el); }
+    const sc = $('scroll'); el.style.right = Math.round(innerWidth - sc.getBoundingClientRect().left - sc.clientWidth + 12) + 'px';
+  },
+  label() { const l = $('pzoom'); if (l) { l.hidden = PZ.z <= 1; l.textContent = Math.round(PZ.z * 100) + '%'; l.setAttribute('aria-label', 'Fit to width, now ' + l.textContent); } const f = document.querySelector('#inkdocbar [data-pa="full"]'); if (f) { f.classList.toggle('on', PZ.full); f.title = PZ.full ? 'Leave full screen (Esc)' : 'Full screen — the pages fill the window (Esc to leave)'; } },
   // zoom keeping the point under (cx, cy) in place
   zoomAt(z, cx, cy) {
-    z = Math.max(0.5, Math.min(3, z)); const vp = $('scroll'), r0 = vp.getBoundingClientRect(); if (cx == null) { cx = r0.left + vp.clientWidth / 2; cy = r0.top + vp.clientHeight / 3; }
+    z = z < 1.02 ? 1 : Math.min(5, z); const vp = $('scroll'), r0 = vp.getBoundingClientRect(); if (cx == null) { cx = r0.left + vp.clientWidth / 2; cy = r0.top + vp.clientHeight / 3; }
     PZ.pend = { z, cx, cy }; if (PZ.raf) return;
     PZ.raf = requestAnimationFrame(() => {
       PZ.raf = 0; const p = PZ.pend; if (!p) return; PZ.pend = null; const pages = ordered().filter(x => x.type === 'page').map(x => $('b-' + x.id)).filter(Boolean), el = pages.find(e => e.getBoundingClientRect().bottom >= p.cy) || pages[pages.length - 1], q = el && el.getBoundingClientRect();
-      PZ.z = p.z; lsSet('nb.pgzoom', String(PZ.z)); PZ.layout(); PZ.quick(); PZ.label(); if (!el) return;
+      PZ.z = p.z; PZ.layout(); PZ.quick(); PZ.label(); if (!el) return;
       const n = el.getBoundingClientRect(), s = n.width / (q.width || 1); vp.scrollLeft += n.left + (p.cx - q.left) * s - p.cx; vp.scrollTop += n.top + (p.cy > q.top ? (p.cy - q.top) * s : p.cy - q.top) - p.cy;
     });
   },
@@ -1692,9 +1718,11 @@ var PZ = {
   fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; },
   enterFs() { const de = document.documentElement; if (PZ.fsEl()) return; try { const r = de.requestFullscreen ? de.requestFullscreen({ navigationUI: 'hide' }) : de.webkitRequestFullscreen ? de.webkitRequestFullscreen() : null; if (r && r.catch) r.catch(() => {}); } catch (e) {} },
   exitFs() { if (!PZ.fsEl()) return; try { const r = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen ? document.webkitExitFullscreen() : null; if (r && r.catch) r.catch(() => {}); } catch (e) {} },
-  sync() { if (!isInkDoc() && PZ.full) { PZ.full = false; PZ.exitFs(); } PZ.layout(); PZ.label(); if (typeof NBH.TZ !== 'undefined') NBH.TZ.apply(); if (isInkDoc()) requestAnimationFrame(() => PZ.layout()); }
+  sync() { if (PZ.doc !== state.docId) { PZ.doc = state.docId; PZ.z = 1; } if (!isInkDoc() && PZ.full) { PZ.full = false; PZ.exitFs(); } PZ.layout(); PZ.label(); if (typeof NBH.TZ !== 'undefined') NBH.TZ.apply(); if (isInkDoc()) requestAnimationFrame(() => PZ.layout()); }
 };
-$('scroll').addEventListener('wheel', e => { if (!isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); const d = Math.max(-20, Math.min(20, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1))); PZ.zoomAt((PZ.pend ? PZ.pend.z : PZ.z) * Math.exp(-d * 0.01), e.clientX, e.clientY); }, { passive: false });
+// (small steps add up, also from the smallest size, where a zoom this near to 1 is still 1)
+let pzL = 0, pzLt = 0; const pzW = d => { const t = performance.now(), z = PZ.pend ? PZ.pend.z : PZ.z; if (z > 1 || t - pzLt > 300) pzL = Math.log(z); pzLt = t; pzL = Math.max(0, pzL + d); return Math.exp(pzL); };
+$('scroll').addEventListener('wheel', e => { if (!isInkDoc() || !(e.ctrlKey || e.metaKey) || e.target.closest('.rpanel,.modal')) return; e.preventDefault(); const d = Math.max(-20, Math.min(20, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1))); PZ.zoomAt(pzW(-d * 0.01), e.clientX, e.clientY); }, { passive: false });
 let pzG = 1; $('scroll').addEventListener('gesturestart', e => { if (!isInkDoc()) return; e.preventDefault(); pzG = PZ.z; });
 $('scroll').addEventListener('gesturechange', e => { if (!isInkDoc()) return; e.preventDefault(); PZ.zoomAt(pzG * e.scale, e.clientX, e.clientY); });
 // two fingers tapped on a drawing, not dragged or held: undo. On the window, so that it sees them before the pinch below does
@@ -1730,8 +1758,8 @@ document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !isInkDoc(
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && PZ.full && isInkDoc() && !document.querySelector('.modal') && !(Ink.active && Ink.active.sel && Ink.active.sel.size) && !e.target.closest('input,textarea,.dlabel-wrap')) PZ.setFull(false); });
 const pzFsChange = () => { const on = !!PZ.fsEl(); document.body.classList.toggle('fsapi', on); if (on) PZ.fsApi = true; else if (PZ.fsApi) { PZ.fsApi = false; if (PZ.full) PZ.setFull(false); } if (PZ.full) requestAnimationFrame(() => { PZ.layout(); if (typeof layoutCmts === 'function') layoutCmts(); }); };
 document.addEventListener('fullscreenchange', pzFsChange); document.addEventListener('webkitfullscreenchange', pzFsChange);
-let pzRz; window.addEventListener('resize', () => { if (!isInkDoc()) return; clearTimeout(pzRz); pzRz = setTimeout(() => { PZ.layout(); }, 120); });
-if (typeof ResizeObserver !== 'undefined') { let w0 = 0, raf = 0; new ResizeObserver(() => { const bl = $('scroll'); if (!isInkDoc() || Math.abs(bl.clientWidth - w0) < 2) { w0 = bl.clientWidth; return; } w0 = bl.clientWidth;
+// the window or a panel changed the room for the pages
+if (typeof ResizeObserver !== 'undefined') { let w0 = 0, raf = 0; new ResizeObserver(() => { const w = $('scroll').clientWidth; if (Math.abs(w - w0) < 2) return; w0 = w;
   cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (!isInkDoc()) return; const at = PZ.anchor(); PZ.layout(); PZ.quick(); PZ.restore(at); if (typeof layoutCmts === 'function') layoutCmts(); }); }).observe($('scroll')); }
 // an area comment you can't see (full screen hides the comments): drop it if nothing was written in it
 function inkDropEmptyCmt() {
