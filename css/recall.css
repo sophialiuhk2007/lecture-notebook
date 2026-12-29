@@ -122,7 +122,7 @@ body.rv-drag,body.rv-drag *{cursor:grabbing!important;user-select:none}
   @page{margin:13mm 12mm}
   :root:has(body.recallmode){color-scheme:light;--ink:#000;--muted:#555;--line:#999;--line-2:#ccc;--paper:#fff;--desk:#fff;--accent:#000;--ask:#555}
   html:has(body.recallmode),body.recallmode,body.recallmode :is(.app,.body,.scroll,.sheet,.paper){display:block!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:#fff!important;zoom:1!important;position:static!important}
-  body.recallmode>*:not(.app),body.recallmode .app>*:not(.body),body.recallmode .body>*:not(.scroll),body.recallmode .scroll>*:not(.sheet),body.recallmode .sheet>*:not(.paper),body.recallmode .paper>*:not(#recall):not(.dtitle){display:none!important}
+  body.recallmode>*:not(.app),body.recallmode .app>*:not(.body),body.recallmode .body>*:not(.scroll),body.recallmode .scroll>*:not(.sheet),body.recallmode .sheet>*:not(.paper),body.recallmode .paper>*:not(#recall):not(.dhead),body.recallmode .dhead>*:not(.dtitle){display:none!important}
   body.recallmode .dtitle{font-size:16pt!important;margin:0 0 4pt!important;padding:0!important}
   body.recallmode .paper:has(.rv-title) .dtitle{display:none!important}
   #recall :is(.rv-bar,.rv-find,.rv-add,.rv-pick,.rc-act,.rc-grip,.rc-more,.rc-ck,.rc-meta,.rv-none,.none){display:none!important}
