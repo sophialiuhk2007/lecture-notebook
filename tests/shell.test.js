@@ -35,8 +35,18 @@ T('Ask and Reading: from the top bar, one row at the top of the panel; an empty 
   await g.click('#rtools [data-cx=hist]'); assert(await g.locator('.hsearch').isVisible()); assert(!await g.locator('#rtools').isVisible()); await g.click('[data-cx=back]'); assert(await g.locator('#rtools').isVisible());
   await g.click('#readBtn'); await g.wait(); assert(!await g.locator('#rtools').isVisible()); assert.equal(await g.innerText('#addLink'), 'Link'); await g.click('#chatBtn'); await g.wait(); assert(await g.locator('#chatIn').isVisible());
 });
-T('phone: the block menu is in the bar, not over the text', async g => {
-  await g.locator('#blocks .blk .view').first().tap(); await g.wait(500); assert(!await g.locator('.blk.editing .more').isVisible()); await g.locator('.fmtbar .phb').tap(); await g.wait(); await g.inside('.menu'); assert.match(await g.innerText('.menu'), /Turn into/);
+T('phone, while you type: formatting and the block menu are in the ⋯ at the top, nothing over the text or the keyboard', async g => {
+  await g.locator('#blocks .blk .view').first().tap(); await g.wait(500); assert(!await g.locator('.blk.editing .more').isVisible()); await g.locator('#typebar [data-f=block]').tap(); await g.wait(); await g.inside('.menu'); assert.match(await g.innerText('.menu'), /Turn into/);
+  await g.keys('Escape', 'Escape', 'Escape'); await g.tap('#sideBtn'); await g.wait(400); await g.tap('#newNoteBtn'); await g.wait(600); await g.keyboard.type('one two'); await g.keys('Shift+Control+ArrowLeft'); await g.wait(400); assert(!await g.locator('#fmtbar').isVisible());
+  await g.tap('#typebar [data-f=block]'); await g.wait(); await g.tap('.menu [data-r=bold]'); await g.wait(); await g.inside('.menu'); assert.equal(await g.getAttribute('.menu [data-r=bold]', 'aria-pressed'), 'true'); await g.keys('Escape'); await g.keyboard.type('2'); await g.tap('#typebar [data-f=done]'); await g.wait(400);
+  assert.equal(await g.evaluate(() => [...__nb.state.blocks.values()][0].text), 'one *2*'); assert.equal(await g.evaluate(() => document.activeElement.tagName), 'BODY'); assert(!await g.locator('#typebar').isVisible()); assert(await g.locator('#barMore').isVisible());
+}, { phone: 1 });
+T('phone: the page ends above the keyboard, and the top bar stays', async g => {
+  const kb = (h, y) => g.evaluate(([h, y]) => { const vv = visualViewport, H = document.documentElement.clientHeight; Object.defineProperty(vv, 'height', { value: H - h, configurable: true }); Object.defineProperty(vv, 'pageTop', { value: y, configurable: true }); vv.dispatchEvent(new Event('resize')); }, [h, y]), box = s => g.$eval(s, e => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; });
+  await g.locator('#blocks .blk .view').last().tap(); await g.wait(400); await kb(330, 200); await g.wait(400); const H = await g.evaluate(() => innerHeight), a = await box('.app'), b = await box('header.bar'), c = await box('.blk.editing'); assert.deepEqual(a, [200, H - 130]); assert.equal(b[0], 200); assert(c[0] >= b[1] && c[1] <= a[1], 'the line you type in shows');
+  await g.setViewportSize({ width: 912, height: 420 }); await g.wait(500); assert(await g.locator('#typebar [data-f=done]').isVisible(), 'on its side too');
+  await g.setViewportSize({ width: 390, height: 760 }); await g.wait(500);
+  await g.tap('#typebar [data-f=done]'); await kb(0, 0); await g.wait(); assert.deepEqual(await box('.app'), [0, H]);
 }, { phone: 1 });
 T('a title’s name typed over: the lines under it stay as they are', async g => {
   for (const [t, to] of [['Lecture 3 — Multivariate Normal — conditionals', 'Lecture 3b — Multivariate Normal — conditionals'], ['Lecture 4 — Normal — Fri 11/21/25 — more (copy)', 'Lecture 4b — Normal — Fri 11/21/25 — more (copy)']]) {
@@ -180,9 +190,9 @@ T('Settings: a dialog that opens, keeps the theme and closes', async g => {
   await g.click('#barMore'); await g.menu(/^Settings/); await g.inside('.wdlg'); await g.locator('.wdlg label, .wdlg button', { hasText: /^Dark$/ }).click(); assert.equal(await g.getAttribute('html', 'data-theme'), 'dark');
   await g.keys('Escape'); assert.equal(await g.locator('.wdlg').count(), 0); await g.reload(); await g.wait(1000); assert.equal(await g.getAttribute('html', 'data-theme'), 'dark');
 });
-T('phone: drawer, docked format bar, menus', async g => {
-  await g.tap('#sideBtn'); await g.wait(400); await g.tap('#newNoteBtn'); await g.wait(600); await g.keyboard.type('Hello there'); await g.wait(400); await g.inside('#fmtbar'); assert.equal(await g.evaluate(() => document.documentElement.scrollWidth), 390);
-  await g.tap('#fmtbar [data-f=insert]'); await g.wait(300); await g.inside('.pop.ins'); await g.locator('.pop.ins button', { hasText: 'Definition' }).tap(); await g.wait(); await g.keyboard.type('Limit'); await g.wait(); assert.match((await g.blocks()).join(), /box:/);
+T('phone: drawer, the bar while you type, menus', async g => {
+  await g.tap('#sideBtn'); await g.wait(400); await g.tap('#newNoteBtn'); await g.wait(600); await g.keyboard.type('Hello there'); await g.wait(400); await g.inside('#typebar'); assert.equal(await g.evaluate(() => document.documentElement.scrollWidth), 390);
+  await g.tap('#typebar [data-f=insert]'); await g.wait(300); await g.inside('.pop.ins'); await g.locator('.pop.ins button', { hasText: 'Definition' }).tap(); await g.wait(); await g.keyboard.type('Limit'); await g.wait(); assert.match((await g.blocks()).join(), /box:/);
   await g.keys('Escape', 'Escape'); await g.tap('#barMore'); await g.wait(200); await g.inside('.menu');
 }, { phone: 1 });
 T('notes list: its button opens it at every width, with or without a panel', async g => {
@@ -218,7 +228,7 @@ T('touch: from Recall to a handwritten note no button leaves the screen', async 
   await g.tap('#sideBtn'); await g.wait(400); await g.tap('#newMoreBtn'); await g.menu(/LaTeX/); await g.wait(); await g.inside('.modal .mbox');
 }, { phone: 1 });
 T('touch: one formatting bar at a time, the course in the size of the date', async g => {
-  await g.setViewportSize({ width: 1080, height: 810 }); await g.course('Stat 210'); await g.keyboard.type('Hello'); await g.wait(400); const top = () => g.$eval('#topf', e => getComputedStyle(e).visibility); assert(await g.locator('#fmtbar').isVisible()); assert.equal(await top(), 'hidden');
+  await g.setViewportSize({ width: 1080, height: 810 }); await g.course('Stat 210'); await g.keyboard.type('Hello'); await g.wait(400); const top = () => g.$eval('#topf', e => getComputedStyle(e).visibility); assert(!await g.locator('#fmtbar').isVisible()); assert(!await g.locator('#typebar').isVisible()); assert.equal(await top(), 'visible');
   await g.keys('Escape', 'Escape'); await g.wait(400); assert.equal(await top(), 'visible'); const size = () => g.$$eval('#dstat,#dcourse', L => L.map(x => getComputedStyle(x).fontSize)), y = () => g.$eval('#blocks', e => e.getBoundingClientRect().top), y0 = await y(); assert.deepEqual(await size(), ['13px', '13px']); await g.tap('#dcourse'); await g.wait(); assert.equal((await size())[1], '16px'); assert.equal(await y(), y0, 'nothing below moves');
 }, { phone: 1 });
 

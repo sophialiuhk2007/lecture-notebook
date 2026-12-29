@@ -4,21 +4,54 @@ import CryptoKit
 import UIKit
 import WebKit
 
-/// The page with the notebook in it, and the plugin below.
-class NotebookViewController: CAPBridgeViewController {
-    override func capacitorDidLoad() {
-        bridge?.registerPluginInstance(NotebookPlugin())
-    }
+/// No bar with arrows and a tick over the keyboard: the notebook's own row of buttons is there, and Done is at the top.
+class NotebookWebView: WKWebView {
+    override var inputAccessoryView: UIView? { nil }
 
     // The page's own env(safe-area-inset-*) can stay 0 for seconds after launch, with the top bar under the clock. So the page is told (build.js reads --safe-*).
-    override func viewSafeAreaInsetsDidChange() {
-        super.viewSafeAreaInsetsDidChange()
-        guard let web = webView else { return }
-        let i = web.safeAreaInsets
+    // From the web view itself: its insets come after its controller's, and change with the keyboard.
+    private var told: UIEdgeInsets?
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        let i = safeAreaInsets
         let js = [("top", i.top), ("right", i.right), ("bottom", i.bottom), ("left", i.left)]
             .map { "document.documentElement.style.setProperty('--safe-\($0.0)', '\($0.1)px');" }.joined()
-        web.configuration.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true)) // a page still to load
-        web.evaluateJavaScript(js) // the page that is open
+        if told?.top != i.top || told?.left != i.left || told?.right != i.right { // a page still to load (not each time the keyboard moves)
+            told = i
+            configuration.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        evaluateJavaScript(js) // the page that is open
+    }
+}
+
+/// The page with the notebook in it, and the plugin below.
+class NotebookViewController: CAPBridgeViewController {
+    override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        NotebookWebView(frame: frame, configuration: configuration)
+    }
+
+    override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(NotebookPlugin())
+        if #available(iOS 17, *) { stayAboveKeyboard() } // (before iOS 17 the page makes room itself: Kb in js/app.js)
+    }
+
+    // The page ends at the top of the keyboard. Otherwise iOS slides the whole page up, with its top bar off the screen.
+    @available(iOS 17, *)
+    private func stayAboveKeyboard() {
+        guard let web = webView else { return }
+        let box = UIView(frame: web.frame)
+        box.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.149, green: 0.141, blue: 0.129, alpha: 1) : .white } // --panel: seen while the keyboard moves
+        view = box
+        web.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(web)
+        box.keyboardLayoutGuide.usesBottomSafeArea = false
+        NSLayoutConstraint.activate([
+            web.topAnchor.constraint(equalTo: box.topAnchor), web.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: box.trailingAnchor), web.bottomAnchor.constraint(equalTo: box.keyboardLayoutGuide.topAnchor)
+        ])
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification, UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
+            NotificationCenter.default.removeObserver(web, name: name, object: nil) // the web view would make room a second time
+        }
     }
 
     #if DEBUG

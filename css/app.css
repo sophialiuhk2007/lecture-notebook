@@ -721,7 +721,7 @@ body.scrfull .rpanel .rscr .rhead{padding-left:14px}
   .xfbar .xfbtn{align-items:center}
   .dmeta #dcourse{height:22px;padding-block:0 2px}:root .dmeta #dcourse:not(:focus){font-size:13px}
   .dmeta .lnk{padding:9px 0;margin:-9px 0}
-  .topf button{min-width:32px;height:36px}body.fmtdock .topf{visibility:hidden} /* (the bar above the keyboard has these) */
+  .topf button{min-width:32px;height:36px}
   .cmk::before{inset:-9px -8px}
   .pgact{gap:16px}.pgb{min-width:36px;height:36px;margin:-4px 0 -10px}
   #recall :is(.rc-act,.rv-add) .lnk{padding:9px 0;margin:-9px 0}

@@ -843,13 +843,14 @@ function wrapFor(kind) {
   return { sup: ['^{', '}^'], sub: ['~{', '}~'], bold: ['*', '*'], italic: ['_', '_'], underline: ['__', '__'], hl: [c === 'yellow' ? '==' : '=={' + c + '}', '=='], math: ['$', '$'], code: ['`', '`'], ask: ['??', '??'] }[kind] || ['', ''];
 }
 function hlItems() { return ['yellow', 'green', 'pink', 'blue'].map(c => ({ html: '<span class="dot hl-' + c + '"></span> ' + c[0].toUpperCase() + c.slice(1), on: state.hlColor === c, fn: () => { state.hlColor = c; lsSet('nb.hl', c); SelBub.paint(); format('hl'); } })); }
-$('fmtbar').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
-$('fmtbar').addEventListener('click', e => {
+for (const bar of [$('fmtbar'), $('typebar')]) bar.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
+for (const bar of [$('fmtbar'), $('typebar')]) bar.addEventListener('click', e => {
   const b = e.target.closest('[data-f]'); if (!b) return; const k = b.dataset.f;
+  if (k === 'done') { stopEdit(); if (document.activeElement) document.activeElement.blur(); SelBub.soon(0); return; }
   if (k === 'ask') { askHere(); return; }
   if (k === 'more') { openMenu(b, moreFormat()); return; }
   if (k === 'symbols') { openPalette(); return; }
-  if (k === 'block') { if (state.editing) H.openBlockMenu(state.editing, b); return; }
+  if (k === 'block') { if (state.editing) H.openBlockMenu(state.editing, b, SelBub.rows()); return; }
   if (k === 'insert') { openInsertMenu(b, state.editing || state.order[state.order.length - 1]); return; }
   format(k); SelBub.soon(0);
 });
@@ -863,6 +864,6 @@ function moreFormat() {
 
 // what app.js may use of this file
 return {
-  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, undoPast, ownLine, typeText, format, codeMarks, markCode, moreFormat, caretRect
+  codeHtml, editorHtml, wireEditor, refreshPreview, startEdit, focusField, stopEdit, selectClick, revertAuto, undoPast, ownLine, typeText, format, codeMarks, markCode, moreFormat, caretRect, showCaret
 };
 };
